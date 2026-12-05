@@ -89,4 +89,16 @@ void main() {
     print('artist ${artists.first.title}: ${page.topSongs.length} songs, ${page.collections.length} releases; '
         'playlist ${playlists.first.title}: ${tracks.length} tracks');
   });
+
+  test('musify covers are absolute, censored ones replaced', () async {
+    final r = await MusifySource().search('metallica');
+    expect(r, isNotEmpty);
+    for (final x in r) {
+      if (x.artUrl != null) expect(x.artUrl, startsWith('https://'));
+      expect(x.artUrl ?? '', isNot(contains('censored')));
+    }
+    // ignore: avoid_print
+    print('musify art: ${r.where((x) => x.artUrl != null).length}/${r.length}; '
+        '${r.where((x) => x.artUrl?.contains('mzstatic') ?? false).length} from iTunes');
+  });
 }

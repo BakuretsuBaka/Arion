@@ -62,9 +62,15 @@ class Track {
   final String? albumId;
 
   /// Key used to group songs of the same album across local + online.
-  String get albumKey => '${_norm(album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
+  /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
+  String get albumKey => '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
 
   static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '').replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+  Track withArt(String url) => Track(
+      id: id, title: title, origin: origin, artist: artist, album: album, artUrl: url, artBytes: artBytes,
+      duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
+      addedAt: addedAt, downloadExtension: downloadExtension, albumId: albumId);
 
   Track copyWith({String? uri, String? path, Uint8List? artBytes}) => Track(
         id: id,

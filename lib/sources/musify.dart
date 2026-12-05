@@ -86,6 +86,7 @@ class MusifySource extends OnlineSource {
   Future<List<OnlineResult>> search(String query) async {
     final doc = html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}')));
     final out = <OnlineResult>[];
+    final tracks = <Track>[];
     final seen = <String>{};
     for (final row in doc.querySelectorAll('.playlist__item[data-song-id]')) {
       final id = row.attributes['data-song-id']!;
@@ -93,13 +94,15 @@ class MusifySource extends OnlineSource {
       final title = (row.attributes['data-name'] ?? row.querySelector('.tracklist__title a')?.text ?? '').trim();
       final artist = (row.attributes['data-artist'] ?? row.querySelector('.tracklist__artist a')?.text ?? '').trim();
       final href = row.querySelector('.tracklist__title a')?.attributes['href'];
-      final art = row.querySelector('[data-art]')?.attributes['data-art'] ?? row.querySelector('img')?.attributes['src'];
+      final art = _art(row.querySelector('[data-art]')?.attributes['data-art'] ?? row.querySelector('img')?.attributes['src']);
       final duration = _parse(row.querySelector('[data-duration]')?.attributes['data-duration']);
       final page = href == null ? '$base/track/$id' : (href.startsWith('http') ? href : '$base$href');
       final track = Track(
         id: 'musify:$id',
         title: title.isEmpty ? 'Unknown' : title,
         artist: artist.isEmpty ? 'Unknown artist' : artist,
+        // Search rows carry no album name; file each song as its own single.
+        album: title.isEmpty ? 'Unknown album' : title,
         origin: TrackOrigin.musify,
         artUrl: art,
         duration: duration,
@@ -107,6 +110,18 @@ class MusifySource extends OnlineSource {
         pageUrl: page,
         downloadExtension: 'mp3',
       );
+      tracks.add(track);
+    }
+    // Musify hides some covers behind a "censored" placeholder; look those up elsewhere.
+    final missing = tracks.where((t) => t.artUrl == null).take(15).toList();
+    final found = await Future.wait(missing.map((t) => _coverFor(t.artist, t.title)));
+    final covers = {for (var i = 0; i < missing.length; i++) missing[i].id: found[i]};
+    for (var track in tracks) {
+      final cover = covers[track.id];
+      if (cover != null) track = track.withArt(cover);
+      final page = track.pageUrl;
+      final duration = track.duration;
+      final art = track.artUrl;
       out.add(OnlineResult(
         title: track.title,
         subtitle: track.artist,
@@ -118,6 +133,29 @@ class MusifySource extends OnlineSource {
       ));
     }
     return out;
+  }
+
+  /// Musify's cover URL, or null for its "censored" placeholder / missing art.
+  static String? _art(String? raw) {
+    if (raw == null || raw.isEmpty || raw.contains('censored') || raw.contains('/images/')) return null;
+    return raw.startsWith('http') ? raw : '$base$raw';
+  }
+
+  static final _covers = <String, String?>{};
+
+  /// Album art from the public iTunes Search API, cached per song.
+  static Future<String?> _coverFor(String artist, String title) async {
+    final key = '${artist.toLowerCase()}|${title.toLowerCase()}';
+    if (_covers.containsKey(key)) return _covers[key];
+    try {
+      final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '1'});
+      final res = await httpClient.get(uri).timeout(const Duration(seconds: 4));
+      final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
+      final url = results.isEmpty ? null : results.first['artworkUrl100'] as String?;
+      return _covers[key] = url?.replaceFirst('100x100bb', '600x600bb');
+    } catch (_) {
+      return null;
+    }
   }
 
   static Duration? _parse(String? s) {

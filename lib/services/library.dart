@@ -76,7 +76,7 @@ class LibraryService extends ChangeNotifier {
     }
     final list = [
       for (final e in map.values)
-        Album(e.first.album, e.first.artist.split(',').first.trim(),
+        Album(e.first.origin != TrackOrigin.local && e.first.album == 'Unknown album' ? e.first.title : e.first.album, e.first.artist.split(',').first.trim(),
             e..sort((a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0))),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
