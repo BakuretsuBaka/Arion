@@ -175,12 +175,7 @@ class _HomePageState extends State<HomePage> {
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
             labelType: NavigationRailLabelType.all,
-            leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text('Arion',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 20, color: Theme.of(context).colorScheme.primary)),
-            ),
+            leading: const SizedBox(height: 8),
             destinations: [
               for (final d in _destinations)
                 NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: Text(d.$3)),
