@@ -14,7 +14,43 @@ class QueuePage extends StatelessWidget {
     final current = player.current;
     final upNext = player.upNext;
     final start = player.index + 1;
+    final queued = player.queuedCount;
     final text = Theme.of(context).textTheme;
+
+    // A reorderable run of the queue: [first] = its index in player.queue.
+    Widget section(int first, int count) => SliverReorderableList(
+          itemCount: count,
+          onReorder: (from, to) {
+            if (to > from) to--;
+            player.move(first + from, first + to);
+          },
+          itemBuilder: (context, i) {
+            final t = player.queue[first + i];
+            return ReorderableDelayedDragStartListener(
+              key: ValueKey('${t.id}#${first + i}'),
+              index: i,
+              child: Material(
+                type: MaterialType.transparency,
+                child: TrackTile(
+                  track: t,
+                  swipeToQueue: false,
+                  onTap: () => player.jumpTo(first + i),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Remove from queue',
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      onPressed: () => player.removeAt(first + i),
+                    ),
+                    ReorderableDragStartListener(
+                      index: i,
+                      child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded)),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+          },
+        );
     Widget heading(String s, {Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
           child: Row(children: [
@@ -31,42 +67,25 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(child: heading('Now playing')),
           SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle, swipeToQueue: false)),
         ],
-        SliverToBoxAdapter(
-          child: heading(
-            upNext.isEmpty ? 'Nothing up next' : 'Next up',
-            trailing: upNext.isEmpty ? null : TextButton(onPressed: player.clearUpNext, child: const Text('Clear')),
+        if (upNext.isEmpty) SliverToBoxAdapter(child: heading('Nothing up next')),
+        // Spotify: what you added to the queue plays first, then the rest of
+        // the album/playlist.
+        if (queued > 0) ...[
+          SliverToBoxAdapter(
+            child: heading('Next in queue',
+                trailing: TextButton(onPressed: player.clearQueued, child: const Text('Clear queue'))),
           ),
-        ),
-        SliverReorderableList(
-          itemCount: upNext.length,
-          onReorder: (from, to) {
-            if (to > from) to--;
-            player.move(start + from, start + to);
-          },
-          itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-            key: ValueKey('${upNext[i].id}#$i'),
-            index: i,
-            child: Material(
-              type: MaterialType.transparency,
-              child: TrackTile(
-                track: upNext[i],
-                swipeToQueue: false,
-                onTap: () => player.jumpTo(start + i),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
-                    tooltip: 'Remove from queue',
-                    icon: const Icon(Icons.remove_circle_outline_rounded),
-                    onPressed: () => player.removeAt(start + i),
-                  ),
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded)),
-                  ),
-                ]),
-              ),
+          section(start, queued),
+        ],
+        if (upNext.length > queued) ...[
+          SliverToBoxAdapter(
+            child: heading(
+              player.playingFrom == null ? 'Next up' : 'Next from: ${player.playingFrom}',
+              trailing: TextButton(onPressed: player.clearUpNext, child: const Text('Clear')),
             ),
           ),
-        ),
+          section(start + queued, upNext.length - queued),
+        ],
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ]),
     );

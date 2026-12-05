@@ -43,7 +43,21 @@ class PlayerService extends ChangeNotifier {
       }),
       _player.stream.error.listen(_onError),
     ]);
+    // Reconnect when a stream drops for a moment (slow servers such as
+    // archive.org) instead of stopping the song.
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      native
+          .setProperty('stream-lavf-o', 'reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=10')
+          .ignore();
+    }
   }
+
+  /// "tcp: ffurl_read returned …", "Connection reset", timeouts: the network
+  /// stuttered. The player usually recovers by itself.
+  static bool _isNetworkHiccup(String e) =>
+      RegExp(r'ffurl_read|tcp:|tls:|connection reset|timed out|timeout|reconnect|end of file|broken pipe', caseSensitive: false)
+          .hasMatch(e);
 
   /// Used to play downloaded copies instead of streaming.
   final UserLibrary user;
@@ -51,8 +65,15 @@ class PlayerService extends ChangeNotifier {
   final Player _player = Player(configuration: const PlayerConfiguration(title: 'Arion'));
   final List<StreamSubscription> _subs = [];
 
+  /// What the queue was started from (album, playlist, …) in its own order.
+  /// Songs added with "Add to queue" aren't part of it.
   List<Track> _original = [];
   List<Track> _order = [];
+
+  /// For each entry of [_order]: true if the user added it to the queue.
+  /// Like Spotify, those play before the rest of the album/playlist,
+  /// in the order they were added.
+  List<bool> _queued = [];
   int index = -1;
   bool playing = false;
   bool buffering = false;
@@ -96,6 +117,15 @@ class PlayerService extends ChangeNotifier {
 
   /// Songs after the current one.
   List<Track> get upNext => index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
+
+  /// How many of [upNext] (from the start) were added with "Add to queue".
+  int get queuedCount {
+    var n = 0;
+    for (var k = index + 1; k < _order.length && _queued[k]; k++) {
+      n++;
+    }
+    return n;
+  }
 
   Future<Media> _media(Track t, {bool fresh = false}) async {
     final cached = _links[t.id];
@@ -173,6 +203,21 @@ class PlayerService extends ChangeNotifier {
   Future<void> _onError(String e) async {
     final t = current;
     if (t == null || _loading) return;
+    // Mid-song network hiccup: give the player a few seconds to recover.
+    // Only if the song really stalled, reopen it where it stopped.
+    if (_isNetworkHiccup(e) && position > Duration.zero) {
+      final gen = _generation;
+      final at = position;
+      await Future.delayed(const Duration(seconds: 5));
+      if (gen != _generation || position > at + const Duration(seconds: 1)) return;
+      if (!_retried) {
+        _retried = true;
+        _links.remove(t.id);
+        await _playAt(index, fresh: true);
+        if (at > Duration.zero) await _player.seek(at);
+        return;
+      }
+    }
     if (resolver.needsResolve(t) && !_retried) {
       _retried = true;
       _links.remove(t.id);
@@ -200,12 +245,15 @@ class PlayerService extends ChangeNotifier {
     } else {
       _order = [...playable];
     }
+    _queued = List.filled(_order.length, false, growable: true);
     await _playAt(shuffled ? 0 : max(0, _order.indexOf(first)));
   }
 
   Future<void> playOne(Track t) => playQueue([t]);
 
-  /// Adds songs after the current one ([next]) or at the end of the queue.
+  /// Adds songs to the queue like Spotify: after anything already added to
+  /// the queue but before the rest of the album/playlist. [next] puts them
+  /// first instead ("Play next").
   void addToQueue(Track t, {bool next = false}) => addAllToQueue([t], next: next);
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
@@ -215,37 +263,56 @@ class PlayerService extends ChangeNotifier {
       playQueue(add);
       return;
     }
-    _original.addAll(add);
-    if (next) {
-      _order.insertAll(index + 1, add);
-    } else {
-      _order.addAll(add);
-    }
-    if (next) _prefetch();
+    final at = index + 1 + (next ? 0 : queuedCount);
+    _order.insertAll(at, add);
+    _queued.insertAll(at, List.filled(add.length, true));
+    if (at == index + 1) _prefetch();
     notifyListeners();
   }
 
   void removeAt(int i) {
     if (i == index || i < 0 || i >= _order.length) return;
-    _original.remove(_order.removeAt(i));
+    final t = _order.removeAt(i);
+    if (!_queued.removeAt(i)) _original.remove(t);
     if (i < index) index--;
+    notifyListeners();
+  }
+
+  /// Removes the songs added with "Add to queue" that haven't played yet.
+  void clearQueued() {
+    final n = queuedCount;
+    if (n == 0) return;
+    _order.removeRange(index + 1, index + 1 + n);
+    _queued.removeRange(index + 1, index + 1 + n);
     notifyListeners();
   }
 
   /// Moves a queue entry (indexes as in [queue]).
   void move(int from, int to) {
     if (from == to || from < 0 || from >= _order.length) return;
-    final cur = current;
+    final cur = index;
     final t = _order.removeAt(from);
-    _order.insert(to.clamp(0, _order.length), t);
-    index = cur == null ? index : _order.indexOf(cur);
+    final q = _queued.removeAt(from);
+    final at = to.clamp(0, _order.length);
+    _order.insert(at, t);
+    _queued.insert(at, q);
+    if (from == cur) {
+      index = at;
+    } else {
+      var i = cur;
+      if (from < i) i--;
+      if (at <= i) i++;
+      index = i;
+    }
     notifyListeners();
   }
 
-  /// Removes everything after the current song.
+  /// Removes the rest of the album/playlist; songs added to the queue stay.
   void clearUpNext() {
     if (index < 0) return;
-    _order = _order.sublist(0, index + 1);
+    final keep = index + 1 + queuedCount;
+    _order = _order.sublist(0, keep);
+    _queued = _queued.sublist(0, keep);
     notifyListeners();
   }
 
@@ -305,14 +372,27 @@ class PlayerService extends ChangeNotifier {
     shuffle = !shuffle;
     final cur = current;
     if (cur != null) {
+      // Songs added to the queue stay next, in their order; only the
+      // album/playlist part is shuffled or put back in order.
+      final curQueued = _queued[index];
+      final queued = upNext.take(queuedCount).toList();
+      List<Track> before = const [], after;
       if (shuffle) {
-        final rest = [..._original]..remove(cur);
-        rest.shuffle(Random());
-        _order = [cur, ...rest];
+        after = [..._original]..remove(cur);
+        after.shuffle(Random());
       } else {
-        _order = [..._original];
+        final i = curQueued ? -1 : _original.indexOf(cur);
+        before = i < 0 ? const [] : _original.sublist(0, i);
+        after = i < 0 ? [..._original] : _original.sublist(i + 1);
       }
-      index = _order.indexOf(cur);
+      _order = [...before, cur, ...queued, ...after];
+      _queued = [
+        for (final _ in before) false,
+        curQueued,
+        for (final _ in queued) true,
+        for (final _ in after) false,
+      ];
+      index = before.length;
       _prefetch();
     }
     notifyListeners();
@@ -330,6 +410,7 @@ class PlayerService extends ChangeNotifier {
     final data = {
       'order': [for (final x in _order) x.toJson()],
       'original': [for (final x in _original) x.id],
+      'queued': [for (var k = 0; k < _queued.length; k++) if (_queued[k]) k],
       'index': index,
       'positionMs': pos.inMilliseconds,
       'from': playingFrom,
@@ -361,7 +442,9 @@ class PlayerService extends ChangeNotifier {
       final byId = {for (final t in order) t.id: t};
       _order = order;
       _original = [for (final id in (j['original'] as List? ?? const [])) ?byId['$id']];
-      if (_original.isEmpty) _original = [...order];
+      final queued = {for (final k in (j['queued'] as List? ?? const [])) k as int};
+      _queued = [for (var k = 0; k < order.length; k++) queued.contains(k)];
+      if (_original.isEmpty) _original = [for (var k = 0; k < order.length; k++) if (!queued.contains(k)) order[k]];
       index = i;
       playingFrom = j['from'] as String?;
       shuffle = j['shuffle'] as bool? ?? false;
