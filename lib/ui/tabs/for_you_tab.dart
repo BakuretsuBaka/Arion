@@ -8,6 +8,7 @@ import '../../services/player.dart';
 import '../../core/track.dart';
 import '../../services/user_library.dart' show UserLibrary;
 import '../collection_page.dart';
+import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart' show showTrackActions;
@@ -190,7 +191,6 @@ class _QuickTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
-    final lib = context.read<LibraryService>();
     final player = context.read<PlayerService>();
     final tiles = <Widget>[
       _QuickTile(
@@ -202,16 +202,12 @@ class _QuickTiles extends StatelessWidget {
         onTap: () => openLikedSongs(context),
       ),
       for (final pl in user.playlists.reversed.take(3))
-        Builder(builder: (context) {
-          final cover = [for (final id in pl.trackIds) ?lib.byId(id)]
-              .where((t) => t.artBytes != null || t.artUrl != null)
-              .firstOrNull;
-          return _QuickTile(
-            title: pl.name,
-            art: Artwork(bytes: cover?.artBytes, url: cover?.artUrl, size: 56, radius: 0, icon: Icons.queue_music_rounded),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
-          );
-        }),
+        _QuickTile(
+          title: pl.name,
+          art: PlaylistCover(playlist: pl, size: 56, radius: 0),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
+          onMenu: () => showPlaylistMenu(context, pl),
+        ),
     ];
     for (var i = 0; i < played.length && tiles.length < 8; i++) {
       final t = played[i];

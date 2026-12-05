@@ -6,8 +6,8 @@ import '../../core/track.dart' show songCount;
 import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
+import '../playlist_actions.dart';
 import '../playlist_page.dart';
-import '../widgets/artwork.dart';
 import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
 import 'songs_tab.dart';
@@ -94,7 +94,6 @@ class _Playlists extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
-    final lib = context.watch<LibraryService>();
     final scheme = Theme.of(context).colorScheme;
     return ListView(padding: const EdgeInsets.only(bottom: 16), children: [
       ListTile(
@@ -110,18 +109,17 @@ class _Playlists extends StatelessWidget {
         onTap: () => openLikedSongs(context),
       ),
       for (final pl in user.playlists.reversed)
-        Builder(builder: (context) {
-          final cover = [for (final id in pl.trackIds) ?lib.byId(id)]
-              .where((t) => t.artBytes != null || t.artUrl != null)
-              .firstOrNull;
-          return ListTile(
+        GestureDetector(
+          onSecondaryTap: () => showPlaylistMenu(context, pl),
+          child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: Artwork(bytes: cover?.artBytes, url: cover?.artUrl, size: 56, radius: 12, icon: Icons.queue_music_rounded),
+            leading: PlaylistCover(playlist: pl, size: 56),
             title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text('Playlist • ${songCount(pl.trackIds.length)}'),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
-          );
-        }),
+            onLongPress: () => showPlaylistMenu(context, pl),
+          ),
+        ),
       ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         leading: Container(

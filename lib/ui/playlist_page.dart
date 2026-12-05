@@ -6,7 +6,7 @@ import '../core/track.dart' show songCount;
 import '../services/library.dart';
 import '../services/player.dart';
 import '../services/user_library.dart';
-import 'widgets/artwork.dart';
+import 'playlist_actions.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
@@ -22,48 +22,36 @@ class PlaylistPage extends StatelessWidget {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
     final tracks = [for (final id in playlist.trackIds) ?lib.byId(id)];
-    final cover = tracks.where((t) => t.artBytes != null || t.artUrl != null).firstOrNull;
+    // Deleted from elsewhere (e.g. its menu in Your Library): nothing to show.
+    if (!user.playlists.contains(playlist)) {
+      return Scaffold(appBar: AppBar(), body: const Center(child: Text('This playlist was deleted')));
+    }
+    void edit() => editPlaylistDetails(context, playlist);
 
     return Scaffold(
-      appBar: AppBar(actions: [
-        PopupMenuButton<String>(
-          onSelected: (v) async {
-            if (v == 'rename') {
-              final name = await askName(context, title: 'Rename playlist', initial: playlist.name);
-              if (name != null && name.trim().isNotEmpty) user.renamePlaylist(playlist, name);
-            } else if (v == 'delete') {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('Delete “${playlist.name}”?'),
-                  content: const Text('The songs stay in your library.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-                  ],
-                ),
-              );
-              if (ok == true && context.mounted) {
-                user.deletePlaylist(playlist);
-                Navigator.pop(context);
-              }
-            }
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'rename', child: Text('Rename')),
-            PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
-          ],
-        ),
-      ]),
+      appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: CustomScrollView(slivers: [
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Wrap(spacing: 24, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.end, children: [
-              Artwork(bytes: cover?.artBytes, url: cover?.artUrl, size: 180, radius: 20, icon: Icons.queue_music_rounded),
+              Tooltip(
+                message: 'Edit details',
+                child: InkWell(onTap: edit, child: PlaylistCover(playlist: playlist, size: 180, radius: 6)),
+              ),
               Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(playlist.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                InkWell(
+                  onTap: edit,
+                  child: Text(playlist.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                if (playlist.description != null) ...[
+                  const SizedBox(height: 4),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Text(playlist.description!, style: TextStyle(color: scheme.onSurfaceVariant)),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text('Playlist • ${songCount(tracks.length)}', style: TextStyle(color: scheme.onSurfaceVariant)),
               ]),
@@ -87,6 +75,11 @@ class PlaylistPage extends StatelessWidget {
                           },
                   ),
                   _OfflineToggle(playlist: playlist),
+                  IconButton(
+                    tooltip: 'More options for ${playlist.name}',
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    onPressed: () => showPlaylistMenu(context, playlist, onDeleted: () => Navigator.maybePop(context)),
+                  ),
                 ]),
               ),
               PlayRow(
@@ -135,24 +128,7 @@ class _OfflineToggle extends StatelessWidget {
       label: Text(on ? (done < total ? 'Downloading $done/$total' : 'Available offline') : 'Make available offline'),
       selected: on,
       showCheckmark: false,
-      onSelected: (v) async {
-        if (!v) {
-          final ok = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Remove downloads?'),
-              content: const Text('Songs in this playlist that aren’t liked or in another offline playlist will be deleted from this device. They stay in the playlist and can still stream.'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
-              ],
-            ),
-          );
-          if (ok != true) return;
-        }
-        user.setOffline(playlist, v);
-        if (v && context.mounted) toast(context, 'Downloading “${playlist.name}”');
-      },
+      onSelected: (v) => setPlaylistOffline(context, playlist, v),
     );
   }
 }

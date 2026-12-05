@@ -1,0 +1,325 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../services/library.dart';
+import '../services/player.dart';
+import '../services/user_library.dart';
+import 'widgets/artwork.dart';
+import 'widgets/track_actions.dart';
+
+/// A playlist's picture, like Spotify: the user's own photo, else a 2×2 grid
+/// of the first four album covers, else the first cover, else an icon.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover({super.key, required this.playlist, this.size, this.radius = 4});
+  final Playlist playlist;
+  final double? size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<UserLibrary>();
+    if (playlist.cover != null) {
+      return Artwork(file: playlist.cover, size: size, radius: radius, icon: Icons.queue_music_rounded);
+    }
+    final lib = context.watch<LibraryService>();
+    // One picture per album, so a playlist of one album isn't four copies.
+    final arts = <Track>[];
+    final albums = <String>{};
+    for (final id in playlist.trackIds) {
+      final t = lib.byId(id);
+      if (t == null || (t.artBytes == null && t.artUrl == null)) continue;
+      if (!albums.add(t.albumKey)) continue;
+      arts.add(t);
+      if (arts.length == 4) break;
+    }
+    if (arts.length < 4) {
+      final t = arts.firstOrNull;
+      return Artwork(bytes: t?.artBytes, url: t?.artUrl, size: size, radius: radius, icon: Icons.queue_music_rounded);
+    }
+    Widget cell(Track t) => Artwork(bytes: t.artBytes, url: t.artUrl, radius: 0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Column(children: [
+            Expanded(child: Row(children: [Expanded(child: cell(arts[0])), Expanded(child: cell(arts[1]))])),
+            Expanded(child: Row(children: [Expanded(child: cell(arts[2])), Expanded(child: cell(arts[3]))])),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Spotify's "⋯" menu for a playlist. [onDeleted] runs after the playlist is
+/// deleted (e.g. to close its page).
+Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? onDeleted}) {
+  final user = context.read<UserLibrary>();
+  final lib = context.read<LibraryService>();
+  final player = context.read<PlayerService>();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) {
+      final offline = user.isOffline(pl);
+      final tracks = [for (final id in pl.trackIds) ?lib.byId(id)];
+      return SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: PlaylistCover(playlist: pl, size: 48),
+            title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Playlist • ${songCount(pl.trackIds.length)}'),
+          ),
+          const Divider(height: 8),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit details'),
+            onTap: () {
+              Navigator.pop(sheet);
+              editPlaylistDetails(context, pl);
+            },
+          ),
+          if (tracks.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.queue_music_rounded),
+              title: const Text('Add to queue'),
+              onTap: () {
+                Navigator.pop(sheet);
+                player.addAllToQueue(tracks);
+                toast(context, 'Added ${songCount(tracks.length)} to the queue');
+              },
+            ),
+          ListTile(
+            leading: Icon(offline ? Icons.download_done_rounded : Icons.download_for_offline_outlined),
+            title: Text(offline ? 'Remove download' : 'Download'),
+            onTap: () {
+              Navigator.pop(sheet);
+              setPlaylistOffline(context, pl, !offline);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: const Text('Delete playlist'),
+            onTap: () async {
+              Navigator.pop(sheet);
+              if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
+            },
+          ),
+        ]),
+      );
+    },
+  );
+}
+
+/// Asks, then deletes [pl]. Returns true if it was deleted.
+Future<bool> confirmDeletePlaylist(BuildContext context, Playlist pl) async {
+  final user = context.read<UserLibrary>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Delete “${pl.name}”?'),
+      content: const Text('This deletes the playlist. The songs stay in your library.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  user.deletePlaylist(pl);
+  if (context.mounted) toast(context, 'Deleted “${pl.name}”');
+  return true;
+}
+
+/// Turns "available offline" on or off (asks before removing downloads).
+Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) async {
+  final user = context.read<UserLibrary>();
+  if (!on) {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove downloads?'),
+        content: const Text(
+            'Songs in this playlist that aren’t liked or in another offline playlist will be deleted from this device. They stay in the playlist and can still stream.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+  }
+  user.setOffline(pl, on);
+  if (on && context.mounted) toast(context, 'Downloading “${pl.name}”');
+}
+
+/// Spotify's "Edit details": photo, name and description.
+Future<void> editPlaylistDetails(BuildContext context, Playlist pl) =>
+    showDialog<void>(context: context, builder: (_) => _EditDetailsDialog(playlist: pl));
+
+class _EditDetailsDialog extends StatefulWidget {
+  const _EditDetailsDialog({required this.playlist});
+  final Playlist playlist;
+
+  @override
+  State<_EditDetailsDialog> createState() => _EditDetailsDialogState();
+}
+
+class _EditDetailsDialogState extends State<_EditDetailsDialog> {
+  late final _name = TextEditingController(text: widget.playlist.name);
+  late final _desc = TextEditingController(text: widget.playlist.description ?? '');
+
+  // Picked but not saved yet; _removePhoto = user chose "Remove photo".
+  Uint8List? _newPhoto;
+  String _newExt = 'jpg';
+  bool _removePhoto = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _desc.dispose();
+    super.dispose();
+  }
+
+  bool get _hasPhoto => _newPhoto != null || (widget.playlist.cover != null && !_removePhoto);
+
+  Future<void> _choose() async {
+    try {
+      final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: 'Choose a photo');
+      if (f == null) return;
+      final bytes = await f.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _newPhoto = bytes;
+        _newExt = (f.extension ?? 'jpg').toLowerCase();
+        _removePhoto = false;
+      });
+    } catch (e) {
+      if (mounted) toast(context, 'Couldn’t open that picture');
+    }
+  }
+
+  Future<void> _photoMenu(Offset at) async {
+    if (!_hasPhoto) return _choose();
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: const [
+        PopupMenuItem(value: 'choose', child: Text('Change photo')),
+        PopupMenuItem(value: 'remove', child: Text('Remove photo')),
+      ],
+    );
+    if (v == 'choose') await _choose();
+    if (v == 'remove') {
+      setState(() {
+        _newPhoto = null;
+        _removePhoto = true;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    final user = context.read<UserLibrary>();
+    final pl = widget.playlist;
+    setState(() => _saving = true);
+    if (_newPhoto != null) {
+      await user.setPlaylistCover(pl, _newPhoto, ext: _newExt);
+    } else if (_removePhoto) {
+      await user.setPlaylistCover(pl, null);
+    }
+    user.setPlaylistDetails(pl, name: _name.text, description: _desc.text);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    const side = 150.0;
+    Widget photo;
+    if (_newPhoto != null) {
+      photo = Artwork(bytes: _newPhoto, size: side, radius: 4);
+    } else if (_removePhoto) {
+      photo = Artwork(size: side, radius: 4, icon: Icons.queue_music_rounded);
+    } else {
+      photo = PlaylistCover(playlist: widget.playlist, size: side);
+    }
+    final picture = GestureDetector(
+      onTapUp: (d) => _photoMenu(d.globalPosition),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Stack(alignment: Alignment.center, children: [
+          photo,
+          Container(
+            width: side,
+            height: side,
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(4)),
+            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.edit_outlined, color: Colors.white, size: 36),
+              SizedBox(height: 4),
+              Text('Choose photo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+    final fields = Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(
+        controller: _name,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), isDense: true),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _desc,
+        minLines: 3,
+        maxLines: 4,
+        maxLength: 300,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          labelText: 'Description',
+          hintText: 'Add an optional description',
+          border: OutlineInputBorder(),
+          isDense: true,
+          alignLabelWithHint: true,
+        ),
+      ),
+    ]);
+    return AlertDialog(
+      title: const Text('Edit details'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: LayoutBuilder(builder: (context, c) {
+            // Side by side like Spotify desktop; stacked on narrow phones.
+            if (c.maxWidth >= 400) {
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                picture,
+                const SizedBox(width: 16),
+                Expanded(child: fields),
+              ]);
+            }
+            return Column(mainAxisSize: MainAxisSize.min, children: [picture, const SizedBox(height: 16), fields]);
+          }),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
+          style: FilledButton.styleFrom(backgroundColor: scheme.primary),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}

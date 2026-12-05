@@ -8,21 +8,29 @@ import 'package:path_provider/path_provider.dart';
 import '../core/track.dart';
 
 class Playlist {
-  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds})
+  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description})
       : trackIds = trackIds ?? [];
   final String id;
   String name;
+
+  /// Custom cover picked by the user (a file in the app's data folder).
+  String? cover;
+
+  /// Optional text shown under the name, like Spotify's playlist description.
+  String? description;
   final DateTime created;
   final List<String> trackIds;
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds};
+      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description};
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
         id: j['id'] as String,
         name: j['name'] as String,
         created: DateTime.fromMillisecondsSinceEpoch(j['created'] as int),
         trackIds: (j['tracks'] as List).cast<String>(),
+        cover: j['cover'] as String?,
+        description: j['description'] as String?,
       );
 }
 
@@ -260,7 +268,38 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  void setPlaylistDetails(Playlist pl, {required String name, String? description}) {
+    if (name.trim().isNotEmpty) pl.name = name.trim();
+    final d = description?.trim();
+    pl.description = (d == null || d.isEmpty) ? null : d;
+    _changed();
+  }
+
+  /// Sets (or with null [bytes], removes) a playlist's own cover picture.
+  Future<void> setPlaylistCover(Playlist pl, Uint8List? bytes, {String ext = 'jpg'}) async {
+    _deleteCover(pl);
+    if (bytes != null) {
+      final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'playlist_covers'));
+      await dir.create(recursive: true);
+      // New name each time so the old picture isn't shown from the image cache.
+      final file = File(p.join(dir.path, '${pl.id}-${DateTime.now().millisecondsSinceEpoch}.$ext'));
+      await file.writeAsBytes(bytes);
+      pl.cover = file.path;
+    }
+    _changed();
+  }
+
+  void _deleteCover(Playlist pl) {
+    final c = pl.cover;
+    pl.cover = null;
+    if (c == null) return;
+    try {
+      File(c).deleteSync();
+    } catch (_) {}
+  }
+
   void deletePlaylist(Playlist pl) {
+    _deleteCover(pl);
     playlists.remove(pl);
     _offline.remove(pl.id);
     _prune();
