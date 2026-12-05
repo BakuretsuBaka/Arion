@@ -26,19 +26,22 @@ Color cardLyricColor(ColorScheme scheme, int line, int current) {
   return Color.lerp(scheme.primaryContainer, Colors.black, 0.55)!;
 }
 
-/// Full-screen lyrics colours, all taken from the song's cover like
-/// Spotify: a deep shade of it behind the text, a bright shade for the
-/// current line, sung lines white, upcoming ones dark.
+/// Full-screen lyrics colours: the background is a deep shade of the
+/// song's cover (like Spotify), the current line is the accent colour,
+/// sung lines white, upcoming ones dark.
 class LyricsColors {
-  const LyricsColors(this.background, this.current);
+  const LyricsColors(this.background);
   final Color background;
-  final Color current;
 
-  static const neutral = LyricsColors(Color(0xFF3A3A3A), Colors.white);
+  static const neutral = LyricsColors(Color(0xFF3A3A3A));
 
-  Color line(int line, int now) {
-    if (line == now) return current;
-    if (line < now) return Colors.white.withValues(alpha: 0.65);
+  Color line(ColorScheme scheme, int line, int now) {
+    if (line == now) {
+      // The accent, lifted if it's too dark to read on the background.
+      final a = scheme.primary;
+      return a.computeLuminance() < 0.12 ? Color.lerp(a, Colors.white, 0.45)! : a;
+    }
+    if (line < now) return Colors.white.withValues(alpha: 0.8);
     return Colors.black.withValues(alpha: 0.55);
   }
 }
@@ -61,12 +64,8 @@ LyricsColors lyricsColors(BuildContext context, Track? t) {
     final element = context as Element;
     ColorScheme.fromImageProvider(provider: image, brightness: Brightness.dark).then((s) {
       final hsl = HSLColor.fromColor(s.primaryContainer);
-      final sat = hsl.saturation;
       _coverColors[t.id] = LyricsColors(
-        hsl.withLightness(hsl.lightness.clamp(0.22, 0.32)).withSaturation(sat.clamp(0.0, 0.55)).toColor(),
-        // Bright enough to stand out from the white sung lines, unless the
-        // cover is almost grey (then plain white reads best).
-        sat < 0.12 ? Colors.white : hsl.withLightness(0.78).withSaturation(sat.clamp(0.45, 0.9)).toColor(),
+        hsl.withLightness(hsl.lightness.clamp(0.22, 0.32)).withSaturation(hsl.saturation.clamp(0.0, 0.55)).toColor(),
       );
     }).catchError((_) {
       _coverColors[t.id] = LyricsColors.neutral;
@@ -262,7 +261,7 @@ class _LyricsPageState extends State<LyricsPage> {
                           fontSize: 26,
                           height: 1.25,
                           fontWeight: FontWeight.w800,
-                          color: colors.line(i, cur),
+                          color: colors.line(Theme.of(context).colorScheme, i, cur),
                         ),
                         child: Text(lines[i].text.isEmpty ? '♪' : lines[i].text),
                       ),
