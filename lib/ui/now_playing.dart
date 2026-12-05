@@ -9,6 +9,7 @@ import '../services/settings.dart';
 import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/artwork.dart';
+import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
 
 class NowPlayingPage extends StatefulWidget {
@@ -48,7 +49,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           borderRadius: BorderRadius.circular(28),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 40, offset: const Offset(0, 16))],
         ),
-        child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
+        // Tap the cover to open its album, like Spotify.
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => openAlbumOf(context, t),
+            child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
+          ),
+        ),
       ),
     );
 
@@ -67,15 +75,26 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  // Tap the artist to open their page, like Spotify.
-                  InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: t.artist == 'Unknown artist' ? null : () => openArtistOf(context, t),
-                    child: Text('${t.artist} • ${t.album}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 16)),
-                  ),
+                  // Artist and album are separate links, like Spotify.
+                  Builder(builder: (context) {
+                    final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
+                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album';
+                    return Row(children: [
+                      Flexible(
+                        child: TextLink(
+                          text: t.artist,
+                          style: style,
+                          onTap: t.artist == 'Unknown artist' ? null : () => openArtistOf(context, t),
+                        ),
+                      ),
+                      if (hasAlbum) ...[
+                        Text(' • ', style: style),
+                        Flexible(
+                          child: TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
+                        ),
+                      ],
+                    ]);
+                  }),
                 ],
               ),
             ),

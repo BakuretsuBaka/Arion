@@ -8,6 +8,7 @@ import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
+import 'text_link.dart';
 import 'track_actions.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
@@ -150,12 +151,12 @@ class _PlayerBarState extends State<_PlayerBar> {
       const SizedBox(width: 12),
       Flexible(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _Link(
+          TextLink(
             text: t.title,
             style: const TextStyle(fontWeight: FontWeight.w600),
             onTap: () => _openNowPlaying(context),
           ),
-          _Link(
+          TextLink(
             text: t.artist,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
             onTap: t.artist == 'Unknown artist' ? null : () => openArtistOf(context, t),
@@ -279,31 +280,3 @@ class _PlayerBarState extends State<_PlayerBar> {
 }
 
 /// Text that underlines on hover and opens something on click (desktop).
-class _Link extends StatefulWidget {
-  const _Link({required this.text, required this.style, this.onTap});
-  final String text;
-  final TextStyle style;
-  final VoidCallback? onTap;
-
-  @override
-  State<_Link> createState() => _LinkState();
-}
-
-class _LinkState extends State<_Link> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Text(widget.text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: widget.style.copyWith(decoration: _hover && widget.onTap != null ? TextDecoration.underline : null));
-    if (widget.onTap == null) return text;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(onTap: widget.onTap, child: text),
-    );
-  }
-}
