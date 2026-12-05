@@ -7,12 +7,16 @@ import '../core/track.dart';
 import '../services/downloads.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import '../services/user_library.dart';
+import '../sources/saavn.dart';
+import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
 
-/// A header + track list, used for albums, artists and online collections.
-class CollectionPage extends StatelessWidget {
+/// Header + track list for albums, artists, Liked Songs and online collections.
+class CollectionPage extends StatefulWidget {
   const CollectionPage({
     super.key,
     required this.title,
@@ -21,6 +25,9 @@ class CollectionPage extends StatelessWidget {
     this.loader,
     this.artBytes,
     this.artUrl,
+    this.isAlbum = false,
+    this.icon = Icons.album_rounded,
+    this.gradient,
   });
 
   final String title;
@@ -29,16 +36,39 @@ class CollectionPage extends StatelessWidget {
   final Future<List<Track>> Function()? loader;
   final Uint8List? artBytes;
   final String? artUrl;
+  final bool isAlbum;
+  final IconData icon;
+  final Gradient? gradient;
+
+  @override
+  State<CollectionPage> createState() => _CollectionPageState();
+}
+
+class _CollectionPageState extends State<CollectionPage> {
+  Future<List<Track>>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.loader != null) _future = widget.loader!();
+  }
+
+  /// For a library album that came from Saavn, fetch the complete album.
+  void _loadFullAlbum(Track ref) {
+    final saavn = context.read<List<OnlineSource>>().whereType<SaavnSource>().firstOrNull;
+    if (saavn == null || ref.albumId == null) return;
+    setState(() => _future = saavn.album(ref.albumId!));
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: tracks != null
-          ? _body(context, tracks!)
+      body: _future == null
+          ? _body(context, widget.tracks ?? const [])
           : FutureBuilder<List<Track>>(
-              future: loader!(),
+              future: _future,
               builder: (context, snap) {
                 if (snap.hasError) return Center(child: Text('Could not load: ${snap.error}'));
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
@@ -50,52 +80,102 @@ class CollectionPage extends StatelessWidget {
 
   Widget _body(BuildContext context, List<Track> list) {
     final player = context.read<PlayerService>();
+    final user = context.watch<UserLibrary>();
     final scheme = Theme.of(context).colorScheme;
-    final downloadable = list.where((t) => t.isDownloadable).toList();
+    final playable = list.where((t) => t.isPlayable).toList();
+    final downloadable = playable.where((t) => t.isDownloadable && user.downloadedPath(t) == null).toList();
+    final allSaved = playable.isNotEmpty && playable.every(user.isLiked);
+    final fullAlbumRef = widget.isAlbum && _future == null
+        ? list.where((t) => t.origin == TrackOrigin.saavn && t.albumId != null).firstOrNull
+        : null;
+    final totalDuration = list.fold<Duration>(Duration.zero, (a, t) => a + (t.duration ?? Duration.zero));
+
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Wrap(
-              spacing: 20,
+              spacing: 24,
               runSpacing: 16,
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
-                Artwork(bytes: artBytes, url: artUrl, size: 180, radius: 20, icon: Icons.album_rounded),
+                widget.gradient != null
+                    ? Container(
+                        width: 180,
+                        height: 180,
+                        decoration: BoxDecoration(gradient: widget.gradient, borderRadius: BorderRadius.circular(20)),
+                        child: Icon(widget.icon, size: 72, color: Colors.white),
+                      )
+                    : Artwork(bytes: widget.artBytes, url: widget.artUrl, size: 180, radius: 20, icon: widget.icon),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
+                  constraints: const BoxConstraints(maxWidth: 560),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(widget.title,
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      Text('$subtitle • ${list.length} songs', style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(
+                        [widget.subtitle, '${list.length} songs', if (totalDuration > Duration.zero) formatDuration(totalDuration)]
+                            .where((s) => s.isNotEmpty)
+                            .join(' • '),
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
                       const SizedBox(height: 16),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
+                      Wrap(spacing: 4, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         FilledButton.icon(
-                          onPressed: list.isEmpty ? null : () => player.playQueue(list),
+                          onPressed: playable.isEmpty ? null : () => player.playQueue(playable),
                           icon: const Icon(Icons.play_arrow_rounded),
                           label: const Text('Play'),
                         ),
+                        const SizedBox(width: 4),
                         FilledButton.tonalIcon(
-                          onPressed: list.isEmpty ? null : () => player.playQueue(list, shuffled: true),
+                          onPressed: playable.isEmpty ? null : () => player.playQueue(playable, shuffled: true),
                           icon: const Icon(Icons.shuffle_rounded),
                           label: const Text('Shuffle'),
                         ),
+                        if (playable.isNotEmpty)
+                          IconButton(
+                            tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
+                            icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                color: allSaved ? scheme.primary : null),
+                            onPressed: () {
+                              if (allSaved) {
+                                for (final t in playable) {
+                                  user.unlike(t);
+                                }
+                                toast(context, 'Removed from your library');
+                              } else {
+                                user.likeAll(playable);
+                                toast(context, 'Saved ${playable.length} songs to your library');
+                              }
+                            },
+                          ),
+                        if (playable.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Add all to playlist',
+                            icon: const Icon(Icons.playlist_add_rounded),
+                            onPressed: () => showAddToPlaylist(context, playable),
+                          ),
                         if (downloadable.isNotEmpty)
-                          OutlinedButton.icon(
+                          IconButton(
+                            tooltip: 'Download all',
+                            icon: const Icon(Icons.download_rounded),
                             onPressed: () {
                               final folder = context.read<SettingsService>().downloadFolder;
                               final dl = context.read<DownloadService>();
                               for (final t in downloadable) {
                                 dl.download(t, folder);
                               }
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Downloading ${downloadable.length} songs to $folder')));
+                              toast(context, 'Downloading ${downloadable.length} songs');
                             },
-                            icon: const Icon(Icons.download_rounded),
-                            label: const Text('Download all'),
+                          ),
+                        if (fullAlbumRef != null)
+                          TextButton.icon(
+                            onPressed: () => _loadFullAlbum(fullAlbumRef),
+                            icon: const Icon(Icons.library_add_rounded),
+                            label: const Text('Show full album'),
                           ),
                       ]),
                     ],
@@ -105,11 +185,15 @@ class CollectionPage extends StatelessWidget {
             ),
           ),
         ),
-        if (list.isEmpty) const SliverFillRemaining(child: Center(child: Text('No playable songs here'))),
+        if (list.isEmpty) const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing here yet'))),
         SliverList.builder(
           itemCount: list.length,
-          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i)),
+          itemBuilder: (context, i) => TrackTile(
+            track: list[i],
+            onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i])) : null,
+          ),
         ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
   }

@@ -1,0 +1,181 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../core/track.dart';
+
+class Playlist {
+  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds})
+      : trackIds = trackIds ?? [];
+  final String id;
+  String name;
+  final DateTime created;
+  final List<String> trackIds;
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds};
+
+  factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        created: DateTime.fromMillisecondsSinceEpoch(j['created'] as int),
+        trackIds: (j['tracks'] as List).cast<String>(),
+      );
+}
+
+/// Liked songs, playlists and downloads — persisted as JSON.
+///
+/// Liking a song (online or local) adds it to the library: liked online songs
+/// show up in Songs, Albums and Artists next to local files, grouped into the
+/// same album when the album/artist match.
+class UserLibrary extends ChangeNotifier {
+  UserLibrary._(this._file);
+
+  final File _file;
+  final Map<String, Track> _tracks = {};
+  final Map<String, DateTime> _liked = {};
+  final List<Playlist> playlists = [];
+  final Map<String, String> _downloads = {};
+
+  static Future<UserLibrary> load() async {
+    final dir = await getApplicationSupportDirectory();
+    final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
+    try {
+      if (lib._file.existsSync()) {
+        final j = jsonDecode(await lib._file.readAsString()) as Map<String, dynamic>;
+        for (final t in ((j['tracks'] as Map?) ?? {}).values) {
+          final track = Track.fromJson((t as Map).cast());
+          lib._tracks[track.id] = track;
+        }
+        ((j['liked'] as Map?) ?? {}).forEach((k, v) => lib._liked[k as String] = DateTime.fromMillisecondsSinceEpoch(v as int));
+        for (final pl in (j['playlists'] as List?) ?? const []) {
+          lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
+        }
+        ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
+          if (File(v as String).existsSync()) lib._downloads[k as String] = v;
+        });
+      }
+    } catch (e) {
+      debugPrint('Could not read library: $e');
+    }
+    return lib;
+  }
+
+  Future<void>? _pendingSave;
+
+  void _changed() {
+    notifyListeners();
+    _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () async {
+      _pendingSave = null;
+      final j = {
+        'version': 1,
+        'tracks': {for (final e in _tracks.entries) e.key: e.value.toJson()},
+        'liked': {for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch},
+        'playlists': [for (final pl in playlists) pl.toJson()],
+        'downloads': _downloads,
+      };
+      await _file.parent.create(recursive: true);
+      final tmp = File('${_file.path}.tmp');
+      await tmp.writeAsString(jsonEncode(j));
+      await tmp.rename(_file.path);
+    });
+  }
+
+  void _remember(Track t) => _tracks[t.id] = t;
+
+  // ---- liked songs ----
+  bool isLiked(Track t) => _liked.containsKey(t.id);
+  DateTime? likedAt(Track t) => _liked[t.id];
+
+  void like(Track t) {
+    _remember(t);
+    _liked[t.id] = DateTime.now();
+    _changed();
+  }
+
+  void unlike(Track t) {
+    _liked.remove(t.id);
+    _changed();
+  }
+
+  void toggleLike(Track t) => isLiked(t) ? unlike(t) : like(t);
+
+  void likeAll(Iterable<Track> tracks) {
+    for (final t in tracks) {
+      _remember(t);
+      _liked.putIfAbsent(t.id, DateTime.now);
+    }
+    _changed();
+  }
+
+  /// Saved online songs (liked or in a playlist), with downloads resolved.
+  List<Track> get savedOnlineTracks => [
+        for (final id in {..._liked.keys, for (final pl in playlists) ...pl.trackIds})
+          if (_tracks[id] case final t? when !t.isLocal) resolve(t),
+      ];
+
+  List<String> get likedIds => _liked.keys.toList()..sort((a, b) => _liked[b]!.compareTo(_liked[a]!));
+
+  Track? stored(String id) => _tracks[id];
+
+  /// Plays downloaded copies from disk instead of streaming.
+  Track resolve(Track t) {
+    final path = _downloads[t.id];
+    return path == null ? t : t.copyWith(uri: path, path: path);
+  }
+
+  // ---- downloads ----
+  String? downloadedPath(Track t) => _downloads[t.id];
+  Set<String> get downloadedPaths => _downloads.values.toSet();
+
+  void markDownloaded(Track t, String path) {
+    _remember(t);
+    _downloads[t.id] = path;
+    _liked.putIfAbsent(t.id, DateTime.now); // downloads live in your library
+    _changed();
+  }
+
+  // ---- playlists ----
+  Playlist createPlaylist(String name, {Iterable<Track> tracks = const []}) {
+    final pl = Playlist(id: 'pl_${DateTime.now().microsecondsSinceEpoch}', name: name.trim(), created: DateTime.now());
+    playlists.add(pl);
+    for (final t in tracks) {
+      _remember(t);
+      pl.trackIds.add(t.id);
+    }
+    _changed();
+    return pl;
+  }
+
+  void renamePlaylist(Playlist pl, String name) {
+    pl.name = name.trim();
+    _changed();
+  }
+
+  void deletePlaylist(Playlist pl) {
+    playlists.remove(pl);
+    _changed();
+  }
+
+  bool addToPlaylist(Playlist pl, Track t) {
+    _remember(t);
+    if (pl.trackIds.contains(t.id)) return false;
+    pl.trackIds.add(t.id);
+    _changed();
+    return true;
+  }
+
+  void removeFromPlaylist(Playlist pl, String trackId) {
+    pl.trackIds.remove(trackId);
+    _changed();
+  }
+
+  void movePlaylistTrack(Playlist pl, int from, int to) {
+    final id = pl.trackIds.removeAt(from);
+    pl.trackIds.insert(to > from ? to - 1 : to, id);
+    _changed();
+  }
+}

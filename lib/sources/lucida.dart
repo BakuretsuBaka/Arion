@@ -20,6 +20,9 @@ class LucidaSource extends OnlineSource {
   @override
   String get description => 'lucida.to — opens the search in your browser';
   @override
+  bool get streamable => false;
+
+  @override
   IconData get icon => Icons.open_in_new_rounded;
 
   @override

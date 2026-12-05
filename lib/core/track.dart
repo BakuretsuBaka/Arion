@@ -29,6 +29,7 @@ class Track {
     this.trackNumber,
     this.addedAt,
     this.downloadExtension,
+    this.albumId,
   });
 
   final String id;
@@ -54,6 +55,74 @@ class Track {
 
   /// File extension to use when downloading (e.g. `m4a`, `mp3`).
   final String? downloadExtension;
+
+  /// Source-specific album id (e.g. Saavn album token) for "Go to album".
+  final String? albumId;
+
+  /// Key used to group songs of the same album across local + online.
+  String get albumKey => '${_norm(album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
+
+  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '').replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+  Track copyWith({String? uri, String? path, Uint8List? artBytes}) => Track(
+        id: id,
+        title: title,
+        origin: origin,
+        artist: artist,
+        album: album,
+        artUrl: artUrl,
+        artBytes: artBytes ?? this.artBytes,
+        duration: duration,
+        uri: uri ?? this.uri,
+        pageUrl: pageUrl,
+        path: path ?? this.path,
+        year: year,
+        trackNumber: trackNumber,
+        addedAt: addedAt,
+        downloadExtension: downloadExtension,
+        albumId: albumId,
+      );
+
+  Track withAddedAt(DateTime? at) => at == null
+      ? this
+      : Track(
+          id: id, title: title, origin: origin, artist: artist, album: album, artUrl: artUrl, artBytes: artBytes,
+          duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
+          addedAt: at, downloadExtension: downloadExtension, albumId: albumId);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'origin': origin.name,
+        'artist': artist,
+        'album': album,
+        if (artUrl != null) 'artUrl': artUrl,
+        if (duration != null) 'durationMs': duration!.inMilliseconds,
+        if (uri != null) 'uri': uri,
+        if (pageUrl != null) 'pageUrl': pageUrl,
+        if (path != null) 'path': path,
+        if (year != null) 'year': year,
+        if (trackNumber != null) 'trackNumber': trackNumber,
+        if (downloadExtension != null) 'ext': downloadExtension,
+        if (albumId != null) 'albumId': albumId,
+      };
+
+  factory Track.fromJson(Map<String, dynamic> j) => Track(
+        id: j['id'] as String,
+        title: j['title'] as String? ?? 'Unknown',
+        origin: TrackOrigin.values.asNameMap()[j['origin']] ?? TrackOrigin.local,
+        artist: j['artist'] as String? ?? 'Unknown artist',
+        album: j['album'] as String? ?? 'Unknown album',
+        artUrl: j['artUrl'] as String?,
+        duration: j['durationMs'] == null ? null : Duration(milliseconds: j['durationMs'] as int),
+        uri: j['uri'] as String?,
+        pageUrl: j['pageUrl'] as String?,
+        path: j['path'] as String?,
+        year: j['year'] as int?,
+        trackNumber: j['trackNumber'] as int?,
+        downloadExtension: j['ext'] as String?,
+        albumId: j['albumId'] as String?,
+      );
 
   bool get isLocal => origin == TrackOrigin.local;
   bool get isPlayable => uri != null;

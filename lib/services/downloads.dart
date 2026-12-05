@@ -23,6 +23,9 @@ class DownloadService extends ChangeNotifier {
   /// Called with the folder after each finished download (to refresh the library).
   VoidCallback? onCompleted;
 
+  /// Called with the track and the saved file path.
+  void Function(Track track, String path)? onDownloaded;
+
   DownloadJob? jobFor(Track t) => jobs[t.id];
 
   static String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
@@ -69,6 +72,7 @@ class DownloadService extends ChangeNotifier {
       job
         ..progress = 1
         ..path = file.path;
+      onDownloaded?.call(track, file.path);
       onCompleted?.call();
     } catch (e) {
       job.error = '$e';

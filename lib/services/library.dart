@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/track.dart';
+import 'user_library.dart';
 
 class Album {
   Album(this.name, this.artist, this.tracks);
@@ -14,34 +15,69 @@ class Album {
   final String artist;
   final List<Track> tracks;
   Uint8List? get artBytes => tracks.map((t) => t.artBytes).whereType<Uint8List>().firstOrNull;
+  String? get artUrl => tracks.map((t) => t.artUrl).whereType<String>().firstOrNull;
+
+  /// An online track carrying a source album id, used to fetch the full album.
+  Track? get onlineRef => tracks.where((t) => t.albumId != null).firstOrNull;
 }
 
 class Artist {
   Artist(this.name, this.tracks);
   final String name;
   final List<Track> tracks;
-  int get albumCount => tracks.map((t) => t.album).toSet().length;
+  int get albumCount => tracks.map((t) => t.albumKey).toSet().length;
   Uint8List? get artBytes => tracks.map((t) => t.artBytes).whereType<Uint8List>().firstOrNull;
+  String? get artUrl => tracks.map((t) => t.artUrl).whereType<String>().firstOrNull;
 }
 
 enum SongSort { title, artist, album, recentlyAdded, duration }
 
+/// Your library: local files merged with songs you saved from online sources.
 class LibraryService extends ChangeNotifier {
-  List<Track> _tracks = [];
+  LibraryService(this.user) {
+    user.addListener(_invalidate);
+  }
+
+  final UserLibrary user;
+  List<Track> _local = [];
+  List<Track>? _merged;
   bool scanning = false;
   String? error;
 
-  List<Track> get tracks => _tracks;
+  void _invalidate() {
+    _merged = null;
+    notifyListeners();
+  }
+
+  List<Track> get tracks => _merged ??= () {
+        final downloaded = user.downloadedPaths;
+        return [
+          for (final t in _local)
+            if (!downloaded.contains(t.path)) t,
+          for (final t in user.savedOnlineTracks) t.withAddedAt(user.likedAt(t)),
+        ];
+      }();
+
+  /// Looks up a track by id, preferring the live local copy (with artwork).
+  Track? byId(String id) {
+    for (final t in _local) {
+      if (t.id == id) return t;
+    }
+    final s = user.stored(id);
+    return s == null ? null : user.resolve(s);
+  }
+
+  List<Track> get liked => [for (final id in user.likedIds) ?byId(id)];
 
   List<Album> get albums {
     final map = <String, List<Track>>{};
-    for (final t in _tracks) {
-      map.putIfAbsent('${t.album}\u0000${t.artist}', () => []).add(t);
+    for (final t in tracks) {
+      map.putIfAbsent(t.albumKey, () => []).add(t);
     }
     final list = [
-      for (final e in map.entries)
-        Album(e.key.split('\u0000').first, e.key.split('\u0000').last,
-            e.value..sort((a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0))),
+      for (final e in map.values)
+        Album(e.first.album, e.first.artist.split(',').first.trim(),
+            e..sort((a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0))),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return list;
@@ -49,8 +85,10 @@ class LibraryService extends ChangeNotifier {
 
   List<Artist> get artists {
     final map = <String, List<Track>>{};
-    for (final t in _tracks) {
-      map.putIfAbsent(t.artist, () => []).add(t);
+    for (final t in tracks) {
+      for (final a in t.artist.split(',')) {
+        if (a.trim().isNotEmpty) map.putIfAbsent(a.trim(), () => []).add(t);
+      }
     }
     return [for (final e in map.entries) Artist(e.key, e.value)]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -58,7 +96,7 @@ class LibraryService extends ChangeNotifier {
 
   List<Track> sorted(SongSort sort, {bool reverse = false}) {
     int cmp(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
-    final list = [..._tracks];
+    final list = [...tracks];
     switch (sort) {
       case SongSort.title:
         list.sort((a, b) => cmp(a.title, b.title));
@@ -77,7 +115,7 @@ class LibraryService extends ChangeNotifier {
   List<Track> search(String q) {
     final s = q.toLowerCase().trim();
     if (s.isEmpty) return const [];
-    return _tracks
+    return tracks
         .where((t) =>
             t.title.toLowerCase().contains(s) || t.artist.toLowerCase().contains(s) || t.album.toLowerCase().contains(s))
         .toList();
@@ -99,7 +137,7 @@ class LibraryService extends ChangeNotifier {
     try {
       await ensurePermission();
       final raw = await Isolate.run(() => _scanFolders(folders));
-      _tracks = [
+      _local = [
         for (final r in raw)
           Track(
             id: 'local:${r.path}',
@@ -120,6 +158,7 @@ class LibraryService extends ChangeNotifier {
       error = '$e';
     } finally {
       scanning = false;
+      _merged = null;
       notifyListeners();
     }
   }

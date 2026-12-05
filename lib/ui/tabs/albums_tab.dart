@@ -20,8 +20,8 @@ class AlbumsTab extends StatelessWidget {
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final items = artists
-        ? [for (final a in lib.artists) (a.name, '${a.tracks.length} songs', a.tracks, a.artBytes)]
-        : [for (final a in lib.albums) (a.name, a.artist, a.tracks, a.artBytes)];
+        ? [for (final a in lib.artists) (a.name, '${a.tracks.length} songs', a.tracks, a.artBytes, a.artUrl)]
+        : [for (final a in lib.albums) (a.name, a.artist, a.tracks, a.artBytes, a.artUrl)];
 
     return GridView.builder(
       padding: const EdgeInsets.all(16),
@@ -29,17 +29,21 @@ class AlbumsTab extends StatelessWidget {
           maxCrossAxisExtent: 210, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.78),
       itemCount: items.length,
       itemBuilder: (context, i) {
-        final (name, sub, tracks, art) = items[i];
+        final (name, sub, tracks, art, url) = items[i];
         return InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => CollectionPage(title: name, subtitle: sub, tracks: tracks, artBytes: art)),
+            MaterialPageRoute(
+                builder: (_) => CollectionPage(
+                    title: name, subtitle: sub, tracks: tracks, artBytes: art, artUrl: url, isAlbum: !artists,
+                    icon: artists ? Icons.person_rounded : Icons.album_rounded)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(children: [
               Artwork(
                 bytes: art,
+                url: url,
                 radius: artists ? 200 : 20,
                 icon: artists ? Icons.person_rounded : Icons.album_rounded,
               ),

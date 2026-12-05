@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/track.dart';
+import '../../services/downloads.dart';
+import '../../services/library.dart';
+import '../../services/player.dart';
+import '../../services/settings.dart';
+import '../../services/user_library.dart';
+import '../../sources/saavn.dart';
+import '../../sources/source.dart';
+import '../collection_page.dart';
+import 'artwork.dart';
+
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+}
+
+class LikeButton extends StatelessWidget {
+  const LikeButton({super.key, required this.track, this.size});
+  final Track track;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<UserLibrary>();
+    final liked = user.isLiked(track);
+    return IconButton(
+      tooltip: liked ? 'Remove from Liked Songs' : 'Save to Liked Songs',
+      iconSize: size,
+      icon: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+        child: Icon(
+          liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          key: ValueKey(liked),
+          color: liked ? Theme.of(context).colorScheme.primary : null,
+        ),
+      ),
+      onPressed: () {
+        user.toggleLike(track);
+        toast(context, liked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
+      },
+    );
+  }
+}
+
+Future<String?> askName(BuildContext context, {String title = 'New playlist', String initial = ''}) {
+  final c = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Playlist name'),
+        onSubmitted: (v) => Navigator.pop(ctx, v),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
+  final user = context.read<UserLibrary>();
+  final messenger = ScaffoldMessenger.of(context);
+  await showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+        child: ListView(shrinkWrap: true, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text('Add to playlist', style: Theme.of(ctx).textTheme.titleLarge),
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.add_rounded)),
+            title: const Text('New playlist'),
+            onTap: () async {
+              final name = await askName(ctx);
+              if (name == null || name.trim().isEmpty) return;
+              user.createPlaylist(name, tracks: tracks);
+              if (ctx.mounted) Navigator.pop(ctx);
+              messenger.showSnackBar(SnackBar(content: Text('Created “${name.trim()}”'), behavior: SnackBarBehavior.floating));
+            },
+          ),
+          ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.favorite_rounded)),
+            title: const Text('Liked Songs'),
+            onTap: () {
+              user.likeAll(tracks);
+              Navigator.pop(ctx);
+              messenger.showSnackBar(const SnackBar(content: Text('Added to Liked Songs'), behavior: SnackBarBehavior.floating));
+            },
+          ),
+          for (final pl in user.playlists.reversed)
+            ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.queue_music_rounded)),
+              title: Text(pl.name),
+              subtitle: Text('${pl.trackIds.length} songs'),
+              onTap: () {
+                var added = 0;
+                for (final t in tracks) {
+                  if (user.addToPlaylist(pl, t)) added++;
+                }
+                Navigator.pop(ctx);
+                messenger.showSnackBar(SnackBar(
+                  content: Text(added == 0 ? 'Already in “${pl.name}”' : 'Added to “${pl.name}”'),
+                  behavior: SnackBarBehavior.floating,
+                ));
+              },
+            ),
+        ]),
+      ),
+    ),
+  );
+}
+
+/// Opens the album a track belongs to: your library's version merged with the
+/// full album from its source when available.
+void openAlbumOf(BuildContext context, Track t) {
+  final lib = context.read<LibraryService>();
+  final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
+  final saavn = context.read<List<OnlineSource>>().whereType<SaavnSource>().firstOrNull;
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => CollectionPage(
+        title: t.album,
+        subtitle: t.artist,
+        artBytes: local?.artBytes ?? t.artBytes,
+        artUrl: local?.artUrl ?? t.artUrl,
+        tracks: t.origin == TrackOrigin.saavn && t.albumId != null && saavn != null ? null : (local?.tracks ?? [t]),
+        loader: t.origin == TrackOrigin.saavn && t.albumId != null && saavn != null ? () => saavn.album(t.albumId!) : null,
+        isAlbum: true,
+      ),
+    ),
+  );
+}
+
+Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist}) async {
+  final player = context.read<PlayerService>();
+  final user = context.read<UserLibrary>();
+  final liked = user.isLiked(track);
+  final downloaded = user.downloadedPath(track) != null;
+  await showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) {
+      void go(VoidCallback f) {
+        Navigator.pop(ctx);
+        f();
+      }
+
+      return SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: Artwork(bytes: track.artBytes, url: track.artUrl, size: 52, radius: 10),
+              title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            const Divider(),
+            if (track.isPlayable)
+              ListTile(
+                leading: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                title: Text(liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'),
+                onTap: () => go(() {
+                  user.toggleLike(track);
+                  toast(context, liked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
+                }),
+              ),
+            if (track.isPlayable)
+              ListTile(
+                leading: const Icon(Icons.playlist_add_rounded),
+                title: const Text('Add to playlist'),
+                onTap: () => go(() => showAddToPlaylist(context, [track])),
+              ),
+            if (playlist != null)
+              ListTile(
+                leading: const Icon(Icons.playlist_remove_rounded),
+                title: Text('Remove from “${playlist.name}”'),
+                onTap: () => go(() => user.removeFromPlaylist(playlist, track.id)),
+              ),
+            if (track.isPlayable)
+              ListTile(
+                leading: const Icon(Icons.queue_play_next_rounded),
+                title: const Text('Play next'),
+                onTap: () => go(() {
+                  player.addToQueue(user.resolve(track), next: true);
+                  toast(context, '“${track.title}” plays next');
+                }),
+              ),
+            if (track.isPlayable)
+              ListTile(
+                leading: const Icon(Icons.add_to_queue_rounded),
+                title: const Text('Add to queue'),
+                onTap: () => go(() {
+                  player.addToQueue(user.resolve(track));
+                  toast(context, 'Added to queue');
+                }),
+              ),
+            if (track.isDownloadable && !downloaded)
+              ListTile(
+                leading: const Icon(Icons.download_rounded),
+                title: const Text('Download'),
+                onTap: () => go(() {
+                  context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
+                  toast(context, 'Downloading “${track.title}”…');
+                }),
+              ),
+            if (track.album != 'Unknown album')
+              ListTile(
+                leading: const Icon(Icons.album_rounded),
+                title: const Text('Go to album'),
+                onTap: () => go(() => openAlbumOf(context, track)),
+              ),
+            if (track.pageUrl != null && !track.isPlayable)
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded),
+                title: Text('Open on ${track.origin.label}'),
+                onTap: () => go(() => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
+              ),
+          ]),
+        ),
+      );
+    },
+  );
+}

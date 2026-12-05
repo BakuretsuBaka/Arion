@@ -18,8 +18,14 @@ class ArchiveSource extends OnlineSource {
 
   static String _str(Object? v) => v is List ? v.join(', ') : (v?.toString() ?? '');
 
+  /// Archive items are collections; songs come from expanding the top items.
   @override
-  Future<List<OnlineResult>> search(String query) async {
+  Future<List<OnlineResult>> searchAlbums(String query) => _items(query);
+
+  @override
+  Future<List<OnlineResult>> search(String query) => _items(query);
+
+  Future<List<OnlineResult>> _items(String query) async {
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
       'q': '($query) AND mediatype:(audio)',
       'fl[]': ['identifier', 'title', 'creator', 'year'],
@@ -95,6 +101,7 @@ class ArchiveSource extends OnlineSource {
           pageUrl: 'https://archive.org/details/$id',
           trackNumber: int.tryParse(_str(f['track']).split('/').first),
           downloadExtension: 'mp3',
+          albumId: id,
         ),
     ];
   }

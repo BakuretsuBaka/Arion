@@ -72,7 +72,7 @@ class ForYouTab extends StatelessWidget {
                 child: SizedBox(
                   width: 280,
                   child: Stack(fit: StackFit.expand, children: [
-                    Artwork(bytes: t.artBytes, radius: 20),
+                    Artwork(bytes: t.artBytes, url: t.artUrl, radius: 20),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
@@ -112,10 +112,15 @@ class ForYouTab extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => CollectionPage(
-                      title: albums[i].name, subtitle: albums[i].artist, tracks: albums[i].tracks, artBytes: albums[i].artBytes),
+                      title: albums[i].name,
+                      subtitle: albums[i].artist,
+                      tracks: albums[i].tracks,
+                      artBytes: albums[i].artBytes,
+                      artUrl: albums[i].artUrl,
+                      isAlbum: true),
                 ),
               ),
-              child: Artwork(bytes: albums[i].artBytes, radius: 16, icon: Icons.album_rounded),
+              child: Artwork(bytes: albums[i].artBytes, url: albums[i].artUrl, radius: 16, icon: Icons.album_rounded),
             ),
           ),
         ),
@@ -136,13 +141,15 @@ class ForYouTab extends StatelessWidget {
                       title: artists[i].name,
                       subtitle: '${artists[i].albumCount} albums',
                       tracks: artists[i].tracks,
-                      artBytes: artists[i].artBytes),
+                      artBytes: artists[i].artBytes,
+                      artUrl: artists[i].artUrl,
+                      icon: Icons.person_rounded),
                 ),
               ),
               child: SizedBox(
                 width: 96,
                 child: Column(children: [
-                  Artwork(bytes: artists[i].artBytes, size: 96, radius: 48, icon: Icons.person_rounded),
+                  Artwork(bytes: artists[i].artBytes, url: artists[i].artUrl, size: 96, radius: 48, icon: Icons.person_rounded),
                   const SizedBox(height: 6),
                   Text(artists[i].name,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),

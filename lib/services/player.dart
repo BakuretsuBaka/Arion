@@ -5,11 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/track.dart';
+import 'user_library.dart' show UserLibrary;
 
 enum LoopMode { off, all, one }
 
 class PlayerService extends ChangeNotifier {
-  PlayerService() {
+  PlayerService(this.user) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
         playing = v;
@@ -43,6 +44,8 @@ class PlayerService extends ChangeNotifier {
     ]);
   }
 
+  /// Used to play downloaded copies instead of streaming.
+  final UserLibrary user;
   final Player _player = Player(configuration: const PlayerConfiguration(title: 'Arion'));
   final List<StreamSubscription> _subs = [];
 
@@ -64,6 +67,7 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> playQueue(List<Track> tracks, {int start = 0, bool shuffled = false}) async {
     if (tracks.isEmpty) return;
+    tracks = tracks.map(user.resolve).toList();
     final first = tracks[start.clamp(0, tracks.length - 1)];
     final playable = tracks.where((t) => t.isPlayable).toList();
     if (playable.isEmpty) return;
@@ -79,6 +83,7 @@ class PlayerService extends ChangeNotifier {
   Future<void> playOne(Track t) => playQueue([t]);
 
   Future<void> addToQueue(Track t, {bool next = false}) async {
+    t = user.resolve(t);
     if (!t.isPlayable) return;
     if (_order.isEmpty) return playOne(t);
     if (next) {

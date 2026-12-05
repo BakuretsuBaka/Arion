@@ -5,7 +5,7 @@ import '../core/track.dart';
 import '../services/player.dart';
 import 'queue_page.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_tile.dart';
+import 'widgets/track_actions.dart';
 
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
@@ -70,7 +70,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ],
               ),
             ),
-            TrackMenuButton(track: t),
+            LikeButton(track: t, size: 28),
+            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t)),
           ],
         ),
         const SizedBox(height: 20),

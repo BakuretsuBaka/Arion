@@ -35,6 +35,12 @@ abstract class OnlineSource {
 
   Future<List<OnlineResult>> search(String query);
 
+  /// Album / collection search. Defaults to none.
+  Future<List<OnlineResult>> searchAlbums(String query) async => const [];
+
+  /// Whether results play inside Arion (vs. opening the source's website).
+  bool get streamable => true;
+
   /// Expand a [ResultKind.collection] result into playable tracks.
   Future<List<Track>> expand(OnlineResult result) async => const [];
 }

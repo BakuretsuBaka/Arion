@@ -16,6 +16,9 @@ class MusifySource extends OnlineSource {
   @override
   String get description => 'musify.club — opens tracks on the site (sign-in required to play)';
   @override
+  bool get streamable => false;
+
+  @override
   IconData get icon => Icons.library_music_rounded;
 
   @override

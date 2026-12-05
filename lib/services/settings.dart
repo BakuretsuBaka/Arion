@@ -42,6 +42,14 @@ class SettingsService extends ChangeNotifier {
   bool get autoUpdate => _prefs.getBool('autoUpdate') ?? true;
   set autoUpdate(bool v) => _set(() => _prefs.setBool('autoUpdate', v));
 
+  List<String> get recentSearches => _prefs.getStringList('recentSearches') ?? const [];
+  void addRecentSearch(String q) {
+    final list = [q, ...recentSearches.where((s) => s.toLowerCase() != q.toLowerCase())].take(12).toList();
+    _set(() => _prefs.setStringList('recentSearches', list));
+  }
+
+  void clearRecentSearches() => _set(() => _prefs.remove('recentSearches'));
+
   void _set(Future<bool> Function() f) {
     f();
     notifyListeners();

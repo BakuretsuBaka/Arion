@@ -8,6 +8,7 @@ import 'services/library.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
+import 'services/user_library.dart';
 import 'sources/archive.dart';
 import 'sources/lucida.dart';
 import 'sources/musify.dart';
@@ -19,11 +20,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   final settings = SettingsService(await SharedPreferences.getInstance());
-  final library = LibraryService();
+  final user = await UserLibrary.load();
+  final library = LibraryService(user);
   final downloads = DownloadService();
   final updater = UpdateService();
   final saavn = SaavnSource(quality: settings.saavnQuality);
   settings.addListener(() => saavn.quality = settings.saavnQuality);
+  downloads.onDownloaded = user.markDownloaded;
   downloads.onCompleted = () {
     final folders = settings.libraryFolders;
     final dl = settings.downloadFolder;
@@ -35,18 +38,19 @@ Future<void> main() async {
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: settings),
+      ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
+      Provider<List<OnlineSource>>.value(value: [saavn, ArchiveSource(), MusifySource(), LucidaSource()]),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: updater),
-      ChangeNotifierProvider(create: (_) => PlayerService()),
+      ChangeNotifierProvider(create: (_) => PlayerService(user)),
     ],
-    child: ArionApp(sources: [saavn, ArchiveSource(), MusifySource(), LucidaSource()]),
+    child: const ArionApp(),
   ));
 }
 
 class ArionApp extends StatelessWidget {
-  const ArionApp({super.key, required this.sources});
-  final List<OnlineSource> sources;
+  const ArionApp({super.key});
 
   ThemeData _theme(Color seed, Brightness b, bool pureBlack) {
     var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b);
@@ -77,7 +81,7 @@ class ArionApp extends StatelessWidget {
       themeMode: s.themeMode,
       theme: _theme(s.accent, Brightness.light, false),
       darkTheme: _theme(s.accent, Brightness.dark, s.pureBlack),
-      home: HomePage(sources: sources),
+      home: const HomePage(),
     );
   }
 }

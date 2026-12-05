@@ -5,19 +5,16 @@ import '../services/library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
-import '../sources/source.dart';
 import 'settings_page.dart';
-import 'tabs/albums_tab.dart';
 import 'tabs/for_you_tab.dart';
-import 'tabs/online_tab.dart';
-import 'tabs/songs_tab.dart';
+import 'tabs/library_tab.dart';
+import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_tile.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.sources});
-  final List<OnlineSource> sources;
+  const HomePage({super.key});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -40,14 +37,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   static const _destinations = [
-    (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'For you'),
-    (Icons.music_note_outlined, Icons.music_note_rounded, 'Songs'),
-    (Icons.album_outlined, Icons.album_rounded, 'Albums'),
-    (Icons.person_outline_rounded, Icons.person_rounded, 'Artists'),
-    (Icons.travel_explore_outlined, Icons.travel_explore_rounded, 'Online'),
+    (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.search_rounded, Icons.manage_search_rounded, 'Search'),
+    (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
   ];
 
-  void _goOnline() => setState(() => _tab = 4);
+  void _goOnline() => setState(() => _tab = 1);
 
   @override
   Widget build(BuildContext context) {
@@ -57,10 +52,8 @@ class _HomePageState extends State<HomePage> {
 
     final body = IndexedStack(index: _tab, children: [
       ForYouTab(onGoOnline: _goOnline),
-      SongsTab(onGoOnline: _goOnline),
-      AlbumsTab(onGoOnline: _goOnline),
-      AlbumsTab(onGoOnline: _goOnline, artists: true),
-      OnlineTab(sources: widget.sources),
+      const SearchTab(),
+      LibraryTab(onGoSearch: _goOnline),
     ]);
 
     final appBar = AppBar(

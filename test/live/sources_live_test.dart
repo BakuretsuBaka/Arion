@@ -21,6 +21,17 @@ void main() {
     print('saavn: ${r.length} • ${r.first.title} — ${r.first.subtitle}');
   });
 
+  test('saavn album search + full album', () async {
+    final src = SaavnSource();
+    final albums = await src.searchAlbums('evolve imagine dragons');
+    expect(albums, isNotEmpty);
+    final tracks = await src.expand(albums.first);
+    expect(tracks.length, greaterThan(5));
+    expect(tracks.every((t) => t.album == tracks.first.album && t.albumId != null), isTrue);
+    // ignore: avoid_print
+    print('saavn album: ${albums.first.title} -> ${tracks.length} tracks');
+  });
+
   test('archive search + expand', () async {
     final src = ArchiveSource();
     final r = await src.search('jazz');
