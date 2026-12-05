@@ -36,23 +36,10 @@ class SoundCloudSource extends OnlineSource {
       final secs = (e['duration'] as num?)?.toDouble();
       // Skip 30-second previews of tracks that are only streamable with Go+.
       if (secs != null && secs > 29 && secs < 31) continue;
-      final title = (e['title'] as String?) ?? 'Untitled';
-      final artist = (e['uploader'] as String?) ?? 'Unknown artist';
-      final t = Track(
-        id: 'sc:${e['id']}',
-        title: title,
-        artist: artist,
-        album: title,
-        origin: TrackOrigin.soundcloud,
-        artUrl: _art(e),
-        duration: secs == null ? null : Duration(milliseconds: (secs * 1000).round()),
-        uri: 'ytdlp:$page',
-        pageUrl: page,
-        downloadExtension: 'm4a',
-      );
+      final t = _track(e, page);
       results.add(OnlineResult(
-        title: title,
-        subtitle: artist,
+        title: t.title,
+        subtitle: t.artist,
         kind: ResultKind.track,
         artUrl: t.artUrl,
         duration: t.duration,
@@ -61,5 +48,28 @@ class SoundCloudSource extends OnlineSource {
       ));
     }
     return results;
+  }
+
+  Track _track(Map<String, dynamic> e, String page) {
+    final secs = (e['duration'] as num?)?.toDouble();
+    final title = (e['title'] as String?) ?? 'Untitled';
+    return Track(
+      id: 'sc:${e['id']}',
+      title: title,
+      artist: (e['uploader'] as String?) ?? 'Unknown artist',
+      album: title,
+      origin: TrackOrigin.soundcloud,
+      artUrl: _art(e),
+      duration: secs == null ? null : Duration(milliseconds: (secs * 1000).round()),
+      uri: 'ytdlp:$page',
+      pageUrl: page,
+      downloadExtension: 'm4a',
+    );
+  }
+
+  /// A track from its soundcloud.com link.
+  Future<Track> fromLink(String url) async {
+    final e = await ytdlp.info(url);
+    return _track(e, (e['webpage_url'] as String?) ?? url);
   }
 }

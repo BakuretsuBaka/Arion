@@ -1,8 +1,13 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/library.dart';
+import '../services/links.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
@@ -14,7 +19,7 @@ import 'tabs/library_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
-import 'widgets/track_actions.dart' show askName;
+import 'widgets/track_actions.dart' show askName, toast;
 import 'widgets/track_tile.dart';
 
 class HomePage extends StatefulWidget {
@@ -36,10 +41,23 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    // Android: music links Arion is allowed to open (App info → Open by
+    // default → Supported links), including the one that launched it.
+    if (Platform.isAndroid) {
+      _links = AppLinks().uriLinkStream.listen((uri) {
+        if (!mounted) return;
+        openMusicLink(context, uri.toString()).then((ok) {
+          if (!ok && mounted) toast(context, 'Arion can’t open this kind of link');
+        });
+      });
+    }
   }
+
+  StreamSubscription<Uri>? _links;
 
   @override
   void dispose() {
+    _links?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }

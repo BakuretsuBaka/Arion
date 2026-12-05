@@ -183,6 +183,22 @@ class YouTubeMusicSource extends OnlineSource {
     return null;
   }
 
+  /// One song by its video id (music.youtube.com/watch?v=…).
+  Future<Track?> song(String videoId) async {
+    final json = await _post('player', {'videoId': videoId});
+    final d = (json['videoDetails'] as Map?)?.cast<String, dynamic>();
+    if (d == null) return null;
+    final thumbs = (d['thumbnail']?['thumbnails'] as List?) ?? const [];
+    final secs = int.tryParse('${d['lengthSeconds'] ?? ''}');
+    return track(
+      videoId: videoId,
+      title: '${d['title'] ?? 'Untitled'}',
+      artist: '${d['author'] ?? 'Unknown artist'}'.replaceFirst(RegExp(r' - Topic$'), ''),
+      art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
+      duration: secs == null ? null : Duration(seconds: secs),
+    );
+  }
+
   /// The tracks of an album (browse id `MPREb_…`).
   Future<List<Track>> album(String browseId) async {
     final json = await _post('browse', {'browseId': browseId});

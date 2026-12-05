@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../sources/archive.dart';
+import '../sources/khinsider.dart';
+import '../sources/saavn.dart';
+import '../sources/soundcloud.dart';
+import '../sources/source.dart';
+import '../sources/youtube_music.dart';
+import '../ui/collection_page.dart';
+import '../ui/now_playing.dart';
+import '../ui/widgets/track_actions.dart' show toast;
+import 'player.dart';
+
+enum LinkKind { song, album, playlist }
+
+/// What a music link points at: [source] id, kind and the source's own id.
+class MusicLink {
+  const MusicLink(this.source, this.kind, this.id);
+  final String source;
+  final LinkKind kind;
+  final String id;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MusicLink && other.source == source && other.kind == kind && other.id == id;
+  @override
+  int get hashCode => Object.hash(source, kind, id);
+  @override
+  String toString() => 'MusicLink($source, ${kind.name}, $id)';
+
+  /// Parses links Arion can open; null for anything else.
+  static MusicLink? parse(String text) {
+    final uri = Uri.tryParse(text.trim());
+    if (uri == null || !uri.hasScheme || !uri.scheme.startsWith('http')) return null;
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
+    final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+
+    switch (host) {
+      case 'music.youtube.com':
+      case 'youtube.com':
+        final v = uri.queryParameters['v'];
+        if (seg.firstOrNull == 'watch' && v != null && v.isNotEmpty) return MusicLink('youtube', LinkKind.song, v);
+        final list = uri.queryParameters['list'];
+        if (seg.firstOrNull == 'playlist' && list != null && list.isNotEmpty) {
+          return MusicLink('youtube', LinkKind.playlist, 'VL$list');
+        }
+        if (seg.length == 2 && seg[0] == 'browse') {
+          if (seg[1].startsWith('MPRE')) return MusicLink('youtube', LinkKind.album, seg[1]);
+          if (seg[1].startsWith('VL')) return MusicLink('youtube', LinkKind.playlist, seg[1]);
+        }
+        return null;
+      case 'youtu.be':
+        return seg.length == 1 ? MusicLink('youtube', LinkKind.song, seg[0]) : null;
+
+      case 'soundcloud.com':
+      case 'on.soundcloud.com':
+        // soundcloud.com/<artist>/<track>; sets (playlists), likes etc. aren't songs.
+        const notSongs = {'sets', 'likes', 'tracks', 'albums', 'reposts', 'followers', 'following', 'popular-tracks'};
+        if (host == 'on.soundcloud.com' && seg.length == 1) return MusicLink('soundcloud', LinkKind.song, uri.toString());
+        if (seg.length == 2 && !notSongs.contains(seg[1]) && seg[0] != 'discover' && seg[0] != 'search') {
+          return MusicLink('soundcloud', LinkKind.song, 'https://soundcloud.com/${seg[0]}/${seg[1]}');
+        }
+        return null;
+
+      case 'jiosaavn.com':
+        if (seg.length < 2) return null;
+        final token = seg.last;
+        return switch (seg.first) {
+          'song' => MusicLink('saavn', LinkKind.song, token),
+          'album' => MusicLink('saavn', LinkKind.album, token),
+          'featured' || 's' => MusicLink('saavn', LinkKind.playlist, token),
+          _ => null,
+        };
+
+      case 'archive.org':
+        return seg.length >= 2 && seg[0] == 'details' ? MusicLink('archive', LinkKind.album, seg[1]) : null;
+
+      case 'downloads.khinsider.com':
+        return seg.length >= 3 && seg[0] == 'game-soundtracks' && seg[1] == 'album'
+            ? MusicLink('khinsider', LinkKind.album, 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}')
+            : null;
+    }
+    return null;
+  }
+}
+
+/// Opens a music link: songs start playing, albums and playlists open
+/// their page. Returns false if Arion can't open it.
+Future<bool> openMusicLink(BuildContext context, String text) async {
+  final link = MusicLink.parse(text);
+  if (link == null) return false;
+  final sources = context.read<List<OnlineSource>>();
+  T? src<T>() => sources.whereType<T>().firstOrNull;
+  final player = context.read<PlayerService>();
+  final navigator = Navigator.of(context);
+  toast(context, 'Opening link…');
+
+  try {
+    if (link.kind == LinkKind.song) {
+      final Track? t = switch (link.source) {
+        'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
+        'saavn' => await src<SaavnSource>()?.song(link.id),
+        'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
+        _ => null,
+      };
+      if (t == null) throw Exception('That song wasn’t found');
+      await player.playQueue([t], from: t.artist);
+      if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      navigator.push(NowPlayingPage.route());
+      return true;
+    }
+
+    final List<Track> tracks = switch (link.source) {
+      'youtube' => await (link.kind == LinkKind.album
+              ? src<YouTubeMusicSource>()?.album(link.id)
+              : src<YouTubeMusicSource>()?.playlist(link.id)) ??
+          const [],
+      'saavn' => await (link.kind == LinkKind.album
+              ? src<SaavnSource>()?.album(link.id)
+              : src<SaavnSource>()?.playlist(link.id)) ??
+          const [],
+      'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
+                title: link.id,
+                subtitle: '',
+                kind: ResultKind.collection,
+                collectionId: link.id,
+              )) ??
+          const [],
+      'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
+      _ => const [],
+    };
+    if (tracks.isEmpty) throw Exception('Nothing playable there');
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final first = tracks.first;
+    final album = link.kind == LinkKind.album;
+    navigator.push(MaterialPageRoute(
+      builder: (_) => CollectionPage(
+        title: album ? first.album : 'Playlist',
+        subtitle: album ? first.artist : songCount(tracks.length),
+        tracks: tracks,
+        artUrl: first.artUrl,
+        isAlbum: album,
+        icon: album ? Icons.album_rounded : Icons.queue_music_rounded,
+      ),
+    ));
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      toast(context, 'Couldn’t open link: ${'$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '')}');
+    }
+    return true;
+  }
+}

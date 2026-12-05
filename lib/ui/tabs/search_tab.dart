@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
 import '../../services/library.dart';
+import '../../services/links.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
@@ -362,7 +363,14 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
               ),
           ],
           onChanged: _onChanged,
-          onSubmitted: (v) => _run(v, remember: true),
+          onSubmitted: (v) async {
+            // A pasted music link opens directly, like Spotify.
+            if (MusicLink.parse(v) != null) {
+              await openMusicLink(context, v);
+              return;
+            }
+            _run(v, remember: true);
+          },
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
         ),

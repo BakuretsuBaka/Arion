@@ -185,6 +185,12 @@ class YtDlp extends ChangeNotifier {
     return path;
   }
 
+  /// Title, uploader, duration… of one page (no download).
+  Future<Map<String, dynamic>> info(String url) async {
+    final out = await run(['-q', '--no-warnings', '--no-playlist', '--skip-download', '-J', url]);
+    return jsonDecode(out) as Map<String, dynamic>;
+  }
+
   /// Runs a flat search such as `scsearch20:query` and returns the entries.
   Future<List<Map<String, dynamic>>> flatSearch(String query) async {
     final out = await run(['-q', '--no-warnings', '--flat-playlist', '-J', query]);

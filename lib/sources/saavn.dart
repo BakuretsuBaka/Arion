@@ -203,6 +203,9 @@ class SaavnSource extends OnlineSource {
     return shelves;
   }
 
+  /// One song by its token (the last part of a jiosaavn.com/song/… link).
+  Future<Track?> song(String token) async => _song(await _get('song?token=${Uri.encodeQueryComponent(token)}'));
+
   Future<List<Track>> playlist(String token) async {
     final j = await _get('playlist?token=${Uri.encodeQueryComponent(token)}');
     final songs = ((j['list'] ?? j['songs']) as List? ?? const []).cast<Map<String, dynamic>>();
