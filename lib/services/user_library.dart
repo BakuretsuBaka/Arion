@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/track.dart';
 
 class Playlist {
-  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description})
+  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description, this.savedFrom})
       : trackIds = trackIds ?? [];
   final String id;
   String name;
@@ -18,11 +18,14 @@ class Playlist {
 
   /// Optional text shown under the name, like Spotify's playlist description.
   String? description;
+
+  /// For a saved online playlist: the playlist it was saved from (its link).
+  final String? savedFrom;
   final DateTime created;
   final List<String> trackIds;
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description};
+      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description, 'savedFrom': ?savedFrom};
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
         id: j['id'] as String,
@@ -31,6 +34,7 @@ class Playlist {
         trackIds: (j['tracks'] as List).cast<String>(),
         cover: j['cover'] as String?,
         description: j['description'] as String?,
+        savedFrom: j['savedFrom'] as String?,
       );
 }
 
@@ -188,6 +192,7 @@ class UserLibrary extends ChangeNotifier {
         created: incoming.created,
         trackIds: ids,
         description: incoming.description,
+        savedFrom: incoming.savedFrom,
       );
       playlists.add(pl);
       added++;
@@ -334,8 +339,12 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- playlists ----
-  Playlist createPlaylist(String name, {Iterable<Track> tracks = const []}) {
-    final pl = Playlist(id: 'pl_${DateTime.now().microsecondsSinceEpoch}', name: name.trim(), created: DateTime.now());
+  /// Your saved copy of the online playlist [key], if any.
+  Playlist? savedPlaylist(String key) => playlists.where((p) => p.savedFrom == key).firstOrNull;
+
+  Playlist createPlaylist(String name, {Iterable<Track> tracks = const [], String? savedFrom}) {
+    final pl = Playlist(
+        id: 'pl_${DateTime.now().microsecondsSinceEpoch}', name: name.trim(), created: DateTime.now(), savedFrom: savedFrom);
     playlists.add(pl);
     for (final t in tracks) {
       _remember(t);

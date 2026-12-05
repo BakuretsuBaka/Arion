@@ -10,7 +10,7 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../services/sharing.dart';
 import '../sources/source.dart';
-import 'playlist_page.dart';
+import 'playlist_actions.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart';
@@ -32,14 +32,15 @@ class CollectionPage extends StatefulWidget {
     this.isLikedSongs = false,
     this.artistName,
     this.pageUrl,
-    this.isOnlinePlaylist = false,
+    this.playlistKey,
   });
 
   /// The collection's page on its site; shared as is (not as an Arion link).
   final String? pageUrl;
 
-  /// A playlist from an online source: can be saved as one of your playlists.
-  final bool isOnlinePlaylist;
+  /// Set for a playlist from an online source: the heart saves it as one of
+  /// your playlists (like Spotify) instead of liking every song.
+  final String? playlistKey;
 
   /// Set for an artist page: the header shows the artist's photo.
   final String? artistName;
@@ -64,19 +65,15 @@ class CollectionPage extends StatefulWidget {
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
 
-  /// The playlist this page was saved as (tapping again opens it).
-  Playlist? _saved;
-
-  void _saveAsPlaylist(List<Track> tracks) {
+  Future<void> _toggleSavedPlaylist(List<Track> tracks) async {
     final user = context.read<UserLibrary>();
-    final saved = _saved;
-    if (saved != null && user.playlists.contains(saved)) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: saved)));
+    final saved = user.savedPlaylist(widget.playlistKey!);
+    if (saved != null) {
+      await confirmDeletePlaylist(context, saved);
       return;
     }
-    final pl = user.createPlaylist(widget.title, tracks: tracks);
+    final pl = user.createPlaylist(widget.title, tracks: tracks, savedFrom: widget.playlistKey);
     if (widget.subtitle.isNotEmpty) user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
-    setState(() => _saved = pl);
     toast(context, 'Saved “${pl.name}” to your playlists');
   }
 
@@ -171,7 +168,17 @@ class _CollectionPageState extends State<CollectionPage> {
             child: Row(children: [
               Expanded(
                 child: Wrap(spacing: 0, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (playable.isNotEmpty && !widget.isLikedSongs)
+                  if (widget.playlistKey != null && playable.isNotEmpty)
+                    Builder(builder: (context) {
+                      final saved = user.savedPlaylist(widget.playlistKey!) != null;
+                      return IconButton(
+                        tooltip: saved ? 'Remove from your playlists' : 'Save to your playlists',
+                        icon: Icon(saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                            color: saved ? scheme.primary : null),
+                        onPressed: () => _toggleSavedPlaylist(playable),
+                      );
+                    })
+                  else if (playable.isNotEmpty && !widget.isLikedSongs)
                     IconButton(
                       tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
                       icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -185,16 +192,6 @@ class _CollectionPageState extends State<CollectionPage> {
                           toast(context, 'Saved ${playable.length} songs to your library');
                         }
                       },
-                    ),
-                  if (widget.isOnlinePlaylist && playable.isNotEmpty)
-                    IconButton(
-                      tooltip: _saved != null && user.playlists.contains(_saved)
-                          ? 'Saved to your playlists'
-                          : 'Save as your playlist',
-                      icon: _saved != null && user.playlists.contains(_saved)
-                          ? Icon(Icons.check_circle_rounded, color: scheme.primary)
-                          : const Icon(Icons.add_circle_outline_rounded),
-                      onPressed: () => _saveAsPlaylist(playable),
                     ),
                   if (playable.isNotEmpty)
                     IconButton(
