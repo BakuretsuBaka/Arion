@@ -43,6 +43,11 @@ class SettingsService extends ChangeNotifier {
   String get saavnHost => _prefs.getString('saavnHost') ?? '';
   set saavnHost(String v) => _set(() => _prefs.setString('saavnHost', v.trim().replaceFirst(RegExp(r'/+$'), '')));
 
+  /// Optional name shown on playlists you share ("Name shared a playlist").
+  /// Only stored here; not an account.
+  String get shareName => _prefs.getString('shareName') ?? '';
+  set shareName(String v) => _set(() => _prefs.setString('shareName', v.trim()));
+
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? true;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
@@ -96,7 +101,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'accent', 'autoUpdate', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
-    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'skipUnplayable',
+    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
     'startTab', 'themeMode',
   };
 

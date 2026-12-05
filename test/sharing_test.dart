@@ -25,6 +25,8 @@ void main() {
     // ignore: avoid_print
     print('30 songs -> ${link.length} characters');
     final back = PlaylistCode.decode('“Gym” on Arion: $link')!;
+    expect(back.by, isNull);
+    expect(PlaylistCode.decode(PlaylistCode.encode('Gym', tracks, by: ' Flo '))!.by, 'Flo');
     expect(back.name, 'Gym');
     expect(back.description, 'loud');
     expect(back.tracks.length, 30);

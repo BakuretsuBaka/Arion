@@ -238,6 +238,16 @@ class SettingsPage extends StatelessWidget {
           );
         }),
 
+        header('Sharing'),
+        ListTile(
+          leading: const Icon(Icons.badge_outlined),
+          title: const Text('Your name'),
+          subtitle: Text(s.shareName.isEmpty
+              ? 'Not set. Shared playlists say “Shared playlist”'
+              : 'Shared playlists say “${s.shareName} shared a playlist”'),
+          onTap: () => _editShareName(context, s),
+        ),
+
         header('Backup'),
         ListTile(
           leading: const Icon(Icons.upload_file_rounded),
@@ -354,6 +364,33 @@ class SettingsPage extends StatelessWidget {
         actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
       ),
     );
+  }
+
+  Future<void> _editShareName(BuildContext context, SettingsService s) async {
+    final controller = TextEditingController(text: s.shareName);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your name'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only '
+              'kept on this device and put into the links you share, not an account. Leave empty to share without a name.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 40,
+            decoration: const InputDecoration(hintText: 'Name', border: OutlineInputBorder()),
+            onSubmitted: (v) => Navigator.pop(context, v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (value != null) s.shareName = value;
   }
 
   Future<void> _editSaavnHost(BuildContext context, SettingsService s) async {

@@ -44,8 +44,11 @@ Future<void> shareSong(BuildContext context, Track t) async {
 // Search).
 
 class SharedPlaylist {
-  SharedPlaylist(this.name, this.description, this.tracks);
+  SharedPlaylist(this.name, this.description, this.tracks, {this.by});
   final String name;
+
+  /// The sharer's name, if they set one in Settings.
+  final String? by;
   final String? description;
   final List<Track> tracks;
 }
@@ -54,9 +57,10 @@ class PlaylistCode {
   static const prefix = 'https://bakuretsubaka.github.io/Arion/p/#';
 
   /// Builds the link; local files can't be shared and are left out.
-  static String encode(String name, List<Track> tracks, {String? description}) {
+  static String encode(String name, List<Track> tracks, {String? description, String? by}) {
     final j = {
       'n': name,
+      if (by != null && by.trim().isNotEmpty) 'b': by.trim(),
       if (description != null && description.isNotEmpty) 'd': description,
       't': [for (final t in tracks) if (!t.isLocal) t.toJson()..remove('path')],
     };
@@ -73,7 +77,9 @@ class PlaylistCode {
       b64 = b64.padRight((b64.length + 3) ~/ 4 * 4, '=');
       final j = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(b64)))) as Map<String, dynamic>;
       final tracks = [for (final t in (j['t'] as List? ?? const [])) Track.fromJson((t as Map).cast())];
-      return SharedPlaylist('${j['n'] ?? 'Shared playlist'}', j['d'] as String?, tracks);
+      final by = (j['b'] as String?)?.trim();
+      return SharedPlaylist('${j['n'] ?? 'Shared playlist'}', j['d'] as String?, tracks,
+          by: by == null || by.isEmpty ? null : by);
     } catch (_) {
       return null;
     }
@@ -86,7 +92,8 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
     toast(context, 'Only songs from online sources can be shared');
     return;
   }
-  final code = PlaylistCode.encode(pl.name, shareable, description: pl.description);
+  final code = PlaylistCode.encode(pl.name, shareable,
+      description: pl.description, by: context.read<SettingsService>().shareName);
   final skipped = tracks.length - shareable.length;
   final text = '“${pl.name}” on Arion: $code';
   await shareText(context, text, copied: skipped > 0 ? 'Playlist link copied ($skipped local songs left out)' : 'Playlist link copied');
@@ -102,7 +109,7 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
     builder: (ctx) => AlertDialog(
       title: Text('Add “${shared.name}”?'),
       content: Text([
-        'A shared playlist with ${songCount(shared.tracks.length)}.',
+        '${shared.by == null ? 'A shared playlist' : 'Shared by ${shared.by}'} with ${songCount(shared.tracks.length)}.',
         if (shared.description != null) shared.description!,
       ].join('\n\n')),
       actions: [

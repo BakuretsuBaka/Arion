@@ -94,7 +94,7 @@
   app.replaceChildren(
     el('div', { className: 'head' }, cover,
       el('div', {},
-        el('div', { className: 'kind', textContent: 'Shared playlist' }),
+        el('div', { className: 'kind', textContent: typeof data.b === 'string' && data.b.trim() ? `${data.b.trim().slice(0, 40)} shared a playlist` : 'Shared playlist' }),
         el('h1', { textContent: data.n || 'Shared playlist' }),
         ...(data.d ? [el('div', { className: 'desc', textContent: data.d })] : []),
         el('div', { className: 'meta', textContent: `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}${total ? ' • about ' + Math.round(total / 60000) + ' min' : ''}` }))),
