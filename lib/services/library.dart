@@ -84,13 +84,21 @@ class LibraryService extends ChangeNotifier {
   }
 
   List<Artist> get artists {
+    // Group case-insensitively ("ZillaKami" == "Zillakami"); show the most common spelling.
     final map = <String, List<Track>>{};
+    final spellings = <String, Map<String, int>>{};
     for (final t in tracks) {
-      for (final a in t.artist.split(',')) {
-        if (a.trim().isNotEmpty) map.putIfAbsent(a.trim(), () => []).add(t);
+      for (final raw in t.artist.split(',')) {
+        final a = raw.trim();
+        if (a.isEmpty) continue;
+        final key = a.toLowerCase();
+        map.putIfAbsent(key, () => []).add(t);
+        final counts = spellings.putIfAbsent(key, () => {});
+        counts[a] = (counts[a] ?? 0) + 1;
       }
     }
-    return [for (final e in map.entries) Artist(e.key, e.value)]
+    String name(String key) => spellings[key]!.entries.reduce((x, y) => y.value > x.value ? y : x).key;
+    return [for (final e in map.entries) Artist(name(e.key), e.value)]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
