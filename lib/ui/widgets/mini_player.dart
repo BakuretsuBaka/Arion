@@ -11,7 +11,12 @@ import 'track_actions.dart';
 /// The player shown under every page: a compact bar on phones and a full
 /// Spotify-desktop style bar (controls, seek bar, volume, queue) on wide windows.
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key});
+  const MiniPlayer({super.key, this.aboveNavBar = false});
+
+  /// True when the tab bar sits below it (Home): the tab bar already keeps
+  /// clear of the system navigation bar. Everywhere else the mini player is
+  /// the bottom-most bar and must leave room for Android's buttons itself.
+  final bool aboveNavBar;
 
   static const wideBreakpoint = 840.0;
 
@@ -21,7 +26,7 @@ class MiniPlayer extends StatelessWidget {
     final t = player.current;
     if (t == null) return const SizedBox.shrink();
     if (MediaQuery.sizeOf(context).width >= wideBreakpoint) return _PlayerBar(player: player, track: t);
-    return _PhoneMiniPlayer(player: player, track: t);
+    return SafeArea(top: false, bottom: !aboveNavBar, child: _PhoneMiniPlayer(player: player, track: t));
   }
 }
 

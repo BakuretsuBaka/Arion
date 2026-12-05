@@ -175,7 +175,7 @@ class _HomePageState extends State<HomePage> {
       appBar: appBar,
       body: body,
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        const MiniPlayer(),
+        const MiniPlayer(aboveNavBar: true),
         NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
