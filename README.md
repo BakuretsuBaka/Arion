@@ -17,6 +17,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 - **Opens music links** — paste a YouTube Music, SoundCloud, JioSaavn, archive.org or KHInsider link into Search; on Android Arion can open these links directly (App info → Open by default → Add link)
 - **Queue like Spotify** — songs you add play next, in the order you added them, before the rest of the album or playlist
 - **Share** — songs as a link to their site; playlists as a link that opens a small page listing the songs (the playlist is inside the link, nothing is uploaded) and that Arion can add in one tap
+- **Share with your name** — optionally set a name in Settings → Sharing; shared playlist pages then say who shared them
 - **Backup** — export Liked Songs, playlists and settings to a file and import them on another device
 - **Swipe a song to queue it**, swipe the mini player to skip, "Playing from" in the player
 - **Picks up where you left off** — the queue and position are restored on launch; on desktop the window reopens at its last size and position
