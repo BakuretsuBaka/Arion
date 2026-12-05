@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
+import 'khinsider.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
 
@@ -87,6 +88,7 @@ Future<List<Track>> Function()? fullAlbumLoader(List<OnlineSource> sources, Trac
   return switch (t.origin) {
     TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let((s) => () => s.album(id)),
     TrackOrigin.youtube => sources.whereType<YouTubeMusicSource>().firstOrNull.let((s) => () => s.album(id)),
+    TrackOrigin.khinsider => sources.whereType<KhinsiderSource>().firstOrNull.let((s) => () => s.album(id)),
     _ => null,
   };
 }

@@ -3,6 +3,7 @@
 library;
 
 import 'package:arion/sources/archive.dart';
+import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/lucida.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/saavn.dart';
@@ -100,5 +101,19 @@ void main() {
     // ignore: avoid_print
     print('musify art: ${r.where((x) => x.artUrl != null).length}/${r.length}; '
         '${r.where((x) => x.artUrl?.contains('mzstatic') ?? false).length} from iTunes');
+  });
+
+  test('khinsider album search, album, stream', () async {
+    final src = KhinsiderSource();
+    final albums = await src.searchAlbums('ocarina of time');
+    expect(albums, isNotEmpty);
+    final tracks = await src.expand(albums.first);
+    expect(tracks, isNotEmpty);
+    final s = await src.stream(tracks.first);
+    final res = await httpClient.get(Uri.parse(s.url), headers: {...?s.headers, 'Range': 'bytes=0-1023'});
+    expect(res.statusCode, anyOf(200, 206));
+    // ignore: avoid_print
+    print('khinsider: ${albums.first.title}: ${tracks.length} tracks, #1 ${tracks.first.title} — ${tracks.first.artist} '
+        '${tracks.first.duration}; ${res.headers['content-type']}');
   });
 }

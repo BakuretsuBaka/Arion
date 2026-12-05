@@ -13,6 +13,7 @@ import 'services/updater.dart';
 import 'services/user_library.dart';
 import 'sources/archive.dart';
 import 'sources/lucida.dart';
+import 'sources/khinsider.dart';
 import 'sources/musify.dart';
 import 'sources/saavn.dart';
 import 'sources/soundcloud.dart';
@@ -30,7 +31,8 @@ Future<void> main() async {
   final library = LibraryService(user);
   final musify = MusifySource();
   final ytdlp = YtDlp();
-  final resolver = StreamResolver(musify, ytdlp);
+  final khinsider = KhinsiderSource();
+  final resolver = StreamResolver(musify, ytdlp, khinsider);
   final downloads = DownloadService(resolver);
   final updater = UpdateService();
   String saavnHost() => settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
@@ -67,7 +69,7 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
-      Provider<List<OnlineSource>>.value(value: [saavn, YouTubeMusicSource(), SoundCloudSource(ytdlp), ArchiveSource(), musify, LucidaSource()]),
+      Provider<List<OnlineSource>>.value(value: [saavn, YouTubeMusicSource(), SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()]),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: ytdlp),
       ChangeNotifierProvider.value(value: updater),

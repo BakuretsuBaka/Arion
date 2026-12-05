@@ -24,6 +24,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 | **SoundCloud** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | tracks — stream, save, download |
 | **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download |
 | **Musify** ([musify.club](https://musify.club)) | songs — stream, save, download (in the main search) |
+| **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | game soundtrack albums — stream, save, download (MP3) |
 | **Lucida** ([lucida.to](https://lucida.to)) | *Lucida* filter in search; opens on the site (it sits behind a browser check) |
 
 On desktop, Arion downloads the official yt-dlp build on first launch and keeps it up to date (Settings → yt-dlp). On Android it is bundled via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).

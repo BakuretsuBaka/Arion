@@ -14,7 +14,7 @@ import '../widgets/result_cards.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 
-enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, web }
+enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, khinsider, web }
 
 /// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
 /// results never bury the others'.
@@ -188,6 +188,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 (SearchFilter.soundcloud, 'SoundCloud'),
                 (SearchFilter.musify, 'Musify'),
                 (SearchFilter.archive, 'Archive'),
+                (SearchFilter.khinsider, 'KHInsider'),
                 (SearchFilter.web, 'Lucida'),
               ])
                 Padding(
@@ -216,7 +217,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
             const SizedBox(height: 12),
             Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text('Saavn, YouTube Music, SoundCloud, Musify and Internet Archive, plus your library',
+            Text('Saavn, YouTube Music, SoundCloud, Musify, Internet Archive and KHInsider, plus your library',
                 style: TextStyle(color: scheme.onSurfaceVariant)),
           ]),
         ),
@@ -265,7 +266,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       SearchFilter.youtube ||
       SearchFilter.soundcloud ||
       SearchFilter.musify ||
-      SearchFilter.archive => _sourceView(context, _filter.name),
+      SearchFilter.archive ||
+      SearchFilter.khinsider => _sourceView(context, _filter.name),
     };
   }
 
