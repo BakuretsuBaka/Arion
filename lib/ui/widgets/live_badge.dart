@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'package:provider/provider.dart';
+
+import '../../core/track.dart';
+import '../../services/settings.dart';
+import '../../services/song_match.dart';
+import '../../services/user_library.dart';
+import '../../sources/source.dart';
 import '../search_request.dart';
 import 'text_link.dart';
+import 'track_actions.dart' show likeMessage;
 
 /// The red "LIVE" pill shown for radio stations instead of a seek bar.
 class LiveBadge extends StatelessWidget {
@@ -49,6 +57,86 @@ class LiveStatus extends StatelessWidget {
                 child: TextLink(text: title!, style: style, onTap: () => searchFor(title!)),
               ),
       ),
+      if (title != null) _SaveOnAir(key: ValueKey(title), title: title!, small: small),
     ]);
+  }
+}
+
+/// ♡ next to the song on air: finds it among your sources in the background
+/// and saves it to Liked Songs (with Undo). Tap again to remove it.
+class _SaveOnAir extends StatefulWidget {
+  const _SaveOnAir({super.key, required this.title, required this.small});
+  final String title;
+  final bool small;
+
+  @override
+  State<_SaveOnAir> createState() => _SaveOnAirState();
+}
+
+class _SaveOnAirState extends State<_SaveOnAir> {
+  bool _busy = false;
+  Track? _saved;
+
+  Future<void> _save() async {
+    final user = context.read<UserLibrary>();
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = _saved;
+    if (saved != null) {
+      if (user.isLiked(saved)) user.toggleLike(saved);
+      setState(() => _saved = null);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(likeMessage(context, saved, nowLiked: false)), behavior: SnackBarBehavior.floating));
+      return;
+    }
+    final settings = context.read<SettingsService>();
+    final sources = context.read<List<OnlineSource>>().where((s) => s.streamable && settings.sourceEnabled(s.id));
+    setState(() => _busy = true);
+    final t = await findOnAirSong(widget.title, sources);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (t == null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Couldn’t find this song. Tap its title to search for it.'),
+            behavior: SnackBarBehavior.floating));
+      return;
+    }
+    final already = user.isLiked(t);
+    if (!already) user.like(t);
+    setState(() => _saved = t);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(already ? '“${t.title}” by ${t.artist} is already in Liked Songs' : 'Saved “${t.title}” by ${t.artist}'),
+        action: already
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () {
+                  if (user.isLiked(t)) user.toggleLike(t);
+                  if (mounted) setState(() => _saved = null);
+                },
+              ),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final size = widget.small ? 16.0 : 20.0;
+    final liked = _saved != null && context.watch<UserLibrary>().isLiked(_saved!);
+    return IconButton(
+      tooltip: liked ? 'Remove from Liked Songs' : 'Save this song to Liked Songs',
+      visualDensity: VisualDensity.compact,
+      iconSize: size,
+      onPressed: _busy ? null : _save,
+      icon: _busy
+          ? SizedBox(width: size, height: size, child: const CircularProgressIndicator(strokeWidth: 2))
+          : Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: liked ? scheme.primary : scheme.onSurfaceVariant),
+    );
   }
 }

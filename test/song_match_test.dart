@@ -1,0 +1,45 @@
+import 'package:arion/core/track.dart';
+import 'package:arion/services/song_match.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Track song(String title, String artist, {String album = 'Album'}) =>
+    Track(id: '$title|$artist|$album', title: title, artist: artist, album: album, origin: TrackOrigin.youtube, uri: 'x');
+
+void main() {
+  test('picks the song in either order and ignores remaster tags', () {
+    final right = song('Paranoid (2009 Remaster)', 'Black Sabbath');
+    final list = [song('Paranoid Android', 'Radiohead'), right];
+    expect(bestMatch('Black Sabbath - Paranoid', list), right);
+    expect(bestMatch('Paranoid - Black Sabbath', list), right);
+  });
+
+  test('prefers the original over remixes, covers and live versions', () {
+    final orig = song('One More Time', 'Daft Punk');
+    final list = [
+      song('One More Time (Remix)', 'Daft Punk'),
+      song('One More Time', 'Some Band', album: 'Covers Vol. 2'),
+      song('One More Time - Live', 'Daft Punk', album: 'Alive 2007'),
+      orig,
+    ];
+    expect(bestMatch('Daft Punk - One More Time', list), orig);
+    // Unless the station says it's the remix.
+    expect(bestMatch('Daft Punk - One More Time (Remix)', list)?.title, 'One More Time (Remix)');
+  });
+
+  test('featured artists and several artists still match', () {
+    final t = song('Sicko Mode', 'Travis Scott, Drake');
+    expect(bestMatch('Travis Scott feat. Drake - Sicko Mode', [t]), t);
+  });
+
+  test('nothing close enough: no song', () {
+    expect(bestMatch('SWR3 Morning Show - Live from Baden-Baden', [song('Morning', 'Someone')]), isNull);
+    expect(bestMatch('Black Sabbath - Paranoid', [song('Iron Man', 'Black Sabbath')]), isNull);
+    expect(bestMatch('Adele - Hello', [song('Hello', 'Lionel Richie')]), isNull);
+  });
+
+  test('a title without separator matches only when all words are there', () {
+    final t = song('Hello', 'Adele');
+    expect(bestMatch('Adele Hello', [t]), t);
+    expect(bestMatch('Hello', [t]), isNull);
+  });
+}
