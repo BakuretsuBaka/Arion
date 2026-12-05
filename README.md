@@ -7,13 +7,18 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 
 ## Features
 
-- **One search, every source** — songs, albums and matches from your own library in one place, with a top result and recent searches
+- **One search, every source** — songs, albums, artists and matches from your own library in one place, with a top result and recent searches. Results appear as each source answers; pick which sources the normal search asks, and reach the rest from their chip
 - **Your library, Spotify-style** — tap ♡ to save any song (local or online) to **Liked Songs**, build **playlists**, save whole albums
-- **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album
+- **Playlists like Spotify** — a "⋯" menu with *Edit details* (your own cover photo, name, description), *Download* and *Delete*; without a photo the cover is a 2×2 grid of the first four albums
+- **Synced lyrics** — fetched in the background from [LRCLIB](https://lrclib.net) (free, no account) while a song plays: a lyrics card under the player and a full-screen view that follows the song; tap a line to jump there. Cached for offline use; can be turned off
+- **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album. Download-site watermarks in tags (e.g. `[mp3xa.cc]`) are removed
 - **Full albums in-app** — open any Saavn or YouTube Music album or Internet Archive item and play, save or download the whole thing
 - **Liked Songs work offline** — liking a song downloads it to `Music/Arion`; unliking deletes that download (your own files are never touched). Can be turned off in Settings
-- **Built-in updater** — checks GitHub Releases on launch and installs new versions
-- Queue, shuffle, repeat, light / dark / pure-black themes with accent colours, layouts for phones and desktops
+- **Swipe a song to queue it**, swipe the mini player to skip, "Playing from" in the player
+- **Picks up where you left off** — the queue and position are restored on launch; on desktop the window reopens at its last size and position
+- **Settings for what matters** — theme, pure black, any accent colour (colour wheel or hex), start tab, sources on/off, lyrics, skipping unplayable songs, cache clearing, keyboard shortcuts (desktop)
+- **Built-in updater** — checks GitHub Releases on launch and installs new versions on all four platforms
+- Queue, shuffle, repeat, compact layouts for phones and desktops
 
 ### Sources
 
@@ -26,6 +31,8 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 | **Musify** ([musify.club](https://musify.club)) | songs — stream, save, download (in the main search) |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | game soundtrack albums — stream, save, download (MP3) |
 | **Lucida** ([lucida.to](https://lucida.to)) | *Lucida* filter in search; opens on the site (it sits behind a browser check) |
+
+Every source can be switched off in Settings → Sources, or left out of the normal search and searched only from its chip.
 
 On desktop, Arion downloads the official yt-dlp build on first launch and keeps it up to date (Settings → yt-dlp). On Android it is bundled via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
 
