@@ -27,15 +27,17 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        ndk {
-            // youtubedl-android ships Python for these ABIs.
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
-        }
     }
 
     packaging {
         // The bundled Python must be extracted to disk to run.
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // Flutter has no 32-bit x86 build, so youtubedl-android's x86 copy is dead weight.
+            excludes += "lib/x86/**"
+            // These are zip archives named .so, not ELF files: don't try to strip them.
+            keepDebugSymbols += listOf("**/libpython.zip.so", "**/libffmpeg.zip.so")
+        }
     }
 
     buildTypes {
