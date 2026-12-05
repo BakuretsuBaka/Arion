@@ -298,15 +298,32 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
 }
 
 /// Shuffle + the big round play button Spotify puts on albums and playlists.
+/// Spotify's shuffle toggle + big round play button. Shuffle is the
+/// player's shuffle mode (accent colour when on); play follows it.
 class PlayRow extends StatelessWidget {
-  const PlayRow({super.key, required this.onPlay, required this.onShuffle});
+  const PlayRow({super.key, required this.onPlay});
   final VoidCallback? onPlay;
-  final VoidCallback? onShuffle;
 
   @override
   Widget build(BuildContext context) {
+    final player = context.watch<PlayerService>();
+    final scheme = Theme.of(context).colorScheme;
+    final on = player.shuffle;
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(tooltip: 'Shuffle play', iconSize: 28, onPressed: onShuffle, icon: const Icon(Icons.shuffle_rounded)),
+      IconButton(
+        tooltip: on ? 'Disable shuffle' : 'Enable shuffle',
+        iconSize: 28,
+        onPressed: player.toggleShuffle,
+        icon: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.shuffle_rounded, color: on ? scheme.primary : scheme.onSurfaceVariant),
+          // Spotify's little dot under an active shuffle.
+          Container(
+            width: 4,
+            height: 4,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: on ? scheme.primary : Colors.transparent),
+          ),
+        ]),
+      ),
       const SizedBox(width: 8),
       SizedBox(
         width: 56,
@@ -317,8 +334,8 @@ class PlayRow extends StatelessWidget {
             style: FilledButton.styleFrom(
               shape: const CircleBorder(),
               padding: EdgeInsets.zero,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              backgroundColor: scheme.primary,
+              foregroundColor: scheme.onPrimary,
             ),
             onPressed: onPlay,
             child: const Icon(Icons.play_arrow_rounded, size: 34),

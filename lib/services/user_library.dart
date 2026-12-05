@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/play_context.dart';
 import '../core/track.dart';
 
 class Playlist {
@@ -71,15 +72,27 @@ class UserLibrary extends ChangeNotifier {
   /// Playlists kept available offline.
   final Set<String> _offline = {};
 
-  /// Recently played songs, newest first.
-  final List<Track> _recent = [];
-  List<Track> get recent => List.unmodifiable(_recent);
+  /// Recently played, newest first: songs played on their own, and the
+  /// albums and playlists you played from (like Spotify).
+  final List<RecentItem> _recent = [];
+  List<RecentItem> get recent => List.unmodifiable(_recent);
 
-  void addRecent(Track t) {
-    _recent.removeWhere((x) => x.id == t.id);
-    _recent.insert(0, t);
+  void _addRecentItem(RecentItem item) {
+    _recent.removeWhere((x) => x.key == item.key);
+    _recent.insert(0, item);
     if (_recent.length > 30) _recent.removeRange(30, _recent.length);
     _changed();
+  }
+
+  void addRecent(Track t) => _addRecentItem(RecentItem.song(t));
+
+  /// [tracks] are kept so an album or online playlist can be reopened.
+  void addRecentContext(PlayContext c, List<Track> tracks) {
+    if (_recent.firstOrNull?.key == c.key) return; // still playing from it
+    for (final t in tracks) {
+      if (c.trackIds.contains(t.id)) _tracks.putIfAbsent(t.id, () => t);
+    }
+    _addRecentItem(RecentItem.from(c));
   }
 
   void clearRecent() {
@@ -105,7 +118,7 @@ class UserLibrary extends ChangeNotifier {
           lib.savedAlbums.add(Playlist.fromJson((a as Map).cast()));
         }
         for (final t in (j['recent'] as List?) ?? const []) {
-          lib._recent.add(Track.fromJson((t as Map).cast()));
+          lib._recent.add(RecentItem.fromJson((t as Map).cast()));
         }
         lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
         ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
@@ -132,7 +145,7 @@ class UserLibrary extends ChangeNotifier {
         'albums': [for (final a in savedAlbums) a.toJson()],
         'downloads': _downloads,
         'offline': _offline.toList(),
-        'recent': [for (final t in _recent) t.toJson()],
+        'recent': [for (final r in _recent) r.toJson()],
       };
       await _file.parent.create(recursive: true);
       final tmp = File('${_file.path}.tmp');

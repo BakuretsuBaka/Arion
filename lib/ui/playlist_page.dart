@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/play_context.dart';
 import '../core/track.dart' show songCount;
 
 import '../services/library.dart';
@@ -83,8 +84,7 @@ class PlaylistPage extends StatelessWidget {
                 ]),
               ),
               PlayRow(
-                onPlay: tracks.isEmpty ? null : () => player.playQueue(tracks, from: playlist.name),
-                onShuffle: tracks.isEmpty ? null : () => player.playQueue(tracks, shuffled: true, from: playlist.name),
+                onPlay: tracks.isEmpty ? null : () => player.playQueue(tracks, from: playlist.name, context: PlayContext.playlist(playlist.id, playlist.name)),
               ),
             ]),
           ),
@@ -103,7 +103,7 @@ class PlaylistPage extends StatelessWidget {
             child: TrackTile(
               track: tracks[i],
               playlist: playlist,
-              onTap: () => player.playQueue(tracks, start: i, from: playlist.name),
+              onTap: () => player.playQueue(tracks, start: i, from: playlist.name, context: PlayContext.playlist(playlist.id, playlist.name)),
             ),
           ),
         ),

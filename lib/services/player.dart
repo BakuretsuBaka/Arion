@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
+import '../core/play_context.dart';
 import '../core/track.dart';
 import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
@@ -101,6 +102,9 @@ class PlayerService extends ChangeNotifier {
   /// "Playing from" on the Now Playing screen like Spotify.
   String? playingFrom;
 
+  /// The album / playlist the queue was started from, for Recently played.
+  PlayContext? playingContext;
+
   /// Bumped on every song change so a slow link lookup can't start a song
   /// the user has already skipped past.
   int _generation = 0;
@@ -161,7 +165,12 @@ class PlayerService extends ChangeNotifier {
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       _loading = false;
       if (!fresh) _retried = false;
-      user.addRecent(t);
+      final ctx = playingContext;
+      if (ctx != null && !(i < _queued.length && _queued[i])) {
+        user.addRecentContext(ctx, _original);
+      } else {
+        user.addRecent(t);
+      }
       _prefetch();
     } catch (e) {
       if (gen != _generation) return;
@@ -237,9 +246,13 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> playQueue(List<Track> tracks, {int start = 0, bool shuffled = false, String? from}) async {
+  Future<void> playQueue(List<Track> tracks,
+      {int start = 0, bool? shuffled, String? from, PlayContext? context}) async {
     if (tracks.isEmpty) return;
+    // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
+    shuffled ??= shuffle;
     playingFrom = from;
+    playingContext = context;
     tracks = tracks.map(user.resolve).toList();
     final first = tracks[start.clamp(0, tracks.length - 1)];
     final playable = tracks.where((t) => t.isPlayable).toList();
@@ -421,6 +434,7 @@ class PlayerService extends ChangeNotifier {
       'index': index,
       'positionMs': pos.inMilliseconds,
       'from': playingFrom,
+      'context': playingContext?.toJson(),
       'shuffle': shuffle,
       'repeat': repeat.index,
     };
@@ -454,6 +468,7 @@ class PlayerService extends ChangeNotifier {
       if (_original.isEmpty) _original = [for (var k = 0; k < order.length; k++) if (!queued.contains(k)) order[k]];
       index = i;
       playingFrom = j['from'] as String?;
+      if (j['context'] case final Map c) playingContext = PlayContext.fromJson(c.cast());
       shuffle = j['shuffle'] as bool? ?? false;
       repeat = LoopMode.values[(j['repeat'] as int? ?? 0).clamp(0, LoopMode.values.length - 1)];
       _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);

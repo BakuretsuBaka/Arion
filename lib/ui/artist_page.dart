@@ -71,7 +71,6 @@ class _ArtistPageState extends State<ArtistPage> {
         Center(
           child: PlayRow(
             onPlay: () => player.playQueue(songs, from: widget.artist.title),
-            onShuffle: () => player.playQueue(songs, shuffled: true, from: widget.artist.title),
           ),
         ),
         _heading('Popular'),

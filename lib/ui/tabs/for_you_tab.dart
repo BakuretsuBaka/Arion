@@ -5,13 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../services/library.dart';
 import '../../services/player.dart';
+import '../../core/play_context.dart';
 import '../../core/track.dart';
 import '../../services/user_library.dart' show UserLibrary;
 import '../collection_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import 'library_tab.dart' show likedGradient, openLikedSongs;
-import '../widgets/track_actions.dart' show showTrackActions;
+import '../widgets/track_actions.dart' show showTrackActions, toast;
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
 
@@ -26,8 +27,13 @@ class ForYouTab extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final user = context.watch<UserLibrary>();
     // Local songs carry their cover in memory only; take it from the library.
-    final played = [for (final t in user.recent) lib.byId(t.id) ?? t];
-    if (lib.tracks.isEmpty && played.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
+    final items = [
+      for (final r in user.recent)
+        if (r.track case final t?) RecentItem.song(lib.byId(t.id) ?? t) else r,
+    ];
+    // Songs played on their own, for playing them as a queue.
+    final played = [for (final r in items) ?r.track];
+    if (lib.tracks.isEmpty && items.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final recent = lib.sorted(SongSort.recentlyAdded).take(12).toList();
     final rnd = Random(DateTime.now().day);
@@ -42,23 +48,42 @@ class ForYouTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        _QuickTiles(played: played),
-        if (played.isNotEmpty) ...[
+        _QuickTiles(items: items, played: played),
+        if (items.isNotEmpty) ...[
           heading('Recently played'),
           SizedBox(
             height: 196,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
-              itemCount: played.length,
+              itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) {
-                final t = played[i];
+                if (items[i].context case final c?) {
+                  return SizedBox(
+                    width: 140,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => openPlayContext(context, c),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        PlayContextArt(c, size: 140, radius: 16),
+                        const SizedBox(height: 8),
+                        Text(c.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(playContextSubtitle(c),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                      ]),
+                    ),
+                  );
+                }
+                final t = items[i].track!;
                 return SizedBox(
                   width: 140,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => player.playQueue(played, start: i, from: 'Recently played'),
+                    onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
                     onLongPress: () => showTrackActions(context, t),
                     onSecondaryTap: () => showTrackActions(context, t),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -185,7 +210,8 @@ class ForYouTab extends StatelessWidget {
 /// Spotify's shortcut grid at the top of Home: Liked Songs, your playlists
 /// and what you played last, two per row (four on wide windows).
 class _QuickTiles extends StatelessWidget {
-  const _QuickTiles({required this.played});
+  const _QuickTiles({required this.items, required this.played});
+  final List<RecentItem> items;
   final List<Track> played;
 
   @override
@@ -209,13 +235,24 @@ class _QuickTiles extends StatelessWidget {
           onMenu: () => showPlaylistMenu(context, pl),
         ),
     ];
-    for (var i = 0; i < played.length && tiles.length < 8; i++) {
-      final t = played[i];
+    final shown = {'liked', for (final pl in user.playlists.reversed.take(3)) 'playlist:${pl.id}'};
+    for (final r in items) {
+      if (tiles.length >= 8) break;
+      if (r.context case final c?) {
+        if (!shown.add(c.key)) continue;
+        tiles.add(_QuickTile(
+          title: c.title,
+          art: PlayContextArt(c, size: 56, radius: 0),
+          onTap: () => openPlayContext(context, c),
+        ));
+        continue;
+      }
+      final t = r.track!;
       tiles.add(_QuickTile(
         title: t.title,
         art: Artwork(bytes: t.artBytes, url: t.artUrl, size: 56, radius: 0),
         playing: context.watch<PlayerService>().current?.id == t.id,
-        onTap: () => player.playQueue(played, start: i, from: 'Recently played'),
+        onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
         onMenu: () => showTrackActions(context, t),
       ));
     }
@@ -269,5 +306,77 @@ class _QuickTile extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// "Playlist", "Album • Artist", like Spotify's Recently played.
+String playContextSubtitle(PlayContext c) => switch (c.kind) {
+      'album' => ['Album', if (c.subtitle.isNotEmpty) c.subtitle].join(' • '),
+      'online' => c.subtitle.isEmpty ? 'Playlist' : c.subtitle,
+      _ => 'Playlist',
+    };
+
+/// Cover of an album / playlist from Recently played.
+class PlayContextArt extends StatelessWidget {
+  const PlayContextArt(this.c, {super.key, required this.size, required this.radius});
+  final PlayContext c;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    if (c.kind == 'liked') {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(gradient: likedGradient, borderRadius: BorderRadius.circular(radius)),
+        child: Icon(Icons.favorite_rounded, color: Colors.white, size: size * 0.4),
+      );
+    }
+    if (c.kind == 'playlist') {
+      final pl = context.watch<UserLibrary>().playlists.where((p) => p.id == c.playlistId).firstOrNull;
+      if (pl != null) return PlaylistCover(playlist: pl, size: size, radius: radius);
+    }
+    final lib = context.read<LibraryService>();
+    final first = c.trackIds.isEmpty ? null : lib.byId(c.trackIds.first);
+    return Artwork(
+      bytes: first?.artBytes,
+      url: c.artUrl ?? first?.artUrl,
+      size: size,
+      radius: radius,
+      icon: c.kind == 'album' ? Icons.album_rounded : Icons.queue_music_rounded,
+    );
+  }
+}
+
+/// Opens an album / playlist from Recently played.
+void openPlayContext(BuildContext context, PlayContext c) {
+  switch (c.kind) {
+    case 'liked':
+      openLikedSongs(context);
+    case 'playlist':
+      final pl = context.read<UserLibrary>().playlists.where((p) => p.id == c.playlistId).firstOrNull;
+      if (pl == null) {
+        toast(context, 'This playlist was deleted');
+        return;
+      }
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)));
+    default:
+      final lib = context.read<LibraryService>();
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CollectionPage(
+            title: c.title,
+            subtitle: c.subtitle,
+            artUrl: c.artUrl,
+            tracks: [for (final id in c.trackIds) ?lib.byId(id)],
+            isAlbum: c.kind == 'album',
+            pageUrl: c.pageUrl,
+            playlistKey: c.playlistKey,
+            icon: c.kind == 'album' ? Icons.album_rounded : Icons.queue_music_rounded,
+          ),
+        ),
+      );
   }
 }

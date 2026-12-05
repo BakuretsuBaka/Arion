@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/play_context.dart';
 import '../core/track.dart';
 import '../services/downloads.dart';
 import '../services/player.dart';
@@ -64,6 +65,21 @@ class CollectionPage extends StatefulWidget {
 
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
+
+  /// For Recently played: Liked Songs, an album or an online playlist.
+  PlayContext? _playContext(List<Track> tracks) {
+    if (widget.isLikedSongs) return PlayContext.liked;
+    if (!widget.isAlbum && widget.playlistKey == null) return null;
+    return PlayContext.collection(
+      title: widget.title,
+      subtitle: widget.subtitle,
+      isAlbum: widget.isAlbum,
+      tracks: tracks,
+      artUrl: widget.artUrl,
+      pageUrl: widget.pageUrl,
+      playlistKey: widget.playlistKey,
+    );
+  }
 
   /// What the heart saves on this page: an online playlist (as one of your
   /// playlists) or an album. Null elsewhere (Liked Songs, artists, mixes).
@@ -313,8 +329,7 @@ class _CollectionPageState extends State<CollectionPage> {
                 ]),
               ),
               PlayRow(
-                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: widget.title),
-                onShuffle: playable.isEmpty ? null : () => player.playQueue(playable, shuffled: true, from: widget.title),
+                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: widget.title, context: _playContext(playable)),
               ),
             ]),
           ),
@@ -326,7 +341,7 @@ class _CollectionPageState extends State<CollectionPage> {
           itemBuilder: (context, i) => TrackTile(
             track: list[i],
             showAlbum: !widget.isAlbum,
-            onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i]), from: widget.title) : null,
+            onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i]), from: widget.title, context: _playContext(playable)) : null,
           ),
         ),
         if (loading)
