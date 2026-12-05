@@ -18,12 +18,53 @@ Lyrics? currentLyrics(BuildContext context) {
   return l;
 }
 
-/// Spotify-style line colours: sung lines light, the current one bright,
-/// the ones still to come dark.
+/// Spotify-style line colours on the cover-art background: the current
+/// line in the accent colour, sung lines white, the ones still to come dark.
 Color lyricColor(ColorScheme scheme, int line, int current) {
-  if (line == current) return scheme.onPrimaryContainer;
-  if (line < current) return scheme.onPrimaryContainer.withValues(alpha: 0.7);
-  return Color.lerp(scheme.primaryContainer, Colors.black, 0.55)!;
+  if (line == current) return _currentLine(scheme);
+  if (line < current) return Colors.white.withValues(alpha: 0.8);
+  return Colors.black.withValues(alpha: 0.55);
+}
+
+/// The accent, lifted if it's too dark to read on the background.
+Color _currentLine(ColorScheme scheme) {
+  final a = scheme.primary;
+  return a.computeLuminance() < 0.12 ? Color.lerp(a, Colors.white, 0.45)! : a;
+}
+
+/// Lyrics background from the song's cover art, like Spotify; neutral grey
+/// without a cover. Worked out once per song.
+final Map<String, Color> _artTints = {};
+final Set<String> _artTintPending = {};
+
+Color lyricsBackground(BuildContext context, Track? t) {
+  const fallback = Color(0xFF3A3A3A);
+  if (t == null) return fallback;
+  final cached = _artTints[t.id];
+  if (cached != null) return cached;
+  final ImageProvider? image = t.artBytes != null
+      ? MemoryImage(t.artBytes!)
+      : t.artUrl != null
+          ? NetworkImage(t.artUrl!)
+          : null;
+  if (image == null) return fallback;
+  if (_artTintPending.add(t.id)) {
+    final element = context as Element;
+    ColorScheme.fromImageProvider(provider: image, brightness: Brightness.dark).then((s) {
+      // A deep, muted shade of the cover's main colour.
+      final hsl = HSLColor.fromColor(s.primaryContainer);
+      _artTints[t.id] = hsl
+          .withLightness(hsl.lightness.clamp(0.22, 0.32))
+          .withSaturation(hsl.saturation.clamp(0.0, 0.55))
+          .toColor();
+    }).catchError((_) {
+      _artTints[t.id] = fallback;
+    }).whenComplete(() {
+      _artTintPending.remove(t.id);
+      if (element.mounted) element.markNeedsBuild();
+    });
+  }
+  return fallback;
 }
 
 void openLyrics(BuildContext context) =>
@@ -40,13 +81,15 @@ class LyricsCard extends StatelessWidget {
     final lyrics = currentLyrics(context);
     if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final bg = lyricsBackground(context, context.select<PlayerService, Track?>((p) => p.current));
+    const fg = Colors.white;
     final position = context.select<PlayerService, Duration>((p) => p.position);
 
     Widget body;
     if (lyrics.instrumental && lyrics.synced == null && (lyrics.plain ?? '').trim().isEmpty) {
       body = Text(
         '♪ Instrumental',
-        style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 18, fontWeight: FontWeight.w700),
+        style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w700),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
@@ -72,12 +115,12 @@ class LyricsCard extends StatelessWidget {
         lyrics.plain!.trim(),
         maxLines: maxLines,
         overflow: TextOverflow.fade,
-        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: scheme.onPrimaryContainer, height: 1.5),
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: fg, height: 1.5),
       );
     }
 
     return Material(
-      color: scheme.primaryContainer,
+      color: bg,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -91,10 +134,10 @@ class LyricsCard extends StatelessWidget {
                 children: [
                   Text(
                     'Lyrics',
-                    style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700, fontSize: 15),
+                    style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15),
                   ),
                   const Spacer(),
-                  Icon(Icons.open_in_full_rounded, size: 18, color: scheme.onPrimaryContainer),
+                  Icon(Icons.open_in_full_rounded, size: 18, color: fg),
                 ],
               ),
               const SizedBox(height: 8),
@@ -155,6 +198,8 @@ class _LyricsPageState extends State<LyricsPage> {
     final lyrics = currentLyrics(context);
     final loading = t != null && context.watch<LyricsService>().isLoading(t);
     final scheme = Theme.of(context).colorScheme;
+    final bg = lyricsBackground(context, t);
+    const fg = Colors.white;
     if (t?.id != _trackId) {
       _trackId = t?.id;
       _shown = -2;
@@ -169,7 +214,7 @@ class _LyricsPageState extends State<LyricsPage> {
       content = Center(
         child: loading
             ? const CircularProgressIndicator()
-            : Text('No lyrics found for this song', style: TextStyle(color: scheme.onPrimaryContainer)),
+            : Text('No lyrics found for this song', style: TextStyle(color: fg)),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
@@ -226,7 +271,7 @@ class _LyricsPageState extends State<LyricsPage> {
             if ((lyrics.plain ?? '').trim().isEmpty)
               Text(
                 '♪ Instrumental',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: scheme.onPrimaryContainer),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: fg),
               )
             else
               Text(
@@ -235,13 +280,13 @@ class _LyricsPageState extends State<LyricsPage> {
                   fontSize: 22,
                   height: 1.5,
                   fontWeight: FontWeight.w700,
-                  color: scheme.onPrimaryContainer,
+                  color: fg,
                 ),
               ),
             const SizedBox(height: 16),
             Text(
               'These lyrics aren’t synced to the song.',
-              style: TextStyle(color: scheme.onPrimaryContainer.withValues(alpha: 0.6)),
+              style: TextStyle(color: fg.withValues(alpha: 0.6)),
             ),
           ],
         ),
@@ -250,10 +295,10 @@ class _LyricsPageState extends State<LyricsPage> {
 
     final total = player.duration.inMilliseconds;
     return Scaffold(
-      backgroundColor: scheme.primaryContainer,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: scheme.primaryContainer,
-        foregroundColor: scheme.onPrimaryContainer,
+        backgroundColor: bg,
+        foregroundColor: fg,
         leading: IconButton(
           tooltip: 'Close',
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
@@ -289,16 +334,16 @@ class _LyricsPageState extends State<LyricsPage> {
                       child: LinearProgressIndicator(
                         value: total == 0 ? 0 : (player.position.inMilliseconds / total).clamp(0.0, 1.0),
                         minHeight: 3,
-                        color: scheme.onPrimaryContainer,
-                        backgroundColor: scheme.onPrimaryContainer.withValues(alpha: 0.2),
+                        color: fg,
+                        backgroundColor: fg.withValues(alpha: 0.2),
                       ),
                     ),
                     const SizedBox(width: 12),
                     IconButton.filled(
                       tooltip: player.playing ? 'Pause' : 'Play',
                       style: IconButton.styleFrom(
-                        backgroundColor: scheme.onPrimaryContainer,
-                        foregroundColor: scheme.primaryContainer,
+                        backgroundColor: fg,
+                        foregroundColor: bg,
                       ),
                       onPressed: player.toggle,
                       icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
