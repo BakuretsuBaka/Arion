@@ -61,7 +61,12 @@ class TrackTile extends StatelessWidget {
         onLongPress: () => showTrackActions(context, track, playlist: playlist),
         leading: Stack(
           children: [
-            Artwork(bytes: track.artBytes, url: track.artUrl, size: 48, radius: 4),
+            Artwork(
+                bytes: track.artBytes,
+                url: track.artUrl,
+                size: 48,
+                radius: 4,
+                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded),
             if (isCurrent)
               Positioned.fill(
                 child: Container(

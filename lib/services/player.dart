@@ -85,6 +85,14 @@ class PlayerService extends ChangeNotifier {
   double volume = 100;
   String? lastError;
 
+  /// For radio: what the station says is playing right now (the stream's
+  /// "Artist - Title"), or null when it doesn't say.
+  String? liveTitle;
+  Timer? _liveTimer;
+
+  /// Called when a radio station starts (Radio Browser counts plays).
+  void Function(Track station)? onStationStarted;
+
   /// Skip to the next song when one can't be played (Settings → Playback).
   bool autoSkip = true;
 
@@ -148,6 +156,7 @@ class PlayerService extends ChangeNotifier {
     final gen = ++_generation;
     index = i;
     lastError = null;
+    liveTitle = null;
     position = Duration.zero;
     duration = _order[i].duration ?? Duration.zero;
     _loading = true;
@@ -166,7 +175,11 @@ class PlayerService extends ChangeNotifier {
       _loading = false;
       if (!fresh) _retried = false;
       final ctx = playingContext;
-      if (ctx != null && !(i < _queued.length && _queued[i])) {
+      if (t.isRadio) {
+        user.addRecentStation(t);
+        onStationStarted?.call(t);
+        _watchLiveTitle(gen);
+      } else if (ctx != null && !(i < _queued.length && _queued[i])) {
         user.addRecentContext(ctx, _original);
       } else {
         user.addRecent(t);
@@ -184,6 +197,32 @@ class PlayerService extends ChangeNotifier {
       });
     }
     notifyListeners();
+  }
+
+  /// Radio streams send the title that's on air (ICY metadata); read it
+  /// every few seconds while the station plays.
+  void _watchLiveTitle(int gen) {
+    _liveTimer?.cancel();
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    Future<void> read() async {
+      if (gen != _generation || !(current?.isRadio ?? false)) {
+        _liveTimer?.cancel();
+        return;
+      }
+      String v = '';
+      try {
+        v = (await native.getProperty('metadata/by-key/icy-title')).trim();
+      } catch (_) {}
+      final title = v.isEmpty || v == '-' ? null : v;
+      if (title != liveTitle && gen == _generation) {
+        liveTitle = title;
+        notifyListeners();
+      }
+    }
+
+    read();
+    _liveTimer = Timer.periodic(const Duration(seconds: 5), (_) => read());
   }
 
   /// Fetch the next song's link in the background so it starts instantly.
@@ -381,6 +420,12 @@ class PlayerService extends ChangeNotifier {
   }
 
   Future<void> previous() async {
+    // A station has no start to go back to: previous is the station before.
+    if (current?.isRadio ?? false) {
+      if (index > 0) return _playAt(index - 1);
+      if (repeat == LoopMode.all && _order.length > 1) return _playAt(_order.length - 1);
+      return;
+    }
     if (position > const Duration(seconds: 3) || index <= 0) {
       await _player.seek(Duration.zero);
     } else {
@@ -501,6 +546,7 @@ class PlayerService extends ChangeNotifier {
   @override
   void dispose() {
     _sessionTimer?.cancel();
+    _liveTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

@@ -95,6 +95,38 @@ class UserLibrary extends ChangeNotifier {
     _addRecentItem(RecentItem.from(c));
   }
 
+  // ---- radio ----
+  /// Radio stations saved with ♡ ("Your stations"), newest first.
+  final List<Track> stations = [];
+
+  /// Stations you listened to, newest first.
+  final List<Track> recentStations = [];
+
+  bool isStationSaved(Track t) => stations.any((s) => s.id == t.id);
+
+  void toggleStation(Track t) {
+    if (!stations.any((s) => s.id == t.id)) {
+      stations.insert(0, t);
+    } else {
+      stations.removeWhere((s) => s.id == t.id);
+    }
+    _changed();
+  }
+
+  void addRecentStation(Track t) {
+    if (recentStations.firstOrNull?.id == t.id) return;
+    recentStations
+      ..removeWhere((s) => s.id == t.id)
+      ..insert(0, t);
+    if (recentStations.length > 20) recentStations.removeRange(20, recentStations.length);
+    _changed();
+  }
+
+  void clearRecentStations() {
+    recentStations.clear();
+    _changed();
+  }
+
   void clearRecent() {
     _recent.clear();
     _changed();
@@ -119,6 +151,12 @@ class UserLibrary extends ChangeNotifier {
         }
         for (final t in (j['recent'] as List?) ?? const []) {
           lib._recent.add(RecentItem.fromJson((t as Map).cast()));
+        }
+        for (final t in (j['stations'] as List?) ?? const []) {
+          lib.stations.add(Track.fromJson((t as Map).cast()));
+        }
+        for (final t in (j['recentStations'] as List?) ?? const []) {
+          lib.recentStations.add(Track.fromJson((t as Map).cast()));
         }
         lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
         ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
@@ -146,6 +184,8 @@ class UserLibrary extends ChangeNotifier {
         'downloads': _downloads,
         'offline': _offline.toList(),
         'recent': [for (final r in _recent) r.toJson()],
+        'stations': [for (final t in stations) t.toJson()],
+        'recentStations': [for (final t in recentStations) t.toJson()],
       };
       await _file.parent.create(recursive: true);
       final tmp = File('${_file.path}.tmp');
@@ -186,6 +226,7 @@ class UserLibrary extends ChangeNotifier {
         for (final a in savedAlbums)
           {...a.toJson(), 'tracks': [for (final id in a.trackIds) if (_tracks[id]?.isLocal == false) id]},
       ],
+      'stations': [for (final t in stations) t.toJson()],
     };
   }
 
@@ -229,6 +270,10 @@ class UserLibrary extends ChangeNotifier {
           await setPlaylistCover(pl, base64Decode(data), ext: '${m['coverExt'] ?? 'jpg'}');
         } catch (_) {}
       }
+    }
+    for (final raw in (j['stations'] as List?) ?? const []) {
+      final t = Track.fromJson((raw as Map).cast());
+      if (!isStationSaved(t)) stations.add(t);
     }
     for (final raw in (j['albums'] as List?) ?? const []) {
       final a = Playlist.fromJson((raw as Map).cast());

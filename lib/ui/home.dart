@@ -13,10 +13,12 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
+import 'app_pages.dart';
 import 'settings_page.dart';
 import 'tabs/discover_tab.dart';
 import 'tabs/for_you_tab.dart';
 import 'tabs/library_tab.dart';
+import 'tabs/radio_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
@@ -31,7 +33,9 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  late int _tab = context.read<SettingsService>().startTab;
+  /// The page shown (an id from SettingsService.pages).
+  late String _page = context.read<SettingsService>().startPage;
+  bool _startChecked = false;
 
   /// Keeps the tabs (and e.g. the current search) alive when the window
   /// crosses the phone/desktop layout breakpoint, e.g. entering full screen.
@@ -90,7 +94,7 @@ class _HomePageState extends State<HomePage> {
     } else if (mod && k == LogicalKeyboardKey.arrowDown) {
       player.setVolume(player.volume - 10);
     } else if (mod && k == LogicalKeyboardKey.keyF) {
-      setState(() => _tab = _searchTab);
+      _openPage('search');
       SearchTab.focusRequest.value++;
     } else {
       return false;
@@ -110,35 +114,68 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  static const _destinations = [
-    (Icons.home_outlined, Icons.home_rounded, 'Home'),
-    (Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
-    (Icons.search_rounded, Icons.manage_search_rounded, 'Search'),
-    (Icons.library_music_outlined, Icons.library_music_rounded, 'Your Library'),
-  ];
-  static const _searchTab = 2;
-  static const _libraryTab = 3;
+  void _goOnline() => _openPage('search');
 
-  void _goOnline() => setState(() => _tab = _searchTab);
+  List<String> _bar() => context
+      .read<SettingsService>()
+      .barPages(wide: MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint);
+
+  /// Shows a page: in place when it's in the bar, else on its own screen
+  /// (pages left out of the bar live in the ⋯ menu).
+  void _openPage(String id) {
+    if (_bar().contains(id)) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      setState(() => _page = id);
+      return;
+    }
+    final label = pageInfo[id]!.$3;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
+        body: _pageBody(id),
+        bottomNavigationBar: const MiniPlayer(),
+      ),
+    ));
+  }
+
+  Widget _pageBody(String id) => switch (id) {
+        'discover' => const DiscoverTab(),
+        'search' => const SearchTab(),
+        'radio' => const RadioTab(),
+        'library' => LibraryTab(onGoSearch: _goOnline),
+        _ => ForYouTab(onGoOnline: _goOnline),
+      };
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
     final lib = context.read<LibraryService>();
-    final settings = context.read<SettingsService>();
+    final settings = context.watch<SettingsService>();
+    final bar = settings.barPages(wide: wide);
+    // The page you opened stays if it was taken out of the bar; it's then
+    // reached from the menu. A start page that's only in the menu opens on
+    // top of the first page.
+    final page = bar.contains(_page) ? _page : bar.first;
+    if (!_startChecked) {
+      _startChecked = true;
+      if (page != _page) {
+        final start = _page;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openPage(start);
+        });
+      }
+    }
+    final menuPages = [for (final p in SettingsService.pages) if (!bar.contains(p)) p];
 
-    final body = IndexedStack(key: _bodyKey, index: _tab, children: [
-      ForYouTab(onGoOnline: _goOnline),
-      const DiscoverTab(),
-      const SearchTab(),
-      LibraryTab(onGoSearch: _goOnline),
+    final body = IndexedStack(key: _bodyKey, index: bar.indexOf(page), children: [
+      for (final id in bar) KeyedSubtree(key: ValueKey(id), child: _pageBody(id)),
     ]);
 
     final appBar = AppBar(
       centerTitle: false,
-      title: Text(_destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: Text(pageInfo[page]!.$3, style: const TextStyle(fontWeight: FontWeight.w700)),
       actions: [
-        if (_tab == _libraryTab)
+        if (page == 'library')
           IconButton(
             tooltip: 'Create playlist',
             icon: const Icon(Icons.add_rounded),
@@ -149,7 +186,7 @@ class _HomePageState extends State<HomePage> {
             },
           ),
         // Only the Library tab gets a library search; Search covers everything else.
-        if (_tab == _libraryTab)
+        if (page == 'library')
           IconButton(
             tooltip: 'Search your library',
             icon: const Icon(Icons.search_rounded),
@@ -159,10 +196,22 @@ class _HomePageState extends State<HomePage> {
           onSelected: (v) {
             if (v == 'rescan') lib.scan(settings.libraryFolders);
             if (v == 'settings') Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
+            if (v.startsWith('page:')) _openPage(v.substring(5));
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'rescan', child: Text('Rescan library')),
-            PopupMenuItem(value: 'settings', child: Text('Settings')),
+          itemBuilder: (_) => [
+            // Pages that aren't in the bar (Settings → Appearance).
+            for (final id in menuPages)
+              PopupMenuItem(
+                value: 'page:$id',
+                child: Row(children: [
+                  Icon(pageInfo[id]!.$1, size: 20),
+                  const SizedBox(width: 12),
+                  Text(pageInfo[id]!.$3),
+                ]),
+              ),
+            if (menuPages.isNotEmpty) const PopupMenuDivider(),
+            const PopupMenuItem(value: 'rescan', child: Text('Rescan library')),
+            const PopupMenuItem(value: 'settings', child: Text('Settings')),
           ],
         ),
       ],
@@ -174,13 +223,14 @@ class _HomePageState extends State<HomePage> {
         bottomNavigationBar: const MiniPlayer(),
         body: Row(children: [
           NavigationRail(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
+            selectedIndex: bar.indexOf(page),
+            onDestinationSelected: (i) => setState(() => _page = bar[i]),
             labelType: NavigationRailLabelType.all,
             leading: const SizedBox(height: 8),
             destinations: [
-              for (final d in _destinations)
-                NavigationRailDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: Text(d.$3)),
+              for (final id in bar)
+                NavigationRailDestination(
+                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: Text(pageInfo[id]!.$3)),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -194,13 +244,17 @@ class _HomePageState extends State<HomePage> {
       body: body,
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const MiniPlayer(aboveNavBar: true),
-        NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: [
-            for (final d in _destinations) NavigationDestination(icon: Icon(d.$1), selectedIcon: Icon(d.$2), label: d.$3),
-          ],
-        ),
+        // NavigationBar needs two or more destinations.
+        if (bar.length > 1)
+          NavigationBar(
+            selectedIndex: bar.indexOf(page),
+            onDestinationSelected: (i) => setState(() => _page = bar[i]),
+            destinations: [
+              for (final id in bar)
+                NavigationDestination(
+                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: pageInfo[id]!.$3),
+            ],
+          ),
       ]),
     );
   }

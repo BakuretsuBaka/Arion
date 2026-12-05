@@ -17,9 +17,11 @@ import '../services/user_library.dart';
 import '../services/ytdlp.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
+import 'app_pages.dart';
 import 'playlist_actions.dart' show setLikedDownloads;
 import 'update_dialog.dart';
 import 'widgets/color_picker.dart';
+import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show toast;
 
 class SettingsPage extends StatelessWidget {
@@ -77,18 +79,37 @@ class SettingsPage extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.start_rounded),
           title: const Text('Open on'),
-          trailing: DropdownButton<int>(
-            value: s.startTab,
+          trailing: DropdownButton<String>(
+            value: s.startPage,
             underline: const SizedBox.shrink(),
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('Home')),
-              DropdownMenuItem(value: 1, child: Text('Discover')),
-              DropdownMenuItem(value: 2, child: Text('Search')),
-              DropdownMenuItem(value: 3, child: Text('Your Library')),
+            items: [
+              for (final id in SettingsService.pages) DropdownMenuItem(value: id, child: Text(pageInfo[id]!.$3)),
             ],
-            onChanged: (v) => s.startTab = v ?? 0,
+            onChanged: (v) => s.startPage = v ?? 'home',
           ),
         ),
+        // Which pages get a place in the bar; the rest are in the ⋯ menu.
+        Builder(builder: (context) {
+          final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
+          final bar = s.barPages(wide: wide);
+          return Column(children: [
+            ListTile(
+              leading: const Icon(Icons.view_sidebar_rounded),
+              title: Text(wide ? 'In the sidebar' : 'In the bottom bar'),
+              subtitle: const Text('The other pages are in the ⋯ menu at the top right'),
+            ),
+            for (final id in SettingsService.pages)
+              CheckboxListTile(
+                contentPadding: const EdgeInsets.only(left: 72, right: 16),
+                dense: true,
+                secondary: Icon(pageInfo[id]!.$1, size: 20),
+                title: Text(pageInfo[id]!.$3),
+                value: bar.contains(id),
+                // At least one page stays in the bar.
+                onChanged: bar.length == 1 && bar.contains(id) ? null : (v) => s.setInBar(id, v ?? false, wide: wide),
+              ),
+          ]);
+        }),
 
         header('Playback'),
         SwitchListTile(

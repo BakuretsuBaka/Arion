@@ -25,6 +25,17 @@ class SettingsService extends ChangeNotifier {
   Color get accent => Color(_prefs.getInt('accent') ?? accents.first.toARGB32());
   set accent(Color v) => _set(() => _prefs.setInt('accent', v.toARGB32()));
 
+  /// Country for "Popular in …" on the Radio page (ISO code, e.g. "DE").
+  /// Defaults to the region of the system language.
+  String get radioCountry => _prefs.getString('radioCountry') ?? localeCountry();
+  set radioCountry(String v) => _set(() => _prefs.setString('radioCountry', v.toUpperCase()));
+
+  /// "DE" from "de_DE" / "de-DE.UTF-8"; "US" when the system doesn't say.
+  static String localeCountry([String? locale]) {
+    final m = RegExp(r'^[a-zA-Z]{2,3}[_-]([a-zA-Z]{2})(?![a-zA-Z])').firstMatch(locale ?? Platform.localeName);
+    return m?.group(1)?.toUpperCase() ?? 'US';
+  }
+
   bool get pureBlack => _prefs.getBool('pureBlack') ?? false;
   set pureBlack(bool v) => _set(() => _prefs.setBool('pureBlack', v));
 
@@ -60,8 +71,36 @@ class SettingsService extends ChangeNotifier {
   set resumeSession(bool v) => _set(() => _prefs.setBool('resumeSession', v));
 
   /// Tab shown when Arion opens: 0 Home, 1 Discover, 2 Search, 3 Your Library.
-  int get startTab => (_prefs.getInt('startTab') ?? 0).clamp(0, 3);
-  set startTab(int v) => _set(() => _prefs.setInt('startTab', v));
+  /// The app's pages, in navigation order.
+  static const pages = ['home', 'discover', 'search', 'radio', 'library'];
+  static const _phoneBar = ['home', 'discover', 'search', 'library'];
+
+  /// The page Arion opens on. Older versions stored a tab number.
+  String get startPage {
+    final v = _prefs.getString('startPage');
+    if (v != null && pages.contains(v)) return v;
+    return const ['home', 'discover', 'search', 'library'][(_prefs.getInt('startTab') ?? 0).clamp(0, 3)];
+  }
+
+  set startPage(String v) => _set(() => _prefs.setString('startPage', v));
+
+  /// Pages shown in the bottom bar (phone) or sidebar (desktop); the others
+  /// are in the ⋯ menu. Phones leave Radio out by default to keep the bar
+  /// uncrowded; the desktop sidebar has room for all.
+  List<String> barPages({required bool wide}) {
+    final stored = _prefs.getStringList(wide ? 'barPagesDesktop' : 'barPagesPhone');
+    final shown = (stored ?? (wide ? pages : _phoneBar)).toSet();
+    final list = [for (final p in pages) if (shown.contains(p)) p];
+    return list.isEmpty ? const ['home'] : list;
+  }
+
+  /// Shows or hides a page in the bar; at least one page stays.
+  void setInBar(String page, bool shown, {required bool wide}) {
+    final set = barPages(wide: wide).toSet();
+    shown ? set.add(page) : set.remove(page);
+    if (set.isEmpty) return;
+    _set(() => _prefs.setStringList(wide ? 'barPagesDesktop' : 'barPagesPhone', [for (final p in pages) if (set.contains(p)) p]));
+  }
 
   /// Fetch and show lyrics (LRCLIB).
   bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
@@ -103,7 +142,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'accent', 'autoUpdate', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
-    'startTab', 'themeMode',
+    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'radioCountry', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {

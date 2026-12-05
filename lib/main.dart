@@ -19,6 +19,7 @@ import 'services/updater.dart';
 import 'services/url_scheme.dart';
 import 'services/user_library.dart';
 import 'services/window_state.dart';
+import 'sources/radio_browser.dart';
 import 'sources/archive.dart';
 import 'sources/lucida.dart';
 import 'sources/khinsider.dart';
@@ -84,7 +85,10 @@ Future<void> main() async {
   library.scan([...settings.libraryFolders, settings.downloadFolder]);
   if (settings.autoUpdate) updater.check();
 
-  final player = PlayerService(user, resolver)..autoSkip = settings.skipUnplayable;
+  final radio = RadioBrowser();
+  final player = PlayerService(user, resolver)
+    ..autoSkip = settings.skipUnplayable
+    ..onStationStarted = radio.countClick;
   final sessionFile = File(p.join((await getApplicationSupportDirectory()).path, 'queue.json'));
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
@@ -106,7 +110,7 @@ Future<void> main() async {
   String? lyricsFor;
   player.addListener(() {
     final t = player.current;
-    if (t == null || t.id == lyricsFor) return;
+    if (t == null || t.id == lyricsFor || t.isRadio) return;
     lyricsFor = t.id;
     if (settings.lyricsEnabled) lyrics.get(t);
   });
@@ -124,6 +128,7 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: updater),
       ChangeNotifierProvider.value(value: player),
       ChangeNotifierProvider.value(value: lyrics),
+      Provider.value(value: radio),
     ],
     child: const ArionApp(),
   ));

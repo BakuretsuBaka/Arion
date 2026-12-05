@@ -14,7 +14,7 @@ Lyrics? currentLyrics(BuildContext context) {
   final t = context.select<PlayerService, Track?>((p) => p.current);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
   final service = context.watch<LyricsService>();
-  if (t == null || !enabled) return null;
+  if (t == null || !enabled || t.isRadio) return null;
   final l = service.cached(t);
   if (l == null && !service.knownMissing(t) && !service.isLoading(t)) service.get(t);
   return l;

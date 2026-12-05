@@ -8,6 +8,7 @@ import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
+import 'live_badge.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 
@@ -76,7 +77,14 @@ class _PhoneMiniPlayer extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
                 child: Row(children: [
-                  Hero(tag: 'artwork', child: Artwork(bytes: t.artBytes, url: t.artUrl, size: 42, radius: 6)),
+                  Hero(
+                      tag: 'artwork',
+                      child: Artwork(
+                          bytes: t.artBytes,
+                          url: t.artUrl,
+                          size: 42,
+                          radius: 6,
+                          icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: AnimatedSwitcher(
@@ -90,7 +98,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                         children: [
                           Text(t.title,
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text(t.artist,
+                          Text(t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
@@ -107,7 +115,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                 ]),
               ),
               LinearProgressIndicator(
-                value: progress,
+                value: t.isRadio ? 0 : progress,
                 minHeight: 2,
                 backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
               ),
@@ -151,7 +159,14 @@ class _PlayerBarState extends State<_PlayerBar> {
         onTap: () => _openNowPlaying(context),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: Hero(tag: 'artwork', child: Artwork(bytes: t.artBytes, url: t.artUrl, size: 56, radius: 6)),
+          child: Hero(
+              tag: 'artwork',
+              child: Artwork(
+                  bytes: t.artBytes,
+                  url: t.artUrl,
+                  size: 56,
+                  radius: 6,
+                  icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded)),
         ),
       ),
       const SizedBox(width: 12),
@@ -165,7 +180,7 @@ class _PlayerBarState extends State<_PlayerBar> {
           TextLink(
             text: t.artist,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-            onTap: t.artist == 'Unknown artist' ? null : () => openArtistOf(context, t),
+            onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
           ),
         ]),
       ),
@@ -210,6 +225,9 @@ class _PlayerBarState extends State<_PlayerBar> {
           ),
         ),
       ]),
+      if (t.isRadio)
+        Padding(padding: const EdgeInsets.only(top: 6), child: LiveStatus(title: player.liveTitle, small: true))
+      else
       Row(children: [
         SizedBox(width: 40, child: Text(formatDuration(Duration(milliseconds: pos.round())), style: small, textAlign: TextAlign.right)),
         Expanded(

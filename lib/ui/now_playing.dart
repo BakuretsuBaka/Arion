@@ -9,6 +9,7 @@ import '../services/settings.dart';
 import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/artwork.dart';
+import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
 
@@ -53,9 +54,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            onTap: () => openAlbumOf(context, t),
+            onTap: t.isRadio ? null : () => openAlbumOf(context, t),
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
-            child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
+            child: Artwork(
+                bytes: t.artBytes,
+                url: t.artUrl,
+                radius: 28,
+                icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded),
           ),
         ),
       ),
@@ -89,7 +94,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         child: TextLink(
                           text: t.artist,
                           style: style,
-                          onTap: t.artist == 'Unknown artist' ? null : () => openArtistOf(context, t),
+                          onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
                         ),
                       ),
                       if (hasAlbum) ...[
@@ -109,6 +114,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ],
         ),
         const SizedBox(height: 20),
+        // A station has no length: LIVE and what's on air instead of the seek bar.
+        if (t.isRadio)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: LiveStatus(title: player.liveTitle))
+        else ...[
         SliderTheme(
           data: SliderTheme.of(context).copyWith(trackHeight: 6, overlayShape: SliderComponentShape.noOverlay),
           child: Slider(
@@ -129,6 +138,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             Text(formatDuration(player.duration), style: TextStyle(color: scheme.onSurfaceVariant)),
           ],
         ),
+        ],
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,

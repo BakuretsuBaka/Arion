@@ -36,9 +36,13 @@ class LikeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
-    final liked = user.isLiked(track);
+    final radio = track.isRadio;
+    // For a station, ♡ saves it to Your stations instead of Liked Songs.
+    final liked = radio ? user.isStationSaved(track) : user.isLiked(track);
     return IconButton(
-      tooltip: liked ? 'Remove from Liked Songs' : 'Save to Liked Songs',
+      tooltip: radio
+          ? (liked ? 'Remove from Your stations' : 'Save to Your stations')
+          : (liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'),
       iconSize: size,
       icon: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
@@ -50,6 +54,11 @@ class LikeButton extends StatelessWidget {
         ),
       ),
       onPressed: () {
+        if (radio) {
+          user.toggleStation(track);
+          toast(context, liked ? 'Removed from Your stations' : 'Saved to Your stations');
+          return;
+        }
         user.toggleLike(track);
         toast(context, likeMessage(context, track, nowLiked: !liked));
       },
@@ -203,6 +212,27 @@ class _TrackAction {
 List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
+  if (track.isRadio) {
+    final saved = user.isStationSaved(track);
+    return [
+      [
+        _TrackAction(saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            saved ? 'Remove from Your stations' : 'Save to Your stations', () {
+          user.toggleStation(track);
+          toast(context, saved ? 'Removed from Your stations' : 'Saved to Your stations');
+        }),
+        _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
+          player.addToQueue(track, next: true);
+          toast(context, '“${track.title}” plays next');
+        }),
+      ],
+      [
+        if (track.pageUrl != null)
+          _TrackAction(Icons.open_in_new_rounded, 'Open station website',
+              () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
+      ],
+    ].where((g) => g.isNotEmpty).toList();
+  }
   final liked = user.isLiked(track);
   final downloaded = user.downloadedPath(track) != null;
   return [
@@ -265,7 +295,12 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            leading: Artwork(bytes: track.artBytes, url: track.artUrl, size: 52, radius: 10),
+            leading: Artwork(
+                bytes: track.artBytes,
+                url: track.artUrl,
+                size: 52,
+                radius: 10,
+                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded),
             title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),

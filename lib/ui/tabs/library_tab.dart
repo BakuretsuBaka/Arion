@@ -10,9 +10,10 @@ import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
+import 'radio_tab.dart';
 import 'songs_tab.dart';
 
-enum LibraryView { playlists, albums, artists, songs }
+enum LibraryView { playlists, albums, artists, songs, stations }
 
 class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key, required this.onGoSearch});
@@ -30,6 +31,7 @@ class _LibraryTabState extends State<LibraryTab> {
     LibraryView.albums: 'Albums',
     LibraryView.artists: 'Artists',
     LibraryView.songs: 'Songs',
+    LibraryView.stations: 'Stations',
   };
 
   @override
@@ -59,9 +61,41 @@ class _LibraryTabState extends State<LibraryTab> {
           LibraryView.albums => AlbumsTab(onGoOnline: widget.onGoSearch),
           LibraryView.artists => AlbumsTab(onGoOnline: widget.onGoSearch, artists: true),
           LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch),
+          LibraryView.stations => const _Stations(),
         },
       ),
     ]);
+  }
+}
+
+/// Radio stations saved with ♡.
+class _Stations extends StatelessWidget {
+  const _Stations();
+
+  @override
+  Widget build(BuildContext context) {
+    final stations = context.watch<UserLibrary>().stations;
+    final scheme = Theme.of(context).colorScheme;
+    if (stations.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(children: [
+          Text('Tap ♡ on a radio station to save it here.', style: TextStyle(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            onPressed: () => Navigator.push(context, RadioTab.route()),
+            icon: const Icon(Icons.radio_rounded),
+            label: const Text('Find stations'),
+          ),
+        ]),
+      );
+    }
+    final list = List.of(stations);
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: list.length,
+      itemBuilder: (_, i) => StationTile(stations: list, index: i, from: 'Your stations'),
+    );
   }
 }
 

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider }
+enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider, radio }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -12,6 +12,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.youtube => 'YouTube Music',
         TrackOrigin.soundcloud => 'SoundCloud',
         TrackOrigin.khinsider => 'KHInsider',
+        TrackOrigin.radio => 'Radio',
       };
 }
 
@@ -135,7 +136,11 @@ class Track {
 
   bool get isLocal => origin == TrackOrigin.local;
   bool get isPlayable => uri != null;
-  bool get isDownloadable => !isLocal && uri != null;
+  bool get isDownloadable => !isLocal && !isRadio && uri != null;
+
+  /// A live radio station (see RadioBrowser): no length, no download,
+  /// no lyrics; ♡ saves it to Your stations.
+  bool get isRadio => origin == TrackOrigin.radio;
 
   @override
   bool operator ==(Object other) => other is Track && other.id == id;
