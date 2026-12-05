@@ -37,8 +37,8 @@ flutter:
 flutter_launcher_icons:
   image_path: assets/icon.png
   android: true
-  adaptive_icon_background: "#C58CC8"
-  adaptive_icon_foreground: assets/icon.png
+  adaptive_icon_background: "#282C31"
+  adaptive_icon_foreground: assets/icon_foreground.png
   macos:
     generate: true
     # macOS icons sit in an 824px square with transparent margin (Apple's template).
