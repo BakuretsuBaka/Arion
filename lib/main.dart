@@ -12,6 +12,7 @@ import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
 import 'services/user_library.dart';
+import 'services/window_state.dart';
 import 'sources/archive.dart';
 import 'sources/lucida.dart';
 import 'sources/khinsider.dart';
@@ -27,7 +28,9 @@ import 'ui/home.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final settings = SettingsService(await SharedPreferences.getInstance());
+  final prefs = await SharedPreferences.getInstance();
+  await WindowState.restore(prefs);
+  final settings = SettingsService(prefs);
   final user = await UserLibrary.load();
   final library = LibraryService(user);
   final musify = MusifySource();

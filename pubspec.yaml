@@ -24,7 +24,8 @@ dependencies:
   package_info_plus: ^10.2.2
   open_filex: ^5.0.0
   archive: ^4.7.1
-
+  window_manager: ^0.4.3
+  screen_retriever: ^0.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
