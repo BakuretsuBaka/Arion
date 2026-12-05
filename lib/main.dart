@@ -5,6 +5,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/player.dart';
@@ -32,6 +33,9 @@ Future<void> main() async {
   final musify = MusifySource();
   final ytdlp = YtDlp();
   final khinsider = KhinsiderSource();
+  final youtube = YouTubeMusicSource();
+  final artistImages = ArtistImageService(youtube);
+  await artistImages.load();
   final resolver = StreamResolver(musify, ytdlp, khinsider);
   final downloads = DownloadService(resolver);
   final updater = UpdateService();
@@ -69,9 +73,10 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
-      Provider<List<OnlineSource>>.value(value: [saavn, YouTubeMusicSource(), SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()]),
+      Provider<List<OnlineSource>>.value(value: [saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()]),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: ytdlp),
+      ChangeNotifierProvider.value(value: artistImages),
       ChangeNotifierProvider.value(value: updater),
       ChangeNotifierProvider(create: (_) => PlayerService(user, resolver)),
     ],

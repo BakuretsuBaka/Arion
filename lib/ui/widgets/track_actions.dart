@@ -9,6 +9,7 @@ import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/user_library.dart';
 import '../../sources/source.dart';
+import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
 
@@ -153,6 +154,40 @@ void openAlbumOf(BuildContext context, Track t) {
   );
 }
 
+/// Opens the (first) artist of [t]: the online artist page when a source has
+/// that exact artist, otherwise their songs in your library.
+Future<void> openArtistOf(BuildContext context, Track t) async {
+  final name = t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
+  final sources = context.read<List<OnlineSource>>();
+  final lib = context.read<LibraryService>();
+  final nav = Navigator.of(context);
+  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  for (final s in sources.where((s) => s.streamable)) {
+    try {
+      final hits = await s.searchArtists(name);
+      final hit = hits.where((a) => norm(a.title) == norm(name)).firstOrNull;
+      if (hit != null) {
+        nav.push(MaterialPageRoute(builder: (_) => ArtistPage(artist: hit, source: s)));
+        return;
+      }
+    } catch (_) {
+      // try the next source
+    }
+  }
+  final local = lib.artists.where((a) => norm(a.name) == norm(name)).firstOrNull;
+  nav.push(MaterialPageRoute(
+    builder: (_) => CollectionPage(
+      title: name,
+      subtitle: 'Artist',
+      tracks: local?.tracks ?? [t],
+      artBytes: local?.artBytes ?? t.artBytes,
+      artUrl: local?.artUrl ?? t.artUrl,
+      artistName: name,
+      icon: Icons.person_rounded,
+    ),
+  ));
+}
+
 Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist}) async {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
@@ -233,6 +268,12 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
                 leading: const Icon(Icons.album_rounded),
                 title: const Text('Go to album'),
                 onTap: () => go(() => openAlbumOf(context, track)),
+              ),
+            if (track.artist != 'Unknown artist')
+              ListTile(
+                leading: const Icon(Icons.person_rounded),
+                title: const Text('Go to artist'),
+                onTap: () => go(() => openArtistOf(context, track)),
               ),
             if (track.pageUrl != null && !track.isPlayable)
               ListTile(

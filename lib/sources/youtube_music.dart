@@ -10,6 +10,7 @@ import 'source.dart';
 class YouTubeMusicSource extends OnlineSource {
   static const _api = 'https://music.youtube.com/youtubei/v1';
   static const _songsFilter = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+  static const _artistsFilter = 'EgWKAQIgAWoKEAkQAxAEEAkQBQ%3D%3D';
   static const _albumsFilter = 'EgWKAQIYAWoKEAkQAxAEEAkQBQ%3D%3D';
 
   @override
@@ -169,6 +170,17 @@ class YouTubeMusicSource extends OnlineSource {
             pageUrl: 'https://music.youtube.com/browse/$browseId',
           ),
     ];
+  }
+
+  /// Photo of the artist called exactly [name] (ignoring case/punctuation), if YouTube Music has one.
+  Future<String?> artistImage(String name) async {
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final json = await _post('search', {'query': name, 'params': _artistsFilter});
+    for (final item in _items(json)) {
+      final title = _runs(item, 0).map((r) => r['text']).join();
+      if (norm(title) == norm(name)) return _thumb(item['thumbnail']);
+    }
+    return null;
   }
 
   /// The tracks of an album (browse id `MPREb_…`).

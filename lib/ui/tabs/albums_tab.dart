@@ -39,16 +39,15 @@ class AlbumsTab extends StatelessWidget {
             MaterialPageRoute(
                 builder: (_) => CollectionPage(
                     title: name, subtitle: sub, tracks: tracks, artBytes: art, artUrl: url, isAlbum: !artists,
+                    artistName: artists ? name : null,
                     icon: artists ? Icons.person_rounded : Icons.album_rounded)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(children: [
-              Artwork(
-                bytes: art,
-                url: url,
-                radius: artists ? 200 : 20,
-                icon: artists ? Icons.person_rounded : Icons.album_rounded,
-              ),
+              if (artists)
+                ArtistArtwork(name: name, bytes: art, url: url)
+              else
+                Artwork(bytes: art, url: url, radius: 20, icon: Icons.album_rounded),
               Positioned(
                 left: 8,
                 bottom: 8,

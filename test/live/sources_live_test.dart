@@ -134,4 +134,14 @@ void main() {
     final spl = (await saavn.discover()).expand((s) => s.items).firstWhere((r) => r.collectionType == 'playlist');
     expect(await saavn.expand(spl), isNotEmpty);
   });
+
+  test('youtube music artist photos', () async {
+    final yt = YouTubeMusicSource();
+    final url = await yt.artistImage('Lana Del Rey');
+    expect(url, contains('w544-h544'));
+    expect((await httpClient.get(Uri.parse(url!))).statusCode, 200);
+    expect(await yt.artistImage('zzqx nonexistent artist 9182'), isNull);
+    // ignore: avoid_print
+    print('photo: $url');
+  });
 }

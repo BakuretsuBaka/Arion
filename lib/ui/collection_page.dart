@@ -28,7 +28,11 @@ class CollectionPage extends StatefulWidget {
     this.icon = Icons.album_rounded,
     this.gradient,
     this.isLikedSongs = false,
+    this.artistName,
   });
+
+  /// Set for an artist page: the header shows the artist's photo.
+  final String? artistName;
 
   /// Liked Songs itself: no "save all" button (it would unlike everything).
   final bool isLikedSongs;
@@ -74,14 +78,14 @@ class _CollectionPageState extends State<CollectionPage> {
               future: _future,
               builder: (context, snap) {
                 if (snap.hasError) return Center(child: Text('Could not load: ${snap.error}'));
-                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                if (!snap.hasData) return _body(context, const [], loading: true);
                 return _body(context, snap.data!);
               },
             ),
     );
   }
 
-  Widget _body(BuildContext context, List<Track> list) {
+  Widget _body(BuildContext context, List<Track> list, {bool loading = false}) {
     final player = context.read<PlayerService>();
     final user = context.watch<UserLibrary>();
     final scheme = Theme.of(context).colorScheme;
@@ -110,7 +114,9 @@ class _CollectionPageState extends State<CollectionPage> {
                         decoration: BoxDecoration(gradient: widget.gradient, borderRadius: BorderRadius.circular(20)),
                         child: Icon(widget.icon, size: 72, color: Colors.white),
                       )
-                    : Artwork(bytes: widget.artBytes, url: widget.artUrl, size: 180, radius: 20, icon: widget.icon),
+                    : widget.artistName != null
+                        ? ArtistArtwork(name: widget.artistName!, bytes: widget.artBytes, url: widget.artUrl, size: 180)
+                        : Artwork(bytes: widget.artBytes, url: widget.artUrl, size: 180, radius: 20, icon: widget.icon),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Column(
@@ -120,7 +126,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
                       Text(
-                        [widget.subtitle, songCount(list.length), if (totalDuration > Duration.zero) formatDuration(totalDuration)]
+                        [widget.subtitle, if (!loading) songCount(list.length), if (totalDuration > Duration.zero) formatDuration(totalDuration)]
                             .where((s) => s.isNotEmpty)
                             .join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
@@ -205,6 +211,10 @@ class _CollectionPageState extends State<CollectionPage> {
             onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i])) : null,
           ),
         ),
+        if (loading)
+          const SliverToBoxAdapter(
+            child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+          ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );

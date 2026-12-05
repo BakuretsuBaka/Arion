@@ -179,13 +179,14 @@ class ForYouTab extends StatelessWidget {
                       tracks: artists[i].tracks,
                       artBytes: artists[i].artBytes,
                       artUrl: artists[i].artUrl,
+                      artistName: artists[i].name,
                       icon: Icons.person_rounded),
                 ),
               ),
               child: SizedBox(
                 width: 96,
                 child: Column(children: [
-                  Artwork(bytes: artists[i].artBytes, url: artists[i].artUrl, size: 96, radius: 48, icon: Icons.person_rounded),
+                  ArtistArtwork(name: artists[i].name, bytes: artists[i].artBytes, url: artists[i].artUrl, size: 96),
                   const SizedBox(height: 6),
                   Text(artists[i].name,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
