@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,55 +28,18 @@ Color cardLyricColor(ColorScheme scheme, int line, int current) {
   return Color.lerp(scheme.primaryContainer, Colors.black, 0.55)!;
 }
 
-/// Full-screen lyrics colours: the background is a deep shade of the
-/// song's cover (like Spotify), the current line is the accent colour,
-/// sung lines white, upcoming ones dark.
-class LyricsColors {
-  const LyricsColors(this.background);
-  final Color background;
-
-  static const neutral = LyricsColors(Color(0xFF3A3A3A));
-
-  Color line(ColorScheme scheme, int line, int now) {
-    if (line == now) {
-      // The accent, lifted if it's too dark to read on the background.
-      final a = scheme.primary;
-      return a.computeLuminance() < 0.12 ? Color.lerp(a, Colors.white, 0.45)! : a;
-    }
-    if (line < now) return Colors.white.withValues(alpha: 0.8);
-    return Colors.black.withValues(alpha: 0.55);
+/// Full-screen lyrics on the app's normal background: the current line in
+/// the accent colour, sung lines in the text colour, upcoming ones faded.
+Color fullLyricColor(ColorScheme scheme, int line, int now) {
+  if (line == now) {
+    // The accent, moved towards the text colour if it's hard to read on the background.
+    final a = scheme.primary;
+    final l1 = a.computeLuminance(), l2 = scheme.surface.computeLuminance();
+    final contrast = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05);
+    return contrast < 3 ? Color.lerp(a, scheme.onSurface, 0.45)! : a;
   }
-}
-
-/// Worked out once per song; grey without a cover.
-final Map<String, LyricsColors> _coverColors = {};
-final Set<String> _coverPending = {};
-
-LyricsColors lyricsColors(BuildContext context, Track? t) {
-  if (t == null) return LyricsColors.neutral;
-  final cached = _coverColors[t.id];
-  if (cached != null) return cached;
-  final ImageProvider? image = t.artBytes != null
-      ? MemoryImage(t.artBytes!)
-      : t.artUrl != null
-          ? NetworkImage(t.artUrl!)
-          : null;
-  if (image == null) return LyricsColors.neutral;
-  if (_coverPending.add(t.id)) {
-    final element = context as Element;
-    ColorScheme.fromImageProvider(provider: image, brightness: Brightness.dark).then((s) {
-      final hsl = HSLColor.fromColor(s.primaryContainer);
-      _coverColors[t.id] = LyricsColors(
-        hsl.withLightness(hsl.lightness.clamp(0.22, 0.32)).withSaturation(hsl.saturation.clamp(0.0, 0.55)).toColor(),
-      );
-    }).catchError((_) {
-      _coverColors[t.id] = LyricsColors.neutral;
-    }).whenComplete(() {
-      _coverPending.remove(t.id);
-      if (element.mounted) element.markNeedsBuild();
-    });
-  }
-  return LyricsColors.neutral;
+  if (line < now) return scheme.onSurface.withValues(alpha: 0.85);
+  return scheme.onSurface.withValues(alpha: 0.35);
 }
 
 void openLyrics(BuildContext context) =>
@@ -207,9 +172,9 @@ class _LyricsPageState extends State<LyricsPage> {
     final t = player.current;
     final lyrics = currentLyrics(context);
     final loading = t != null && context.watch<LyricsService>().isLoading(t);
-    final colors = lyricsColors(context, t);
-    final bg = colors.background;
-    const fg = Colors.white;
+    final scheme = Theme.of(context).colorScheme;
+    final bg = scheme.surface;
+    final fg = scheme.onSurface;
     if (t?.id != _trackId) {
       _trackId = t?.id;
       _shown = -2;
@@ -261,7 +226,7 @@ class _LyricsPageState extends State<LyricsPage> {
                           fontSize: 26,
                           height: 1.25,
                           fontWeight: FontWeight.w800,
-                          color: colors.line(Theme.of(context).colorScheme, i, cur),
+                          color: fullLyricColor(scheme, i, cur),
                         ),
                         child: Text(lines[i].text.isEmpty ? '♪' : lines[i].text),
                       ),
