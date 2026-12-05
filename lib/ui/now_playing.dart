@@ -54,6 +54,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () => openAlbumOf(context, t),
+            onSecondaryTap: () => showTrackActions(context, t),
             child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
           ),
         ),
@@ -67,7 +68,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         Row(
           children: [
             Expanded(
-              child: Column(
+              // Right-click the title for the ⋮ menu.
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onSecondaryTap: () => showTrackActions(context, t),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(t.title,
@@ -96,6 +101,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ]);
                   }),
                 ],
+              ),
               ),
             ),
             LikeButton(track: t, size: 28),

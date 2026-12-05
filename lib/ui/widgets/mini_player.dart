@@ -60,6 +60,8 @@ class _PhoneMiniPlayer extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openNowPlaying(context),
+          onLongPress: () => showTrackActions(context, t),
+          onSecondaryTap: () => showTrackActions(context, t),
           child: GestureDetector(
             // Like Spotify: swipe the bar left for the next song, right for the previous one.
             onHorizontalDragEnd: (d) {
@@ -140,7 +142,11 @@ class _PlayerBarState extends State<_PlayerBar> {
     final pos = _drag ?? player.position.inMilliseconds.toDouble().clamp(0.0, total == 0 ? 1.0 : total);
     final small = TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontFeatures: const [FontFeature.tabularFigures()]);
 
-    final song = Row(children: [
+    // Right-click the song for the same menu as ⋯ on song rows.
+    final song = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTap: () => showTrackActions(context, t),
+      child: Row(children: [
       GestureDetector(
         onTap: () => _openNowPlaying(context),
         child: MouseRegion(
@@ -164,7 +170,8 @@ class _PlayerBarState extends State<_PlayerBar> {
         ]),
       ),
       if (t.isPlayable) LikeButton(track: t, size: 20),
-    ]);
+    ]),
+    );
 
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [

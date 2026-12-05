@@ -578,6 +578,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
             child: InkWell(
               onTap: () => _playSong(top, _songs),
               onLongPress: () => showTrackActions(context, top),
+              onSecondaryTap: () => showTrackActions(context, top),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(children: [
