@@ -28,18 +28,29 @@ class ArchiveAccount extends ChangeNotifier {
 
   /// Headers for archive.org requests (empty when signed out).
   Map<String, String> get headers => signedIn
-      ? {'Cookie': 'logged-in-user=${_prefs.getString(_userKey)}; logged-in-sig=${_prefs.getString(_sigKey)}'}
+      ? {
+          'Cookie':
+              'logged-in-user=${_value(_prefs.getString(_userKey)!)}; '
+              'logged-in-sig=${_value(_prefs.getString(_sigKey)!)}',
+        }
       : const {};
+
+  /// archive.org returns each cookie with its attributes attached
+  /// ("value; expires=…; path=/; domain=…"); only the value goes in a Cookie
+  /// header. Also cleans sign-ins saved by older versions.
+  static String _value(String cookie) => cookie.split(';').first.trim();
 
   /// Signs in; throws a readable message on failure.
   Future<void> signIn(String email, String password) async {
     final http.Response r;
     try {
-      r = await _client.post(
-        Uri.parse('https://archive.org/services/xauthn/?op=login'),
-        headers: {'User-Agent': 'Arion (https://github.com/BakuretsuBaka/Arion)'},
-        body: {'email': email.trim(), 'password': password},
-      ).timeout(const Duration(seconds: 20));
+      r = await _client
+          .post(
+            Uri.parse('https://archive.org/services/xauthn/?op=login'),
+            headers: {'User-Agent': 'Arion (https://github.com/BakuretsuBaka/Arion)'},
+            body: {'email': email.trim(), 'password': password},
+          )
+          .timeout(const Duration(seconds: 20));
     } catch (_) {
       throw const ArchiveSignInException('Couldn’t reach archive.org. Check your connection and try again.');
     }
@@ -61,9 +72,13 @@ class ArchiveAccount extends ChangeNotifier {
       });
     }
     final cookies = (values['cookies'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final user = cookies['logged-in-user'] as String?;
-    final sig = cookies['logged-in-sig'] as String?;
-    if (user == null || sig == null) throw const ArchiveSignInException('archive.org didn’t return a session.');
+    final rawUser = cookies['logged-in-user'] as String?;
+    final rawSig = cookies['logged-in-sig'] as String?;
+    final user = rawUser == null ? null : _value(rawUser);
+    final sig = rawSig == null ? null : _value(rawSig);
+    if (user == null || sig == null || user.isEmpty || sig.isEmpty) {
+      throw const ArchiveSignInException('archive.org didn’t return a session.');
+    }
     await _prefs.setString(_userKey, user);
     await _prefs.setString(_sigKey, sig);
     await _prefs.setString(_nameKey, '${values['screenname'] ?? email.trim()}');

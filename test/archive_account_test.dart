@@ -14,14 +14,15 @@ void main() {
     final client = MockClient((r) async {
       sent = r;
       return http.Response(
-          jsonEncode({
-            'success': true,
-            'values': {
-              'cookies': {'logged-in-user': 'me%40example.com', 'logged-in-sig': 'SIG123'},
-              'screenname': 'Me',
-            },
-          }),
-          200);
+        jsonEncode({
+          'success': true,
+          'values': {
+            'cookies': {'logged-in-user': 'me%40example.com', 'logged-in-sig': 'SIG123'},
+            'screenname': 'Me',
+          },
+        }),
+        200,
+      );
     });
     final prefs = await SharedPreferences.getInstance();
     final a = ArchiveAccount(prefs, client: client);
@@ -39,9 +40,43 @@ void main() {
     expect(a.signedIn, isFalse);
   });
 
+  test('sends only the cookie values, not their attributes', () async {
+    const attrs = '; expires=Sat, 05-Dec-2027 00:00:00 GMT; Max-Age=31536000; path=/; domain=.archive.org';
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'success': true,
+          'values': {
+            'cookies': {'logged-in-user': 'me%40example.com$attrs', 'logged-in-sig': 'SIG123$attrs'},
+          },
+        }),
+        200,
+      ),
+    );
+    final a = ArchiveAccount(await SharedPreferences.getInstance(), client: client);
+    await a.signIn('me@example.com', 'x');
+    expect(a.headers['Cookie'], 'logged-in-user=me%40example.com; logged-in-sig=SIG123');
+  });
+
+  test('cleans a sign-in saved with attributes by an older version', () async {
+    SharedPreferences.setMockInitialValues({
+      'archive.cookieUser': 'u%40x.com; path=/; domain=.archive.org',
+      'archive.cookieSig': 'S; expires=never',
+    });
+    final a = ArchiveAccount(await SharedPreferences.getInstance());
+    expect(a.headers['Cookie'], 'logged-in-user=u%40x.com; logged-in-sig=S');
+  });
+
   test('explains a wrong password', () async {
-    final client = MockClient((_) async =>
-        http.Response(jsonEncode({'success': false, 'values': {'reason': 'account_bad_password'}}), 200));
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'success': false,
+          'values': {'reason': 'account_bad_password'},
+        }),
+        200,
+      ),
+    );
     final a = ArchiveAccount(await SharedPreferences.getInstance(), client: client);
     expect(() => a.signIn('me@example.com', 'x'), throwsA(predicate((e) => '$e' == 'Wrong password.')));
   });
