@@ -211,6 +211,7 @@ class _CollectionPageState extends State<CollectionPage> {
           itemCount: list.length,
           itemBuilder: (context, i) => TrackTile(
             track: list[i],
+            showAlbum: !widget.isAlbum,
             onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i]), from: widget.title) : null,
           ),
         ),

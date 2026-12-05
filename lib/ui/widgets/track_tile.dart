@@ -17,6 +17,7 @@ class TrackTile extends StatelessWidget {
     this.playlist,
     this.showLike = true,
     this.swipeToQueue = true,
+    this.showAlbum = true,
   });
 
   final Track track;
@@ -27,6 +28,20 @@ class TrackTile extends StatelessWidget {
 
   /// Swipe right to add to the queue, like Spotify (off inside the queue itself).
   final bool swipeToQueue;
+
+  /// Album name in the second line (off on an album's own page).
+  final bool showAlbum;
+
+  /// "Artist • Album • Source"; the album is left out when unknown or when
+  /// it's just the song's title (singles).
+  static String subtitleFor(Track t, {bool showAlbum = true}) {
+    final album = t.album.trim();
+    final useful = showAlbum &&
+        album.isNotEmpty &&
+        album != 'Unknown album' &&
+        album.toLowerCase() != t.title.trim().toLowerCase();
+    return [t.artist, if (useful) album, if (!t.isLocal) t.origin.label].join(' • ');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +95,7 @@ class TrackTile extends StatelessWidget {
               ),
             Expanded(
               child: Text(
-                [track.artist, if (!track.isLocal) track.origin.label].join(' • '),
+                subtitleFor(track, showAlbum: showAlbum),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
