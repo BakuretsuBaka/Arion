@@ -7,17 +7,22 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 
 ## Features
 
-- Local library: For you, Songs, Albums and Artists tabs, sorting, library search, queue, shuffle and repeat
-- Online search:
-  | Source | In Arion |
-  | --- | --- |
-  | **Saavn** (via [saavn.odskyler.com](https://saavn.odskyler.com/)) | stream & download (96 / 160 / 320 kbps) |
-  | **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | browse items, stream & download MP3s |
-  | **Musify** ([musify.club](https://musify.club)) | search results; tracks open on musify.club (the site needs sign-in to play/download) |
-  | **Lucida** ([lucida.to](https://lucida.to)) | opens the search on lucida.to in your browser (Qobuz, Tidal, Deezer, Amazon, SoundCloud) |
-- Downloads go to `Music/Arion` by default and appear in your library automatically
-- Built-in updater: checks GitHub Releases on launch and installs new versions (APK installer on Android; replaces the app in place on macOS, Linux and Windows)
-- Light / dark / pure-black themes with accent colours; adaptive layout for phones and desktops
+- **One search, every source** — songs, albums and matches from your own library in one place, with a top result, recent searches and genre shortcuts
+- **Your library, Spotify-style** — tap ♡ to save any song (local or online) to **Liked Songs**, build **playlists**, save whole albums
+- **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album
+- **Full albums in-app** — open any Saavn album or Internet Archive item and play, save or download the whole thing
+- **Downloads** — saved to `Music/Arion`, added to your library, and played from disk afterwards
+- **Built-in updater** — checks GitHub Releases on launch and installs new versions
+- Queue, shuffle, repeat, light / dark / pure-black themes with accent colours, layouts for phones and desktops
+
+### Sources
+
+| Source | In Arion |
+| --- | --- |
+| **Saavn** (via [saavn.odskyler.com](https://saavn.odskyler.com/)) | songs & albums — stream, save, download (96 / 160 / 320 kbps) |
+| **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download |
+| **Musify** ([musify.club](https://musify.club)) | listed under *Musify & Lucida*; opens on the site |
+| **Lucida** ([lucida.to](https://lucida.to)) | listed under *Musify & Lucida*; opens on the site |
 
 ## Downloads
 
