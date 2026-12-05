@@ -220,7 +220,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       try {
         slots[i] = await f;
       } catch (e) {
-        _errors[s.name] = '$e';
+        _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
         slots[i] = <T>[];
       }
       if (gen == _generation) schedule();

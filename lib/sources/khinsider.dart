@@ -23,9 +23,25 @@ class KhinsiderSource extends OnlineSource {
   @override
   IconData get icon => Icons.sports_esports_rounded;
 
-  Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async {
-    final body = await getText(Uri.parse('$base$path').replace(queryParameters: query));
-    return jsonDecode(body) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> _get(String path, Map<String, String> query) async =>
+      jsonDecode(await _fetch(Uri.parse('$base$path').replace(queryParameters: query))) as Map<String, dynamic>;
+
+  /// The mirror fetches from KHInsider on demand: a search it hasn't seen
+  /// before can take ~45 s, and its gateway sometimes gives up first (HTTP
+  /// 502/503/504) while still finishing the work, so a retry a moment later
+  /// usually succeeds straight away.
+  Future<String> _fetch(Uri uri) async {
+    const busy = {502, 503, 504, 520, 522, 524};
+    for (var attempt = 0;; attempt++) {
+      final res = await httpClient.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 60));
+      if (res.statusCode == 200) return res.body;
+      if (!busy.contains(res.statusCode)) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
+      if (attempt >= 2) {
+        throw Exception('The KHInsider mirror (${uri.host}) is overloaded right now '
+            '(HTTP ${res.statusCode}). Try again in a minute.');
+      }
+      await Future.delayed(Duration(seconds: 2 * (attempt + 1)));
+    }
   }
 
   /// Search returns albums only; songs are found by opening an album.
@@ -50,7 +66,7 @@ class KhinsiderSource extends OnlineSource {
 
   @override
   Future<List<DiscoverShelf>> discover() async {
-    final body = await getText(Uri.parse('$base/api/latest-home?limit=24'));
+    final body = await _fetch(Uri.parse('$base/api/latest-home?limit=24'));
     final items = [
       for (final i in (jsonDecode(body) as List).cast<Map<String, dynamic>>())
         OnlineResult(

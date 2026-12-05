@@ -42,7 +42,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
     final perSource = await Future.wait([
       for (final s in sources)
         s.discover().catchError((Object e) {
-          _errors[s.name] = '$e';
+          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
           return <DiscoverShelf>[];
         }),
     ]);
