@@ -17,6 +17,7 @@ import '../services/user_library.dart';
 import '../services/ytdlp.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
+import 'playlist_actions.dart' show setLikedDownloads;
 import 'update_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/track_actions.dart' show toast;
@@ -163,7 +164,7 @@ class SettingsPage extends StatelessWidget {
           title: const Text('Download Liked Songs'),
           subtitle: const Text('Liking a song downloads it; unliking deletes the download'),
           value: s.downloadLiked,
-          onChanged: (v) => s.downloadLiked = v,
+          onChanged: (v) => setLikedDownloads(context, v),
         ),
 
         header('Sources'),

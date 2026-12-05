@@ -270,6 +270,31 @@ class UserLibrary extends ChangeNotifier {
     }
   }
 
+  // ---- downloaded Liked Songs ----
+  bool _inOfflineCollection(String id) => _collections.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
+
+  /// Liked songs downloaded only because they're liked (not also kept by an
+  /// offline playlist or album).
+  List<String> get likedOnlyDownloads =>
+      [for (final id in _liked.keys) if (_downloads.containsKey(id) && !_inOfflineCollection(id)) id];
+
+  /// Deletes [likedOnlyDownloads]; the songs stay liked and stream again.
+  int deleteLikedDownloads() {
+    final ids = likedOnlyDownloads;
+    for (final id in ids) {
+      _deleteDownload(id);
+      if (_tracks[id] case final t?) onUnliked?.call(t);
+    }
+    _changed();
+    return ids.length;
+  }
+
+  /// Liked songs that can be downloaded but aren't yet.
+  List<Track> get likedNotDownloaded => [
+        for (final id in _liked.keys)
+          if (_tracks[id] case final t? when t.isDownloadable && !_downloads.containsKey(id)) t,
+      ];
+
   // ---- offline playlists ----
   bool isOffline(Playlist pl) => _offline.contains(pl.id);
 

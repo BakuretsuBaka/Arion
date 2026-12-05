@@ -265,6 +265,23 @@ class _CollectionPageState extends State<CollectionPage> {
                         onPressed: () => _toggleDownload(saveKey, playable),
                       );
                     })
+                  else if (widget.isLikedSongs && playable.any((t) => t.isDownloadable))
+                    Builder(builder: (context) {
+                      final on = context.watch<SettingsService>().downloadLiked;
+                      final all = playable.where((t) => t.isDownloadable).toList();
+                      final done = all.where((t) => user.downloadedPath(t) != null).length;
+                      return IconButton(
+                        tooltip: on
+                            ? (done < all.length ? 'Downloading $done/${all.length}' : 'Downloaded')
+                            : 'Download Liked Songs',
+                        icon: Icon(
+                            on
+                                ? (done < all.length ? Icons.downloading_rounded : Icons.download_done_rounded)
+                                : Icons.download_for_offline_outlined,
+                            color: on ? scheme.primary : null),
+                        onPressed: () => setLikedDownloads(context, !on),
+                      );
+                    })
                   else if (downloadable.isNotEmpty)
                     IconButton(
                       tooltip: 'Download all',

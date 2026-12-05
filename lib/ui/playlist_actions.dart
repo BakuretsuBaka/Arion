@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
+import '../services/downloads.dart';
+import '../services/settings.dart';
 import '../services/sharing.dart';
 import '../services/user_library.dart';
 import 'widgets/artwork.dart';
@@ -329,5 +331,68 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         ),
       ],
     );
+  }
+}
+
+/// Turns downloading Liked Songs on or off, after a warning (used by the
+/// Liked Songs page and Settings).
+Future<void> setLikedDownloads(BuildContext context, bool on) async {
+  final settings = context.read<SettingsService>();
+  final user = context.read<UserLibrary>();
+  final dl = context.read<DownloadService>();
+  if (on) {
+    final missing = user.likedNotDownloaded;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Download Liked Songs?'),
+        content: Text([
+          'Songs you like will be downloaded to this device, and unliking a song deletes its download.',
+          if (missing.isNotEmpty) '${songCount(missing.length)} you already liked will be downloaded now. This uses storage and data.',
+        ].join('\n\n')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Download')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    settings.downloadLiked = true;
+    for (final t in missing) {
+      dl.download(t, settings.downloadFolder);
+    }
+    if (context.mounted) toast(context, missing.isEmpty ? 'Liked Songs will be downloaded' : 'Downloading ${songCount(missing.length)}');
+    return;
+  }
+  final downloaded = user.likedOnlyDownloads.length;
+  var delete = false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: const Text('Stop downloading Liked Songs?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Songs you like from now on won’t be downloaded; they’ll stream instead and need a connection.'),
+          if (downloaded > 0)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: delete,
+              onChanged: (v) => setState(() => delete = v ?? false),
+              title: Text('Also delete the ${songCount(downloaded)} already downloaded'),
+              subtitle: const Text('They stay liked. Songs in a downloaded playlist or album are kept.'),
+            ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn off')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  settings.downloadLiked = false;
+  final removed = delete ? user.deleteLikedDownloads() : 0;
+  if (context.mounted) {
+    toast(context, removed > 0 ? 'Deleted ${songCount(removed)} from this device' : 'Liked Songs won’t be downloaded');
   }
 }
