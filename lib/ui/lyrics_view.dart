@@ -20,21 +20,14 @@ Lyrics? currentLyrics(BuildContext context) {
   return l;
 }
 
-/// The lyrics card in the player (accent background): current line bright,
-/// sung lines a bit faded, the ones still to come dark.
-Color cardLyricColor(ColorScheme scheme, int line, int current) {
-  if (line == current) return scheme.onPrimaryContainer;
-  if (line < current) return scheme.onPrimaryContainer.withValues(alpha: 0.7);
-  return Color.lerp(scheme.primaryContainer, Colors.black, 0.55)!;
-}
-
-/// Full-screen lyrics on the app's normal background: the current line in
+/// Lyrics colours, used by the full-screen view (on the app background) and
+/// the card in the player (on a slightly lighter grey): the current line in
 /// the accent colour, sung lines in the text colour, upcoming ones faded.
-Color fullLyricColor(ColorScheme scheme, int line, int now) {
+Color lyricColor(ColorScheme scheme, int line, int now, {Color? background}) {
   if (line == now) {
     // The accent, moved towards the text colour if it's hard to read on the background.
     final a = scheme.primary;
-    final l1 = a.computeLuminance(), l2 = scheme.surface.computeLuminance();
+    final l1 = a.computeLuminance(), l2 = (background ?? scheme.surface).computeLuminance();
     final contrast = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05);
     return contrast < 3 ? Color.lerp(a, scheme.onSurface, 0.45)! : a;
   }
@@ -56,8 +49,10 @@ class LyricsCard extends StatelessWidget {
     final lyrics = currentLyrics(context);
     if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final bg = scheme.primaryContainer;
-    final fg = scheme.onPrimaryContainer;
+    // Same colours as the full-screen lyrics, on a grey that stands out a
+    // little from the player's background.
+    final bg = scheme.surfaceContainerHigh;
+    final fg = scheme.onSurface;
     final position = context.select<PlayerService, Duration>((p) => p.position);
 
     Widget body;
@@ -80,7 +75,7 @@ class LyricsCard extends StatelessWidget {
                 lines[i].text.isEmpty ? '♪' : lines[i].text,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: cardLyricColor(scheme, i, cur)),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: lyricColor(scheme, i, cur, background: bg)),
               ),
             ),
         ],
@@ -226,7 +221,7 @@ class _LyricsPageState extends State<LyricsPage> {
                           fontSize: 26,
                           height: 1.25,
                           fontWeight: FontWeight.w800,
-                          color: fullLyricColor(scheme, i, cur),
+                          color: lyricColor(scheme, i, cur),
                         ),
                         child: Text(lines[i].text.isEmpty ? '♪' : lines[i].text),
                       ),
