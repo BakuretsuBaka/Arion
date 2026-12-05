@@ -10,12 +10,13 @@ class SettingsService extends ChangeNotifier {
   final SharedPreferences _prefs;
 
   static const accents = <Color>[
-    Color(0xFFF2A0A9), // rose (default)
-    Color(0xFF9FA8FF), // periwinkle
-    Color(0xFF7DD3C0), // teal
-    Color(0xFFFFC56E), // amber
-    Color(0xFFB794F6), // violet
-    Color(0xFF8BD17C), // green
+    Color(0xFFD10200), // red (default)
+    Color(0xFFFF6A13), // orange
+    Color(0xFFF5C400), // yellow
+    Color(0xFF1ED760), // Spotify green
+    Color(0xFF2E8BFF), // blue
+    Color(0xFF8B5CF6), // purple
+    Color(0xFFFF3E8A), // pink
   ];
 
   ThemeMode get themeMode => ThemeMode.values[_prefs.getInt('themeMode') ?? ThemeMode.dark.index];

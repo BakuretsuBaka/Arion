@@ -52,7 +52,6 @@ class _ColorDialogState extends State<_ColorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
       title: const Text('Accent colour'),
       content: SizedBox(
@@ -89,7 +88,7 @@ class _ColorDialogState extends State<_ColorDialog> {
                     labelText: 'Hex',
                     isDense: true,
                     border: const OutlineInputBorder(),
-                    errorText: _hexValid ? null : 'e.g. #F2A0A9',
+                    errorText: _hexValid ? null : 'e.g. #D10200',
                   ),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
@@ -114,7 +113,8 @@ class _ColorDialogState extends State<_ColorDialog> {
                       radius: 14,
                       backgroundColor: c,
                       child: c.toARGB32() == _color.toARGB32()
-                          ? Icon(Icons.check_rounded, size: 16, color: scheme.surface)
+                          ? Icon(Icons.check_rounded,
+                              size: 16, color: c.computeLuminance() > 0.3 ? Colors.black : Colors.white)
                           : null,
                     ),
                   ),
