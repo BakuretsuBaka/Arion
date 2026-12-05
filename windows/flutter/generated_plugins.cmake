@@ -8,6 +8,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   permission_handler_windows
   screen_retriever_windows
   url_launcher_windows
+  share_plus
   window_manager
 )
 

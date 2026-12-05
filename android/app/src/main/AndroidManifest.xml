@@ -60,6 +60,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="downloads.khinsider.com" android:pathPrefix="/game-soundtracks/album/" />
             </intent-filter>
+            <!-- Shared Arion playlists (the playlist itself is in the link after "#"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="bakuretsubaka.github.io" android:pathPrefix="/Arion/p" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arion" />
+            </intent-filter>
             <!-- app_links handles links; keep Flutter from treating them as routes. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         </activity>

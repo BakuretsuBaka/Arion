@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../services/library.dart';
 import '../services/links.dart';
+import '../services/sharing.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
@@ -46,9 +47,11 @@ class _HomePageState extends State<HomePage> {
     if (Platform.isAndroid) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;
-        openMusicLink(context, uri.toString()).then((ok) {
-          if (!ok && mounted) toast(context, 'Arion can’t open this kind of link');
-        });
+        () async {
+          final link = uri.toString();
+          if (await openPlaylistCode(context, link) || !mounted) return;
+          if (!await openMusicLink(context, link) && mounted) toast(context, 'Arion can’t open this kind of link');
+        }();
       });
     }
   }

@@ -92,6 +92,37 @@ class SettingsService extends ChangeNotifier {
 
   void clearRecentSearches() => _set(() => _prefs.remove('recentSearches'));
 
+  // ---- backup ----
+  /// Settings that make sense on another device (not folders or caches).
+  static const _portable = {
+    'accent', 'autoUpdate', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
+    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'skipUnplayable',
+    'startTab', 'themeMode',
+  };
+
+  Map<String, Object> exportPortable() => {
+        for (final k in _portable)
+          if (_prefs.get(k) case final Object v) k: v,
+      };
+
+  void importPortable(Map<String, dynamic> m) {
+    for (final e in m.entries) {
+      if (!_portable.contains(e.key)) continue;
+      final v = e.value;
+      switch (v) {
+        case bool b:
+          _prefs.setBool(e.key, b);
+        case int i:
+          _prefs.setInt(e.key, i);
+        case String s:
+          _prefs.setString(e.key, s);
+        case List l:
+          _prefs.setStringList(e.key, l.map((x) => '$x').toList());
+      }
+    }
+    notifyListeners();
+  }
+
   void _set(Future<bool> Function() f) {
     f();
     notifyListeners();

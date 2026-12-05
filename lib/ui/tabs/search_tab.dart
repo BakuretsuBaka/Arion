@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/track.dart';
 import '../../services/library.dart';
 import '../../services/links.dart';
+import '../../services/sharing.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
@@ -364,7 +365,11 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           ],
           onChanged: _onChanged,
           onSubmitted: (v) async {
-            // A pasted music link opens directly, like Spotify.
+            // A pasted music or playlist link opens directly, like Spotify.
+            if (PlaylistCode.decode(v) != null) {
+              await openPlaylistCode(context, v);
+              return;
+            }
             if (MusicLink.parse(v) != null) {
               await openMusicLink(context, v);
               return;

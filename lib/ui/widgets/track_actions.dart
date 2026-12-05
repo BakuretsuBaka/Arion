@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,6 +9,7 @@ import '../../services/downloads.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
+import '../../services/sharing.dart';
 import '../../services/user_library.dart';
 import '../../sources/source.dart';
 import '../artist_page.dart';
@@ -275,6 +278,12 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
                 title: const Text('Go to artist'),
                 onTap: () => go(() => openArtistOf(context, track)),
               ),
+            if (songLink(track) != null)
+              ListTile(
+                leading: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
+                title: Text(isPhone ? 'Share' : 'Copy song link'),
+                onTap: () => go(() => shareSong(context, track)),
+              ),
             if (track.pageUrl != null && !track.isPlayable)
               ListTile(
                 leading: const Icon(Icons.open_in_new_rounded),
@@ -319,3 +328,6 @@ class PlayRow extends StatelessWidget {
     ]);
   }
 }
+
+/// Phones share through the system share sheet; desktops copy the link.
+bool get isPhone => Platform.isAndroid || Platform.isIOS;

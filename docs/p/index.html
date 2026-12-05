@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Shared playlist · Arion</title>
+<!--
+  Shows a playlist shared from Arion. The playlist is packed into the part of
+  the link after "#", which browsers never send to the server: nothing about
+  it is stored or seen by GitHub. This page only unpacks it here.
+-->
+<style>
+  :root { color-scheme: dark; --bg: #121212; --card: #181818; --hi: #242424; --text: #fff; --dim: #b3b3b3; --accent: #1ed760; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  .head { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; }
+  .cover { width: 160px; height: 160px; border-radius: 6px; background: var(--hi); display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; flex: none; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cover.one { grid-template-columns: 1fr; }
+  .kind { font-size: 13px; color: var(--dim); }
+  h1 { margin: 4px 0 6px; font-size: clamp(28px, 6vw, 44px); line-height: 1.1; }
+  .desc, .meta { color: var(--dim); }
+  .actions { display: flex; gap: 12px; margin: 24px 0 8px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 0; border-radius: 999px; padding: 12px 22px; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
+  .primary { background: var(--accent); color: #000; }
+  .secondary { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px #727272; }
+  .hint { color: var(--dim); font-size: 13px; margin: 0 0 20px; }
+  ol { list-style: none; padding: 0; margin: 0; }
+  li a { display: grid; grid-template-columns: 28px 44px 1fr auto; gap: 12px; align-items: center; padding: 6px 8px; border-radius: 4px; color: inherit; text-decoration: none; }
+  li a:hover { background: var(--hi); }
+  .n { color: var(--dim); text-align: right; }
+  .art { width: 44px; height: 44px; border-radius: 4px; background: var(--hi); object-fit: cover; }
+  .t { min-width: 0; }
+  .t b, .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t b { font-weight: 500; }
+  .t span, .len { color: var(--dim); font-size: 13px; }
+  .err { color: var(--dim); text-align: center; margin-top: 20vh; }
+</style>
+</head>
+<body>
+<main id="app"><p class="err">Loading playlist…</p></main>
+<script>
+(async () => {
+  const app = document.getElementById('app');
+  const code = location.hash.slice(1);
+  const el = (tag, props = {}, ...kids) => {
+    const e = Object.assign(document.createElement(tag), props);
+    e.append(...kids);
+    return e;
+  };
+  const fail = (msg) => app.replaceChildren(el('p', { className: 'err', textContent: msg }));
+  if (!code) return fail('This link has no playlist in it.');
+
+  let data;
+  try {
+    const b64 = code.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = Uint8Array.from(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)), (c) => c.charCodeAt(0));
+    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+    data = JSON.parse(await new Response(stream).text());
+  } catch (e) {
+    return fail('This playlist link is damaged or incomplete. Ask for it again.');
+  }
+
+  const tracks = Array.isArray(data.t) ? data.t : [];
+  const labels = { saavn: 'Saavn', youtube: 'YouTube Music', soundcloud: 'SoundCloud', archive: 'Internet Archive', musify: 'Musify', khinsider: 'KHInsider', lucida: 'Lucida' };
+  const safeUrl = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : null);
+  const fmt = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const total = tracks.reduce((a, t) => a + (t.durationMs || 0), 0);
+  document.title = `${data.n || 'Shared playlist'} · Arion`;
+
+  // Cover: like Arion, a 2×2 grid of the first four different album covers.
+  const arts = [];
+  const seen = new Set();
+  for (const t of tracks) {
+    const u = safeUrl(t.artUrl);
+    if (!u || seen.has(t.album)) continue;
+    seen.add(t.album);
+    arts.push(u);
+    if (arts.length === 4) break;
+  }
+  const shown = arts.length >= 4 ? arts : arts.slice(0, 1);
+  const cover = el('div', { className: 'cover' + (shown.length === 1 ? ' one' : '') },
+    ...shown.map((src) => el('img', { src, alt: '', referrerPolicy: 'no-referrer' })));
+
+  const copy = el('button', { className: 'btn secondary', textContent: 'Copy link' });
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(location.href);
+    copy.textContent = 'Copied';
+    setTimeout(() => (copy.textContent = 'Copy link'), 1500);
+  };
+
+  app.replaceChildren(
+    el('div', { className: 'head' }, cover,
+      el('div', {},
+        el('div', { className: 'kind', textContent: 'Shared playlist' }),
+        el('h1', { textContent: data.n || 'Shared playlist' }),
+        ...(data.d ? [el('div', { className: 'desc', textContent: data.d })] : []),
+        el('div', { className: 'meta', textContent: `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}${total ? ' • about ' + Math.round(total / 60000) + ' min' : ''}` }))),
+    el('div', { className: 'actions' },
+      el('a', { className: 'btn primary', href: 'arion:playlist/' + code, textContent: 'Open in Arion' }),
+      copy,
+      el('a', { className: 'btn secondary', href: 'https://github.com/BakuretsuBaka/Arion/releases/latest', textContent: 'Get Arion' })),
+    el('p', { className: 'hint', textContent: 'Have Arion? Paste this link into its search to add the playlist. On Android, Arion can open these links itself (App info → Open by default → Add link).' }),
+    el('ol', {}, ...tracks.map((t, i) => {
+      const page = safeUrl(t.pageUrl);
+      const row = el(page ? 'a' : 'div', page ? { href: page, target: '_blank', rel: 'noopener noreferrer' } : {},
+        el('span', { className: 'n', textContent: String(i + 1) }),
+        safeUrl(t.artUrl) ? el('img', { className: 'art', src: safeUrl(t.artUrl), alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : el('div', { className: 'art' }),
+        el('div', { className: 't' },
+          el('b', { textContent: t.title || 'Untitled' }),
+          el('span', { textContent: [t.artist, t.album && t.album !== 'Unknown album' && t.album !== t.title ? t.album : null, labels[t.origin]].filter(Boolean).join(' • ') })),
+        el('span', { className: 'len', textContent: t.durationMs ? fmt(t.durationMs) : '' }));
+      if (!page) row.style.cssText = 'display:grid;grid-template-columns:28px 44px 1fr auto;gap:12px;align-items:center;padding:6px 8px';
+      return el('li', {}, row);
+    })),
+  );
+})();
+</script>
+</body>
+</html>

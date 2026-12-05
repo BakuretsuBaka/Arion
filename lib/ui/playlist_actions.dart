@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
+import '../services/sharing.dart';
 import '../services/user_library.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart';
@@ -94,6 +95,15 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
                 Navigator.pop(sheet);
                 player.addAllToQueue(tracks);
                 toast(context, 'Added ${songCount(tracks.length)} to the queue');
+              },
+            ),
+          if (tracks.isNotEmpty)
+            ListTile(
+              leading: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
+              title: Text(isPhone ? 'Share' : 'Copy playlist link'),
+              onTap: () {
+                Navigator.pop(sheet);
+                sharePlaylist(context, pl, tracks);
               },
             ),
           ListTile(

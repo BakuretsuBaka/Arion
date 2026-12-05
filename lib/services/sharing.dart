@@ -1,0 +1,178 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../core/track.dart';
+import '../ui/playlist_page.dart';
+import '../ui/widgets/track_actions.dart' show toast;
+import 'settings.dart';
+import 'user_library.dart';
+
+// ---------------------------------------------------------------------------
+// Sharing a link: the share sheet on Android, "copy link" on desktop (like
+// Spotify's "Copy song link").
+
+Future<void> shareText(BuildContext context, String text, {required String copied}) async {
+  if (Platform.isAndroid || Platform.isIOS) {
+    await SharePlus.instance.share(ShareParams(text: text));
+    return;
+  }
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) toast(context, copied);
+}
+
+/// The song's page on its site, or null for local files.
+String? songLink(Track t) => t.isLocal ? null : t.pageUrl;
+
+Future<void> shareSong(BuildContext context, Track t) async {
+  final link = songLink(t);
+  if (link == null) return;
+  await shareText(context, link, copied: 'Song link copied');
+}
+
+// ---------------------------------------------------------------------------
+// Playlist links: the whole playlist is packed into the part after "#" of a
+// link to a small page on GitHub Pages (docs/p/ in the repo). Nothing is
+// stored anywhere: the page and Arion unpack it from the link itself.
+// In a browser the page lists the songs and offers to open Arion; Arion
+// opens these links directly (Android "supported links", or pasted into
+// Search).
+
+class SharedPlaylist {
+  SharedPlaylist(this.name, this.description, this.tracks);
+  final String name;
+  final String? description;
+  final List<Track> tracks;
+}
+
+class PlaylistCode {
+  static const prefix = 'https://bakuretsubaka.github.io/Arion/p/#';
+
+  /// Builds the link; local files can't be shared and are left out.
+  static String encode(String name, List<Track> tracks, {String? description}) {
+    final j = {
+      'n': name,
+      if (description != null && description.isNotEmpty) 'd': description,
+      't': [for (final t in tracks) if (!t.isLocal) t.toJson()..remove('path')],
+    };
+    final packed = gzip.encode(utf8.encode(jsonEncode(j)));
+    return '$prefix${base64Url.encode(packed).replaceAll('=', '')}';
+  }
+
+  /// Finds a playlist code anywhere in [text] (e.g. a forwarded message).
+  static SharedPlaylist? decode(String text) {
+    final m = RegExp(r'(?:arion:(?://)?playlist/|github\.io/Arion/p/?#)([A-Za-z0-9_\-]+)').firstMatch(text);
+    if (m == null) return null;
+    try {
+      var b64 = m.group(1)!;
+      b64 = b64.padRight((b64.length + 3) ~/ 4 * 4, '=');
+      final j = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(b64)))) as Map<String, dynamic>;
+      final tracks = [for (final t in (j['t'] as List? ?? const [])) Track.fromJson((t as Map).cast())];
+      return SharedPlaylist('${j['n'] ?? 'Shared playlist'}', j['d'] as String?, tracks);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks) async {
+  final shareable = tracks.where((t) => !t.isLocal).toList();
+  if (shareable.isEmpty) {
+    toast(context, 'Only songs from online sources can be shared');
+    return;
+  }
+  final code = PlaylistCode.encode(pl.name, shareable, description: pl.description);
+  final skipped = tracks.length - shareable.length;
+  final text = '“${pl.name}” on Arion: $code';
+  await shareText(context, text, copied: skipped > 0 ? 'Playlist link copied ($skipped local songs left out)' : 'Playlist link copied');
+}
+
+/// Asks to add a shared playlist; opens it when added. Returns false if
+/// [text] has no playlist code.
+Future<bool> openPlaylistCode(BuildContext context, String text) async {
+  final shared = PlaylistCode.decode(text);
+  if (shared == null) return false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Add “${shared.name}”?'),
+      content: Text([
+        'A shared playlist with ${songCount(shared.tracks.length)}.',
+        if (shared.description != null) shared.description!,
+      ].join('\n\n')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add to Your Library')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return true;
+  final pl = context.read<UserLibrary>().addSharedPlaylist(shared.name, shared.tracks, description: shared.description);
+  Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)));
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Backup: liked songs, playlists and settings in one file.
+
+Future<void> exportBackup(BuildContext context) async {
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  final data = {
+    'arion': 'backup',
+    'version': 1,
+    'exportedAt': DateTime.now().toIso8601String(),
+    'library': user.exportData(),
+    'settings': settings.exportPortable(),
+  };
+  final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
+  final d = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  try {
+    final saved = await FilePicker.saveFile(
+      dialogTitle: 'Save Arion backup',
+      fileName: 'arion-backup-${d.year}-${two(d.month)}-${two(d.day)}.json',
+      bytes: bytes,
+      mimeType: 'application/json',
+    );
+    if (saved != null && context.mounted) toast(context, 'Backup saved');
+  } catch (e) {
+    if (context.mounted) toast(context, 'Couldn’t save the backup: $e');
+  }
+}
+
+Future<void> importBackup(BuildContext context) async {
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  try {
+    final f = await FilePicker.pickFile(dialogTitle: 'Choose an Arion backup', type: FileType.any);
+    if (f == null) return;
+    final j = jsonDecode(utf8.decode(await f.readAsBytes())) as Map<String, dynamic>;
+    if (j['arion'] != 'backup') throw const FormatException('This isn’t an Arion backup');
+    if (!context.mounted) return;
+    final withSettings = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import backup?'),
+        content: const Text(
+            'Liked songs and playlists from the backup are added to your library; nothing here is removed.\n\nAlso use the backup’s settings (theme, accent colour, sources, …)?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Library only')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Library and settings')),
+        ],
+      ),
+    );
+    if (withSettings == null) return;
+    final (liked, playlists) = await user.importData(((j['library'] as Map?) ?? const {}).cast());
+    if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
+    if (context.mounted) toast(context, 'Imported ${songCount(liked)} and $playlists ${playlists == 1 ? 'playlist' : 'playlists'}');
+  } catch (e) {
+    if (context.mounted) toast(context, 'Couldn’t import: ${'$e'.replaceFirst(RegExp(r'^\w*(Exception|Error): '), '')}');
+  }
+}

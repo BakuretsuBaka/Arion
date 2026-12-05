@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/settings.dart';
+import '../services/sharing.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
 import '../services/ytdlp.dart';
@@ -220,6 +221,20 @@ class SettingsPage extends StatelessWidget {
             onTap: y.busy ? null : () => y.update(force: true),
           );
         }),
+
+        header('Backup'),
+        ListTile(
+          leading: const Icon(Icons.upload_file_rounded),
+          title: const Text('Export library and settings'),
+          subtitle: const Text('Liked Songs, playlists and settings in one file, to move to another device'),
+          onTap: () => exportBackup(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.download_rounded),
+          title: const Text('Import from a backup'),
+          subtitle: const Text('Adds the backup’s songs and playlists; nothing is removed'),
+          onTap: () => importBackup(context),
+        ),
 
         header('Privacy & storage'),
         ListTile(

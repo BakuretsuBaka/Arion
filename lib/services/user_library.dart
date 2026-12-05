@@ -128,6 +128,88 @@ class UserLibrary extends ChangeNotifier {
 
   void _remember(Track t) => _tracks[t.id] = t;
 
+  // ---- backup ----
+  /// Liked songs and playlists for moving to another device. Local files
+  /// are left out (they only exist here); playlist photos are included.
+  Map<String, dynamic> exportData() {
+    final ids = {..._liked.keys, for (final pl in playlists) ...pl.trackIds};
+    return {
+      'tracks': {
+        for (final id in ids)
+          if (_tracks[id] case final t? when !t.isLocal) id: t.toJson()..remove('path'),
+      },
+      'liked': {
+        for (final e in _liked.entries)
+          if (_tracks[e.key]?.isLocal == false) e.key: e.value.millisecondsSinceEpoch,
+      },
+      'playlists': [
+        for (final pl in playlists)
+          {
+            ...pl.toJson(),
+            'tracks': [for (final id in pl.trackIds) if (_tracks[id]?.isLocal == false) id],
+            'cover': null,
+            if (pl.cover case final c? when File(c).existsSync()) ...{
+              'coverData': base64Encode(File(c).readAsBytesSync()),
+              'coverExt': p.extension(c).replaceFirst('.', ''),
+            },
+          },
+      ],
+    };
+  }
+
+  /// Adds a backup to this library (nothing here is removed). Playlists
+  /// already here (same id) get the missing songs added.
+  /// Returns (new liked songs, new playlists).
+  Future<(int, int)> importData(Map<String, dynamic> j) async {
+    ((j['tracks'] as Map?) ?? const {}).forEach((k, v) {
+      _tracks.putIfAbsent(k as String, () => Track.fromJson((v as Map).cast()));
+    });
+    final newlyLiked = <Track>[];
+    ((j['liked'] as Map?) ?? const {}).forEach((k, v) {
+      if (_liked.containsKey(k) || _tracks[k] == null) return;
+      _liked[k as String] = DateTime.fromMillisecondsSinceEpoch(v as int);
+      newlyLiked.add(_tracks[k]!);
+    });
+    var added = 0;
+    for (final raw in (j['playlists'] as List?) ?? const []) {
+      final m = (raw as Map).cast<String, dynamic>();
+      final incoming = Playlist.fromJson({...m, 'cover': null});
+      final ids = incoming.trackIds.where(_tracks.containsKey).toList();
+      final existing = playlists.where((x) => x.id == incoming.id).firstOrNull;
+      if (existing != null) {
+        for (final id in ids) {
+          if (!existing.trackIds.contains(id)) existing.trackIds.add(id);
+        }
+        continue;
+      }
+      final pl = Playlist(
+        id: incoming.id,
+        name: incoming.name,
+        created: incoming.created,
+        trackIds: ids,
+        description: incoming.description,
+      );
+      playlists.add(pl);
+      added++;
+      if (m['coverData'] case final String data) {
+        try {
+          await setPlaylistCover(pl, base64Decode(data), ext: '${m['coverExt'] ?? 'jpg'}');
+        } catch (_) {}
+      }
+    }
+    _changed();
+    if (newlyLiked.isNotEmpty) onLiked?.call(newlyLiked);
+    return (newlyLiked.length, added);
+  }
+
+  /// Adds a playlist someone shared (see share_codes.dart).
+  Playlist addSharedPlaylist(String name, List<Track> tracks, {String? description}) {
+    final pl = createPlaylist(name, tracks: tracks);
+    if (description != null && description.trim().isNotEmpty) pl.description = description.trim();
+    _changed();
+    return pl;
+  }
+
   // ---- liked songs ----
   bool isLiked(Track t) => _liked.containsKey(t.id);
   DateTime? likedAt(Track t) => _liked[t.id];
