@@ -71,6 +71,9 @@ class _PhoneMiniPlayer extends StatelessWidget {
                   Expanded(
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
+                      // Keep the title left-aligned (the default centers it).
+                      layoutBuilder: (current, previous) =>
+                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
                       child: Column(
                         key: ValueKey(t.id),
                         crossAxisAlignment: CrossAxisAlignment.start,
