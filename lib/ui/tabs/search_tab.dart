@@ -106,6 +106,72 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     return context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id)).toList();
   }
 
+  /// The sources the normal search asks (Settings → Sources → Searched by default).
+  List<OnlineSource> get _defaultSources {
+    final settings = context.read<SettingsService>();
+    return _sources.where((s) => settings.inAllSearch(s.id)).toList();
+  }
+
+  /// Results from sources outside the normal search, fetched when their
+  /// chip is tapped. Kept apart so they don't show up under All.
+  final Map<String, _CachedSearch> _extra = {};
+
+  static String? _sourceOf(SearchFilter f) => switch (f) {
+        SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
+        SearchFilter.web => 'lucida',
+        _ => f.name,
+      };
+
+  void _select(SearchFilter f) {
+    setState(() => _filter = f);
+    final id = _sourceOf(f);
+    if (id == null || _query.isEmpty || _defaultSources.any((s) => s.id == id) || _extra.containsKey(id)) return;
+    final src = _sources.where((s) => s.id == id).firstOrNull;
+    if (src != null) _searchExtra(src, _query, _generation);
+  }
+
+  /// Searches one source that the normal search skips.
+  Future<void> _searchExtra(OnlineSource s, String q, int gen) async {
+    _extra[s.id] = (at: DateTime.now(), songs: [], albums: [], artists: [], playlists: [], web: []);
+    _errors.remove(s.name);
+    setState(() => _outstanding[s.id] = 1);
+    Future<List<T>> safe<T>(Future<List<T>> f) async {
+      try {
+        return await f;
+      } catch (e) {
+        _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        return <T>[];
+      }
+    }
+
+    List<_AlbumHit> hits(List<OnlineResult> r) => [for (final x in r) _AlbumHit(x, s)];
+    final _CachedSearch result;
+    if (s.streamable) {
+      final r = await Future.wait([
+        safe(s.search(q).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!])),
+        safe(s.searchAlbums(q).then(hits)),
+        safe(s.searchArtists(q).then(hits)),
+        safe(s.searchPlaylists(q).then(hits)),
+      ]);
+      result = (
+        at: DateTime.now(),
+        songs: r[0] as List<Track>,
+        albums: r[1] as List<_AlbumHit>,
+        artists: r[2] as List<_AlbumHit>,
+        playlists: r[3] as List<_AlbumHit>,
+        web: const [],
+      );
+    } else {
+      final web = await safe(s.search(q).then((r) => [for (final x in r) (x, s)]));
+      result = (at: DateTime.now(), songs: const [], albums: const [], artists: const [], playlists: const [], web: web);
+    }
+    if (!mounted || gen != _generation) return;
+    setState(() {
+      _extra[s.id] = result;
+      _outstanding[s.id] = 0;
+    });
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -140,6 +206,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     if (q == _query && !remember) return;
     _query = q;
     final gen = ++_generation;
+    _extra.clear();
     if (q.isEmpty) {
       setState(() {
         _songs = [];
@@ -157,9 +224,18 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       _errors.clear();
     });
 
-    final cached = _cache[q];
+    final sources = _defaultSources;
+    final key = '$q|${sources.map((s) => s.id).join(',')}';
+    // Searching from a chip of a source the normal search skips: ask it too.
+    final chipSource = _sourceOf(_filter);
+    if (chipSource != null && !sources.any((s) => s.id == chipSource)) {
+      final src = _sources.where((s) => s.id == chipSource).firstOrNull;
+      if (src != null) _searchExtra(src, q, gen);
+    }
+
+    final cached = _cache[key];
     if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
-      _outstanding.clear();
+      _outstanding.removeWhere((id, _) => !_extra.containsKey(id));
       setState(() {
         _songs = cached.songs;
         _albums = cached.albums;
@@ -171,10 +247,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       return;
     }
 
-    final streamable = _sources.where((s) => s.streamable).toList();
-    final web = _sources.where((s) => !s.streamable).toList();
+    final streamable = sources.where((s) => s.streamable).toList();
+    final web = sources.where((s) => !s.streamable).toList();
     _outstanding
-      ..clear()
+      ..removeWhere((id, _) => !_extra.containsKey(id))
       ..addAll({for (final s in streamable) s.id: 4, for (final s in web) s.id: 1});
     // One slot per source and kind; null until that source answers.
     final songSlots = List<List<Track>?>.filled(streamable.length, null);
@@ -212,7 +288,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         _loading = !done;
       });
       if (done && _errors.isEmpty) {
-        _cache[q] = (at: DateTime.now(), songs: songs, albums: albums, artists: artists, playlists: playlists, web: webHits);
+        _cache[key] = (at: DateTime.now(), songs: songs, albums: albums, artists: artists, playlists: playlists, web: webHits);
         if (_cache.length > 30) _cache.remove(_cache.keys.first);
       }
     }
@@ -313,7 +389,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 if (_filterEnabled(f))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: Text(label), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
+                  child: ChoiceChip(label: Text(label), selected: _filter == f, onSelected: (_) => _select(f)),
                 ),
             ],
           ),
@@ -326,11 +402,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   /// Source chips only for sources that are switched on.
   bool _filterEnabled(SearchFilter f) {
-    final id = switch (f) {
-      SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
-      SearchFilter.web => 'lucida',
-      _ => f.name,
-    };
+    final id = _sourceOf(f);
     return id == null || context.read<SettingsService>().sourceEnabled(id);
   }
 
@@ -387,8 +459,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   Widget _results(BuildContext context) {
     final nothing = _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty;
-    if (_loading && nothing) return _searching();
-    if (!_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
+    final combined = _sourceOf(_filter) == null;
+    if (combined && _loading && nothing) return _searching();
+    if (combined && !_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -556,11 +629,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   Widget _sourceView(BuildContext context, String sourceId) {
-    final songs = _songs.where((t) => t.origin.name == sourceId).toList();
+    final extra = _extra[sourceId];
+    final songs = [..._songs, ...?extra?.songs].where((t) => t.origin.name == sourceId).toList();
     bool mine(_AlbumHit a) => a.source.id == sourceId;
-    final albums = _albums.where(mine).toList();
-    final artists = _artists.where(mine).toList();
-    final playlists = _playlists.where(mine).toList();
+    final albums = [..._albums, ...?extra?.albums].where(mine).toList();
+    final artists = [..._artists, ...?extra?.artists].where(mine).toList();
+    final playlists = [..._playlists, ...?extra?.playlists].where(mine).toList();
     final error = _errors[_sources.firstWhere((s) => s.id == sourceId).name];
     if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
       final source = _sources.firstWhere((s) => s.id == sourceId);
@@ -609,7 +683,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
         child: Text('These open on the source website.', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
       ),
-      for (final (r, s) in _web)
+      if (_web.isEmpty && (_extra['lucida']?.web.isEmpty ?? true))
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Center(child: (_outstanding['lucida'] ?? 0) > 0 ? _searching('Searching Lucida…') : const Text('No results on this source')),
+        ),
+      for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
         ListTile(
           leading: r.artUrl == null
               ? CircleAvatar(radius: 25, child: Icon(s.icon))

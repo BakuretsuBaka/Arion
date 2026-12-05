@@ -74,6 +74,16 @@ class SettingsService extends ChangeNotifier {
     _set(() => _prefs.setStringList('disabledSources', s.toList()));
   }
 
+  /// Sources the normal ("All") search skips; they're still searched when
+  /// their chip is tapped.
+  Set<String> get notInAllSearch => (_prefs.getStringList('notInAllSearch') ?? const []).toSet();
+  bool inAllSearch(String id) => !notInAllSearch.contains(id);
+  void setInAllSearch(String id, bool on) {
+    final s = notInAllSearch;
+    on ? s.remove(id) : s.add(id);
+    _set(() => _prefs.setStringList('notInAllSearch', s.toList()));
+  }
+
   List<String> get recentSearches => _prefs.getStringList('recentSearches') ?? const [];
   void addRecentSearch(String q) {
     final list = [q, ...recentSearches.where((s) => s.toLowerCase() != q.toLowerCase())].take(12).toList();

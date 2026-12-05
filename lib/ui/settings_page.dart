@@ -170,6 +170,16 @@ class SettingsPage extends StatelessWidget {
           child: Text('Switched-off sources are left out of Search and Discover.',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
         ),
+        Builder(builder: (context) {
+          final on = sources.where((x) => s.sourceEnabled(x.id)).toList();
+          final picked = on.where((x) => s.inAllSearch(x.id)).map((x) => x.name).toList();
+          return ListTile(
+            leading: const Icon(Icons.manage_search_rounded),
+            title: const Text('Searched by default'),
+            subtitle: Text(picked.length == on.length ? 'All sources' : (picked.isEmpty ? 'None' : picked.join(', '))),
+            onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: on)),
+          );
+        }),
         for (final src in sources)
           SwitchListTile(
             secondary: Icon(src.icon),
@@ -387,4 +397,44 @@ class _CacheTileState extends State<_CacheTile> {
           onTap: _clear,
         ),
       );
+}
+
+/// Which sources the normal search asks. The rest are still searched when
+/// their chip is tapped.
+class _DefaultSearchDialog extends StatelessWidget {
+  const _DefaultSearchDialog({required this.sources});
+  final List<OnlineSource> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<SettingsService>();
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Searched by default'),
+      contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.',
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+              ),
+            ),
+            for (final src in sources)
+              CheckboxListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                secondary: Icon(src.icon),
+                title: Text(src.name),
+                value: s.inAllSearch(src.id),
+                onChanged: (v) => s.setInAllSearch(src.id, v ?? true),
+              ),
+          ]),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+    );
+  }
 }
