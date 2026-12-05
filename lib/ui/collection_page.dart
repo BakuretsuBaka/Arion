@@ -205,7 +205,8 @@ class _CollectionPageState extends State<CollectionPage> {
             ]),
           ),
         ),
-        if (list.isEmpty) const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing here yet'))),
+        if (list.isEmpty && !loading)
+          const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing here yet'))),
         SliverList.builder(
           itemCount: list.length,
           itemBuilder: (context, i) => TrackTile(
@@ -214,8 +215,16 @@ class _CollectionPageState extends State<CollectionPage> {
           ),
         ),
         if (loading)
-          const SliverToBoxAdapter(
-            child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(children: [
+                const CircularProgressIndicator(),
+                const SizedBox(height: 12),
+                // Some sources (the KHInsider mirror) fetch an album on demand the first time.
+                Text('Loading songs…', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ]),
+            ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
