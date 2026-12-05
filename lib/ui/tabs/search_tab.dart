@@ -173,70 +173,43 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   // ---------- empty state ----------
-  static const _genres = [
-    ('Pop', Color(0xFFE8115B)),
-    ('Hip-Hop', Color(0xFFBA5D07)),
-    ('Bollywood', Color(0xFF8D67AB)),
-    ('Lo-fi', Color(0xFF477D95)),
-    ('Rock', Color(0xFFE91429)),
-    ('Jazz', Color(0xFF0D73EC)),
-    ('Classical', Color(0xFF7D4B32)),
-    ('EDM', Color(0xFF148A08)),
-    ('Punjabi', Color(0xFFDC148C)),
-    ('Indie', Color(0xFF503750)),
-    ('K-Pop', Color(0xFFE1118C)),
-    ('Old radio', Color(0xFF777777)),
-  ];
-
   Widget _browse(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final recent = settings.recentSearches;
-    final text = Theme.of(context).textTheme;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-      if (recent.isNotEmpty) ...[
-        Row(children: [
-          Text('Recent searches', style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+    final scheme = Theme.of(context).colorScheme;
+    if (recent.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.search_rounded, size: 64, color: scheme.primary),
+            const SizedBox(height: 12),
+            Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('Saavn and Internet Archive, plus your library',
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ]),
+        ),
+      );
+    }
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+        child: Row(children: [
+          Text('Recent searches', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const Spacer(),
           TextButton(onPressed: settings.clearRecentSearches, child: const Text('Clear')),
         ]),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final r in recent)
-            ActionChip(
-              avatar: const Icon(Icons.history_rounded, size: 18),
-              label: Text(r),
-              onPressed: () {
-                _controller.text = r;
-                _run(r, remember: true);
-              },
-            ),
-        ]),
-        const SizedBox(height: 24),
-      ],
-      Text('Browse all', style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 12),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 220, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.8),
-        itemCount: _genres.length,
-        itemBuilder: (context, i) {
-          final (name, color) = _genres[i];
-          return InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () {
-              _controller.text = name;
-              _run(name, remember: true);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
-              alignment: Alignment.topLeft,
-              child: Text(name, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-            ),
-          );
-        },
       ),
+      for (final r in recent)
+        ListTile(
+          leading: const Icon(Icons.history_rounded),
+          title: Text(r),
+          onTap: () {
+            _controller.text = r;
+            _run(r, remember: true);
+          },
+        ),
     ]);
   }
 

@@ -7,7 +7,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 
 ## Features
 
-- **One search, every source** — songs, albums and matches from your own library in one place, with a top result, recent searches and genre shortcuts
+- **One search, every source** — songs, albums and matches from your own library in one place, with a top result and recent searches
 - **Your library, Spotify-style** — tap ♡ to save any song (local or online) to **Liked Songs**, build **playlists**, save whole albums
 - **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album
 - **Full albums in-app** — open any Saavn album or Internet Archive item and play, save or download the whole thing
