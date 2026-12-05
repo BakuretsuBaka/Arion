@@ -112,7 +112,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
             ListTile(
               leading: const CircleAvatar(child: Icon(Icons.queue_music_rounded)),
               title: Text(pl.name),
-              subtitle: Text('${pl.trackIds.length} songs'),
+              subtitle: Text(songCount(pl.trackIds.length)),
               onTap: () {
                 var added = 0;
                 for (final t in tracks) {

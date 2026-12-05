@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/track.dart' show songCount;
+
 import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
@@ -79,6 +81,7 @@ void openLikedSongs(BuildContext context) => Navigator.push(
             tracks: lib.liked,
             icon: Icons.favorite_rounded,
             gradient: likedGradient,
+            isLikedSongs: true,
           ),
         ),
       ),
@@ -103,7 +106,7 @@ class _Playlists extends StatelessWidget {
           child: const Icon(Icons.favorite_rounded, color: Colors.white),
         ),
         title: const Text('Liked Songs', style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text('Playlist • ${user.likedIds.length} songs'),
+        subtitle: Text('Playlist • ${songCount(user.likedIds.length)}'),
         onTap: () => openLikedSongs(context),
       ),
       for (final pl in user.playlists.reversed)
@@ -115,7 +118,7 @@ class _Playlists extends StatelessWidget {
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             leading: Artwork(bytes: cover?.artBytes, url: cover?.artUrl, size: 56, radius: 12, icon: Icons.queue_music_rounded),
             title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('Playlist • ${pl.trackIds.length} songs'),
+            subtitle: Text('Playlist • ${songCount(pl.trackIds.length)}'),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
           );
         }),

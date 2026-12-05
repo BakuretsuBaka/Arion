@@ -43,11 +43,16 @@ class SaavnSource extends OnlineSource {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>');
 
-  static String? _art(Object? url) =>
-      (url as String?)?.replaceFirst(RegExp(r'\d+x\d+'), '500x500').replaceFirst('http://', 'https://');
+  static String? _art(Object? url) {
+    final u = url as String?;
+    // Saavn's "no photo" placeholders (a grey camera / note) look broken; show ours instead.
+    if (u == null || u.isEmpty || u.contains('default')) return null;
+    return u.replaceFirst(RegExp(r'\d+x\d+'), '500x500').replaceFirst('http://', 'https://');
+  }
 
   static String _artists(Object? artists) {
-    final primary = ((artists as Map?)?['primary'] as List?) ?? const [];
+    // Usually {primary: [...]}, but the home feed sends a plain list.
+    final primary = (artists is List ? artists : (artists as Map?)?['primary'] as List?) ?? const [];
     return primary.map((a) => _unescape('${(a as Map)['name']}')).join(', ');
   }
 
@@ -169,6 +174,33 @@ class SaavnSource extends OnlineSource {
       image: _art(j['image']),
       subtitle: _unescape('${j['subtitle'] ?? ''}'),
     );
+  }
+
+  /// Language of the Saavn home feed.
+  String language = 'english';
+
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    final j = await _get('home?lang=${Uri.encodeQueryComponent(language)}');
+    final shelves = <DiscoverShelf>[];
+    for (final m in ((j['modules'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+      final items = <OnlineResult>[];
+      for (final r in ((m['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+        switch (r['type']) {
+          case 'song':
+            if (_song(r) case final t?) {
+              items.add(OnlineResult(
+                  title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, track: t, duration: t.duration));
+            }
+          case 'album':
+            items.add(_collection(r, 'album'));
+          case 'playlist':
+            items.add(_collection(r, 'playlist'));
+        }
+      }
+      if (items.length >= 3) shelves.add(DiscoverShelf(_unescape('${m['title'] ?? ''}'), items, this));
+    }
+    return shelves;
   }
 
   Future<List<Track>> playlist(String token) async {

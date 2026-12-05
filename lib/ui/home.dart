@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/library.dart';
@@ -6,6 +7,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
 import 'settings_page.dart';
+import 'tabs/discover_tab.dart';
 import 'tabs/for_you_tab.dart';
 import 'tabs/library_tab.dart';
 import 'tabs/search_tab.dart';
@@ -29,6 +31,49 @@ class _HomePageState extends State<HomePage> {
   bool _updatePrompted = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
+  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search. Ignored while typing in a text field.
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent) return false;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus != null && (focus.widget is EditableText || focus.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return false;
+    }
+    final player = context.read<PlayerService>();
+    final kb = HardwareKeyboard.instance;
+    final mod = kb.isMetaPressed || kb.isControlPressed;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.space && !mod) {
+      player.toggle();
+    } else if (mod && k == LogicalKeyboardKey.arrowRight) {
+      player.next();
+    } else if (mod && k == LogicalKeyboardKey.arrowLeft) {
+      player.previous();
+    } else if (mod && k == LogicalKeyboardKey.arrowUp) {
+      player.setVolume(player.volume + 10);
+    } else if (mod && k == LogicalKeyboardKey.arrowDown) {
+      player.setVolume(player.volume - 10);
+    } else if (mod && k == LogicalKeyboardKey.keyF) {
+      setState(() => _tab = _searchTab);
+      SearchTab.focusRequest.value++;
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final u = context.watch<UpdateService>();
@@ -42,11 +87,14 @@ class _HomePageState extends State<HomePage> {
 
   static const _destinations = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
     (Icons.search_rounded, Icons.manage_search_rounded, 'Search'),
     (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
   ];
+  static const _searchTab = 2;
+  static const _libraryTab = 3;
 
-  void _goOnline() => setState(() => _tab = 1);
+  void _goOnline() => setState(() => _tab = _searchTab);
 
   @override
   Widget build(BuildContext context) {
@@ -56,19 +104,22 @@ class _HomePageState extends State<HomePage> {
 
     final body = IndexedStack(key: _bodyKey, index: _tab, children: [
       ForYouTab(onGoOnline: _goOnline),
+      const DiscoverTab(),
       const SearchTab(),
       LibraryTab(onGoSearch: _goOnline),
     ]);
 
     final appBar = AppBar(
       centerTitle: true,
-      leading: IconButton(
-        tooltip: 'Search library',
-        icon: const Icon(Icons.search_rounded),
-        onPressed: () => showSearch(context: context, delegate: _LibrarySearch()),
-      ),
       title: Text(_destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
       actions: [
+        // Only the Library tab gets a library search; Search covers everything else.
+        if (_tab == _libraryTab)
+          IconButton(
+            tooltip: 'Search your library',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => showSearch(context: context, delegate: _LibrarySearch()),
+          ),
         PopupMenuButton<String>(
           onSelected: (v) {
             if (v == 'rescan') lib.scan(settings.libraryFolders);

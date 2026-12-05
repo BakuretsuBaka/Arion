@@ -52,6 +52,17 @@ class UserLibrary extends ChangeNotifier {
   /// Playlists kept available offline.
   final Set<String> _offline = {};
 
+  /// Recently played songs, newest first.
+  final List<Track> _recent = [];
+  List<Track> get recent => List.unmodifiable(_recent);
+
+  void addRecent(Track t) {
+    _recent.removeWhere((x) => x.id == t.id);
+    _recent.insert(0, t);
+    if (_recent.length > 30) _recent.removeRange(30, _recent.length);
+    _changed();
+  }
+
   static Future<UserLibrary> load() async {
     final dir = await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
@@ -65,6 +76,9 @@ class UserLibrary extends ChangeNotifier {
         ((j['liked'] as Map?) ?? {}).forEach((k, v) => lib._liked[k as String] = DateTime.fromMillisecondsSinceEpoch(v as int));
         for (final pl in (j['playlists'] as List?) ?? const []) {
           lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
+        }
+        for (final t in (j['recent'] as List?) ?? const []) {
+          lib._recent.add(Track.fromJson((t as Map).cast()));
         }
         lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
         ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
@@ -90,6 +104,7 @@ class UserLibrary extends ChangeNotifier {
         'playlists': [for (final pl in playlists) pl.toJson()],
         'downloads': _downloads,
         'offline': _offline.toList(),
+        'recent': [for (final t in _recent) t.toJson()],
       };
       await _file.parent.create(recursive: true);
       final tmp = File('${_file.path}.tmp');

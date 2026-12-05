@@ -25,54 +25,69 @@ class TrackTile extends StatelessWidget {
     final isCurrent = player.current?.id == track.id;
     final scheme = Theme.of(context).colorScheme;
     final downloaded = user.downloadedPath(track) != null || track.isLocal;
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 16, right: 4),
-      onTap: onTap,
-      onLongPress: () => showTrackActions(context, track, playlist: playlist),
-      leading: Stack(
-        children: [
-          Artwork(bytes: track.artBytes, url: track.artUrl, size: 50, radius: 10),
-          if (isCurrent)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
-                child: Icon(player.playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
+    // Right-click opens the same menu as ⋮ (desktop).
+    return GestureDetector(
+      onSecondaryTap: () => showTrackActions(context, track, playlist: playlist),
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: 16, right: 4),
+        onTap: onTap,
+        onLongPress: () => showTrackActions(context, track, playlist: playlist),
+        leading: Stack(
+          children: [
+            Artwork(bytes: track.artBytes, url: track.artUrl, size: 50, radius: 10),
+            if (isCurrent)
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                  child: Icon(player.playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
+                ),
               ),
-            ),
-        ],
-      ),
-      title: Text(track.title,
+          ],
+        ),
+        title: Text(
+          track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: isCurrent ? scheme.primary : null, fontWeight: FontWeight.w500)),
-      subtitle: Row(children: [
-        if (downloaded && !track.isLocal)
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Icon(Icons.download_done_rounded, size: 14, color: scheme.primary),
-          ),
-        if (job != null && !job.done && job.error == null)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: SizedBox(
-                width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, value: job.progress == 0 ? null : job.progress)),
-          ),
-        Expanded(
-          child: Text(
-            [track.artist, if (!track.isLocal) track.origin.label].join(' • '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          style: TextStyle(color: isCurrent ? scheme.primary : null, fontWeight: FontWeight.w500),
         ),
-      ]),
-      trailing: trailing ??
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            if (showLike && track.isPlayable) LikeButton(track: track),
-            IconButton(
-              icon: const Icon(Icons.more_vert_rounded),
-              onPressed: () => showTrackActions(context, track, playlist: playlist),
+        subtitle: Row(
+          children: [
+            if (downloaded && !track.isLocal)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(Icons.download_done_rounded, size: 14, color: scheme.primary),
+              ),
+            if (job != null && !job.done && job.error == null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2, value: job.progress == 0 ? null : job.progress),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                [track.artist, if (!track.isLocal) track.origin.label].join(' • '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ]),
+          ],
+        ),
+        trailing:
+            trailing ??
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showLike && track.isPlayable) LikeButton(track: track),
+                IconButton(
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onPressed: () => showTrackActions(context, track, playlist: playlist),
+                ),
+              ],
+            ),
+      ),
     );
   }
 }

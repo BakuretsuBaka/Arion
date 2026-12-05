@@ -204,7 +204,78 @@ class YouTubeMusicSource extends OnlineSource {
     return tracks;
   }
 
+  /// The songs of a playlist (browse id `VL…`).
+  Future<List<Track>> playlist(String browseId) async {
+    final json = await _post('browse', {'browseId': browseId});
+    final tracks = <Track>[];
+    for (final item in _items(json)) {
+      final videoId = item['playlistItemData']?['videoId'] as String?;
+      if (videoId == null) continue;
+      final albumRun = _runs(item, 2).where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
+      final fixed = item['fixedColumns'] as List?;
+      final dur = fixed == null || fixed.isEmpty
+          ? null
+          : [for (final r in fixed.first['musicResponsiveListItemFixedColumnRenderer']?['text']?['runs'] as List? ?? const []) r['text']]
+              .join();
+      tracks.add(track(
+        videoId: videoId,
+        title: _runs(item, 0).map((r) => r['text']).join(),
+        artist: [for (final r in _runs(item, 1)) r['text'] as String].join(),
+        album: albumRun?['text'] as String?,
+        albumId: albumRun?['navigationEndpoint']?['browseEndpoint']?['browseId'] as String?,
+        art: _thumb(item['thumbnail']),
+        duration: _duration(dur),
+      ));
+    }
+    return tracks;
+  }
+
   @override
-  Future<List<Track>> expand(OnlineResult result) async =>
-      result.collectionId == null ? const [] : album(result.collectionId!);
+  Future<List<Track>> expand(OnlineResult result) async {
+    final id = result.collectionId;
+    if (id == null) return const [];
+    return id.startsWith('VL') ? playlist(id) : album(id);
+  }
+
+  /// Albums / playlists from a browse page's two-row cards.
+  static List<OnlineResult> _cards(Object? json) {
+    final cards = <Map<String, dynamic>>[];
+    _find(json, 'musicTwoRowItemRenderer', cards);
+    return [
+      for (final c in cards)
+        if (c['navigationEndpoint']?['browseEndpoint']?['browseId'] case final String id
+            when id.startsWith('MPRE') || id.startsWith('VL'))
+          OnlineResult(
+            title: [for (final r in c['title']?['runs'] as List? ?? const []) r['text']].join(),
+            subtitle: [for (final r in c['subtitle']?['runs'] as List? ?? const []) r['text']].join(),
+            kind: ResultKind.collection,
+            collectionType: id.startsWith('VL') ? 'playlist' : 'album',
+            artUrl: _thumb(c['thumbnailRenderer']),
+            collectionId: id,
+            pageUrl: 'https://music.youtube.com/browse/$id',
+          ),
+    ];
+  }
+
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    final shelves = <DiscoverShelf>[];
+    final (releases, home) = await (
+      _post('browse', {'browseId': 'FEmusic_new_releases_albums'}),
+      _post('browse', {'browseId': 'FEmusic_home'}),
+    ).wait;
+    final newAlbums = _cards(releases).take(24).toList();
+    if (newAlbums.isNotEmpty) shelves.add(DiscoverShelf('New releases', newAlbums, this));
+    final carousels = <Map<String, dynamic>>[];
+    _find(home, 'musicCarouselShelfRenderer', carousels);
+    for (final c in carousels) {
+      final title = [
+        for (final r in c['header']?['musicCarouselShelfBasicHeaderRenderer']?['title']?['runs'] as List? ?? const [])
+          r['text'],
+      ].join();
+      final items = _cards(c['contents']);
+      if (items.length >= 3) shelves.add(DiscoverShelf(title, items, this));
+    }
+    return shelves;
+  }
 }

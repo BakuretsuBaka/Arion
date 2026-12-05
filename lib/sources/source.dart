@@ -56,6 +56,9 @@ abstract class OnlineSource {
   /// Whether results play inside Arion (vs. opening the source's website).
   bool get streamable => true;
 
+  /// Shelves for the Discover page (trending, new releases, …). Defaults to none.
+  Future<List<DiscoverShelf>> discover() async => const [];
+
   /// Expand a [ResultKind.collection] result into playable tracks.
   Future<List<Track>> expand(OnlineResult result) async => const [];
 }
@@ -71,6 +74,14 @@ Future<String> getText(Uri uri) async {
     throw Exception('${uri.host} returned HTTP ${res.statusCode}');
   }
   return res.body;
+}
+
+/// One row on the Discover page.
+class DiscoverShelf {
+  DiscoverShelf(this.title, this.items, this.source);
+  final String title;
+  final List<OnlineResult> items;
+  final OnlineSource source;
 }
 
 class ArtistPageData {

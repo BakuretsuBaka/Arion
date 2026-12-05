@@ -27,7 +27,11 @@ class CollectionPage extends StatefulWidget {
     this.isAlbum = false,
     this.icon = Icons.album_rounded,
     this.gradient,
+    this.isLikedSongs = false,
   });
+
+  /// Liked Songs itself: no "save all" button (it would unlike everything).
+  final bool isLikedSongs;
 
   final String title;
   final String subtitle;
@@ -116,7 +120,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
                       Text(
-                        [widget.subtitle, '${list.length} songs', if (totalDuration > Duration.zero) formatDuration(totalDuration)]
+                        [widget.subtitle, songCount(list.length), if (totalDuration > Duration.zero) formatDuration(totalDuration)]
                             .where((s) => s.isNotEmpty)
                             .join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
@@ -134,7 +138,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           icon: const Icon(Icons.shuffle_rounded),
                           label: const Text('Shuffle'),
                         ),
-                        if (playable.isNotEmpty)
+                        if (playable.isNotEmpty && !widget.isLikedSongs)
                           IconButton(
                             tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
                             icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -147,6 +151,15 @@ class _CollectionPageState extends State<CollectionPage> {
                                 user.likeAll(playable);
                                 toast(context, 'Saved ${playable.length} songs to your library');
                               }
+                            },
+                          ),
+                        if (playable.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Add to queue',
+                            icon: const Icon(Icons.queue_music_rounded),
+                            onPressed: () {
+                              player.addAllToQueue(playable);
+                              toast(context, 'Added ${songCount(playable.length)} to the queue');
                             },
                           ),
                         if (playable.isNotEmpty)

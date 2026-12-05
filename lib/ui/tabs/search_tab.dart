@@ -9,6 +9,7 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
+import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/track_actions.dart';
@@ -28,6 +29,31 @@ List<T> interleave<T>(List<List<T>> lists) {
   return out;
 }
 
+String _norm(String s) =>
+    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+/// How well [title] (by [by]) matches [query]: higher is better, 0 = barely.
+int relevance(String query, String title, String by) {
+  final q = _norm(query), t = _norm(title), a = _norm(by);
+  if (q.isEmpty) return 0;
+  if (t == q) return 100;
+  if (a == q || a.split(' ').take(q.split(' ').length).join(' ') == q) return 90;
+  if ('$t $a'.contains(q) || '$a $t'.contains(q)) return 80;
+  if (t.startsWith(q)) return 70;
+  if (t.contains(q)) return 60;
+  if (a.contains(q)) return 50;
+  final words = q.split(' ');
+  if (words.every('$t $a'.contains)) return 40;
+  return words.any('$t $a'.contains) ? 10 : 0;
+}
+
+/// Stable sort by relevance (ties keep their interleaved order).
+List<T> rank<T>(String query, List<T> items, (String, String) Function(T) fields) {
+  final scored = [for (var i = 0; i < items.length; i++) (items[i], relevance(query, fields(items[i]).$1, fields(items[i]).$2), i)];
+  scored.sort((x, y) => x.$2 != y.$2 ? y.$2 - x.$2 : x.$3 - y.$3);
+  return [for (final x in scored) x.$1];
+}
+
 class _AlbumHit {
   _AlbumHit(this.result, this.source);
   final OnlineResult result;
@@ -37,6 +63,9 @@ class _AlbumHit {
 /// One search box over every source — Spotify style.
 class SearchTab extends StatefulWidget {
   const SearchTab({super.key});
+
+  /// Bump to focus the search box (⌘/Ctrl+F).
+  static final focusRequest = ValueNotifier(0);
 
   @override
   State<SearchTab> createState() => _SearchTabState();
@@ -64,7 +93,19 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    SearchTab.focusRequest.addListener(_focusSearch);
+  }
+
+  void _focusSearch() {
+    _focus.requestFocus();
+    _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
+  }
+
+  @override
   void dispose() {
+    SearchTab.focusRequest.removeListener(_focusSearch);
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
@@ -124,12 +165,23 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       for (final s in web) guard(s, s.search(q).then((r) => [for (final x in r) (x, s)]), <(OnlineResult, OnlineSource)>[]),
     ];
 
-    final songs = interleave([
-      for (final r in await Future.wait(songFutures))
-        [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!],
-    ]);
-    final albums = interleave(await Future.wait(albumFutures));
-    final artists = interleave(await Future.wait(artistFutures));
+    final songs = rank(
+      q,
+      interleave([
+        for (final r in await Future.wait(songFutures))
+          [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!],
+      ]),
+      (t) => (t.title, t.artist),
+    );
+    final albums = rank(q, interleave(await Future.wait(albumFutures)), (a) => (a.result.title, a.result.subtitle));
+    final artists = rank(
+      q,
+      // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
+      interleave(await Future.wait(artistFutures))
+          .where((a) => !RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false).hasMatch(a.result.title))
+          .toList(),
+      (a) => (a.result.title, ''),
+    );
     final playlists = interleave(await Future.wait(playlistFutures));
     final webHits = (await Future.wait(webFutures)).expand((r) => r).toList();
     if (!mounted || gen != _generation) return;
@@ -199,7 +251,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           ),
         ),
       if (_loading) const LinearProgressIndicator(minHeight: 2),
-      Expanded(child: _query.isEmpty ? _browse(context) : _results(context)),
+      // Keyed by filter so each view starts at the top.
+      Expanded(child: KeyedSubtree(key: ValueKey(_filter), child: _query.isEmpty ? _browse(context) : _results(context))),
     ]);
   }
 
@@ -291,10 +344,45 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   Widget _all(BuildContext context) {
     final lib = context.watch<LibraryService>();
     final inLibrary = lib.search(_query).take(4).toList();
-    final top = _songs.firstOrNull;
+    // An artist whose name is exactly the query beats any song (like Spotify).
+    final topArtist = _artists.where((a) => relevance(_query, a.result.title, '') == 100).firstOrNull;
+    final top = topArtist == null ? _songs.firstOrNull : null;
     final scheme = Theme.of(context).colorScheme;
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       _errorBanner(context),
+      if (topArtist != null) ...[
+        _heading('Top result'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Card(
+            elevation: 0,
+            color: scheme.surfaceContainerHigh,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => ArtistPage(artist: topArtist.result, source: topArtist.source))),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  ClipOval(child: Artwork(url: topArtist.result.artUrl, size: 96, radius: 0, icon: Icons.person_rounded)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(topArtist.result.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 4),
+                      Text('Artist • ${topArtist.source.name}', style: TextStyle(color: scheme.onSurfaceVariant)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ],
       if (top != null) ...[
         _heading('Top result'),
         Padding(
@@ -333,9 +421,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           ),
         ),
       ],
-      if (_songs.length > 1) ...[
+      if (_songs.length > (top == null ? 0 : 1)) ...[
         _heading('Songs', onMore: () => setState(() => _filter = SearchFilter.songs)),
-        for (final t in _songs.skip(1).take(8)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
+        for (final t in _songs.skip(top == null ? 0 : 1).take(8)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
       ],
       if (_artists.isNotEmpty) ...[
         _heading('Artists'),

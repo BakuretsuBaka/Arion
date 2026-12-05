@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/track.dart' show songCount;
+
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../widgets/track_tile.dart';
@@ -35,7 +37,7 @@ class _SongsTabState extends State<SongsTab> {
     return Column(children: [
       SortBar(
         label: labels[sort]!,
-        count: '${list.length} songs',
+        count: songCount(list.length),
         reverse: reverse,
         onReverse: () => setState(() => reverse = !reverse),
         options: labels.values.toList(),

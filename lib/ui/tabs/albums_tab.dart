@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/track.dart' show songCount;
+
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../collection_page.dart';
@@ -20,7 +22,7 @@ class AlbumsTab extends StatelessWidget {
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final items = artists
-        ? [for (final a in lib.artists) (a.name, '${a.tracks.length} songs', a.tracks, a.artBytes, a.artUrl)]
+        ? [for (final a in lib.artists) (a.name, songCount(a.tracks.length), a.tracks, a.artBytes, a.artUrl)]
         : [for (final a in lib.albums) (a.name, a.artist, a.tracks, a.artBytes, a.artUrl)];
 
     return GridView.builder(

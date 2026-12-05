@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -135,12 +137,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        if (!(Platform.isAndroid || Platform.isIOS))
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(children: [
+              IconButton(
+                tooltip: player.volume == 0 ? 'Unmute' : 'Mute',
+                onPressed: () => player.setVolume(player.volume == 0 ? 100 : 0),
+                icon: Icon(player.volume == 0
+                    ? Icons.volume_off_rounded
+                    : player.volume < 50
+                        ? Icons.volume_down_rounded
+                        : Icons.volume_up_rounded),
+              ),
+              Expanded(child: Slider(value: player.volume, max: 100, onChanged: player.setVolume)),
+            ]),
+          ),
+        const SizedBox(height: 8),
         Center(
           child: TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
             icon: const Icon(Icons.queue_music_rounded),
-            label: Text('Playing ${player.index + 1} of ${player.queue.length}'),
+            label: Text(player.upNext.isEmpty ? 'Queue' : 'Queue • next: ${player.upNext.first.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
         if (player.lastError != null)

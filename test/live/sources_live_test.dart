@@ -116,4 +116,22 @@ void main() {
     print('khinsider: ${albums.first.title}: ${tracks.length} tracks, #1 ${tracks.first.title} — ${tracks.first.artist} '
         '${tracks.first.duration}; ${res.headers['content-type']}');
   });
+
+  test('discover feeds', () async {
+    for (final src in <OnlineSource>[SaavnSource(), YouTubeMusicSource(), KhinsiderSource()]) {
+      final shelves = await src.discover();
+      expect(shelves, isNotEmpty, reason: src.name);
+      // ignore: avoid_print
+      print('${src.name}: ${[for (final s in shelves) '${s.title} (${s.items.length})'].join(', ')}');
+    }
+    final yt = YouTubeMusicSource();
+    final pl = (await yt.discover()).expand((s) => s.items).firstWhere((r) => r.collectionType == 'playlist');
+    final tracks = await yt.expand(pl);
+    expect(tracks, isNotEmpty);
+    // ignore: avoid_print
+    print('yt playlist ${pl.title}: ${tracks.length} tracks, #1 ${tracks.first.title} — ${tracks.first.artist} (${tracks.first.album})');
+    final saavn = SaavnSource();
+    final spl = (await saavn.discover()).expand((s) => s.items).firstWhere((r) => r.collectionType == 'playlist');
+    expect(await saavn.expand(spl), isNotEmpty);
+  });
 }

@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 
 import '../../services/library.dart';
 import '../../services/player.dart';
+import '../../services/user_library.dart' show UserLibrary;
 import '../collection_page.dart';
+import '../widgets/track_actions.dart' show showTrackActions;
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
 
@@ -19,7 +21,10 @@ class ForYouTab extends StatelessWidget {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
+    final user = context.watch<UserLibrary>();
+    // Local songs carry their cover in memory only; take it from the library.
+    final played = [for (final t in user.recent) lib.byId(t.id) ?? t];
+    if (lib.tracks.isEmpty && played.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final recent = lib.sorted(SongSort.recentlyAdded).take(12).toList();
     final rnd = Random(DateTime.now().day);
@@ -56,7 +61,38 @@ class ForYouTab extends StatelessWidget {
             ),
           ]),
         ),
-        heading('Recently added'),
+        if (played.isNotEmpty) ...[
+          heading('Recently played'),
+          SizedBox(
+            height: 196,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: played.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (context, i) {
+                final t = played[i];
+                return SizedBox(
+                  width: 140,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => player.playQueue(played, start: i),
+                    onLongPress: () => showTrackActions(context, t),
+                    onSecondaryTap: () => showTrackActions(context, t),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Artwork(bytes: t.artBytes, url: t.artUrl, size: 140, radius: 16),
+                      const SizedBox(height: 8),
+                      Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(t.artist,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+        if (recent.isNotEmpty) heading('Recently added'),
         SizedBox(
           height: 150,
           child: ListView.separated(
@@ -98,7 +134,7 @@ class ForYouTab extends StatelessWidget {
             },
           ),
         ),
-        heading('Suggested albums'),
+        if (albums.isNotEmpty) heading('Suggested albums'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: GridView.builder(
@@ -124,7 +160,7 @@ class ForYouTab extends StatelessWidget {
             ),
           ),
         ),
-        heading('Suggested artists'),
+        if (artists.isNotEmpty) heading('Suggested artists'),
         SizedBox(
           height: 130,
           child: ListView.separated(

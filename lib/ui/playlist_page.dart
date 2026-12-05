@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/track.dart' show songCount;
+
 import '../services/library.dart';
 import '../services/player.dart';
 import '../services/user_library.dart';
@@ -63,7 +65,7 @@ class PlaylistPage extends StatelessWidget {
               Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Text(playlist.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                Text('Playlist • ${tracks.length} songs', style: TextStyle(color: scheme.onSurfaceVariant)),
+                Text('Playlist • ${songCount(tracks.length)}', style: TextStyle(color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 16),
                 Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   FilledButton.icon(
@@ -75,6 +77,16 @@ class PlaylistPage extends StatelessWidget {
                     onPressed: tracks.isEmpty ? null : () => player.playQueue(tracks, shuffled: true),
                     icon: const Icon(Icons.shuffle_rounded),
                     label: const Text('Shuffle'),
+                  ),
+                  IconButton(
+                    tooltip: 'Add to queue',
+                    icon: const Icon(Icons.queue_music_rounded),
+                    onPressed: tracks.isEmpty
+                        ? null
+                        : () {
+                            player.addAllToQueue(tracks);
+                            toast(context, 'Added ${songCount(tracks.length)} to the queue');
+                          },
                   ),
                   _OfflineToggle(playlist: playlist),
                 ]),

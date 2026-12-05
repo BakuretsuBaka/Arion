@@ -10,6 +10,13 @@ import 'user_library.dart' show UserLibrary;
 
 enum LoopMode { off, all, one }
 
+/// Playback and the play queue.
+///
+/// The queue lives here; media_kit only ever holds the song that is playing.
+/// Online songs are resolved to a stream link when they are about to play
+/// (and the next one is fetched in the background), so starting an album
+/// never waits for every song's link, and tapping another song stops the old
+/// one straight away.
 class PlayerService extends ChangeNotifier {
   PlayerService(this.user, this.resolver) {
     _subs.addAll([
@@ -26,15 +33,11 @@ class PlayerService extends ChangeNotifier {
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
-        buffering = v;
+        buffering = v || _loading;
         notifyListeners();
       }),
-      // media_kit's playlist mirrors _order one-to-one (we shuffle ourselves).
-      _player.stream.playlist.listen((pl) {
-        if (pl.medias.isEmpty || pl.index == index) return;
-        index = pl.index;
-        lastError = null;
-        notifyListeners();
+      _player.stream.completed.listen((done) {
+        if (done && !_loading) _onCompleted();
       }),
       _player.stream.error.listen(_onError),
     ]);
@@ -55,48 +58,106 @@ class PlayerService extends ChangeNotifier {
   LoopMode repeat = LoopMode.off;
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
+  double volume = 100;
   String? lastError;
-  bool _recovering = false;
 
-  List<Track> get queue => _order;
+  /// Bumped on every song change so a slow link lookup can't start a song
+  /// the user has already skipped past.
+  int _generation = 0;
+  bool _loading = false;
+  bool _retried = false;
+
+  /// Resolved links, kept for a while (Musify's expire after about an hour).
+  final Map<String, (Media, DateTime)> _links = {};
+  static const _linkTtl = Duration(minutes: 20);
+
+  List<Track> get queue => List.unmodifiable(_order);
   Track? get current => index >= 0 && index < _order.length ? _order[index] : null;
+  bool get hasNext => index < _order.length - 1 || (repeat == LoopMode.all && _order.isNotEmpty);
 
-  Future<Media> _media(Track t) async {
+  /// Songs after the current one.
+  List<Track> get upNext => index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
+
+  Future<Media> _media(Track t, {bool fresh = false}) async {
+    final cached = _links[t.id];
+    if (!fresh && cached != null && DateTime.now().difference(cached.$2) < _linkTtl) return cached.$1;
+    final r = await resolver.resolve(t);
+    final media = Media(r.url, httpHeaders: r.headers);
+    if (resolver.needsResolve(t)) _links[t.id] = (media, DateTime.now());
+    return media;
+  }
+
+  /// Starts the song at [i] in the queue.
+  Future<void> _playAt(int i, {bool fresh = false}) async {
+    if (i < 0 || i >= _order.length) return;
+    final gen = ++_generation;
+    index = i;
+    lastError = null;
+    position = Duration.zero;
+    duration = _order[i].duration ?? Duration.zero;
+    _loading = true;
+    buffering = true;
+    notifyListeners();
+    // Silence the old song now instead of when the new link is ready.
+    unawaited(_player.stop());
+    final t = _order[i];
     try {
-      final r = await resolver.resolve(t);
-      return Media(r.url, httpHeaders: r.headers);
+      final media = await _media(t, fresh: fresh);
+      if (gen != _generation) return;
+      await _player.open(media);
+      _loading = false;
+      if (!fresh) _retried = false;
+      user.addRecent(t);
+      _prefetch();
     } catch (e) {
-      lastError = '$e';
+      if (gen != _generation) return;
+      _loading = false;
+      buffering = false;
+      lastError = _explain(t, '$e');
       notifyListeners();
-      // Keep queue positions aligned; this entry fails and the error handler skips it.
-      return Media('arion-unavailable://${Uri.encodeComponent(t.id)}');
+      // Skip songs that can't be played, like Spotify does.
+      Future.delayed(const Duration(seconds: 2), () {
+        if (gen == _generation && index < _order.length - 1) _playAt(index + 1);
+      });
+    }
+    notifyListeners();
+  }
+
+  /// Fetch the next song's link in the background so it starts instantly.
+  void _prefetch() {
+    final n = index + 1;
+    if (n < _order.length && resolver.needsResolve(_order[n])) {
+      _media(_order[n]).ignore();
     }
   }
 
-  Future<List<Media>> _medias(List<Track> tracks) => Future.wait(tracks.map(_media));
+  void _onCompleted() {
+    if (repeat == LoopMode.one) {
+      _playAt(index);
+    } else if (index < _order.length - 1) {
+      _playAt(index + 1);
+    } else if (repeat == LoopMode.all && _order.isNotEmpty) {
+      _playAt(0);
+    }
+  }
 
-  /// Signed links (Musify) expire; on a playback error, fetch a fresh one once.
+  String _explain(Track t, String e) => t.origin == TrackOrigin.musify
+      ? 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)'
+      : 'Couldn’t play this song: $e';
+
+  /// Links expire; on a playback error fetch a fresh one once, then give up.
   Future<void> _onError(String e) async {
     final t = current;
-    if (t != null && resolver.needsResolve(t) && !_recovering) {
-      _recovering = true;
-      try {
-        final i = index;
-        final fresh = await _media(t);
-        await _player.remove(i);
-        await _player.add(fresh);
-        await _player.move(_order.length - 1, i);
-        await _player.jump(i);
-        return;
-      } catch (_) {
-        // fall through to reporting
-      } finally {
-        Future.delayed(const Duration(seconds: 5), () => _recovering = false);
-      }
+    if (t == null || _loading) return;
+    if (resolver.needsResolve(t) && !_retried) {
+      _retried = true;
+      _links.remove(t.id);
+      final at = position;
+      await _playAt(index, fresh: true);
+      if (at > Duration.zero) await _player.seek(at);
+      return;
     }
-    lastError = t != null && t.origin == TrackOrigin.musify
-        ? 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)'
-        : e;
+    lastError = _explain(t, e);
     notifyListeners();
   }
 
@@ -108,92 +169,114 @@ class PlayerService extends ChangeNotifier {
     if (playable.isEmpty) return;
     _original = playable;
     shuffle = shuffled;
-    _order = shuffled ? ([...playable]..shuffle(Random())) : [...playable];
-    index = shuffled ? 0 : max(0, _order.indexOf(first));
-    lastError = null;
-    buffering = true;
-    notifyListeners();
-    await _player.open(Playlist(await _medias(_order), index: index));
-    notifyListeners();
+    if (shuffled) {
+      _order = [...playable]..shuffle(Random());
+      if (start > 0 && _order.remove(first)) _order.insert(0, first);
+    } else {
+      _order = [...playable];
+    }
+    await _playAt(shuffled ? 0 : max(0, _order.indexOf(first)));
   }
 
   Future<void> playOne(Track t) => playQueue([t]);
 
-  Future<void> addToQueue(Track t, {bool next = false}) async {
-    t = user.resolve(t);
-    if (!t.isPlayable) return;
-    if (_order.isEmpty) return playOne(t);
-    final media = await _media(t);
-    _original.add(t);
-    if (next) {
-      final at = index + 1;
-      _order.insert(at, t);
-      await _player.add(media);
-      await _player.move(_order.length - 1, at);
-    } else {
-      _order.add(t);
-      await _player.add(media);
+  /// Adds songs after the current one ([next]) or at the end of the queue.
+  void addToQueue(Track t, {bool next = false}) => addAllToQueue([t], next: next);
+
+  void addAllToQueue(List<Track> tracks, {bool next = false}) {
+    final add = tracks.map(user.resolve).where((t) => t.isPlayable).toList();
+    if (add.isEmpty) return;
+    if (_order.isEmpty) {
+      playQueue(add);
+      return;
     }
+    _original.addAll(add);
+    if (next) {
+      _order.insertAll(index + 1, add);
+    } else {
+      _order.addAll(add);
+    }
+    if (next) _prefetch();
     notifyListeners();
   }
 
-  Future<void> removeAt(int i) async {
-    if (i == index) return;
-    _order.removeAt(i);
+  void removeAt(int i) {
+    if (i == index || i < 0 || i >= _order.length) return;
+    _original.remove(_order.removeAt(i));
     if (i < index) index--;
-    await _player.remove(i);
     notifyListeners();
   }
 
-  Future<void> jumpTo(int i) => _player.jump(i);
-  Future<void> toggle() => _player.playOrPause();
+  /// Moves a queue entry (indexes as in [queue]).
+  void move(int from, int to) {
+    if (from == to || from < 0 || from >= _order.length) return;
+    final cur = current;
+    final t = _order.removeAt(from);
+    _order.insert(to.clamp(0, _order.length), t);
+    index = cur == null ? index : _order.indexOf(cur);
+    notifyListeners();
+  }
+
+  /// Removes everything after the current song.
+  void clearUpNext() {
+    if (index < 0) return;
+    _order = _order.sublist(0, index + 1);
+    notifyListeners();
+  }
+
+  Future<void> jumpTo(int i) => _playAt(i);
+
+  Future<void> toggle() async {
+    if (current == null) return;
+    // After the queue ended, play starts the last song again.
+    if (!playing && _player.state.completed) return _playAt(index);
+    await _player.playOrPause();
+  }
+
   Future<void> seek(Duration d) => _player.seek(d);
+
+  Future<void> setVolume(double v) async {
+    volume = v.clamp(0, 100);
+    await _player.setVolume(volume);
+    notifyListeners();
+  }
 
   Future<void> next() async {
     if (index < _order.length - 1) {
-      await _player.next();
+      await _playAt(index + 1);
     } else if (repeat == LoopMode.all && _order.isNotEmpty) {
-      await _player.jump(0);
+      await _playAt(0);
     }
   }
 
   Future<void> previous() async {
-    if (position > const Duration(seconds: 3) || index == 0) {
+    if (position > const Duration(seconds: 3) || index <= 0) {
       await _player.seek(Duration.zero);
     } else {
-      await _player.previous();
+      await _playAt(index - 1);
     }
   }
 
-  Future<void> cycleRepeat() async {
+  void cycleRepeat() {
     repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
-    await _player.setPlaylistMode(switch (repeat) {
-      LoopMode.off => PlaylistMode.none,
-      LoopMode.all => PlaylistMode.loop,
-      LoopMode.one => PlaylistMode.single,
-    });
     notifyListeners();
   }
 
-  Future<void> toggleShuffle() async {
-    final cur = current;
+  /// Shuffles the songs after the current one (or restores their order).
+  void toggleShuffle() {
     shuffle = !shuffle;
-    if (cur == null) {
-      notifyListeners();
-      return;
+    final cur = current;
+    if (cur != null) {
+      if (shuffle) {
+        final rest = [..._original]..remove(cur);
+        rest.shuffle(Random());
+        _order = [cur, ...rest];
+      } else {
+        _order = [..._original];
+      }
+      index = _order.indexOf(cur);
+      _prefetch();
     }
-    final pos = position;
-    final wasPlaying = playing;
-    if (shuffle) {
-      final rest = [..._original]..remove(cur);
-      rest.shuffle(Random());
-      _order = [cur, ...rest];
-    } else {
-      _order = [..._original];
-    }
-    index = _order.indexOf(cur);
-    await _player.open(Playlist(await _medias(_order), index: index), play: wasPlaying);
-    await _player.seek(pos);
     notifyListeners();
   }
 

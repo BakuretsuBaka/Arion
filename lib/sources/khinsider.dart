@@ -48,6 +48,23 @@ class KhinsiderSource extends OnlineSource {
     ];
   }
 
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    final body = await getText(Uri.parse('$base/api/latest-home?limit=24'));
+    final items = [
+      for (final i in (jsonDecode(body) as List).cast<Map<String, dynamic>>())
+        OnlineResult(
+          title: '${i['title']}',
+          subtitle: [i['albumType'], i['year']].where((x) => x != null && '$x'.isNotEmpty).join(' • '),
+          kind: ResultKind.collection,
+          artUrl: (i['image'] as String?)?.replaceFirst('/thumbs_small/', '/thumbs/'),
+          collectionId: i['url'] as String?,
+          pageUrl: i['url'] as String?,
+        ),
+    ];
+    return [DiscoverShelf('New game soundtracks', items, this)];
+  }
+
   static Duration? _duration(String? s) {
     if (s == null || !RegExp(r'^\d+(:\d+)+$').hasMatch(s)) return null;
     var secs = 0;
