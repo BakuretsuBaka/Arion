@@ -109,8 +109,10 @@ class LyricsService extends ChangeNotifier {
   }
 
   Future<Lyrics?> _load(Track t) async {
+    final folder = await _folder();
+    // After the first await: get() is often called while a screen is being built.
     notifyListeners();
-    final file = File(p.join((await _folder()).path, _fileName(t.id)));
+    final file = File(p.join(folder.path, _fileName(t.id)));
     // Disk first.
     try {
       if (await file.exists()) {

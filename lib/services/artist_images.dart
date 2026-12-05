@@ -77,7 +77,7 @@ class ArtistImageService extends ChangeNotifier {
       final url = await youtube.artistImage(name);
       var file = '';
       if (url != null) {
-        final res = await http.get(Uri.parse(url));
+        final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 20));
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
           file = '${key.hashCode.toUnsigned(32).toRadixString(16)}_${key.length}.jpg';
           await File(p.join(_dir!.path, file)).writeAsBytes(res.bodyBytes);

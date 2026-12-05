@@ -40,16 +40,26 @@ class DownloadService extends ChangeNotifier {
   /// yt-dlp downloads are separate processes; run a few at a time.
   final _ytdlpSlots = _Slots(3);
 
+  /// Direct downloads, a few at a time too (an offline album or playlist
+  /// queues every song at once).
+  final _httpSlots = _Slots(4);
+
   /// A file name (without extension) not yet used in [folder].
   static String _unique(String folder, Track t) {
     final name = _safe('${t.artist} - ${t.title}');
-    bool taken(String n) => Directory(folder).listSync().any((e) => p.basenameWithoutExtension(e.path) == n);
+    bool taken(String n) =>
+        _reserved.contains(p.join(folder, n)) ||
+        Directory(folder).listSync().any((e) => p.basenameWithoutExtension(e.path) == n);
     var candidate = name;
     for (var n = 2; taken(candidate); n++) {
       candidate = '$name ($n)';
     }
     return candidate;
   }
+
+  /// Names being downloaded right now, so two songs with the same name
+  /// don't write to the same file.
+  static final Set<String> _reserved = {};
 
   static String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
@@ -66,8 +76,16 @@ class DownloadService extends ChangeNotifier {
       }
       await Directory(folder).create(recursive: true);
       if (StreamResolver.usesYtDlp(track)) {
-        final path = await _ytdlpSlots.run(() => resolver.ytdlp
-            .download(track.uri!.substring(StreamResolver.ytdlpScheme.length), folder, _unique(folder, track)));
+        final path = await _ytdlpSlots.run(() async {
+          final name = _unique(folder, track);
+          final key = p.join(folder, name);
+          _reserved.add(key);
+          try {
+            return await resolver.ytdlp.download(track.uri!.substring(StreamResolver.ytdlpScheme.length), folder, name);
+          } finally {
+            _reserved.remove(key);
+          }
+        });
         job
           ..progress = 1
           ..path = path;
@@ -76,37 +94,7 @@ class DownloadService extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final resolved = await resolver.resolve(track);
-      final url = resolved.url;
-      final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
-      final name = _safe('${track.artist} - ${track.title}');
-      var file = File(p.join(folder, '$name.$ext'));
-      var n = 2;
-      while (file.existsSync()) {
-        file = File(p.join(folder, '$name ($n).$ext'));
-        n++;
-      }
-      final req = http.Request('GET', Uri.parse(url))
-        ..headers['User-Agent'] = userAgent
-        ..headers.addAll(resolved.headers ?? const {});
-      final res = await http.Client().send(req);
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final total = res.contentLength ?? 0;
-      final part = File('${file.path}.part');
-      final sink = part.openWrite();
-      var received = 0;
-      var lastNotify = DateTime.now();
-      await for (final chunk in res.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0 && DateTime.now().difference(lastNotify).inMilliseconds > 150) {
-          job.progress = received / total;
-          lastNotify = DateTime.now();
-          notifyListeners();
-        }
-      }
-      await sink.close();
-      await part.rename(file.path);
+      final file = await _httpSlots.run(() => _fetch(track, folder, job));
       job
         ..progress = 1
         ..path = file.path;
@@ -116,6 +104,50 @@ class DownloadService extends ChangeNotifier {
       job.error = '$e';
     }
     notifyListeners();
+  }
+
+  /// Downloads [track] over HTTP into [folder]; returns the finished file.
+  Future<File> _fetch(Track track, String folder, DownloadJob job) async {
+    final resolved = await resolver.resolve(track);
+    final url = resolved.url;
+    final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
+    final file = File(p.join(folder, '${_unique(folder, track)}.$ext'));
+    final key = p.join(folder, p.basenameWithoutExtension(file.path));
+    _reserved.add(key);
+    final part = File('${file.path}.part');
+    final client = http.Client();
+    try {
+      final req = http.Request('GET', Uri.parse(url))
+        ..headers['User-Agent'] = userAgent
+        ..headers.addAll(resolved.headers ?? const {});
+      final res = await client.send(req);
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final total = res.contentLength ?? 0;
+      final sink = part.openWrite();
+      var received = 0;
+      var lastNotify = DateTime.now();
+      try {
+        await for (final chunk in res.stream) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0 && DateTime.now().difference(lastNotify).inMilliseconds > 150) {
+            job.progress = received / total;
+            lastNotify = DateTime.now();
+            notifyListeners();
+          }
+        }
+      } finally {
+        await sink.close();
+      }
+      return await part.rename(file.path);
+    } catch (_) {
+      // Don't leave half-downloaded files in the music folder.
+      if (part.existsSync()) part.deleteSync();
+      rethrow;
+    } finally {
+      client.close();
+      _reserved.remove(key);
+    }
   }
 }
 

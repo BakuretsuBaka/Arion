@@ -246,22 +246,25 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Plays [tracks]. [start] is the song that was tapped (it plays first,
+  /// also when shuffling); without it Play starts at the top, or anywhere
+  /// when shuffle is on.
   Future<void> playQueue(List<Track> tracks,
-      {int start = 0, bool? shuffled, String? from, PlayContext? context}) async {
+      {int? start, bool? shuffled, String? from, PlayContext? context}) async {
     if (tracks.isEmpty) return;
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
     shuffled ??= shuffle;
     playingFrom = from;
     playingContext = context;
     tracks = tracks.map(user.resolve).toList();
-    final first = tracks[start.clamp(0, tracks.length - 1)];
+    final first = tracks[(start ?? 0).clamp(0, tracks.length - 1)];
     final playable = tracks.where((t) => t.isPlayable).toList();
     if (playable.isEmpty) return;
     _original = playable;
     shuffle = shuffled;
     if (shuffled) {
       _order = [...playable]..shuffle(Random());
-      if (start > 0 && _order.remove(first)) _order.insert(0, first);
+      if (start != null && _order.remove(first)) _order.insert(0, first);
     } else {
       _order = [...playable];
     }
@@ -333,6 +336,9 @@ class PlayerService extends ChangeNotifier {
     final keep = index + 1 + queuedCount;
     _order = _order.sublist(0, keep);
     _queued = _queued.sublist(0, keep);
+    // Forget the cleared songs, or turning shuffle off would bring them back.
+    final left = {for (var k = 0; k < _order.length; k++) if (!_queued[k]) _order[k].id};
+    _original = _original.where((t) => left.contains(t.id)).toList();
     notifyListeners();
   }
 

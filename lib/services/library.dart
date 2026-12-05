@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -137,8 +138,14 @@ class LibraryService extends ChangeNotifier {
     return storage.isGranted;
   }
 
+  /// Folders to scan again once the scan that's running ends.
+  List<String>? _rescan;
+
   Future<void> scan(List<String> folders) async {
-    if (scanning) return;
+    if (scanning) {
+      _rescan = folders; // e.g. a download finished meanwhile
+      return;
+    }
     scanning = true;
     error = null;
     notifyListeners();
@@ -168,6 +175,9 @@ class LibraryService extends ChangeNotifier {
       scanning = false;
       _merged = null;
       notifyListeners();
+      final again = _rescan;
+      _rescan = null;
+      if (again != null) unawaited(scan(again));
     }
   }
 }

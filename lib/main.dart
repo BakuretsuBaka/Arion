@@ -71,10 +71,15 @@ Future<void> main() async {
     }
   };
   user.onUnliked = downloads.forget;
+  // Rescan once downloads settle, not after every song of an album.
+  Timer? rescan;
   downloads.onCompleted = () {
-    final folders = settings.libraryFolders;
-    final dl = settings.downloadFolder;
-    library.scan(folders.any((f) => dl.startsWith(f)) ? folders : [...folders, dl]);
+    rescan?.cancel();
+    rescan = Timer(const Duration(seconds: 3), () {
+      final folders = settings.libraryFolders;
+      final dl = settings.downloadFolder;
+      library.scan(folders.any((f) => dl.startsWith(f)) ? folders : [...folders, dl]);
+    });
   };
   library.scan([...settings.libraryFolders, settings.downloadFolder]);
   if (settings.autoUpdate) updater.check();

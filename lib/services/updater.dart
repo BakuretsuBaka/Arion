@@ -59,7 +59,7 @@ class UpdateService extends ChangeNotifier {
     try {
       currentVersion = (await PackageInfo.fromPlatform()).version;
       final res = await http.get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
-          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'});
+          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 20));
       if (res.statusCode == 404) {
         state = UpdateState.upToDate;
         return;
@@ -99,27 +99,35 @@ class UpdateService extends ChangeNotifier {
     progress = 0;
     error = null;
     notifyListeners();
+    final client = http.Client();
     try {
       final dir = await _workDir();
       final file = File(p.join(dir.path, rel.assetName!));
-      final res = await http.Client().send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
+      final res = await client.send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
       if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       final sink = file.openWrite();
       var got = 0;
-      await for (final chunk in res.stream) {
-        sink.add(chunk);
-        got += chunk.length;
-        if (total > 0) {
-          progress = got / total;
-          notifyListeners();
+      var shown = 0.0;
+      try {
+        await for (final chunk in res.stream) {
+          sink.add(chunk);
+          got += chunk.length;
+          // Redraw every 1% rather than for every chunk.
+          if (total > 0 && got / total - shown >= 0.01) {
+            progress = shown = got / total;
+            notifyListeners();
+          }
         }
+      } finally {
+        await sink.close();
       }
-      await sink.close();
+      client.close();
       state = UpdateState.installing;
       notifyListeners();
       await _apply(file);
     } catch (e) {
+      client.close();
       error = '$e';
       state = UpdateState.failed;
       notifyListeners();

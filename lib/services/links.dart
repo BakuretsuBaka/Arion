@@ -135,6 +135,9 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final first = tracks.first;
     final album = link.kind == LinkKind.album;
+    // The same link the source's own cards use, so ♡, share and Recently
+    // played match the playlist whichever way it was opened.
+    final page = link.source == 'youtube' ? YouTubeMusicSource.browseUrl(link.id) : text.trim();
     navigator.push(MaterialPageRoute(
       builder: (_) => CollectionPage(
         title: album ? first.album : 'Playlist',
@@ -142,6 +145,8 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         tracks: tracks,
         artUrl: first.artUrl,
         isAlbum: album,
+        pageUrl: page,
+        playlistKey: album ? null : page,
         icon: album ? Icons.album_rounded : Icons.queue_music_rounded,
       ),
     ));
