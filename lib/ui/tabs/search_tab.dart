@@ -97,6 +97,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   List<(OnlineResult, OnlineSource)> _web = [];
   final Map<String, String> _errors = {};
 
+  /// Requests still running per source id, so an empty source reads
+  /// "Searching…" until it has actually answered.
+  final Map<String, int> _outstanding = {};
+
   List<OnlineSource> get _sources => context.read<List<OnlineSource>>();
 
   @override
@@ -152,6 +156,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
     final cached = _cache[q];
     if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
+      _outstanding.clear();
       setState(() {
         _songs = cached.songs;
         _albums = cached.albums;
@@ -165,6 +170,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
     final streamable = _sources.where((s) => s.streamable).toList();
     final web = _sources.where((s) => !s.streamable).toList();
+    _outstanding
+      ..clear()
+      ..addAll({for (final s in streamable) s.id: 4, for (final s in web) s.id: 1});
     // One slot per source and kind; null until that source answers.
     final songSlots = List<List<Track>?>.filled(streamable.length, null);
     final albumSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
@@ -223,7 +231,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
         slots[i] = <T>[];
       }
-      if (gen == _generation) schedule();
+      if (gen != _generation) return;
+      _outstanding.update(s.id, (n) => n - 1, ifAbsent: () => 0);
+      schedule();
     }
 
     List<_AlbumHit> hits(OnlineSource s, List<OnlineResult> r) => [for (final x in r) _AlbumHit(x, s)];
@@ -352,7 +362,18 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   // ---------- results ----------
+  /// Shown instead of an empty-results message while sources are still answering.
+  Widget _searching([String text = 'Searching…']) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+          const SizedBox(height: 12),
+          Text(text, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ]),
+      );
+
   Widget _results(BuildContext context) {
+    final nothing = _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty;
+    if (_loading && nothing) return _searching();
     if (!_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
       return Center(
         child: Padding(
@@ -366,8 +387,16 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     }
     return switch (_filter) {
       SearchFilter.all => _all(context),
-      SearchFilter.songs => _songList(_songs),
-      SearchFilter.albums => _albumGrid(context),
+      SearchFilter.songs => _songs.isNotEmpty
+          ? _songList(_songs)
+          : _loading
+              ? _searching()
+              : const Center(child: Text('No songs found')),
+      SearchFilter.albums => _albums.isNotEmpty
+          ? _albumGrid(context)
+          : _loading
+              ? _searching()
+              : const Center(child: Text('No albums found')),
       SearchFilter.web => _webList(context),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
@@ -520,6 +549,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final playlists = _playlists.where(mine).toList();
     final error = _errors[_sources.firstWhere((s) => s.id == sourceId).name];
     if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
+      final source = _sources.firstWhere((s) => s.id == sourceId);
+      if ((_outstanding[sourceId] ?? 0) > 0) return _searching('Searching ${source.name}…');
       return Center(child: Text(error == null ? 'No results on this source' : 'Search failed: $error', textAlign: TextAlign.center));
     }
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
