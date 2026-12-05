@@ -9,8 +9,8 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
-import '../collection_page.dart';
 import '../widgets/artwork.dart';
+import '../widgets/result_cards.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 
@@ -53,6 +53,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   bool _loading = false;
   List<Track> _songs = [];
   List<_AlbumHit> _albums = [];
+  List<_AlbumHit> _artists = [];
+  List<_AlbumHit> _playlists = [];
   List<(OnlineResult, OnlineSource)> _web = [];
   final Map<String, String> _errors = {};
 
@@ -84,6 +86,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       setState(() {
         _songs = [];
         _albums = [];
+        _artists = [];
+        _playlists = [];
         _web = [];
         _errors.clear();
       });
@@ -110,6 +114,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final albumFutures = [
       for (final s in streamable) guard(s, s.searchAlbums(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
     ];
+    final artistFutures = [
+      for (final s in streamable) guard(s, s.searchArtists(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
+    ];
+    final playlistFutures = [
+      for (final s in streamable) guard(s, s.searchPlaylists(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
+    ];
     final webFutures = [
       for (final s in web) guard(s, s.search(q).then((r) => [for (final x in r) (x, s)]), <(OnlineResult, OnlineSource)>[]),
     ];
@@ -119,11 +129,15 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!],
     ]);
     final albums = interleave(await Future.wait(albumFutures));
+    final artists = interleave(await Future.wait(artistFutures));
+    final playlists = interleave(await Future.wait(playlistFutures));
     final webHits = (await Future.wait(webFutures)).expand((r) => r).toList();
     if (!mounted || gen != _generation) return;
     setState(() {
       _songs = songs;
       _albums = albums;
+      _artists = artists;
+      _playlists = playlists;
       _web = webHits;
       _loading = false;
     });
@@ -202,7 +216,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
             const SizedBox(height: 12),
             Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text('Saavn, Musify and Internet Archive, plus your library',
+            Text('Saavn, YouTube Music, SoundCloud, Musify and Internet Archive, plus your library',
                 style: TextStyle(color: scheme.onSurfaceVariant)),
           ]),
         ),
@@ -231,7 +245,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   // ---------- results ----------
   Widget _results(BuildContext context) {
-    if (!_loading && _songs.isEmpty && _albums.isEmpty && _web.isEmpty) {
+    if (!_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -321,18 +335,23 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         _heading('Songs', onMore: () => setState(() => _filter = SearchFilter.songs)),
         for (final t in _songs.skip(1).take(8)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
       ],
+      if (_artists.isNotEmpty) ...[
+        _heading('Artists'),
+        CardRow(height: 200, width: 140, children: [
+          for (final a in _artists.take(12)) ArtistCard(result: a.result, source: a.source),
+        ]),
+      ],
       if (_albums.isNotEmpty) ...[
         _heading('Albums', onMore: () => setState(() => _filter = SearchFilter.albums)),
-        SizedBox(
-          height: 222,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: _albums.length.clamp(0, 24),
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (context, i) => SizedBox(width: 160, child: _AlbumCard(hit: _albums[i])),
-          ),
-        ),
+        CardRow(children: [
+          for (final a in _albums.take(24)) CollectionCard(result: a.result, source: a.source),
+        ]),
+      ],
+      if (_playlists.isNotEmpty) ...[
+        _heading('Playlists'),
+        CardRow(children: [
+          for (final a in _playlists.take(24)) CollectionCard(result: a.result, source: a.source),
+        ]),
       ],
       if (inLibrary.isNotEmpty) ...[
         _heading('In your library'),
@@ -350,24 +369,28 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   Widget _sourceView(BuildContext context, String sourceId) {
     final songs = _songs.where((t) => t.origin.name == sourceId).toList();
-    final albums = _albums.where((a) => a.source.id == sourceId).toList();
+    bool mine(_AlbumHit a) => a.source.id == sourceId;
+    final albums = _albums.where(mine).toList();
+    final artists = _artists.where(mine).toList();
+    final playlists = _playlists.where(mine).toList();
     final error = _errors[_sources.firstWhere((s) => s.id == sourceId).name];
-    if (songs.isEmpty && albums.isEmpty) {
+    if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
       return Center(child: Text(error == null ? 'No results on this source' : 'Search failed: $error', textAlign: TextAlign.center));
     }
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      if (artists.isNotEmpty) ...[
+        _heading('Artists'),
+        CardRow(height: 200, width: 140, children: [
+          for (final a in artists) ArtistCard(result: a.result, source: a.source),
+        ]),
+      ],
       if (albums.isNotEmpty) ...[
         _heading(sourceId == 'archive' ? 'Collections' : 'Albums'),
-        SizedBox(
-          height: 222,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: albums.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 14),
-            itemBuilder: (context, i) => SizedBox(width: 160, child: _AlbumCard(hit: albums[i])),
-          ),
-        ),
+        CardRow(children: [for (final a in albums) CollectionCard(result: a.result, source: a.source, showSource: false)]),
+      ],
+      if (playlists.isNotEmpty) ...[
+        _heading('Playlists'),
+        CardRow(children: [for (final a in playlists) CollectionCard(result: a.result, source: a.source, showSource: false)]),
       ],
       if (songs.isNotEmpty) ...[
         _heading('Songs'),
@@ -397,7 +420,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 200, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.72),
         itemCount: _albums.length,
-        itemBuilder: (context, i) => _AlbumCard(hit: _albums[i]),
+        itemBuilder: (context, i) => CollectionCard(result: _albums[i].result, source: _albums[i].source),
       );
 
   Widget _webList(BuildContext context) {
@@ -418,42 +441,5 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           onTap: r.pageUrl == null ? null : () => launchUrl(Uri.parse(r.pageUrl!), mode: LaunchMode.externalApplication),
         ),
     ]);
-  }
-}
-
-class _AlbumCard extends StatelessWidget {
-  const _AlbumCard({required this.hit});
-  final _AlbumHit hit;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = hit.result;
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CollectionPage(
-            title: r.title,
-            subtitle: r.subtitle.isEmpty ? hit.source.name : r.subtitle,
-            artUrl: r.artUrl,
-            loader: () => hit.source.expand(r),
-            isAlbum: true,
-          ),
-        ),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Artwork(url: r.artUrl, radius: 16, icon: Icons.album_rounded),
-        const SizedBox(height: 8),
-        Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text(
-          [r.subtitle, hit.source.name].where((s) => s.isNotEmpty).join(' • '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-        ),
-      ]),
-    );
   }
 }

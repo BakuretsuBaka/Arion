@@ -73,4 +73,20 @@ void main() {
     print('ytm: ${t.title} — ${t.artist} • ${t.album} ${t.duration}; album ${albums.first.title}: ${tracks.length} tracks, '
         '#1 ${tracks.first.title} — ${tracks.first.artist}');
   });
+
+  test('saavn artists + playlists', () async {
+    final src = SaavnSource();
+    final artists = await src.searchArtists('arijit singh');
+    expect(artists, isNotEmpty);
+    final page = await src.artist(artists.first);
+    expect(page.topSongs, isNotEmpty);
+    expect(page.collections, isNotEmpty);
+    final playlists = await src.searchPlaylists('bollywood hits');
+    expect(playlists, isNotEmpty);
+    final tracks = await src.expand(playlists.first);
+    expect(tracks, isNotEmpty);
+    // ignore: avoid_print
+    print('artist ${artists.first.title}: ${page.topSongs.length} songs, ${page.collections.length} releases; '
+        'playlist ${playlists.first.title}: ${tracks.length} tracks');
+  });
 }

@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+
+import '../../sources/source.dart';
+import '../artist_page.dart';
+import '../collection_page.dart';
+import 'artwork.dart';
+
+/// An online album / playlist / collection as a square card; opens its tracks.
+class CollectionCard extends StatelessWidget {
+  const CollectionCard({super.key, required this.result, required this.source, this.showSource = true});
+  final OnlineResult result;
+  final OnlineSource source;
+  final bool showSource;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = result;
+    final scheme = Theme.of(context).colorScheme;
+    final isPlaylist = r.collectionType == 'playlist';
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CollectionPage(
+            title: r.title,
+            subtitle: r.subtitle.isEmpty ? source.name : r.subtitle,
+            artUrl: r.artUrl,
+            loader: () => source.expand(r),
+            isAlbum: r.collectionType == 'album',
+            icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded,
+          ),
+        ),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Artwork(url: r.artUrl, radius: 16, icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded),
+        const SizedBox(height: 8),
+        Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          [r.subtitle, if (showSource) source.name].where((s) => s.isNotEmpty).join(' • '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+        ),
+      ]),
+    );
+  }
+}
+
+/// An online artist as a round avatar; opens the artist page.
+class ArtistCard extends StatelessWidget {
+  const ArtistCard({super.key, required this.result, required this.source});
+  final OnlineResult result;
+  final OnlineSource source;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(80),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ArtistPage(artist: result, source: source)),
+      ),
+      child: Column(children: [
+        ClipOval(child: Artwork(url: result.artUrl, radius: 0, icon: Icons.person_rounded)),
+        const SizedBox(height: 8),
+        Text(result.title,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Artist', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// A horizontal row of fixed-width cards.
+class CardRow extends StatelessWidget {
+  const CardRow({super.key, required this.children, this.height = 222, this.width = 160});
+  final List<Widget> children;
+  final double height;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: children.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (context, i) => SizedBox(width: width, child: children[i]),
+        ),
+      );
+}
