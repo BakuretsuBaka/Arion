@@ -1,0 +1,196 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../sources/source.dart' show userAgent;
+
+class AppRelease {
+  AppRelease(this.version, this.notes, this.pageUrl, this.assetName, this.assetUrl);
+  final String version;
+  final String notes;
+  final String pageUrl;
+  final String? assetName;
+  final String? assetUrl;
+}
+
+enum UpdateState { idle, checking, upToDate, available, downloading, installing, failed }
+
+/// Checks GitHub Releases for a newer Arion and installs it.
+class UpdateService extends ChangeNotifier {
+  static const repo = 'BakuretsuBaka/Arion';
+
+  UpdateState state = UpdateState.idle;
+  String currentVersion = '';
+  AppRelease? latest;
+  double progress = 0;
+  String? error;
+
+  static String? get assetForPlatform {
+    if (Platform.isAndroid) return 'Arion-android-universal.apk';
+    if (Platform.isMacOS) return 'Arion-macos-universal.dmg';
+    if (Platform.isWindows) return 'Arion-windows-x64-setup.exe';
+    if (Platform.isLinux) return 'Arion-linux-x64.tar.gz';
+    return null;
+  }
+
+  /// Compares dotted versions like `1.2.10` > `1.2.9`.
+  static bool isNewer(String candidate, String current) {
+    List<int> parts(String v) =>
+        v.replaceFirst(RegExp(r'^v'), '').split('+').first.split('.').map((s) => int.tryParse(s) ?? 0).toList();
+    final a = parts(candidate), b = parts(current);
+    for (var i = 0; i < 3; i++) {
+      final x = i < a.length ? a[i] : 0, y = i < b.length ? b[i] : 0;
+      if (x != y) return x > y;
+    }
+    return false;
+  }
+
+  Future<void> check() async {
+    state = UpdateState.checking;
+    error = null;
+    notifyListeners();
+    try {
+      currentVersion = (await PackageInfo.fromPlatform()).version;
+      final res = await http.get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
+          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'});
+      if (res.statusCode == 404) {
+        state = UpdateState.upToDate;
+        return;
+      }
+      if (res.statusCode != 200) throw Exception('GitHub returned HTTP ${res.statusCode}');
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      final tag = json['tag_name'] as String? ?? '';
+      final want = assetForPlatform;
+      final asset = ((json['assets'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where((a) => a['name'] == want)
+          .firstOrNull;
+      latest = AppRelease(
+        tag.replaceFirst(RegExp(r'^v'), ''),
+        json['body'] as String? ?? '',
+        json['html_url'] as String? ?? 'https://github.com/$repo/releases',
+        asset?['name'] as String?,
+        asset?['browser_download_url'] as String?,
+      );
+      state = isNewer(tag, currentVersion) ? UpdateState.available : UpdateState.upToDate;
+    } catch (e) {
+      error = '$e';
+      state = UpdateState.failed;
+    } finally {
+      notifyListeners();
+    }
+  }
+
+  Future<void> install() async {
+    final rel = latest;
+    if (rel == null) return;
+    if (rel.assetUrl == null) {
+      await launchUrl(Uri.parse(rel.pageUrl), mode: LaunchMode.externalApplication);
+      return;
+    }
+    state = UpdateState.downloading;
+    progress = 0;
+    error = null;
+    notifyListeners();
+    try {
+      final dir = Platform.isAndroid ? (await getExternalCacheDirectories())!.first : await getTemporaryDirectory();
+      final file = File(p.join(dir.path, rel.assetName!));
+      final res = await http.Client().send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
+      if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
+      final total = res.contentLength ?? 0;
+      final sink = file.openWrite();
+      var got = 0;
+      await for (final chunk in res.stream) {
+        sink.add(chunk);
+        got += chunk.length;
+        if (total > 0) {
+          progress = got / total;
+          notifyListeners();
+        }
+      }
+      await sink.close();
+      state = UpdateState.installing;
+      notifyListeners();
+      await _apply(file);
+    } catch (e) {
+      error = '$e';
+      state = UpdateState.failed;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _apply(File file) async {
+    if (Platform.isAndroid) {
+      final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
+      if (r.type != ResultType.done) throw Exception(r.message);
+      return;
+    }
+    if (Platform.isWindows) {
+      // Per-user Inno Setup installer: replaces the app and relaunches it.
+      await Process.start(file.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], mode: ProcessStartMode.detached);
+      exit(0);
+    }
+    final exe = Platform.resolvedExecutable;
+    if (Platform.isMacOS) {
+      final app = p.dirname(p.dirname(p.dirname(exe))); // …/Arion.app
+      if (!app.endsWith('.app') || !_writable(p.dirname(app))) {
+        await Process.run('open', [file.path]);
+        return;
+      }
+      await _runDetachedScript('''
+while kill -0 $pid 2>/dev/null; do sleep 0.5; done
+MNT=\$(mktemp -d)
+hdiutil attach -nobrowse -quiet -mountpoint "\$MNT" ${_q(file.path)} || exit 1
+rm -rf ${_q('$app.new')}
+cp -R "\$MNT/Arion.app" ${_q('$app.new')} && rm -rf ${_q(app)} && mv ${_q('$app.new')} ${_q(app)}
+hdiutil detach -quiet "\$MNT"
+xattr -cr ${_q(app)} 2>/dev/null
+open ${_q(app)}
+''');
+      exit(0);
+    }
+    if (Platform.isLinux) {
+      final dir = p.dirname(exe);
+      if (!_writable(dir)) {
+        await launchUrl(Uri.parse(latest!.pageUrl), mode: LaunchMode.externalApplication);
+        return;
+      }
+      await _runDetachedScript('''
+while kill -0 $pid 2>/dev/null; do sleep 0.5; done
+TMP=\$(mktemp -d)
+tar -xzf ${_q(file.path)} -C "\$TMP" || exit 1
+cp -rf "\$TMP"/Arion/. ${_q(dir)}/
+rm -rf "\$TMP"
+nohup ${_q(exe)} >/dev/null 2>&1 &
+''');
+      exit(0);
+    }
+  }
+
+  static String _q(String s) => "'${s.replaceAll("'", r"'\''")}'";
+
+  static bool _writable(String dir) {
+    try {
+      final probe = File(p.join(dir, '.arion-write-test'));
+      probe.writeAsStringSync('x');
+      probe.deleteSync();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _runDetachedScript(String body) async {
+    final script = File(p.join((await getTemporaryDirectory()).path, 'arion-update.sh'));
+    await script.writeAsString('#!/bin/bash\n$body');
+    await Process.run('chmod', ['+x', script.path]);
+    await Process.start('/bin/bash', [script.path], mode: ProcessStartMode.detached);
+  }
+}

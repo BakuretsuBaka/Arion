@@ -1,0 +1,83 @@
+import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'services/downloads.dart';
+import 'services/library.dart';
+import 'services/player.dart';
+import 'services/settings.dart';
+import 'services/updater.dart';
+import 'sources/archive.dart';
+import 'sources/lucida.dart';
+import 'sources/musify.dart';
+import 'sources/saavn.dart';
+import 'sources/source.dart';
+import 'ui/home.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  final settings = SettingsService(await SharedPreferences.getInstance());
+  final library = LibraryService();
+  final downloads = DownloadService();
+  final updater = UpdateService();
+  final saavn = SaavnSource(quality: settings.saavnQuality);
+  settings.addListener(() => saavn.quality = settings.saavnQuality);
+  downloads.onCompleted = () {
+    final folders = settings.libraryFolders;
+    final dl = settings.downloadFolder;
+    library.scan(folders.any((f) => dl.startsWith(f)) ? folders : [...folders, dl]);
+  };
+  library.scan([...settings.libraryFolders, settings.downloadFolder]);
+  if (settings.autoUpdate) updater.check();
+
+  runApp(MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: settings),
+      ChangeNotifierProvider.value(value: library),
+      ChangeNotifierProvider.value(value: downloads),
+      ChangeNotifierProvider.value(value: updater),
+      ChangeNotifierProvider(create: (_) => PlayerService()),
+    ],
+    child: ArionApp(sources: [saavn, ArchiveSource(), MusifySource(), LucidaSource()]),
+  ));
+}
+
+class ArionApp extends StatelessWidget {
+  const ArionApp({super.key, required this.sources});
+  final List<OnlineSource> sources;
+
+  ThemeData _theme(Color seed, Brightness b, bool pureBlack) {
+    var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b);
+    if (b == Brightness.dark && pureBlack) {
+      scheme = scheme.copyWith(surface: Colors.black, surfaceContainer: const Color(0xFF0E0E0E));
+    }
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      scaffoldBackgroundColor: scheme.surface,
+      appBarTheme: AppBarTheme(backgroundColor: scheme.surface, scrolledUnderElevation: 0),
+      navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surfaceContainer, height: 72),
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<SettingsService>();
+    return MaterialApp(
+      title: 'Arion',
+      debugShowCheckedModeBanner: false,
+      themeMode: s.themeMode,
+      theme: _theme(s.accent, Brightness.light, false),
+      darkTheme: _theme(s.accent, Brightness.dark, s.pureBlack),
+      home: HomePage(sources: sources),
+    );
+  }
+}

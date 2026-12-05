@@ -1,0 +1,188 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../services/player.dart';
+import 'queue_page.dart';
+import 'widgets/artwork.dart';
+import 'widgets/track_tile.dart';
+
+class NowPlayingPage extends StatefulWidget {
+  const NowPlayingPage({super.key});
+
+  static Route<void> route() => PageRouteBuilder(
+        pageBuilder: (_, _, _) => const NowPlayingPage(),
+        transitionsBuilder: (_, a, _, child) => SlideTransition(
+          position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+              .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+          child: child,
+        ),
+      );
+
+  @override
+  State<NowPlayingPage> createState() => _NowPlayingPageState();
+}
+
+class _NowPlayingPageState extends State<NowPlayingPage> {
+  double? _dragValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerService>();
+    final t = player.current;
+    final scheme = Theme.of(context).colorScheme;
+    if (t == null) {
+      return Scaffold(appBar: AppBar(), body: const Center(child: Text('Nothing playing')));
+    }
+    final total = player.duration.inMilliseconds.toDouble();
+    final pos = _dragValue ?? player.position.inMilliseconds.toDouble().clamp(0, total == 0 ? 1 : total);
+
+    final art = Hero(
+      tag: 'artwork',
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.25), blurRadius: 40, offset: const Offset(0, 16))],
+        ),
+        child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
+      ),
+    );
+
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text('${t.artist} • ${t.album}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 16)),
+                ],
+              ),
+            ),
+            TrackMenuButton(track: t),
+          ],
+        ),
+        const SizedBox(height: 20),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(trackHeight: 6, overlayShape: SliderComponentShape.noOverlay),
+          child: Slider(
+            value: pos.toDouble(),
+            max: total == 0 ? 1 : total,
+            onChanged: total == 0 ? null : (v) => setState(() => _dragValue = v),
+            onChangeEnd: (v) {
+              player.seek(Duration(milliseconds: v.round()));
+              setState(() => _dragValue = null);
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(formatDuration(Duration(milliseconds: pos.round())), style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text(formatDuration(player.duration), style: TextStyle(color: scheme.onSurfaceVariant)),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Shuffle',
+              onPressed: player.toggleShuffle,
+              icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
+            ),
+            const SizedBox(width: 12),
+            IconButton.filledTonal(
+              iconSize: 32,
+              onPressed: player.previous,
+              icon: const Icon(Icons.skip_previous_rounded),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 84,
+              height: 84,
+              child: FilledButton(
+                style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)), padding: EdgeInsets.zero),
+                onPressed: player.toggle,
+                child: player.buffering && !player.playing
+                    ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.onPrimary, strokeWidth: 3))
+                    : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44),
+              ),
+            ),
+            const SizedBox(width: 16),
+            IconButton.filledTonal(iconSize: 32, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+            const SizedBox(width: 12),
+            IconButton(
+              tooltip: 'Repeat',
+              onPressed: player.cycleRepeat,
+              icon: Icon(
+                player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                color: player.repeat == LoopMode.off ? null : scheme.primary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
+            icon: const Icon(Icons.queue_music_rounded),
+            label: Text('Playing ${player.index + 1} of ${player.queue.length}'),
+          ),
+        ),
+        if (player.lastError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(player.lastError!, style: TextStyle(color: scheme.error, fontSize: 12)),
+          ),
+      ],
+    );
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
+        title: Text('Now playing • ${t.origin.label}'),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, c) {
+          final wide = c.maxWidth > 760;
+          if (wide) {
+            return Padding(
+              padding: const EdgeInsets.all(40),
+              child: Row(
+                children: [
+                  Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: art))),
+                  const SizedBox(width: 48),
+                  Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: controls))),
+                ],
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: Column(
+              children: [
+                Expanded(child: Center(child: art)),
+                const SizedBox(height: 28),
+                controls,
+              ],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}

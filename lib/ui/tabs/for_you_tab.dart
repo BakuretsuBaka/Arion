@@ -1,0 +1,157 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../services/library.dart';
+import '../../services/player.dart';
+import '../collection_page.dart';
+import '../widgets/artwork.dart';
+import 'empty_library.dart';
+
+class ForYouTab extends StatelessWidget {
+  const ForYouTab({super.key, required this.onGoOnline});
+  final VoidCallback onGoOnline;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<LibraryService>();
+    final player = context.read<PlayerService>();
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
+
+    final recent = lib.sorted(SongSort.recentlyAdded).take(12).toList();
+    final rnd = Random(DateTime.now().day);
+    final albums = (lib.albums..shuffle(rnd)).take(6).toList();
+    final artists = (lib.artists..shuffle(rnd)).take(10).toList();
+
+    Widget heading(String s) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+          child: Text(s, style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        );
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                onPressed: () => player.playQueue(lib.tracks),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Play all'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                onPressed: () => player.playQueue(lib.tracks, shuffled: true),
+                icon: const Icon(Icons.shuffle_rounded),
+                label: const Text('Shuffle play'),
+              ),
+            ),
+          ]),
+        ),
+        heading('Recently added'),
+        SizedBox(
+          height: 150,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            itemCount: recent.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, i) {
+              final t = recent[i];
+              return InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => player.playQueue(recent, start: i),
+                child: SizedBox(
+                  width: 280,
+                  child: Stack(fit: StackFit.expand, children: [
+                    Artwork(bytes: t.artBytes, radius: 20),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        gradient: const LinearGradient(
+                            begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87]),
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 14,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(t.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                        Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+        heading('Suggested albums'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, mainAxisSpacing: 12, crossAxisSpacing: 12),
+            itemCount: albums.length,
+            itemBuilder: (context, i) => InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CollectionPage(
+                      title: albums[i].name, subtitle: albums[i].artist, tracks: albums[i].tracks, artBytes: albums[i].artBytes),
+                ),
+              ),
+              child: Artwork(bytes: albums[i].artBytes, radius: 16, icon: Icons.album_rounded),
+            ),
+          ),
+        ),
+        heading('Suggested artists'),
+        SizedBox(
+          height: 130,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            itemCount: artists.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 16),
+            itemBuilder: (context, i) => InkWell(
+              borderRadius: BorderRadius.circular(48),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CollectionPage(
+                      title: artists[i].name,
+                      subtitle: '${artists[i].albumCount} albums',
+                      tracks: artists[i].tracks,
+                      artBytes: artists[i].artBytes),
+                ),
+              ),
+              child: SizedBox(
+                width: 96,
+                child: Column(children: [
+                  Artwork(bytes: artists[i].artBytes, size: 96, radius: 48, icon: Icons.person_rounded),
+                  const SizedBox(height: 6),
+                  Text(artists[i].name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

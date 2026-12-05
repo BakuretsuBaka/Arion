@@ -1,0 +1,45 @@
+name: arion
+description: "Arion — a lightweight, elegant music player with online search."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  audio_metadata_reader: ^1.8.1
+  file_picker: ^13.4.1
+  html: ^0.15.7
+  http: ^1.6.0
+  media_kit: ^1.2.6
+  media_kit_libs_audio: ^1.0.7
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  permission_handler: ^13.0.2
+  provider: ^6.1.5
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
+  package_info_plus: ^10.2.2
+  open_filex: ^5.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+
+flutter_launcher_icons:
+  image_path: assets/icon.png
+  android: true
+  adaptive_icon_background: "#C58CC8"
+  adaptive_icon_foreground: assets/icon.png
+  macos:
+    generate: true
+  windows:
+    generate: true
+    icon_size: 256
