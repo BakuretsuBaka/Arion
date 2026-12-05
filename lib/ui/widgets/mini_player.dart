@@ -61,7 +61,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
         child: InkWell(
           onTap: () => _openNowPlaying(context),
           onLongPress: () => showTrackActions(context, t),
-          onSecondaryTap: () => showTrackActions(context, t),
+          onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
           child: GestureDetector(
             // Like Spotify: swipe the bar left for the next song, right for the previous one.
             onHorizontalDragEnd: (d) {
@@ -145,7 +145,7 @@ class _PlayerBarState extends State<_PlayerBar> {
     // Right-click the song for the same menu as ⋯ on song rows.
     final song = GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onSecondaryTap: () => showTrackActions(context, t),
+      onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
       child: Row(children: [
       GestureDetector(
         onTap: () => _openNowPlaying(context),

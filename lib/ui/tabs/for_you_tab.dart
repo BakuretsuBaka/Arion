@@ -12,7 +12,7 @@ import '../collection_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import 'library_tab.dart' show likedGradient, openLikedSongs;
-import '../widgets/track_actions.dart' show showTrackActions, toast;
+import '../widgets/track_actions.dart' show showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
 
@@ -85,7 +85,7 @@ class ForYouTab extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
                     onLongPress: () => showTrackActions(context, t),
-                    onSecondaryTap: () => showTrackActions(context, t),
+                    onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Artwork(bytes: t.artBytes, url: t.artUrl, size: 140, radius: 16),
                       const SizedBox(height: 8),
@@ -254,6 +254,7 @@ class _QuickTiles extends StatelessWidget {
         playing: context.watch<PlayerService>().current?.id == t.id,
         onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
         onMenu: () => showTrackActions(context, t),
+        onMenuAt: (p) => showTrackMenuAt(context, t, p),
       ));
     }
     return LayoutBuilder(builder: (context, c) {
@@ -275,11 +276,14 @@ class _QuickTiles extends StatelessWidget {
 }
 
 class _QuickTile extends StatelessWidget {
-  const _QuickTile({required this.title, required this.art, required this.onTap, this.onMenu, this.playing = false});
+  const _QuickTile({required this.title, required this.art, required this.onTap, this.onMenu, this.onMenuAt, this.playing = false});
   final String title;
   final Widget art;
   final VoidCallback onTap;
   final VoidCallback? onMenu;
+
+  /// Right-click: a pop-up at the pointer; falls back to [onMenu].
+  final void Function(Offset)? onMenuAt;
   final bool playing;
 
   @override
@@ -292,7 +296,11 @@ class _QuickTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         onLongPress: onMenu,
-        onSecondaryTap: onMenu,
+        onSecondaryTapUp: onMenuAt != null
+            ? (d) => onMenuAt!(d.globalPosition)
+            : onMenu == null
+                ? null
+                : (_) => onMenu!(),
         child: Row(children: [
           SizedBox(width: 56, height: 56, child: art),
           const SizedBox(width: 10),

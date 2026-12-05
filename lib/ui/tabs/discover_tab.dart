@@ -128,7 +128,7 @@ class _SongCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       onTap: () => context.read<PlayerService>().playQueue(queue, start: queue.indexOf(track), from: from),
       onLongPress: () => showTrackActions(context, track),
-      onSecondaryTap: () => showTrackActions(context, track),
+      onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Stack(children: [
           Artwork(url: track.artUrl, radius: 16),

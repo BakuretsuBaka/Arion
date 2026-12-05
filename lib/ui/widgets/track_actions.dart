@@ -191,110 +191,128 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   ));
 }
 
-Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist}) async {
+class _TrackAction {
+  const _TrackAction(this.icon, this.label, this.run);
+  final IconData icon;
+  final String label;
+  final VoidCallback run;
+}
+
+/// What you can do with a song, in groups (the right-click menu draws a line
+/// between groups, like Spotify's).
+List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final liked = user.isLiked(track);
   final downloaded = user.downloadedPath(track) != null;
-  await showModalBottomSheet(
+  return [
+    [
+      if (track.isPlayable)
+        _TrackAction(Icons.playlist_add_rounded, 'Add to playlist', () => showAddToPlaylist(context, [track])),
+      if (playlist != null)
+        _TrackAction(Icons.playlist_remove_rounded, 'Remove from “${playlist.name}”',
+            () => user.removeFromPlaylist(playlist, track.id)),
+      if (track.isPlayable)
+        _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            liked ? 'Remove from Liked Songs' : 'Save to Liked Songs', () {
+          user.toggleLike(track);
+          toast(context, likeMessage(context, track, nowLiked: !liked));
+        }),
+      if (track.isPlayable)
+        _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
+          player.addToQueue(user.resolve(track), next: true);
+          toast(context, '“${track.title}” plays next');
+        }),
+      if (track.isPlayable)
+        _TrackAction(Icons.add_to_queue_rounded, 'Add to queue', () {
+          player.addToQueue(user.resolve(track));
+          toast(context, 'Added to queue');
+        }),
+      if (track.isDownloadable && !downloaded)
+        _TrackAction(Icons.download_rounded, liked ? 'Download' : 'Download (saves to Liked Songs)', () {
+          if (liked) {
+            context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
+          } else {
+            user.like(track);
+          }
+          toast(context, 'Downloading “${track.title}”…');
+        }),
+    ],
+    [
+      if (track.artist != 'Unknown artist')
+        _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
+      if (track.album != 'Unknown album')
+        _TrackAction(Icons.album_rounded, 'Go to album', () => openAlbumOf(context, track)),
+    ],
+    [
+      if (songLink(track) != null)
+        _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? 'Share' : 'Copy song link',
+            () => shareSong(context, track)),
+      if (track.pageUrl != null && !track.isPlayable)
+        _TrackAction(Icons.open_in_new_rounded, 'Open on ${track.origin.label}',
+            () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
+    ],
+  ].where((g) => g.isNotEmpty).toList();
+}
+
+/// The song menu as a sheet (⋯ button, long-press).
+Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist}) async {
+  final groups = _trackActions(context, track, playlist);
+  final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) {
-      void go(VoidCallback f) {
-        Navigator.pop(ctx);
-        f();
-      }
-
-      return SafeArea(
-        child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ListTile(
-              leading: Artwork(bytes: track.artBytes, url: track.artUrl, size: 52, radius: 10),
-              title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            const Divider(),
-            if (track.isPlayable)
-              ListTile(
-                leading: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded),
-                title: Text(liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'),
-                onTap: () => go(() {
-                  user.toggleLike(track);
-                  toast(context, likeMessage(context, track, nowLiked: !liked));
-                }),
-              ),
-            if (track.isPlayable)
-              ListTile(
-                leading: const Icon(Icons.playlist_add_rounded),
-                title: const Text('Add to playlist'),
-                onTap: () => go(() => showAddToPlaylist(context, [track])),
-              ),
-            if (playlist != null)
-              ListTile(
-                leading: const Icon(Icons.playlist_remove_rounded),
-                title: Text('Remove from “${playlist.name}”'),
-                onTap: () => go(() => user.removeFromPlaylist(playlist, track.id)),
-              ),
-            if (track.isPlayable)
-              ListTile(
-                leading: const Icon(Icons.queue_play_next_rounded),
-                title: const Text('Play next'),
-                onTap: () => go(() {
-                  player.addToQueue(user.resolve(track), next: true);
-                  toast(context, '“${track.title}” plays next');
-                }),
-              ),
-            if (track.isPlayable)
-              ListTile(
-                leading: const Icon(Icons.add_to_queue_rounded),
-                title: const Text('Add to queue'),
-                onTap: () => go(() {
-                  player.addToQueue(user.resolve(track));
-                  toast(context, 'Added to queue');
-                }),
-              ),
-            if (track.isDownloadable && !downloaded)
-              ListTile(
-                leading: const Icon(Icons.download_rounded),
-                title: Text(liked ? 'Download' : 'Download (saves to Liked Songs)'),
-                onTap: () => go(() {
-                  if (liked) {
-                    context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
-                  } else {
-                    user.like(track);
-                  }
-                  toast(context, 'Downloading “${track.title}”…');
-                }),
-              ),
-            if (track.album != 'Unknown album')
-              ListTile(
-                leading: const Icon(Icons.album_rounded),
-                title: const Text('Go to album'),
-                onTap: () => go(() => openAlbumOf(context, track)),
-              ),
-            if (track.artist != 'Unknown artist')
-              ListTile(
-                leading: const Icon(Icons.person_rounded),
-                title: const Text('Go to artist'),
-                onTap: () => go(() => openArtistOf(context, track)),
-              ),
-            if (songLink(track) != null)
-              ListTile(
-                leading: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
-                title: Text(isPhone ? 'Share' : 'Copy song link'),
-                onTap: () => go(() => shareSong(context, track)),
-              ),
-            if (track.pageUrl != null && !track.isPlayable)
-              ListTile(
-                leading: const Icon(Icons.open_in_new_rounded),
-                title: Text('Open on ${track.origin.label}'),
-                onTap: () => go(() => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
-              ),
-          ]),
-        ),
-      );
-    },
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: Artwork(bytes: track.artBytes, url: track.artUrl, size: 52, radius: 10),
+            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          const Divider(),
+          for (final a in groups.expand((g) => g))
+            ListTile(leading: Icon(a.icon), title: Text(a.label), onTap: () => Navigator.pop(ctx, a.run)),
+        ]),
+      ),
+    ),
   );
+  if (context.mounted) picked?.call();
+}
+
+/// The song menu as a small pop-up at the pointer (right-click), like
+/// Spotify's desktop context menu.
+Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist}) async {
+  final groups = _trackActions(context, track, playlist);
+  if (groups.isEmpty) return;
+  final scheme = Theme.of(context).colorScheme;
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  final picked = await showMenu<VoidCallback>(
+    context: context,
+    position: RelativeRect.fromRect(position & Size.zero, Offset.zero & overlay.size),
+    color: scheme.surfaceContainerHigh,
+    elevation: 8,
+    menuPadding: const EdgeInsets.all(4),
+    constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    popUpAnimationStyle: AnimationStyle.noAnimation,
+    items: [
+      for (final (i, g) in groups.indexed) ...[
+        if (i > 0) const PopupMenuDivider(height: 9),
+        for (final a in g)
+          PopupMenuItem<VoidCallback>(
+            value: a.run,
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              Icon(a.icon, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 12),
+              Flexible(child: Text(a.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+            ]),
+          ),
+      ],
+    ],
+  );
+  if (context.mounted) picked?.call();
 }
 
 /// Shuffle + the big round play button Spotify puts on albums and playlists.

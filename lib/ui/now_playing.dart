@@ -54,7 +54,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () => openAlbumOf(context, t),
-            onSecondaryTap: () => showTrackActions(context, t),
+            onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
             child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
           ),
         ),
@@ -71,7 +71,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               // Right-click the title for the ⋮ menu.
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onSecondaryTap: () => showTrackActions(context, t),
+                onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
                 child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -53,7 +53,7 @@ class TrackTile extends StatelessWidget {
     final downloaded = user.downloadedPath(track) != null || track.isLocal;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
-      onSecondaryTap: () => showTrackActions(context, track, playlist: playlist),
+      onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 0),
         horizontalTitleGap: 12,
