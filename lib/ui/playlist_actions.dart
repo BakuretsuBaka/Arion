@@ -241,7 +241,6 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     const side = 150.0;
     Widget photo;
     if (_newPhoto != null) {
@@ -316,7 +315,6 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
           onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
-          style: FilledButton.styleFrom(backgroundColor: scheme.primary),
           child: const Text('Save'),
         ),
       ],

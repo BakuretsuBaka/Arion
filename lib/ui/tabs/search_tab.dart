@@ -424,7 +424,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.search_rounded, size: 64, color: scheme.primary),
+            Icon(Icons.search_rounded, size: 64, color: scheme.onSurfaceVariant),
             const SizedBox(height: 12),
             Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),

@@ -46,7 +46,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(28),
-          boxShadow: [BoxShadow(color: scheme.primary.withValues(alpha: 0.25), blurRadius: 40, offset: const Offset(0, 16))],
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 40, offset: const Offset(0, 16))],
         ),
         child: Artwork(bytes: t.artBytes, url: t.artUrl, radius: 28),
       ),
@@ -128,7 +128,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                 onPressed: player.toggle,
                 child: player.buffering && !player.playing
-                    ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.onPrimary, strokeWidth: 3))
+                    ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.surface, strokeWidth: 3))
                     : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44),
               ),
             ),

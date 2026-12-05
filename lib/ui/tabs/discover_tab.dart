@@ -68,7 +68,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.cloud_off_rounded, size: 56, color: scheme.primary),
+            Icon(Icons.cloud_off_rounded, size: 56, color: scheme.onSurfaceVariant),
             const SizedBox(height: 12),
             const Text('Couldn’t load anything to discover', textAlign: TextAlign.center),
             const SizedBox(height: 12),

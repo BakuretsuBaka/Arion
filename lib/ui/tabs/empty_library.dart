@@ -24,7 +24,7 @@ class EmptyLibrary extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.library_music_outlined, size: 72, color: scheme.primary),
+          Icon(Icons.library_music_outlined, size: 72, color: scheme.onSurfaceVariant),
           const SizedBox(height: 16),
           Text('Your library is empty', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),

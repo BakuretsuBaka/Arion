@@ -26,7 +26,7 @@ class Artwork extends StatelessWidget {
       alignment: Alignment.center,
       child: LayoutBuilder(
         builder: (context, c) => Icon(icon,
-            size: (c.biggest.shortestSide.isFinite ? c.biggest.shortestSide : 48) * 0.42, color: scheme.primary),
+            size: (c.biggest.shortestSide.isFinite ? c.biggest.shortestSide : 48) * 0.42, color: scheme.onSurfaceVariant),
       ),
     );
     Widget child;

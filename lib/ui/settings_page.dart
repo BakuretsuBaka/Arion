@@ -30,7 +30,7 @@ class SettingsPage extends StatelessWidget {
 
     Widget header(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-          child: Text(t, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700)),
+          child: Text(t, style: TextStyle(color: scheme.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
         );
 
     final sources = context.read<List<OnlineSource>>();

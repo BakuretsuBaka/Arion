@@ -134,9 +134,31 @@ class ArionApp extends StatelessWidget {
     if (visible) {
       scheme = scheme.copyWith(primary: seed, onPrimary: lum > 0.3 ? Colors.black : Colors.white);
     }
-    if (b == Brightness.dark && pureBlack) {
-      scheme = scheme.copyWith(surface: Colors.black, surfaceContainer: const Color(0xFF0E0E0E));
-    }
+    // Like Spotify, everything else is neutral grey: no accent tint in the
+    // backgrounds, secondary text or tonal buttons.
+    final dark = b == Brightness.dark;
+    scheme = scheme.copyWith(
+      surface: dark ? (pureBlack ? Colors.black : const Color(0xFF121212)) : Colors.white,
+      onSurface: dark ? Colors.white : const Color(0xFF121212),
+      onSurfaceVariant: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
+      surfaceContainerLowest: dark ? Colors.black : Colors.white,
+      surfaceContainerLow: dark ? (pureBlack ? const Color(0xFF0A0A0A) : const Color(0xFF181818)) : const Color(0xFFF7F7F7),
+      surfaceContainer: dark ? (pureBlack ? const Color(0xFF0E0E0E) : const Color(0xFF181818)) : const Color(0xFFF2F2F2),
+      surfaceContainerHigh: dark ? const Color(0xFF242424) : const Color(0xFFEAEAEA),
+      surfaceContainerHighest: dark ? const Color(0xFF2E2E2E) : const Color(0xFFDEDEDE),
+      surfaceTint: Colors.transparent,
+      outline: dark ? const Color(0xFF727272) : const Color(0xFF8F8F8F),
+      outlineVariant: dark ? const Color(0xFF3E3E3E) : const Color(0xFFD6D6D6),
+      secondary: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
+      onSecondary: dark ? Colors.black : Colors.white,
+      secondaryContainer: dark ? const Color(0xFF2E2E2E) : const Color(0xFFE4E4E4),
+      onSecondaryContainer: dark ? Colors.white : const Color(0xFF121212),
+      tertiary: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
+      tertiaryContainer: dark ? const Color(0xFF2E2E2E) : const Color(0xFFE4E4E4),
+      onTertiaryContainer: dark ? Colors.white : const Color(0xFF121212),
+      inverseSurface: dark ? Colors.white : const Color(0xFF121212),
+      onInverseSurface: dark ? Colors.black : Colors.white,
+    );
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
@@ -170,17 +192,50 @@ class ArionApp extends StatelessWidget {
         titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.onSurface),
         subtitleTextStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
       ),
-      chipTheme: ChipThemeData(
-        labelStyle: TextStyle(fontSize: 13, color: scheme.onSurface),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        shape: const StadiumBorder(),
-        showCheckmark: false,
-      ),
       searchBarTheme: const SearchBarThemeData(
         constraints: BoxConstraints(minHeight: 44, maxHeight: 44),
         textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
         hintStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
+      ),
+      // Accent only where Spotify uses green: switches/checkboxes that are
+      // on, the selected chip, the big Play button, the playing song.
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : scheme.onSurfaceVariant),
+        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : scheme.surfaceContainerHighest),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+      chipTheme: ChipThemeData(
+        labelStyle: WidgetStateTextStyle.resolveWith((s) => TextStyle(
+              fontSize: 13,
+              color: s.contains(WidgetState.selected) ? scheme.onPrimary : scheme.onSurface,
+            )),
+        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : scheme.surfaceContainerHigh),
+        side: BorderSide.none,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        shape: const StadiumBorder(),
+        showCheckmark: false,
+      ),
+      // Progress / volume bars are white like Spotify's.
+      sliderTheme: SliderThemeData(
+        activeTrackColor: scheme.onSurface,
+        inactiveTrackColor: scheme.onSurface.withValues(alpha: 0.25),
+        thumbColor: scheme.onSurface,
+        overlayColor: scheme.onSurface.withValues(alpha: 0.1),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.onSurface, linearTrackColor: scheme.surfaceContainerHighest),
+      // Plain buttons are white/black pills; text buttons are bold grey.
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(backgroundColor: scheme.onSurface, foregroundColor: scheme.surface),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: scheme.onSurface, textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      inputDecorationTheme: InputDecorationTheme(floatingLabelStyle: TextStyle(color: scheme.onSurface)),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: scheme.onSurface,
+        selectionColor: scheme.onSurface.withValues(alpha: 0.25),
+        selectionHandleColor: scheme.onSurface,
       ),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {

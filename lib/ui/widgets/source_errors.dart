@@ -49,7 +49,7 @@ class SourceErrors extends StatelessWidget {
               child: Text('Not available right now: ${errors.keys.join(', ')}',
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
             ),
-            Text('Details', style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+            Text('Details', style: TextStyle(color: scheme.onSurface, decoration: TextDecoration.underline, fontSize: 12, fontWeight: FontWeight.w600)),
           ]),
         ),
       ),

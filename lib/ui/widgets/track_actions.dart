@@ -305,7 +305,12 @@ class PlayRow extends StatelessWidget {
         child: Tooltip(
           message: 'Play',
           child: FilledButton(
-            style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+            style: FilledButton.styleFrom(
+              shape: const CircleBorder(),
+              padding: EdgeInsets.zero,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+            ),
             onPressed: onPlay,
             child: const Icon(Icons.play_arrow_rounded, size: 34),
           ),
