@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import 'package:arion/services/lyrics.dart';
+import 'package:arion/ui/lyrics_view.dart';
 import 'package:arion/ui/widgets/color_picker.dart';
+import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -46,5 +48,16 @@ void main() {
     expect(parseHex('#12345'), isNull);
     expect(parseHex('zzzzzz'), isNull);
     expect(hexOf(const Color(0xFF0A0B0C)), '#0A0B0C');
+  });
+
+  test('the current lyric line is exactly the accent colour', () {
+    const red = Color(0xFFD10200);
+    const grey = Color(0xFF242424);
+    final scheme = const ColorScheme.dark().copyWith(primary: red, surface: const Color(0xFF121212));
+    expect(lyricColor(scheme, 3, 3, background: grey), red);
+    expect(lyricColor(scheme, 3, 3), red);
+    // A near-black accent would vanish, so it's lightened.
+    final dark = scheme.copyWith(primary: const Color(0xFF1A1A1A));
+    expect(lyricColor(dark, 3, 3, background: grey), isNot(const Color(0xFF1A1A1A)));
   });
 }

@@ -25,11 +25,12 @@ Lyrics? currentLyrics(BuildContext context) {
 /// the accent colour, sung lines in the text colour, upcoming ones faded.
 Color lyricColor(ColorScheme scheme, int line, int now, {Color? background}) {
   if (line == now) {
-    // The accent, moved towards the text colour if it's hard to read on the background.
+    // Exactly your accent colour. Only one that would all but vanish on the
+    // background (e.g. a near-black accent in dark mode) is lightened.
     final a = scheme.primary;
     final l1 = a.computeLuminance(), l2 = (background ?? scheme.surface).computeLuminance();
     final contrast = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05);
-    return contrast < 3 ? Color.lerp(a, scheme.onSurface, 0.45)! : a;
+    return contrast < 1.5 ? Color.lerp(a, scheme.onSurface, 0.45)! : a;
   }
   if (line < now) return scheme.onSurface.withValues(alpha: 0.85);
   return scheme.onSurface.withValues(alpha: 0.35);
