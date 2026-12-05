@@ -101,6 +101,13 @@ class SettingsPage extends StatelessWidget {
             if (dir != null) s.downloadFolder = dir;
           },
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.offline_pin_rounded),
+          title: const Text('Download Liked Songs'),
+          subtitle: const Text('Liking a song downloads it; unliking deletes the download'),
+          value: s.downloadLiked,
+          onChanged: (v) => s.downloadLiked = v,
+        ),
         ListTile(
           leading: const Icon(Icons.high_quality_rounded),
           title: const Text('Saavn quality'),

@@ -40,6 +40,12 @@ class UserLibrary extends ChangeNotifier {
   final List<Playlist> playlists = [];
   final Map<String, String> _downloads = {};
 
+  /// Called when songs are liked (used to download them).
+  void Function(List<Track> tracks)? onLiked;
+
+  /// Called when a song is unliked, after its downloaded copy was deleted.
+  void Function(Track track)? onUnliked;
+
   static Future<UserLibrary> load() async {
     final dir = await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
@@ -94,19 +100,49 @@ class UserLibrary extends ChangeNotifier {
     _remember(t);
     _liked[t.id] = DateTime.now();
     _changed();
+    onLiked?.call([t]);
   }
 
+  /// Unliking removes the song from your library and deletes the copy Arion
+  /// downloaded for it (your own music files are never touched).
   void unlike(Track t) {
     _liked.remove(t.id);
+    _deleteDownload(t.id);
     _changed();
+    onUnliked?.call(t);
+  }
+
+  void _deleteDownload(String id) {
+    final path = _downloads.remove(id);
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (e) {
+      debugPrint('Could not delete $path: $e');
+    }
   }
 
   void toggleLike(Track t) => isLiked(t) ? unlike(t) : like(t);
 
   void likeAll(Iterable<Track> tracks) {
+    final added = <Track>[];
     for (final t in tracks) {
       _remember(t);
-      _liked.putIfAbsent(t.id, DateTime.now);
+      if (!_liked.containsKey(t.id)) {
+        _liked[t.id] = DateTime.now();
+        added.add(t);
+      }
+    }
+    _changed();
+    if (added.isNotEmpty) onLiked?.call(added);
+  }
+
+  void unlikeAll(Iterable<Track> tracks) {
+    for (final t in tracks.toList()) {
+      _liked.remove(t.id);
+      _deleteDownload(t.id);
+      onUnliked?.call(t);
     }
     _changed();
   }
@@ -131,10 +167,17 @@ class UserLibrary extends ChangeNotifier {
   String? downloadedPath(Track t) => _downloads[t.id];
   Set<String> get downloadedPaths => _downloads.values.toSet();
 
+  /// Records a finished download. If the song was unliked while it was
+  /// downloading, the file is removed again.
   void markDownloaded(Track t, String path) {
+    if (!_liked.containsKey(t.id)) {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+      return;
+    }
     _remember(t);
     _downloads[t.id] = path;
-    _liked.putIfAbsent(t.id, DateTime.now); // downloads live in your library
     _changed();
   }
 

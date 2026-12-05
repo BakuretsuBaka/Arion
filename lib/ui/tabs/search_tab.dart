@@ -158,7 +158,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 (SearchFilter.all, 'All'),
                 (SearchFilter.songs, 'Songs'),
                 (SearchFilter.albums, 'Albums'),
-                (SearchFilter.web, 'Musify & Lucida'),
+                (SearchFilter.web, 'Lucida'),
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -186,7 +186,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
             const SizedBox(height: 12),
             Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text('Saavn and Internet Archive, plus your library',
+            Text('Saavn, Musify and Internet Archive, plus your library',
                 style: TextStyle(color: scheme.onSurfaceVariant)),
           ]),
         ),
@@ -319,7 +319,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       if (_web.isNotEmpty)
         ListTile(
           leading: const Icon(Icons.public_rounded),
-          title: Text('${_web.where((w) => w.$2.id == 'musify').length} more on Musify, plus Lucida'),
+          title: const Text('Search on Lucida (Qobuz, Tidal, Deezer…)'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => setState(() => _filter = SearchFilter.web),
         ),

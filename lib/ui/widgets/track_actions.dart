@@ -19,6 +19,12 @@ void toast(BuildContext context, String msg) {
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
 }
 
+String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
+  final offline = t.isDownloadable && context.read<SettingsService>().downloadLiked;
+  if (nowLiked) return offline ? 'Added to Liked Songs — downloading' : 'Added to Liked Songs';
+  return offline ? 'Removed from Liked Songs — download deleted' : 'Removed from Liked Songs';
+}
+
 class LikeButton extends StatelessWidget {
   const LikeButton({super.key, required this.track, this.size});
   final Track track;
@@ -42,7 +48,7 @@ class LikeButton extends StatelessWidget {
       ),
       onPressed: () {
         user.toggleLike(track);
-        toast(context, liked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
+        toast(context, likeMessage(context, track, nowLiked: !liked));
       },
     );
   }
@@ -177,7 +183,7 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
                 title: Text(liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'),
                 onTap: () => go(() {
                   user.toggleLike(track);
-                  toast(context, liked ? 'Removed from Liked Songs' : 'Added to Liked Songs');
+                  toast(context, likeMessage(context, track, nowLiked: !liked));
                 }),
               ),
             if (track.isPlayable)
@@ -213,9 +219,13 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
             if (track.isDownloadable && !downloaded)
               ListTile(
                 leading: const Icon(Icons.download_rounded),
-                title: const Text('Download'),
+                title: Text(liked ? 'Download' : 'Download (saves to Liked Songs)'),
                 onTap: () => go(() {
-                  context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
+                  if (liked) {
+                    context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
+                  } else {
+                    user.like(track);
+                  }
                   toast(context, 'Downloading “${track.title}”…');
                 }),
               ),

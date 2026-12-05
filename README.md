@@ -11,7 +11,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 - **Your library, Spotify-style** — tap ♡ to save any song (local or online) to **Liked Songs**, build **playlists**, save whole albums
 - **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album
 - **Full albums in-app** — open any Saavn album or Internet Archive item and play, save or download the whole thing
-- **Downloads** — saved to `Music/Arion`, added to your library, and played from disk afterwards
+- **Liked Songs work offline** — liking a song downloads it to `Music/Arion`; unliking deletes that download (your own files are never touched). Can be turned off in Settings
 - **Built-in updater** — checks GitHub Releases on launch and installs new versions
 - Queue, shuffle, repeat, light / dark / pure-black themes with accent colours, layouts for phones and desktops
 
@@ -21,8 +21,8 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 | --- | --- |
 | **Saavn** (via [saavn.odskyler.com](https://saavn.odskyler.com/)) | songs & albums — stream, save, download (96 / 160 / 320 kbps) |
 | **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download |
-| **Musify** ([musify.club](https://musify.club)) | listed under *Musify & Lucida*; opens on the site |
-| **Lucida** ([lucida.to](https://lucida.to)) | listed under *Musify & Lucida*; opens on the site |
+| **Musify** ([musify.club](https://musify.club)) | songs — stream, save, download (in the main search) |
+| **Lucida** ([lucida.to](https://lucida.to)) | *Lucida* filter in search; opens on the site (it sits behind a browser check) |
 
 ## Downloads
 

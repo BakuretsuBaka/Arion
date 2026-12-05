@@ -142,9 +142,7 @@ class _CollectionPageState extends State<CollectionPage> {
                                 color: allSaved ? scheme.primary : null),
                             onPressed: () {
                               if (allSaved) {
-                                for (final t in playable) {
-                                  user.unlike(t);
-                                }
+                                user.unlikeAll(playable);
                                 toast(context, 'Removed from your library');
                               } else {
                                 user.likeAll(playable);
@@ -165,10 +163,12 @@ class _CollectionPageState extends State<CollectionPage> {
                             onPressed: () {
                               final folder = context.read<SettingsService>().downloadFolder;
                               final dl = context.read<DownloadService>();
-                              for (final t in downloadable) {
+                              final liked = downloadable.where(user.isLiked).toList();
+                              for (final t in liked) {
                                 dl.download(t, folder);
                               }
-                              toast(context, 'Downloading ${downloadable.length} songs');
+                              user.likeAll(downloadable); // downloads the rest
+                              toast(context, 'Downloading ${downloadable.length} songs to Liked Songs');
                             },
                           ),
                         if (fullAlbumRef != null)

@@ -13,6 +13,7 @@ import 'sources/archive.dart';
 import 'sources/lucida.dart';
 import 'sources/musify.dart';
 import 'sources/saavn.dart';
+import 'sources/resolver.dart';
 import 'sources/source.dart';
 import 'ui/home.dart';
 
@@ -22,11 +23,21 @@ Future<void> main() async {
   final settings = SettingsService(await SharedPreferences.getInstance());
   final user = await UserLibrary.load();
   final library = LibraryService(user);
-  final downloads = DownloadService();
+  final musify = MusifySource();
+  final resolver = StreamResolver(musify);
+  final downloads = DownloadService(resolver);
   final updater = UpdateService();
   final saavn = SaavnSource(quality: settings.saavnQuality);
   settings.addListener(() => saavn.quality = settings.saavnQuality);
   downloads.onDownloaded = user.markDownloaded;
+  // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
+  user.onLiked = (tracks) {
+    if (!settings.downloadLiked) return;
+    for (final t in tracks.where((t) => t.isDownloadable)) {
+      downloads.download(t, settings.downloadFolder);
+    }
+  };
+  user.onUnliked = downloads.forget;
   downloads.onCompleted = () {
     final folders = settings.libraryFolders;
     final dl = settings.downloadFolder;
@@ -40,10 +51,10 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
-      Provider<List<OnlineSource>>.value(value: [saavn, ArchiveSource(), MusifySource(), LucidaSource()]),
+      Provider<List<OnlineSource>>.value(value: [saavn, ArchiveSource(), musify, LucidaSource()]),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: updater),
-      ChangeNotifierProvider(create: (_) => PlayerService(user)),
+      ChangeNotifierProvider(create: (_) => PlayerService(user, resolver)),
     ],
     child: const ArionApp(),
   ));

@@ -5,12 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/track.dart';
+import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
 
 enum LoopMode { off, all, one }
 
 class PlayerService extends ChangeNotifier {
-  PlayerService(this.user) {
+  PlayerService(this.user, this.resolver) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
         playing = v;
@@ -28,24 +29,20 @@ class PlayerService extends ChangeNotifier {
         buffering = v;
         notifyListeners();
       }),
+      // media_kit's playlist mirrors _order one-to-one (we shuffle ourselves).
       _player.stream.playlist.listen((pl) {
-        if (pl.medias.isEmpty) return;
-        final uri = pl.medias[pl.index].uri;
-        final i = _order.indexWhere((t) => t.uri == uri);
-        if (i >= 0 && i != index) {
-          index = i;
-          notifyListeners();
-        }
-      }),
-      _player.stream.error.listen((e) {
-        lastError = e;
+        if (pl.medias.isEmpty || pl.index == index) return;
+        index = pl.index;
+        lastError = null;
         notifyListeners();
       }),
+      _player.stream.error.listen(_onError),
     ]);
   }
 
   /// Used to play downloaded copies instead of streaming.
   final UserLibrary user;
+  final StreamResolver resolver;
   final Player _player = Player(configuration: const PlayerConfiguration(title: 'Arion'));
   final List<StreamSubscription> _subs = [];
 
@@ -59,11 +56,45 @@ class PlayerService extends ChangeNotifier {
   Duration position = Duration.zero;
   Duration duration = Duration.zero;
   String? lastError;
+  bool _recovering = false;
 
   List<Track> get queue => _order;
   Track? get current => index >= 0 && index < _order.length ? _order[index] : null;
 
-  Media _media(Track t) => Media(t.uri!);
+  Future<Media> _media(Track t) async {
+    try {
+      return Media(await resolver.resolve(t));
+    } catch (e) {
+      lastError = '$e';
+      // Keep queue positions aligned; this entry fails and the error handler skips it.
+      return Media('arion-unavailable://${Uri.encodeComponent(t.id)}');
+    }
+  }
+
+  Future<List<Media>> _medias(List<Track> tracks) => Future.wait(tracks.map(_media));
+
+  /// Signed links (Musify) expire; on a playback error, fetch a fresh one once.
+  Future<void> _onError(String e) async {
+    final t = current;
+    if (t != null && resolver.needsResolve(t) && !_recovering) {
+      _recovering = true;
+      try {
+        final i = index;
+        final fresh = await _media(t);
+        await _player.remove(i);
+        await _player.add(fresh);
+        await _player.move(_order.length - 1, i);
+        await _player.jump(i);
+        return;
+      } catch (_) {
+        // fall through to reporting
+      } finally {
+        Future.delayed(const Duration(seconds: 5), () => _recovering = false);
+      }
+    }
+    lastError = e;
+    notifyListeners();
+  }
 
   Future<void> playQueue(List<Track> tracks, {int start = 0, bool shuffled = false}) async {
     if (tracks.isEmpty) return;
@@ -76,7 +107,9 @@ class PlayerService extends ChangeNotifier {
     _order = shuffled ? ([...playable]..shuffle(Random())) : [...playable];
     index = shuffled ? 0 : max(0, _order.indexOf(first));
     lastError = null;
-    await _player.open(Playlist(_order.map(_media).toList(), index: index));
+    buffering = true;
+    notifyListeners();
+    await _player.open(Playlist(await _medias(_order), index: index));
     notifyListeners();
   }
 
@@ -86,16 +119,16 @@ class PlayerService extends ChangeNotifier {
     t = user.resolve(t);
     if (!t.isPlayable) return;
     if (_order.isEmpty) return playOne(t);
+    final media = await _media(t);
+    _original.add(t);
     if (next) {
       final at = index + 1;
       _order.insert(at, t);
-      _original.add(t);
-      await _player.add(_media(t));
+      await _player.add(media);
       await _player.move(_order.length - 1, at);
     } else {
       _order.add(t);
-      _original.add(t);
-      await _player.add(_media(t));
+      await _player.add(media);
     }
     notifyListeners();
   }
@@ -140,14 +173,13 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> toggleShuffle() async {
     final cur = current;
+    shuffle = !shuffle;
     if (cur == null) {
-      shuffle = !shuffle;
       notifyListeners();
       return;
     }
     final pos = position;
     final wasPlaying = playing;
-    shuffle = !shuffle;
     if (shuffle) {
       final rest = [..._original]..remove(cur);
       rest.shuffle(Random());
@@ -156,7 +188,7 @@ class PlayerService extends ChangeNotifier {
       _order = [..._original];
     }
     index = _order.indexOf(cur);
-    await _player.open(Playlist(_order.map(_media).toList(), index: index), play: wasPlaying);
+    await _player.open(Playlist(await _medias(_order), index: index), play: wasPlaying);
     await _player.seek(pos);
     notifyListeners();
   }

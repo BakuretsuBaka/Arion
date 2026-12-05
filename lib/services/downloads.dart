@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/track.dart';
+import '../sources/resolver.dart';
 import '../sources/source.dart' show userAgent;
 
 class DownloadJob {
@@ -18,6 +19,9 @@ class DownloadJob {
 }
 
 class DownloadService extends ChangeNotifier {
+  DownloadService(this.resolver);
+  final StreamResolver resolver;
+
   final Map<String, DownloadJob> jobs = {};
 
   /// Called with the folder after each finished download (to refresh the library).
@@ -27,6 +31,10 @@ class DownloadService extends ChangeNotifier {
   void Function(Track track, String path)? onDownloaded;
 
   DownloadJob? jobFor(Track t) => jobs[t.id];
+
+  void forget(Track t) {
+    if (jobs.remove(t.id) != null) notifyListeners();
+  }
 
   static String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
@@ -42,7 +50,8 @@ class DownloadService extends ChangeNotifier {
         await Permission.storage.request();
       }
       await Directory(folder).create(recursive: true);
-      final ext = track.downloadExtension ?? p.extension(Uri.parse(track.uri!).path).replaceFirst('.', '');
+      final url = await resolver.resolve(track);
+      final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
       final name = _safe('${track.artist} - ${track.title}');
       var file = File(p.join(folder, '$name.$ext'));
       var n = 2;
@@ -50,7 +59,7 @@ class DownloadService extends ChangeNotifier {
         file = File(p.join(folder, '$name ($n).$ext'));
         n++;
       }
-      final req = http.Request('GET', Uri.parse(track.uri!))..headers['User-Agent'] = userAgent;
+      final req = http.Request('GET', Uri.parse(url))..headers['User-Agent'] = userAgent;
       final res = await http.Client().send(req);
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;

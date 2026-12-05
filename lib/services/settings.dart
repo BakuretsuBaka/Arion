@@ -39,6 +39,9 @@ class SettingsService extends ChangeNotifier {
   String get downloadFolder => _prefs.getString('downloadFolder') ?? p.join(defaultMusicDir(), 'Arion');
   set downloadFolder(String v) => _set(() => _prefs.setString('downloadFolder', v));
 
+  bool get downloadLiked => _prefs.getBool('downloadLiked') ?? true;
+  set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
+
   bool get autoUpdate => _prefs.getBool('autoUpdate') ?? true;
   set autoUpdate(bool v) => _set(() => _prefs.setBool('autoUpdate', v));
 
