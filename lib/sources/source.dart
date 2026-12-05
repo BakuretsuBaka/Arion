@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
 
-enum ResultKind { track, collection, link }
+enum ResultKind { track, collection, artist, link }
 
 class OnlineResult {
   OnlineResult({
@@ -15,8 +15,11 @@ class OnlineResult {
     this.track,
     this.collectionId,
     this.pageUrl,
+    this.collectionType = 'album',
   });
 
+  /// For collections: 'album', 'playlist' or 'collection' (Archive items).
+  final String collectionType;
   final String title;
   final String subtitle;
   final ResultKind kind;
@@ -38,6 +41,15 @@ abstract class OnlineSource {
   /// Album / collection search. Defaults to none.
   Future<List<OnlineResult>> searchAlbums(String query) async => const [];
 
+  /// Artist search. Defaults to none.
+  Future<List<OnlineResult>> searchArtists(String query) async => const [];
+
+  /// Playlist search. Defaults to none.
+  Future<List<OnlineResult>> searchPlaylists(String query) async => const [];
+
+  /// An artist's page: top songs plus albums/playlists.
+  Future<ArtistPageData> artist(OnlineResult artist) async => ArtistPageData(const [], const []);
+
   /// Whether results play inside Arion (vs. opening the source's website).
   bool get streamable => true;
 
@@ -56,4 +68,12 @@ Future<String> getText(Uri uri) async {
     throw Exception('${uri.host} returned HTTP ${res.statusCode}');
   }
   return res.body;
+}
+
+class ArtistPageData {
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle});
+  final List<Track> topSongs;
+  final List<OnlineResult> collections;
+  final String? image;
+  final String? subtitle;
 }

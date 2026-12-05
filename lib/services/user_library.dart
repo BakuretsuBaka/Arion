@@ -46,6 +46,12 @@ class UserLibrary extends ChangeNotifier {
   /// Called when a song is unliked, after its downloaded copy was deleted.
   void Function(Track track)? onUnliked;
 
+  /// Called with songs that should be downloaded (offline playlists).
+  void Function(List<Track> tracks)? onWantOffline;
+
+  /// Playlists kept available offline.
+  final Set<String> _offline = {};
+
   static Future<UserLibrary> load() async {
     final dir = await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
@@ -60,6 +66,7 @@ class UserLibrary extends ChangeNotifier {
         for (final pl in (j['playlists'] as List?) ?? const []) {
           lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
         }
+        lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
         ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
           if (File(v as String).existsSync()) lib._downloads[k as String] = v;
         });
@@ -82,6 +89,7 @@ class UserLibrary extends ChangeNotifier {
         'liked': {for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch},
         'playlists': [for (final pl in playlists) pl.toJson()],
         'downloads': _downloads,
+        'offline': _offline.toList(),
       };
       await _file.parent.create(recursive: true);
       final tmp = File('${_file.path}.tmp');
@@ -107,9 +115,43 @@ class UserLibrary extends ChangeNotifier {
   /// downloaded for it (your own music files are never touched).
   void unlike(Track t) {
     _liked.remove(t.id);
-    _deleteDownload(t.id);
+    if (!_wanted(t.id)) _deleteDownload(t.id);
     _changed();
     onUnliked?.call(t);
+  }
+
+  /// A download is kept while the song is liked or in an offline playlist.
+  bool _wanted(String id) =>
+      _liked.containsKey(id) || playlists.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
+
+  void _prune() {
+    for (final id in _downloads.keys.toList()) {
+      if (!_wanted(id)) {
+        _deleteDownload(id);
+        if (_tracks[id] case final t?) onUnliked?.call(t);
+      }
+    }
+  }
+
+  // ---- offline playlists ----
+  bool isOffline(Playlist pl) => _offline.contains(pl.id);
+
+  void setOffline(Playlist pl, bool offline) {
+    if (offline) {
+      _offline.add(pl.id);
+      _changed();
+      onWantOffline?.call([for (final id in pl.trackIds) ?_tracks[id]]);
+    } else {
+      _offline.remove(pl.id);
+      _prune();
+      _changed();
+    }
+  }
+
+  /// How many of the playlist's downloadable songs are on disk.
+  (int done, int total) offlineProgress(Playlist pl) {
+    final ts = [for (final id in pl.trackIds) ?_tracks[id]].where((t) => t.isDownloadable).toList();
+    return (ts.where((t) => _downloads.containsKey(t.id)).length, ts.length);
   }
 
   void _deleteDownload(String id) {
@@ -141,7 +183,7 @@ class UserLibrary extends ChangeNotifier {
   void unlikeAll(Iterable<Track> tracks) {
     for (final t in tracks.toList()) {
       _liked.remove(t.id);
-      _deleteDownload(t.id);
+      if (!_wanted(t.id)) _deleteDownload(t.id);
       onUnliked?.call(t);
     }
     _changed();
@@ -170,7 +212,7 @@ class UserLibrary extends ChangeNotifier {
   /// Records a finished download. If the song was unliked while it was
   /// downloading, the file is removed again.
   void markDownloaded(Track t, String path) {
-    if (!_liked.containsKey(t.id)) {
+    if (!_wanted(t.id)) {
       try {
         File(path).deleteSync();
       } catch (_) {}
@@ -200,6 +242,8 @@ class UserLibrary extends ChangeNotifier {
 
   void deletePlaylist(Playlist pl) {
     playlists.remove(pl);
+    _offline.remove(pl.id);
+    _prune();
     _changed();
   }
 
@@ -208,11 +252,13 @@ class UserLibrary extends ChangeNotifier {
     if (pl.trackIds.contains(t.id)) return false;
     pl.trackIds.add(t.id);
     _changed();
+    if (isOffline(pl)) onWantOffline?.call([t]);
     return true;
   }
 
   void removeFromPlaylist(Playlist pl, String trackId) {
     pl.trackIds.remove(trackId);
+    _prune();
     _changed();
   }
 

@@ -46,6 +46,7 @@ class ArchiveSource extends OnlineSource {
           kind: ResultKind.collection,
           artUrl: 'https://archive.org/services/img/${d['identifier']}',
           collectionId: _str(d['identifier']),
+          collectionType: 'collection',
           pageUrl: 'https://archive.org/details/${d['identifier']}',
         ),
     ];

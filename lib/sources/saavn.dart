@@ -8,12 +8,18 @@ import 'source.dart';
 
 /// JioSaavn search through the API behind saavn.odskyler.com (Rhythmax).
 class SaavnSource extends OnlineSource {
-  SaavnSource({this.quality = 320});
+  SaavnSource({this.quality = 320, String? host}) : host = host ?? defaultHost;
 
   /// 96, 160 or 320 kbps.
   int quality;
 
-  static const apiBase = 'https://rthmx.vercel.app/api';
+  /// Where the JioSaavn API (github.com/ODSkyler/jiosaavn-api) runs. JioSaavn
+  /// filters its catalog by the caller's country, so the API is meant to be
+  /// hosted in India (Vercel bom1); you can point Arion at your own copy.
+  String host;
+  static const defaultHost = 'https://rthmx.vercel.app';
+
+  String get apiBase => '${host.replaceAll(RegExp(r'/+$'), '')}/api';
   static final _des = Des(utf8.encode('38346591'));
 
   @override
@@ -97,17 +103,51 @@ class SaavnSource extends OnlineSource {
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async {
-    final body = await getText(Uri.parse('$apiBase/albums?q=${Uri.encodeQueryComponent(query)}'));
-    final results = ((jsonDecode(body) as Map)['results'] as List?) ?? const [];
+    final j = await _get('albums?q=${Uri.encodeQueryComponent(query)}');
+    return [for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>()) _collection(r, 'album')];
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) =>
+      result.collectionType == 'playlist' ? playlist(result.collectionId!) : album(result.collectionId!);
+
+  Future<Map<String, dynamic>> _get(String path) async =>
+      (jsonDecode(await getText(Uri.parse('$apiBase/$path'))) as Map).cast<String, dynamic>();
+
+  OnlineResult _collection(Map<String, dynamic> r, String type) {
+    final info = (r['more_info'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final artists = _artists(info['artists'] ?? r['artists']);
+    final count = '${info['song_count'] ?? r['song_count'] ?? ''}';
+    return OnlineResult(
+      title: _unescape('${r['title'] ?? ''}'),
+      subtitle: [
+        if (type == 'playlist') 'Playlist' else artists.ifEmpty(_unescape('${r['subtitle'] ?? ''}')),
+        if ('${r['year'] ?? ''}'.isNotEmpty) '${r['year']}',
+        if (type == 'playlist' && count.isNotEmpty && count != '0') '$count songs',
+      ].where((x) => x.isNotEmpty).join(' • '),
+      kind: ResultKind.collection,
+      collectionType: type,
+      artUrl: _art(r['image']),
+      collectionId: '${r['token'] ?? r['id']}',
+      pageUrl: (r['perma_url'] ?? r['url'] ?? r['album_url']) as String?,
+    );
+  }
+
+  @override
+  Future<List<OnlineResult>> searchPlaylists(String query) async {
+    final j = await _get('playlists?q=${Uri.encodeQueryComponent(query)}');
+    return [for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>()) _collection(r, 'playlist')];
+  }
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async {
+    final j = await _get('artists?q=${Uri.encodeQueryComponent(query)}');
     return [
-      for (final r in results.cast<Map<String, dynamic>>())
+      for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>())
         OnlineResult(
-          title: _unescape('${r['title'] ?? ''}'),
-          subtitle: [
-            _artists((r['more_info'] as Map?)?['artists']).ifEmpty(_unescape('${r['subtitle'] ?? ''}')),
-            if ('${r['year'] ?? ''}'.isNotEmpty) '${r['year']}',
-          ].join(' • '),
-          kind: ResultKind.collection,
+          title: _unescape('${r['name'] ?? ''}'),
+          subtitle: 'Artist',
+          kind: ResultKind.artist,
           artUrl: _art(r['image']),
           collectionId: '${r['token']}',
           pageUrl: r['perma_url'] as String?,
@@ -116,12 +156,30 @@ class SaavnSource extends OnlineSource {
   }
 
   @override
-  Future<List<Track>> expand(OnlineResult result) => album(result.collectionId!);
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final j = await _get('artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}');
+    List<Map<String, dynamic>> list(String k) => ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
+    return ArtistPageData(
+      [for (final s in list('topSongs')) ?_song(s)],
+      [
+        for (final r in [...list('latest_release'), ...list('topAlbums'), ...list('singles')])
+          _collection(r, r['type'] == 'playlist' ? 'playlist' : 'album'),
+        for (final r in [...list('dedicated_artist_playlist'), ...list('featured_artist_playlist')]) _collection(r, 'playlist'),
+      ],
+      image: _art(j['image']),
+      subtitle: _unescape('${j['subtitle'] ?? ''}'),
+    );
+  }
+
+  Future<List<Track>> playlist(String token) async {
+    final j = await _get('playlist?token=${Uri.encodeQueryComponent(token)}');
+    final songs = ((j['list'] ?? j['songs']) as List? ?? const []).cast<Map<String, dynamic>>();
+    return [for (final s in songs) ?_song(s)];
+  }
 
   Future<List<Track>> album(String token) async {
-    final body = await getText(Uri.parse('$apiBase/album?token=${Uri.encodeQueryComponent(token)}'));
-    final j = (jsonDecode(body) as Map).cast<String, dynamic>();
-    final songs = ((j['songs'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final j = await _get('album?token=${Uri.encodeQueryComponent(token)}');
+    final songs = ((j['songs'] ?? j['list']) as List? ?? const []).cast<Map<String, dynamic>>();
     final title = _unescape('${j['title'] ?? ''}');
     return [
       for (var i = 0; i < songs.length; i++)

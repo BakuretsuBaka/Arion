@@ -65,7 +65,7 @@ class PlaylistPage extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text('Playlist • ${tracks.length} songs', style: TextStyle(color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 16),
-                Wrap(spacing: 8, children: [
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   FilledButton.icon(
                     onPressed: tracks.isEmpty ? null : () => player.playQueue(tracks),
                     icon: const Icon(Icons.play_arrow_rounded),
@@ -76,6 +76,7 @@ class PlaylistPage extends StatelessWidget {
                     icon: const Icon(Icons.shuffle_rounded),
                     label: const Text('Shuffle'),
                   ),
+                  _OfflineToggle(playlist: playlist),
                 ]),
               ]),
             ]),
@@ -100,6 +101,44 @@ class PlaylistPage extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+class _OfflineToggle extends StatelessWidget {
+  const _OfflineToggle({required this.playlist});
+  final Playlist playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<UserLibrary>();
+    final on = user.isOffline(playlist);
+    final (done, total) = user.offlineProgress(playlist);
+    final scheme = Theme.of(context).colorScheme;
+    return FilterChip(
+      avatar: Icon(on ? (done < total ? Icons.downloading_rounded : Icons.offline_pin_rounded) : Icons.download_for_offline_outlined,
+          color: on ? scheme.primary : null),
+      label: Text(on ? (done < total ? 'Downloading $done/$total' : 'Available offline') : 'Make available offline'),
+      selected: on,
+      showCheckmark: false,
+      onSelected: (v) async {
+        if (!v) {
+          final ok = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Remove downloads?'),
+              content: const Text('Songs in this playlist that aren’t liked or in another offline playlist will be deleted from this device. They stay in the playlist and can still stream.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+              ],
+            ),
+          );
+          if (ok != true) return;
+        }
+        user.setOffline(playlist, v);
+        if (v && context.mounted) toast(context, 'Downloading “${playlist.name}”');
+      },
     );
   }
 }

@@ -37,6 +37,11 @@ Future<void> main() async {
       downloads.download(t, settings.downloadFolder);
     }
   };
+  user.onWantOffline = (tracks) {
+    for (final t in tracks.where((t) => t.isDownloadable)) {
+      downloads.download(t, settings.downloadFolder);
+    }
+  };
   user.onUnliked = downloads.forget;
   downloads.onCompleted = () {
     final folders = settings.libraryFolders;
