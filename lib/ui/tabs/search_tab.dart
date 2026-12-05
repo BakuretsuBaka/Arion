@@ -14,7 +14,19 @@ import '../widgets/artwork.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 
-enum SearchFilter { all, songs, albums, web }
+enum SearchFilter { all, songs, albums, saavn, musify, archive, web }
+
+/// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
+/// results never bury the others'.
+List<T> interleave<T>(List<List<T>> lists) {
+  final out = <T>[];
+  for (var i = 0; lists.any((l) => i < l.length); i++) {
+    for (final l in lists) {
+      if (i < l.length) out.add(l[i]);
+    }
+  }
+  return out;
+}
 
 class _AlbumHit {
   _AlbumHit(this.result, this.source);
@@ -102,12 +114,11 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       for (final s in web) guard(s, s.search(q).then((r) => [for (final x in r) (x, s)]), <(OnlineResult, OnlineSource)>[]),
     ];
 
-    final songs = (await Future.wait(songFutures))
-        .expand((r) => r)
-        .where((r) => r.kind == ResultKind.track && r.track != null)
-        .map((r) => r.track!)
-        .toList();
-    final albums = (await Future.wait(albumFutures)).expand((r) => r).toList();
+    final songs = interleave([
+      for (final r in await Future.wait(songFutures))
+        [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!],
+    ]);
+    final albums = interleave(await Future.wait(albumFutures));
     final webHits = (await Future.wait(webFutures)).expand((r) => r).toList();
     if (!mounted || gen != _generation) return;
     setState(() {
@@ -158,6 +169,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 (SearchFilter.all, 'All'),
                 (SearchFilter.songs, 'Songs'),
                 (SearchFilter.albums, 'Albums'),
+                (SearchFilter.saavn, 'Saavn'),
+                (SearchFilter.musify, 'Musify'),
+                (SearchFilter.archive, 'Archive'),
                 (SearchFilter.web, 'Lucida'),
               ])
                 Padding(
@@ -231,6 +245,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       SearchFilter.songs => _songList(_songs),
       SearchFilter.albums => _albumGrid(context),
       SearchFilter.web => _webList(context),
+      SearchFilter.saavn || SearchFilter.musify || SearchFilter.archive => _sourceView(context, _filter.name),
     };
   }
 
@@ -257,6 +272,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final top = _songs.firstOrNull;
     final scheme = Theme.of(context).colorScheme;
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      _errorBanner(context),
       if (top != null) ...[
         _heading('Top result'),
         Padding(
@@ -280,7 +296,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      Text('Song • ${top.artist}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text('Song • ${top.artist} • ${top.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
                   LikeButton(track: top),
@@ -297,7 +313,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       ],
       if (_songs.length > 1) ...[
         _heading('Songs', onMore: () => setState(() => _filter = SearchFilter.songs)),
-        for (final t in _songs.skip(1).take(5)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
+        for (final t in _songs.skip(1).take(8)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
       ],
       if (_albums.isNotEmpty) ...[
         _heading('Albums', onMore: () => setState(() => _filter = SearchFilter.albums)),
@@ -306,7 +322,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             scrollDirection: Axis.horizontal,
-            itemCount: _albums.length.clamp(0, 20),
+            itemCount: _albums.length.clamp(0, 24),
             separatorBuilder: (_, _) => const SizedBox(width: 14),
             itemBuilder: (context, i) => SizedBox(width: 160, child: _AlbumCard(hit: _albums[i])),
           ),
@@ -324,6 +340,50 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           onTap: () => setState(() => _filter = SearchFilter.web),
         ),
     ]);
+  }
+
+  Widget _sourceView(BuildContext context, String sourceId) {
+    final songs = _songs.where((t) => t.origin.name == sourceId).toList();
+    final albums = _albums.where((a) => a.source.id == sourceId).toList();
+    final error = _errors[_sources.firstWhere((s) => s.id == sourceId).name];
+    if (songs.isEmpty && albums.isEmpty) {
+      return Center(child: Text(error == null ? 'No results on this source' : 'Search failed: $error', textAlign: TextAlign.center));
+    }
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      if (albums.isNotEmpty) ...[
+        _heading(sourceId == 'archive' ? 'Collections' : 'Albums'),
+        SizedBox(
+          height: 222,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            itemCount: albums.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 14),
+            itemBuilder: (context, i) => SizedBox(width: 160, child: _AlbumCard(hit: albums[i])),
+          ),
+        ),
+      ],
+      if (songs.isNotEmpty) ...[
+        _heading('Songs'),
+        for (final t in songs) TrackTile(track: t, onTap: () => _playSong(t, songs)),
+      ],
+    ]);
+  }
+
+  Widget _errorBanner(BuildContext context) {
+    if (_errors.isEmpty || _loading) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Row(children: [
+        Icon(Icons.cloud_off_rounded, size: 16, color: scheme.error),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text('Not available right now: ${_errors.keys.join(', ')}',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        ),
+      ]),
+    );
   }
 
   Widget _albumGrid(BuildContext context) => GridView.builder(
