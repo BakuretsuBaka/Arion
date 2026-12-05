@@ -134,7 +134,7 @@ class _HomePageState extends State<HomePage> {
 
     final appBar = AppBar(
       centerTitle: false,
-      title: Text(_tab == 0 ? greeting() : _destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: Text(_destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
       actions: [
         if (_tab == _libraryTab)
           IconButton(
@@ -227,12 +227,4 @@ class _LibrarySearch extends SearchDelegate<void> {
       itemBuilder: (context, i) => TrackTile(track: results[i], onTap: () => player.playQueue(results, start: i)),
     );
   }
-}
-
-/// "Good morning" / "Good afternoon" / "Good evening", like Spotify's home.
-String greeting([DateTime? now]) {
-  final h = (now ?? DateTime.now()).hour;
-  if (h >= 5 && h < 12) return 'Good morning';
-  if (h >= 12 && h < 18) return 'Good afternoon';
-  return 'Good evening';
 }
