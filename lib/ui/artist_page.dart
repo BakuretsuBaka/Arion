@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../services/player.dart';
 import '../sources/source.dart';
 import 'widgets/artwork.dart';
+import 'widgets/track_actions.dart' show PlayRow;
 import 'widgets/mini_player.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/track_tile.dart';
@@ -67,21 +68,14 @@ class _ArtistPageState extends State<ArtistPage> {
         ),
       if (songs.isNotEmpty) ...[
         const SizedBox(height: 16),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          FilledButton.icon(
-            onPressed: () => player.playQueue(songs),
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Play'),
+        Center(
+          child: PlayRow(
+            onPlay: () => player.playQueue(songs, from: widget.artist.title),
+            onShuffle: () => player.playQueue(songs, shuffled: true, from: widget.artist.title),
           ),
-          const SizedBox(width: 12),
-          OutlinedButton.icon(
-            onPressed: () => player.playQueue([...songs]..shuffle()),
-            icon: const Icon(Icons.shuffle_rounded),
-            label: const Text('Shuffle'),
-          ),
-        ]),
+        ),
         _heading('Popular'),
-        for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t))),
+        for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
         if (songs.length > 5)
           Center(
             child: TextButton(

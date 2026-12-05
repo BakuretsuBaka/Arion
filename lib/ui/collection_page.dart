@@ -131,71 +131,6 @@ class _CollectionPageState extends State<CollectionPage> {
                             .join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
-                      const SizedBox(height: 16),
-                      Wrap(spacing: 4, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                        FilledButton.icon(
-                          onPressed: playable.isEmpty ? null : () => player.playQueue(playable),
-                          icon: const Icon(Icons.play_arrow_rounded),
-                          label: const Text('Play'),
-                        ),
-                        const SizedBox(width: 4),
-                        FilledButton.tonalIcon(
-                          onPressed: playable.isEmpty ? null : () => player.playQueue(playable, shuffled: true),
-                          icon: const Icon(Icons.shuffle_rounded),
-                          label: const Text('Shuffle'),
-                        ),
-                        if (playable.isNotEmpty && !widget.isLikedSongs)
-                          IconButton(
-                            tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
-                            icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                color: allSaved ? scheme.primary : null),
-                            onPressed: () {
-                              if (allSaved) {
-                                user.unlikeAll(playable);
-                                toast(context, 'Removed from your library');
-                              } else {
-                                user.likeAll(playable);
-                                toast(context, 'Saved ${playable.length} songs to your library');
-                              }
-                            },
-                          ),
-                        if (playable.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Add to queue',
-                            icon: const Icon(Icons.queue_music_rounded),
-                            onPressed: () {
-                              player.addAllToQueue(playable);
-                              toast(context, 'Added ${songCount(playable.length)} to the queue');
-                            },
-                          ),
-                        if (playable.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Add all to playlist',
-                            icon: const Icon(Icons.playlist_add_rounded),
-                            onPressed: () => showAddToPlaylist(context, playable),
-                          ),
-                        if (downloadable.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Download all',
-                            icon: const Icon(Icons.download_rounded),
-                            onPressed: () {
-                              final folder = context.read<SettingsService>().downloadFolder;
-                              final dl = context.read<DownloadService>();
-                              final liked = downloadable.where(user.isLiked).toList();
-                              for (final t in liked) {
-                                dl.download(t, folder);
-                              }
-                              user.likeAll(downloadable); // downloads the rest
-                              toast(context, 'Downloading ${downloadable.length} songs to Liked Songs');
-                            },
-                          ),
-                        if (fullAlbumRef != null)
-                          TextButton.icon(
-                            onPressed: () => _loadFullAlbum(fullAlbumRef),
-                            icon: const Icon(Icons.library_add_rounded),
-                            label: const Text('Show full album'),
-                          ),
-                      ]),
                     ],
                   ),
                 ),
@@ -203,12 +138,79 @@ class _CollectionPageState extends State<CollectionPage> {
             ),
           ),
         ),
+        // Spotify's action row: actions on the left, shuffle + big round play on the right.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
+            child: Row(children: [
+              Expanded(
+                child: Wrap(spacing: 0, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (playable.isNotEmpty && !widget.isLikedSongs)
+                    IconButton(
+                      tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
+                      icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          color: allSaved ? scheme.primary : null),
+                      onPressed: () {
+                        if (allSaved) {
+                          user.unlikeAll(playable);
+                          toast(context, 'Removed from your library');
+                        } else {
+                          user.likeAll(playable);
+                          toast(context, 'Saved ${playable.length} songs to your library');
+                        }
+                      },
+                    ),
+                  if (playable.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Add to queue',
+                      icon: const Icon(Icons.queue_music_rounded),
+                      onPressed: () {
+                        player.addAllToQueue(playable);
+                        toast(context, 'Added ${songCount(playable.length)} to the queue');
+                      },
+                    ),
+                  if (playable.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Add all to playlist',
+                      icon: const Icon(Icons.playlist_add_rounded),
+                      onPressed: () => showAddToPlaylist(context, playable),
+                    ),
+                  if (downloadable.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Download all',
+                      icon: const Icon(Icons.download_rounded),
+                      onPressed: () {
+                        final folder = context.read<SettingsService>().downloadFolder;
+                        final dl = context.read<DownloadService>();
+                        final liked = downloadable.where(user.isLiked).toList();
+                        for (final t in liked) {
+                          dl.download(t, folder);
+                        }
+                        user.likeAll(downloadable); // downloads the rest
+                        toast(context, 'Downloading ${downloadable.length} songs to Liked Songs');
+                      },
+                    ),
+                  if (fullAlbumRef != null)
+                    TextButton.icon(
+                      onPressed: () => _loadFullAlbum(fullAlbumRef),
+                      icon: const Icon(Icons.library_add_rounded),
+                      label: const Text('Show full album'),
+                    ),
+                ]),
+              ),
+              PlayRow(
+                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: widget.title),
+                onShuffle: playable.isEmpty ? null : () => player.playQueue(playable, shuffled: true, from: widget.title),
+              ),
+            ]),
+          ),
+        ),
         if (list.isEmpty) const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing here yet'))),
         SliverList.builder(
           itemCount: list.length,
           itemBuilder: (context, i) => TrackTile(
             track: list[i],
-            onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i])) : null,
+            onTap: list[i].isPlayable ? () => player.playQueue(playable, start: playable.indexOf(list[i]), from: widget.title) : null,
           ),
         ),
         if (loading)

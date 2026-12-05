@@ -25,7 +25,21 @@ class ArchiveSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> search(String query) => _items(query);
 
-  Future<List<OnlineResult>> _items(String query) async {
+  /// search() and searchAlbums() run together for the same query; share one request.
+  (String, Future<List<OnlineResult>>)? _last;
+
+  Future<List<OnlineResult>> _items(String query) {
+    if (_last case (final q, final f) when q == query) return f;
+    final f = _fetch(query);
+    _last = (query, f);
+    f.catchError((_) {
+      if (_last?.$2 == f) _last = null;
+      return const <OnlineResult>[];
+    });
+    return f;
+  }
+
+  Future<List<OnlineResult>> _fetch(String query) async {
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
       'q': '($query) AND mediatype:(audio)',
       'fl[]': ['identifier', 'title', 'creator', 'year'],

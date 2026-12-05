@@ -42,12 +42,12 @@ class _SongsTabState extends State<SongsTab> {
         onReverse: () => setState(() => reverse = !reverse),
         options: labels.values.toList(),
         onSelect: (i) => setState(() => sort = SongSort.values[i]),
-        onShuffle: () => player.playQueue(list, shuffled: true),
+        onShuffle: () => player.playQueue(list, shuffled: true, from: 'Your Library'),
       ),
       Expanded(
         child: ListView.builder(
           itemCount: list.length,
-          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i)),
+          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i, from: 'Your Library')),
         ),
       ),
     ]);

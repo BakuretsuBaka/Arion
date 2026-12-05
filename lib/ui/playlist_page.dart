@@ -66,18 +66,16 @@ class PlaylistPage extends StatelessWidget {
                 Text(playlist.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text('Playlist • ${songCount(tracks.length)}', style: TextStyle(color: scheme.onSurfaceVariant)),
-                const SizedBox(height: 16),
-                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  FilledButton.icon(
-                    onPressed: tracks.isEmpty ? null : () => player.playQueue(tracks),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Play'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: tracks.isEmpty ? null : () => player.playQueue(tracks, shuffled: true),
-                    icon: const Icon(Icons.shuffle_rounded),
-                    label: const Text('Shuffle'),
-                  ),
+              ]),
+            ]),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
+            child: Row(children: [
+              Expanded(
+                child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                   IconButton(
                     tooltip: 'Add to queue',
                     icon: const Icon(Icons.queue_music_rounded),
@@ -90,7 +88,11 @@ class PlaylistPage extends StatelessWidget {
                   ),
                   _OfflineToggle(playlist: playlist),
                 ]),
-              ]),
+              ),
+              PlayRow(
+                onPlay: tracks.isEmpty ? null : () => player.playQueue(tracks, from: playlist.name),
+                onShuffle: tracks.isEmpty ? null : () => player.playQueue(tracks, shuffled: true, from: playlist.name),
+              ),
             ]),
           ),
         ),
@@ -108,7 +110,7 @@ class PlaylistPage extends StatelessWidget {
             child: TrackTile(
               track: tracks[i],
               playlist: playlist,
-              onTap: () => player.playQueue(tracks, start: i),
+              onTap: () => player.playQueue(tracks, start: i, from: playlist.name),
             ),
           ),
         ),

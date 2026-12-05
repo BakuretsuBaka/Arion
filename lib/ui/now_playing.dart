@@ -112,17 +112,18 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
             ),
             const SizedBox(width: 12),
-            IconButton.filledTonal(
-              iconSize: 32,
+            IconButton(
+              tooltip: 'Previous',
+              iconSize: 40,
               onPressed: player.previous,
               icon: const Icon(Icons.skip_previous_rounded),
             ),
             const SizedBox(width: 16),
             SizedBox(
-              width: 84,
-              height: 84,
+              width: 72,
+              height: 72,
               child: FilledButton(
-                style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)), padding: EdgeInsets.zero),
+                style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                 onPressed: player.toggle,
                 child: player.buffering && !player.playing
                     ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.onPrimary, strokeWidth: 3))
@@ -130,7 +131,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             const SizedBox(width: 16),
-            IconButton.filledTonal(iconSize: 32, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+            IconButton(tooltip: 'Next', iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
             const SizedBox(width: 12),
             IconButton(
               tooltip: 'Repeat',
@@ -177,10 +178,35 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
-        title: Text('Now playing • ${t.origin.label}'),
+        // "Playing from Liked Songs", like Spotify.
+        title: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+            player.playingFrom == null ? 'NOW PLAYING' : 'PLAYING FROM',
+            style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: scheme.onSurfaceVariant),
+          ),
+          Text(
+            player.playingFrom ?? t.origin.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ]),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Queue',
+            icon: const Icon(Icons.queue_music_rounded),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
+          ),
+        ],
       ),
-      body: SafeArea(
+      // Swipe down to close, like Spotify's player sheet.
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragEnd: (d) {
+          if ((d.primaryVelocity ?? 0) > 400) Navigator.maybePop(context);
+        },
+        child: SafeArea(
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth > 760;
           if (wide) {
@@ -206,6 +232,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
           );
         }),
+      ),
       ),
     );
   }

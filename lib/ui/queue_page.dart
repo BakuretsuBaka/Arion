@@ -29,7 +29,7 @@ class QueuePage extends StatelessWidget {
       body: CustomScrollView(slivers: [
         if (current != null) ...[
           SliverToBoxAdapter(child: heading('Now playing')),
-          SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle)),
+          SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle, swipeToQueue: false)),
         ],
         SliverToBoxAdapter(
           child: heading(
@@ -50,6 +50,7 @@ class QueuePage extends StatelessWidget {
               type: MaterialType.transparency,
               child: TrackTile(
                 track: upNext[i],
+                swipeToQueue: false,
                 onTap: () => player.jumpTo(start + i),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(

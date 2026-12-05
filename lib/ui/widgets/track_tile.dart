@@ -9,13 +9,24 @@ import 'artwork.dart';
 import 'track_actions.dart';
 
 class TrackTile extends StatelessWidget {
-  const TrackTile({super.key, required this.track, this.onTap, this.trailing, this.playlist, this.showLike = true});
+  const TrackTile({
+    super.key,
+    required this.track,
+    this.onTap,
+    this.trailing,
+    this.playlist,
+    this.showLike = true,
+    this.swipeToQueue = true,
+  });
 
   final Track track;
   final VoidCallback? onTap;
   final Widget? trailing;
   final Playlist? playlist;
   final bool showLike;
+
+  /// Swipe right to add to the queue, like Spotify (off inside the queue itself).
+  final bool swipeToQueue;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +37,7 @@ class TrackTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final downloaded = user.downloadedPath(track) != null || track.isLocal;
     // Right-click opens the same menu as ⋮ (desktop).
-    return GestureDetector(
+    final tile = GestureDetector(
       onSecondaryTap: () => showTrackActions(context, track, playlist: playlist),
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 4),
@@ -88,6 +99,28 @@ class TrackTile extends StatelessWidget {
               ],
             ),
       ),
+    );
+    if (!swipeToQueue || !track.isPlayable) return tile;
+    return Dismissible(
+      key: ObjectKey(track),
+      direction: DismissDirection.startToEnd,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.25},
+      background: Container(
+        color: scheme.primaryContainer,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 24),
+        child: Row(children: [
+          Icon(Icons.queue_music_rounded, color: scheme.onPrimaryContainer),
+          const SizedBox(width: 12),
+          Text('Add to queue', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+      confirmDismiss: (_) async {
+        context.read<PlayerService>().addToQueue(track);
+        toast(context, 'Added to queue');
+        return false; // the row springs back
+      },
+      child: tile,
     );
   }
 }

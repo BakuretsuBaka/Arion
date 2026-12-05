@@ -99,6 +99,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
                 _SongCard(
                   track: r.track!,
                   queue: [for (final x in shelf.items) if (x.track != null) x.track!],
+                  from: shelf.title,
                 )
               else
                 CollectionCard(result: r, source: shelf.source, showSource: false),
@@ -116,16 +117,17 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
 }
 
 class _SongCard extends StatelessWidget {
-  const _SongCard({required this.track, required this.queue});
+  const _SongCard({required this.track, required this.queue, required this.from});
   final Track track;
   final List<Track> queue;
+  final String from;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => context.read<PlayerService>().playQueue(queue, start: queue.indexOf(track)),
+      onTap: () => context.read<PlayerService>().playQueue(queue, start: queue.indexOf(track), from: from),
       onLongPress: () => showTrackActions(context, track),
       onSecondaryTap: () => showTrackActions(context, track),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

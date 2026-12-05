@@ -6,6 +6,7 @@ import '../services/library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
+import '../services/user_library.dart';
 import 'settings_page.dart';
 import 'tabs/discover_tab.dart';
 import 'tabs/for_you_tab.dart';
@@ -13,6 +14,7 @@ import 'tabs/library_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/track_actions.dart' show askName;
 import 'widgets/track_tile.dart';
 
 class HomePage extends StatefulWidget {
@@ -89,7 +91,7 @@ class _HomePageState extends State<HomePage> {
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
     (Icons.explore_outlined, Icons.explore_rounded, 'Discover'),
     (Icons.search_rounded, Icons.manage_search_rounded, 'Search'),
-    (Icons.library_music_outlined, Icons.library_music_rounded, 'Library'),
+    (Icons.library_music_outlined, Icons.library_music_rounded, 'Your Library'),
   ];
   static const _searchTab = 2;
   static const _libraryTab = 3;
@@ -98,7 +100,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
 
@@ -110,9 +112,19 @@ class _HomePageState extends State<HomePage> {
     ]);
 
     final appBar = AppBar(
-      centerTitle: true,
-      title: Text(_destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
+      centerTitle: false,
+      title: Text(_tab == 0 ? greeting() : _destinations[_tab].$3, style: const TextStyle(fontWeight: FontWeight.w700)),
       actions: [
+        if (_tab == _libraryTab)
+          IconButton(
+            tooltip: 'Create playlist',
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () async {
+              final user = context.read<UserLibrary>();
+              final name = await askName(context);
+              if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
+            },
+          ),
         // Only the Library tab gets a library search; Search covers everything else.
         if (_tab == _libraryTab)
           IconButton(
@@ -134,7 +146,9 @@ class _HomePageState extends State<HomePage> {
     );
 
     if (wide) {
+      // Spotify desktop: the player bar spans the whole window under the sidebar and content.
       return Scaffold(
+        bottomNavigationBar: const MiniPlayer(),
         body: Row(children: [
           NavigationRail(
             selectedIndex: _tab,
@@ -152,7 +166,7 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: Scaffold(appBar: appBar, body: body, bottomNavigationBar: const MiniPlayer())),
+          Expanded(child: Scaffold(appBar: appBar, body: body)),
         ]),
       );
     }
@@ -197,4 +211,12 @@ class _LibrarySearch extends SearchDelegate<void> {
       itemBuilder: (context, i) => TrackTile(track: results[i], onTap: () => player.playQueue(results, start: i)),
     );
   }
+}
+
+/// "Good morning" / "Good afternoon" / "Good evening", like Spotify's home.
+String greeting([DateTime? now]) {
+  final h = (now ?? DateTime.now()).hour;
+  if (h >= 5 && h < 12) return 'Good morning';
+  if (h >= 12 && h < 18) return 'Good afternoon';
+  return 'Good evening';
 }

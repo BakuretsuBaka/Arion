@@ -287,3 +287,30 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
     },
   );
 }
+
+/// Shuffle + the big round play button Spotify puts on albums and playlists.
+class PlayRow extends StatelessWidget {
+  const PlayRow({super.key, required this.onPlay, required this.onShuffle});
+  final VoidCallback? onPlay;
+  final VoidCallback? onShuffle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(tooltip: 'Shuffle play', iconSize: 28, onPressed: onShuffle, icon: const Icon(Icons.shuffle_rounded)),
+      const SizedBox(width: 8),
+      SizedBox(
+        width: 56,
+        height: 56,
+        child: Tooltip(
+          message: 'Play',
+          child: FilledButton(
+            style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+            onPressed: onPlay,
+            child: const Icon(Icons.play_arrow_rounded, size: 34),
+          ),
+        ),
+      ),
+    ]);
+  }
+}

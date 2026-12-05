@@ -61,6 +61,10 @@ class PlayerService extends ChangeNotifier {
   double volume = 100;
   String? lastError;
 
+  /// What the queue was started from ("Liked Songs", an album, …), shown as
+  /// "Playing from" on the Now Playing screen like Spotify.
+  String? playingFrom;
+
   /// Bumped on every song change so a slow link lookup can't start a song
   /// the user has already skipped past.
   int _generation = 0;
@@ -161,8 +165,9 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> playQueue(List<Track> tracks, {int start = 0, bool shuffled = false}) async {
+  Future<void> playQueue(List<Track> tracks, {int start = 0, bool shuffled = false, String? from}) async {
     if (tracks.isEmpty) return;
+    playingFrom = from;
     tracks = tracks.map(user.resolve).toList();
     final first = tracks[start.clamp(0, tracks.length - 1)];
     final playable = tracks.where((t) => t.isPlayable).toList();

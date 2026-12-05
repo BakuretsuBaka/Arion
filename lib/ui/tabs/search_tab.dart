@@ -54,6 +54,15 @@ List<T> rank<T>(String query, List<T> items, (String, String) Function(T) fields
   return [for (final x in scored) x.$1];
 }
 
+typedef _CachedSearch = ({
+  DateTime at,
+  List<Track> songs,
+  List<_AlbumHit> albums,
+  List<_AlbumHit> artists,
+  List<_AlbumHit> playlists,
+  List<(OnlineResult, OnlineSource)> web,
+});
+
 class _AlbumHit {
   _AlbumHit(this.result, this.source);
   final OnlineResult result;
@@ -140,60 +149,104 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       _errors.clear();
     });
 
-    Future<T> guard<T>(OnlineSource s, Future<T> f, T empty) async {
-      try {
-        return await f;
-      } catch (e) {
-        _errors[s.name] = '$e';
-        return empty;
-      }
+    final cached = _cache[q];
+    if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
+      setState(() {
+        _songs = cached.songs;
+        _albums = cached.albums;
+        _artists = cached.artists;
+        _playlists = cached.playlists;
+        _web = cached.web;
+        _loading = false;
+      });
+      return;
     }
 
     final streamable = _sources.where((s) => s.streamable).toList();
     final web = _sources.where((s) => !s.streamable).toList();
-    final songFutures = [for (final s in streamable) guard(s, s.search(q), <OnlineResult>[])];
-    final albumFutures = [
-      for (final s in streamable) guard(s, s.searchAlbums(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
-    ];
-    final artistFutures = [
-      for (final s in streamable) guard(s, s.searchArtists(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
-    ];
-    final playlistFutures = [
-      for (final s in streamable) guard(s, s.searchPlaylists(q).then((r) => [for (final x in r) _AlbumHit(x, s)]), <_AlbumHit>[]),
-    ];
-    final webFutures = [
-      for (final s in web) guard(s, s.search(q).then((r) => [for (final x in r) (x, s)]), <(OnlineResult, OnlineSource)>[]),
-    ];
+    // One slot per source and kind; null until that source answers.
+    final songSlots = List<List<Track>?>.filled(streamable.length, null);
+    final albumSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
+    final artistSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
+    final playlistSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
+    final webSlots = List<List<(OnlineResult, OnlineSource)>?>.filled(web.length, null);
 
-    final songs = rank(
-      q,
-      interleave([
-        for (final r in await Future.wait(songFutures))
-          [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!],
-      ]),
-      (t) => (t.title, t.artist),
-    );
-    final albums = rank(q, interleave(await Future.wait(albumFutures)), (a) => (a.result.title, a.result.subtitle));
-    final artists = rank(
-      q,
-      // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
-      interleave(await Future.wait(artistFutures))
-          .where((a) => !RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false).hasMatch(a.result.title))
-          .toList(),
-      (a) => (a.result.title, ''),
-    );
-    final playlists = interleave(await Future.wait(playlistFutures));
-    final webHits = (await Future.wait(webFutures)).expand((r) => r).toList();
-    if (!mounted || gen != _generation) return;
-    setState(() {
-      _songs = songs;
-      _albums = albums;
-      _artists = artists;
-      _playlists = playlists;
-      _web = webHits;
-      _loading = false;
-    });
+    // Show results as each source answers instead of waiting for the slowest
+    // one (SoundCloud through yt-dlp and archive.org take a few seconds;
+    // Saavn and YouTube Music answer in well under one).
+    var scheduled = false;
+    void publish({bool done = false}) {
+      if (!mounted || gen != _generation) return;
+      List<T> got<T>(List<List<T>?> slots) => [for (final l in slots) ...?l];
+      List<List<T>> each<T>(List<List<T>?> slots) => [for (final l in slots) l ?? <T>[]];
+      final songs = rank(q, interleave(each(songSlots)), (t) => (t.title, t.artist));
+      final albums = rank(q, interleave(each(albumSlots)), (a) => (a.result.title, a.result.subtitle));
+      final artists = rank(
+        q,
+        // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
+        interleave(each(artistSlots))
+            .where((a) => !RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false).hasMatch(a.result.title))
+            .toList(),
+        (a) => (a.result.title, ''),
+      );
+      final playlists = interleave(each(playlistSlots));
+      final webHits = got(webSlots);
+      setState(() {
+        _songs = songs;
+        _albums = albums;
+        _artists = artists;
+        _playlists = playlists;
+        _web = webHits;
+        _loading = !done;
+      });
+      if (done && _errors.isEmpty) {
+        _cache[q] = (at: DateTime.now(), songs: songs, albums: albums, artists: artists, playlists: playlists, web: webHits);
+        if (_cache.length > 30) _cache.remove(_cache.keys.first);
+      }
+    }
+
+    // Several sources often answer within the same few milliseconds; redraw once per frame.
+    void schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      Future.delayed(const Duration(milliseconds: 60), () {
+        scheduled = false;
+        publish();
+      });
+    }
+
+    Future<void> fill<T>(OnlineSource s, Future<List<T>> f, List<List<T>?> slots, int i) async {
+      try {
+        slots[i] = await f;
+      } catch (e) {
+        _errors[s.name] = '$e';
+        slots[i] = <T>[];
+      }
+      if (gen == _generation) schedule();
+    }
+
+    List<_AlbumHit> hits(OnlineSource s, List<OnlineResult> r) => [for (final x in r) _AlbumHit(x, s)];
+    await Future.wait([
+      for (var i = 0; i < streamable.length; i++) ...[
+        fill(
+          streamable[i],
+          streamable[i].search(q).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!]),
+          songSlots,
+          i,
+        ),
+        fill(streamable[i], streamable[i].searchAlbums(q).then((r) => hits(streamable[i], r)), albumSlots, i),
+        fill(streamable[i], streamable[i].searchArtists(q).then((r) => hits(streamable[i], r)), artistSlots, i),
+        fill(streamable[i], streamable[i].searchPlaylists(q).then((r) => hits(streamable[i], r)), playlistSlots, i),
+      ],
+      for (var i = 0; i < web.length; i++)
+        fill(web[i], web[i].search(q).then((r) => [for (final x in r) (x, web[i])]), webSlots, i),
+    ]);
+    publish(done: true);
   }
+
+  /// Recent searches' results, so going back to one (or retyping it) is instant.
+  static final _cache = <String, _CachedSearch>{};
+  static const _cacheTtl = Duration(minutes: 10);
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +377,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     };
   }
 
-  void _playSong(Track t, List<Track> list) => context.read<PlayerService>().playQueue(list, start: list.indexOf(t));
+  void _playSong(Track t, List<Track> list) =>
+      context.read<PlayerService>().playQueue(list, start: list.indexOf(t), from: 'Search: $_query');
 
   Widget _songList(List<Track> songs) => ListView.builder(
         padding: const EdgeInsets.only(bottom: 16),
