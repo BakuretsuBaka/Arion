@@ -12,6 +12,7 @@ import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../widgets/result_cards.dart';
+import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 
@@ -545,18 +546,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   Widget _errorBanner(BuildContext context) {
     if (_errors.isEmpty || _loading) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: Row(children: [
-        Icon(Icons.cloud_off_rounded, size: 16, color: scheme.error),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text('Not available right now: ${_errors.keys.join(', ')}',
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-        ),
-      ]),
-    );
+    return SourceErrors(errors: Map.of(_errors));
   }
 
   Widget _albumGrid(BuildContext context) => GridView.builder(

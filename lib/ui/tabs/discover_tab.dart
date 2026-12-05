@@ -6,6 +6,7 @@ import '../../services/player.dart';
 import '../../sources/source.dart';
 import '../widgets/artwork.dart';
 import '../widgets/result_cards.dart';
+import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import 'search_tab.dart' show interleave;
 
@@ -105,12 +106,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
                 CollectionCard(result: r, source: shelf.source, showSource: false),
           ]),
         ],
-        if (_errors.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Text('Not available right now: ${_errors.keys.join(', ')}',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-          ),
+        SourceErrors(errors: Map.of(_errors), padding: const EdgeInsets.fromLTRB(20, 16, 20, 0)),
       ]),
     );
   }
