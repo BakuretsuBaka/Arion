@@ -1,13 +1,21 @@
 import '../core/track.dart';
 import 'musify.dart';
 
+/// A playable link plus any HTTP headers the server expects with it.
+class ResolvedStream {
+  const ResolvedStream(this.url, [this.headers]);
+  final String url;
+  final Map<String, String>? headers;
+}
+
 /// Turns a track's stored uri into something media_kit / http can open.
-/// Most uris are already playable; Musify's are resolved to fresh signed links.
+/// Most uris are already playable; Musify's are resolved to fresh signed links
+/// that must be fetched with the same browser-like session headers.
 class StreamResolver {
   StreamResolver(this.musify);
   final MusifySource musify;
 
   bool needsResolve(Track t) => t.uri?.startsWith(MusifySource.scheme) ?? false;
 
-  Future<String> resolve(Track t) async => needsResolve(t) ? musify.streamUrl(t) : t.uri!;
+  Future<ResolvedStream> resolve(Track t) async => needsResolve(t) ? musify.stream(t) : ResolvedStream(t.uri!);
 }

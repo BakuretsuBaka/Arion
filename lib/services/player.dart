@@ -63,9 +63,11 @@ class PlayerService extends ChangeNotifier {
 
   Future<Media> _media(Track t) async {
     try {
-      return Media(await resolver.resolve(t));
+      final r = await resolver.resolve(t);
+      return Media(r.url, httpHeaders: r.headers);
     } catch (e) {
       lastError = '$e';
+      notifyListeners();
       // Keep queue positions aligned; this entry fails and the error handler skips it.
       return Media('arion-unavailable://${Uri.encodeComponent(t.id)}');
     }
@@ -92,7 +94,9 @@ class PlayerService extends ChangeNotifier {
         Future.delayed(const Duration(seconds: 5), () => _recovering = false);
       }
     }
-    lastError = e;
+    lastError = t != null && t.origin == TrackOrigin.musify
+        ? 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)'
+        : e;
     notifyListeners();
   }
 

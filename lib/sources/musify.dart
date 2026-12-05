@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:html/parser.dart' as html;
 
 import '../core/track.dart';
+import 'resolver.dart';
 import 'source.dart';
 
 /// musify.club — search by scraping the results page; audio comes from the
@@ -14,6 +15,7 @@ class MusifySource extends OnlineSource {
   static const scheme = 'musify:';
 
   String? _cookies;
+  int? lastStatus;
   DateTime _cookiesAt = DateTime(0);
 
   @override
@@ -41,8 +43,16 @@ class MusifySource extends OnlineSource {
     _cookiesAt = DateTime.now();
   }
 
-  /// Resolves a `musify:<id>` track to a playable MP3 URL.
-  Future<String> streamUrl(Track t) async {
+  /// Headers the media server expects (same session as the page that asked).
+  Map<String, String> _mediaHeaders(String referer) => {
+        'User-Agent': userAgent,
+        'Referer': referer,
+        'Origin': base,
+        if (_cookies != null && _cookies!.isNotEmpty) 'Cookie': _cookies!,
+      };
+
+  /// Resolves a `musify:<id>` track to a playable MP3 URL with its headers.
+  Future<ResolvedStream> stream(Track t) async {
     final songId = t.uri!.substring(scheme.length);
     final referer = t.pageUrl ?? '$base/track/$songId';
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -56,11 +66,12 @@ class MusifySource extends OnlineSource {
       });
       if (res.statusCode == 200) {
         final url = parseStreamUrl(res.body);
-        if (url != null) return url;
+        if (url != null) return ResolvedStream(url, _mediaHeaders(referer));
       }
+      lastStatus = res.statusCode;
       _cookies = null; // session may have expired: refresh once and retry
     }
-    throw Exception('Musify did not return a stream for “${t.title}”');
+    throw Exception('Musify did not return a stream for “${t.title}” (HTTP $lastStatus)');
   }
 
   static String? parseStreamUrl(String body) {

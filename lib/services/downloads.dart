@@ -50,7 +50,8 @@ class DownloadService extends ChangeNotifier {
         await Permission.storage.request();
       }
       await Directory(folder).create(recursive: true);
-      final url = await resolver.resolve(track);
+      final resolved = await resolver.resolve(track);
+      final url = resolved.url;
       final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
       final name = _safe('${track.artist} - ${track.title}');
       var file = File(p.join(folder, '$name.$ext'));
@@ -59,7 +60,9 @@ class DownloadService extends ChangeNotifier {
         file = File(p.join(folder, '$name ($n).$ext'));
         n++;
       }
-      final req = http.Request('GET', Uri.parse(url))..headers['User-Agent'] = userAgent;
+      final req = http.Request('GET', Uri.parse(url))
+        ..headers['User-Agent'] = userAgent
+        ..headers.addAll(resolved.headers ?? const {});
       final res = await http.Client().send(req);
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;

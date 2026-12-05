@@ -22,6 +22,10 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0;
+
+  /// Keeps the tabs (and e.g. the current search) alive when the window
+  /// crosses the phone/desktop layout breakpoint, e.g. entering full screen.
+  final _bodyKey = GlobalKey();
   bool _updatePrompted = false;
 
   @override
@@ -50,7 +54,7 @@ class _HomePageState extends State<HomePage> {
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
 
-    final body = IndexedStack(index: _tab, children: [
+    final body = IndexedStack(key: _bodyKey, index: _tab, children: [
       ForYouTab(onGoOnline: _goOnline),
       const SearchTab(),
       LibraryTab(onGoSearch: _goOnline),
