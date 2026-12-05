@@ -112,6 +112,7 @@ class PlaylistPage extends StatelessWidget {
   }
 }
 
+/// The same download button as albums and online playlists.
 class _OfflineToggle extends StatelessWidget {
   const _OfflineToggle({required this.playlist});
   final Playlist playlist;
@@ -121,14 +122,6 @@ class _OfflineToggle extends StatelessWidget {
     final user = context.watch<UserLibrary>();
     final on = user.isOffline(playlist);
     final (done, total) = user.offlineProgress(playlist);
-    final scheme = Theme.of(context).colorScheme;
-    return FilterChip(
-      avatar: Icon(on ? (done < total ? Icons.downloading_rounded : Icons.offline_pin_rounded) : Icons.download_for_offline_outlined,
-          color: on ? scheme.primary : null),
-      label: Text(on ? (done < total ? 'Downloading $done/$total' : 'Available offline') : 'Make available offline'),
-      selected: on,
-      showCheckmark: false,
-      onSelected: (v) => setPlaylistOffline(context, playlist, v),
-    );
+    return DownloadButton(on: on, done: done, total: total, onPressed: () => setPlaylistOffline(context, playlist, !on));
   }
 }

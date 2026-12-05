@@ -346,5 +346,30 @@ class PlayRow extends StatelessWidget {
   }
 }
 
+/// Spotify's round download button: outlined arrow when off, progress
+/// while downloading, a filled check when everything is on the device.
+class DownloadButton extends StatelessWidget {
+  const DownloadButton({super.key, required this.on, required this.done, required this.total, required this.onPressed,
+      this.offTooltip = 'Download'});
+  final bool on;
+  final int done;
+  final int total;
+  final VoidCallback onPressed;
+  final String offTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final busy = on && done < total;
+    return IconButton(
+      tooltip: on ? (busy ? 'Downloading $done/$total' : 'Downloaded') : offTooltip,
+      icon: Icon(
+          on ? (busy ? Icons.downloading_rounded : Icons.download_done_rounded) : Icons.download_for_offline_outlined,
+          color: on ? scheme.primary : null),
+      onPressed: onPressed,
+    );
+  }
+}
+
 /// Phones share through the system share sheet; desktops copy the link.
 bool get isPhone => Platform.isAndroid || Platform.isIOS;

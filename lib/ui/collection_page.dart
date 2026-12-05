@@ -269,15 +269,11 @@ class _CollectionPageState extends State<CollectionPage> {
                     ),
                   if (saveKey != null && playable.any((t) => t.isDownloadable))
                     Builder(builder: (context) {
-                      final on = saved != null && user.isOffline(saved);
                       final (done, total) = saved == null ? (0, 0) : user.offlineProgress(saved);
-                      return IconButton(
-                        tooltip: on ? (done < total ? 'Downloading $done/$total' : 'Downloaded') : 'Download',
-                        icon: Icon(
-                            on
-                                ? (done < total ? Icons.downloading_rounded : Icons.download_done_rounded)
-                                : Icons.download_for_offline_outlined,
-                            color: on ? scheme.primary : null),
+                      return DownloadButton(
+                        on: saved != null && user.isOffline(saved),
+                        done: done,
+                        total: total,
                         onPressed: () => _toggleDownload(saveKey, playable),
                       );
                     })
@@ -285,16 +281,11 @@ class _CollectionPageState extends State<CollectionPage> {
                     Builder(builder: (context) {
                       final on = context.watch<SettingsService>().downloadLiked;
                       final all = playable.where((t) => t.isDownloadable).toList();
-                      final done = all.where((t) => user.downloadedPath(t) != null).length;
-                      return IconButton(
-                        tooltip: on
-                            ? (done < all.length ? 'Downloading $done/${all.length}' : 'Downloaded')
-                            : 'Download Liked Songs',
-                        icon: Icon(
-                            on
-                                ? (done < all.length ? Icons.downloading_rounded : Icons.download_done_rounded)
-                                : Icons.download_for_offline_outlined,
-                            color: on ? scheme.primary : null),
+                      return DownloadButton(
+                        on: on,
+                        done: all.where((t) => user.downloadedPath(t) != null).length,
+                        total: all.length,
+                        offTooltip: 'Download Liked Songs',
                         onPressed: () => setLikedDownloads(context, !on),
                       );
                     })
