@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'services/archive_account.dart';
 import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
@@ -43,7 +44,8 @@ Future<void> main() async {
   final youtube = YouTubeMusicSource();
   final artistImages = ArtistImageService(youtube);
   await artistImages.load();
-  final resolver = StreamResolver(musify, ytdlp, khinsider);
+  final archiveAccount = ArchiveAccount(prefs);
+  final resolver = StreamResolver(musify, ytdlp, khinsider, archive: archiveAccount);
   final downloads = DownloadService(resolver);
   final updater = UpdateService();
   String saavnHost() => settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
@@ -105,6 +107,7 @@ Future<void> main() async {
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: settings),
+      ChangeNotifierProvider.value(value: archiveAccount),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
       Provider<List<OnlineSource>>.value(value: [saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()]),

@@ -195,9 +195,16 @@ class PlayerService extends ChangeNotifier {
     }
   }
 
-  String _explain(Track t, String e) => t.origin == TrackOrigin.musify
-      ? 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)'
-      : 'Couldn’t play this song: $e';
+  String _explain(Track t, String e) {
+    if (t.origin == TrackOrigin.musify) {
+      return 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)';
+    }
+    if (t.origin == TrackOrigin.archive && !(resolver.archive?.signedIn ?? false) && user.downloadedPath(t) == null) {
+      return 'Couldn’t play this song. Some archive.org items only play for signed-in members: '
+          'sign in under Settings → Sources → archive.org account. ($e)';
+    }
+    return 'Couldn’t play this song: $e';
+  }
 
   /// Links expire; on a playback error fetch a fresh one once, then give up.
   Future<void> _onError(String e) async {

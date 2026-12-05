@@ -1,4 +1,5 @@
 import '../core/track.dart';
+import '../services/archive_account.dart';
 import '../services/ytdlp.dart';
 import 'khinsider.dart';
 import 'musify.dart';
@@ -14,8 +15,11 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify, this.ytdlp, this.khinsider);
+  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive});
   final MusifySource musify;
+
+  /// Signed-in archive.org session, for items only members can play.
+  final ArchiveAccount? archive;
   final KhinsiderSource khinsider;
   final YtDlp ytdlp;
 
@@ -34,6 +38,9 @@ class StreamResolver {
       return ResolvedStream(s.url, s.headers);
     }
     if (t.uri!.startsWith(KhinsiderSource.scheme)) return khinsider.stream(t);
+    if (t.origin == TrackOrigin.archive && (archive?.signedIn ?? false)) {
+      return ResolvedStream(t.uri!, archive!.headers);
+    }
     return needsResolve(t) ? musify.stream(t) : ResolvedStream(t.uri!);
   }
 }

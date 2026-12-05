@@ -1,0 +1,86 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// An archive.org account. Some archive.org items only play for signed-in
+/// users (they fail with "Failed to open" otherwise, also in a private
+/// browser window).
+///
+/// The password is sent once, to archive.org's own sign-in service, and is
+/// never stored; only the session cookies archive.org returns are kept, the
+/// same ones a browser keeps after signing in.
+class ArchiveAccount extends ChangeNotifier {
+  ArchiveAccount(this._prefs, {http.Client? client}) : _client = client ?? http.Client();
+
+  final SharedPreferences _prefs;
+  final http.Client _client;
+
+  static const _userKey = 'archive.cookieUser';
+  static const _sigKey = 'archive.cookieSig';
+  static const _nameKey = 'archive.screenname';
+
+  bool get signedIn => _prefs.getString(_userKey) != null && _prefs.getString(_sigKey) != null;
+
+  /// The name shown on archive.org.
+  String? get screenname => _prefs.getString(_nameKey);
+
+  /// Headers for archive.org requests (empty when signed out).
+  Map<String, String> get headers => signedIn
+      ? {'Cookie': 'logged-in-user=${_prefs.getString(_userKey)}; logged-in-sig=${_prefs.getString(_sigKey)}'}
+      : const {};
+
+  /// Signs in; throws a readable message on failure.
+  Future<void> signIn(String email, String password) async {
+    final http.Response r;
+    try {
+      r = await _client.post(
+        Uri.parse('https://archive.org/services/xauthn/?op=login'),
+        headers: {'User-Agent': 'Arion (https://github.com/BakuretsuBaka/Arion)'},
+        body: {'email': email.trim(), 'password': password},
+      ).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw const ArchiveSignInException('Couldn’t reach archive.org. Check your connection and try again.');
+    }
+    Map<String, dynamic> j;
+    try {
+      j = (jsonDecode(r.body) as Map).cast<String, dynamic>();
+    } catch (_) {
+      throw ArchiveSignInException('archive.org answered unexpectedly (HTTP ${r.statusCode}). Try again later.');
+    }
+    final values = (j['values'] as Map?)?.cast<String, dynamic>() ?? const {};
+    if (j['success'] != true) {
+      final reason = '${values['reason'] ?? j['error'] ?? ''}';
+      throw ArchiveSignInException(switch (reason) {
+        'account_not_found' => 'No archive.org account with that email.',
+        'account_bad_password' => 'Wrong password.',
+        'account_not_verified' => 'Your archive.org account isn’t verified yet. Check your email from archive.org.',
+        'account_locked' => 'This archive.org account is locked.',
+        _ => reason.isEmpty ? 'Signing in didn’t work.' : 'Signing in didn’t work ($reason).',
+      });
+    }
+    final cookies = (values['cookies'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final user = cookies['logged-in-user'] as String?;
+    final sig = cookies['logged-in-sig'] as String?;
+    if (user == null || sig == null) throw const ArchiveSignInException('archive.org didn’t return a session.');
+    await _prefs.setString(_userKey, user);
+    await _prefs.setString(_sigKey, sig);
+    await _prefs.setString(_nameKey, '${values['screenname'] ?? email.trim()}');
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    await _prefs.remove(_userKey);
+    await _prefs.remove(_sigKey);
+    await _prefs.remove(_nameKey);
+    notifyListeners();
+  }
+}
+
+class ArchiveSignInException implements Exception {
+  const ArchiveSignInException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}

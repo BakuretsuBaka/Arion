@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/archive_account.dart';
 import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/settings.dart';
@@ -189,6 +190,20 @@ class SettingsPage extends StatelessWidget {
             value: s.sourceEnabled(src.id),
             onChanged: (v) => s.setSourceEnabled(src.id, v),
           ),
+        Builder(builder: (context) {
+          final a = context.watch<ArchiveAccount>();
+          return ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('archive.org account'),
+            subtitle: Text(a.signedIn
+                ? 'Signed in as ${a.screenname}'
+                : 'Sign in to play archive.org items that are only for members'),
+            trailing: a.signedIn
+                ? TextButton(onPressed: a.signOut, child: const Text('Sign out'))
+                : const Icon(Icons.chevron_right_rounded),
+            onTap: a.signedIn ? null : () => showDialog<void>(context: context, builder: (_) => const _ArchiveSignInDialog()),
+          );
+        }),
         ListTile(
           leading: const Icon(Icons.high_quality_rounded),
           title: const Text('Saavn quality'),
@@ -450,6 +465,104 @@ class _DefaultSearchDialog extends StatelessWidget {
         ),
       ),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+    );
+  }
+}
+
+class _ArchiveSignInDialog extends StatefulWidget {
+  const _ArchiveSignInDialog();
+
+  @override
+  State<_ArchiveSignInDialog> createState() => _ArchiveSignInDialogState();
+}
+
+class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _show = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.read<ArchiveAccount>().signIn(_email.text, _password.text);
+      if (!mounted) return;
+      Navigator.pop(context);
+      toast(context, 'Signed in to archive.org');
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Sign in to archive.org'),
+      content: SizedBox(
+        width: 380,
+        child: AutofillGroup(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              'Your password goes only to archive.org and isn’t saved; Arion keeps the sign-in archive.org gives back, like a browser does.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _email,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email, AutofillHints.username],
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder(), isDense: true),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              obscureText: !_show,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: 'Password',
+                border: const OutlineInputBorder(),
+                isDense: true,
+                suffixIcon: IconButton(
+                  tooltip: _show ? 'Hide password' : 'Show password',
+                  icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+                  onPressed: () => setState(() => _show = !_show),
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: scheme.error)),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Sign in'),
+        ),
+      ],
     );
   }
 }

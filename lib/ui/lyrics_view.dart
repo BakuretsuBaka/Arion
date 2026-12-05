@@ -18,53 +18,64 @@ Lyrics? currentLyrics(BuildContext context) {
   return l;
 }
 
-/// Spotify-style line colours on the cover-art background: the current
-/// line in the accent colour, sung lines white, the ones still to come dark.
-Color lyricColor(ColorScheme scheme, int line, int current) {
-  if (line == current) return _currentLine(scheme);
-  if (line < current) return Colors.white.withValues(alpha: 0.8);
-  return Colors.black.withValues(alpha: 0.55);
+/// The lyrics card in the player (accent background): current line bright,
+/// sung lines a bit faded, the ones still to come dark.
+Color cardLyricColor(ColorScheme scheme, int line, int current) {
+  if (line == current) return scheme.onPrimaryContainer;
+  if (line < current) return scheme.onPrimaryContainer.withValues(alpha: 0.7);
+  return Color.lerp(scheme.primaryContainer, Colors.black, 0.55)!;
 }
 
-/// The accent, lifted if it's too dark to read on the background.
-Color _currentLine(ColorScheme scheme) {
-  final a = scheme.primary;
-  return a.computeLuminance() < 0.12 ? Color.lerp(a, Colors.white, 0.45)! : a;
+/// Full-screen lyrics colours, all taken from the song's cover like
+/// Spotify: a deep shade of it behind the text, a bright shade for the
+/// current line, sung lines white, upcoming ones dark.
+class LyricsColors {
+  const LyricsColors(this.background, this.current);
+  final Color background;
+  final Color current;
+
+  static const neutral = LyricsColors(Color(0xFF3A3A3A), Colors.white);
+
+  Color line(int line, int now) {
+    if (line == now) return current;
+    if (line < now) return Colors.white.withValues(alpha: 0.65);
+    return Colors.black.withValues(alpha: 0.55);
+  }
 }
 
-/// Lyrics background from the song's cover art, like Spotify; neutral grey
-/// without a cover. Worked out once per song.
-final Map<String, Color> _artTints = {};
-final Set<String> _artTintPending = {};
+/// Worked out once per song; grey without a cover.
+final Map<String, LyricsColors> _coverColors = {};
+final Set<String> _coverPending = {};
 
-Color lyricsBackground(BuildContext context, Track? t) {
-  const fallback = Color(0xFF3A3A3A);
-  if (t == null) return fallback;
-  final cached = _artTints[t.id];
+LyricsColors lyricsColors(BuildContext context, Track? t) {
+  if (t == null) return LyricsColors.neutral;
+  final cached = _coverColors[t.id];
   if (cached != null) return cached;
   final ImageProvider? image = t.artBytes != null
       ? MemoryImage(t.artBytes!)
       : t.artUrl != null
           ? NetworkImage(t.artUrl!)
           : null;
-  if (image == null) return fallback;
-  if (_artTintPending.add(t.id)) {
+  if (image == null) return LyricsColors.neutral;
+  if (_coverPending.add(t.id)) {
     final element = context as Element;
     ColorScheme.fromImageProvider(provider: image, brightness: Brightness.dark).then((s) {
-      // A deep, muted shade of the cover's main colour.
       final hsl = HSLColor.fromColor(s.primaryContainer);
-      _artTints[t.id] = hsl
-          .withLightness(hsl.lightness.clamp(0.22, 0.32))
-          .withSaturation(hsl.saturation.clamp(0.0, 0.55))
-          .toColor();
+      final sat = hsl.saturation;
+      _coverColors[t.id] = LyricsColors(
+        hsl.withLightness(hsl.lightness.clamp(0.22, 0.32)).withSaturation(sat.clamp(0.0, 0.55)).toColor(),
+        // Bright enough to stand out from the white sung lines, unless the
+        // cover is almost grey (then plain white reads best).
+        sat < 0.12 ? Colors.white : hsl.withLightness(0.78).withSaturation(sat.clamp(0.45, 0.9)).toColor(),
+      );
     }).catchError((_) {
-      _artTints[t.id] = fallback;
+      _coverColors[t.id] = LyricsColors.neutral;
     }).whenComplete(() {
-      _artTintPending.remove(t.id);
+      _coverPending.remove(t.id);
       if (element.mounted) element.markNeedsBuild();
     });
   }
-  return fallback;
+  return LyricsColors.neutral;
 }
 
 void openLyrics(BuildContext context) =>
@@ -81,8 +92,8 @@ class LyricsCard extends StatelessWidget {
     final lyrics = currentLyrics(context);
     if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final bg = lyricsBackground(context, context.select<PlayerService, Track?>((p) => p.current));
-    const fg = Colors.white;
+    final bg = scheme.primaryContainer;
+    final fg = scheme.onPrimaryContainer;
     final position = context.select<PlayerService, Duration>((p) => p.position);
 
     Widget body;
@@ -105,7 +116,7 @@ class LyricsCard extends StatelessWidget {
                 lines[i].text.isEmpty ? '♪' : lines[i].text,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: lyricColor(scheme, i, cur)),
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: cardLyricColor(scheme, i, cur)),
               ),
             ),
         ],
@@ -197,8 +208,8 @@ class _LyricsPageState extends State<LyricsPage> {
     final t = player.current;
     final lyrics = currentLyrics(context);
     final loading = t != null && context.watch<LyricsService>().isLoading(t);
-    final scheme = Theme.of(context).colorScheme;
-    final bg = lyricsBackground(context, t);
+    final colors = lyricsColors(context, t);
+    final bg = colors.background;
     const fg = Colors.white;
     if (t?.id != _trackId) {
       _trackId = t?.id;
@@ -251,7 +262,7 @@ class _LyricsPageState extends State<LyricsPage> {
                           fontSize: 26,
                           height: 1.25,
                           fontWeight: FontWeight.w800,
-                          color: lyricColor(scheme, i, cur),
+                          color: colors.line(i, cur),
                         ),
                         child: Text(lines[i].text.isEmpty ? '♪' : lines[i].text),
                       ),
