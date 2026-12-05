@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
+import 'archive.dart';
 import 'khinsider.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
@@ -94,6 +95,11 @@ class ArtistPageData {
 
 /// Loads the complete album a streamed track belongs to, when its source has album pages.
 Future<List<Track>> Function()? fullAlbumLoader(List<OnlineSource> sources, Track t) {
+  // archive.org: the "album" is the item the song is a file of.
+  if (t.origin == TrackOrigin.archive) {
+    final item = t.albumId ?? ArchiveSource.itemOf(t);
+    return item == null ? null : sources.whereType<ArchiveSource>().firstOrNull.let((s) => () => s.item(item, t.album));
+  }
   final id = t.albumId;
   if (id == null) return null;
   return switch (t.origin) {

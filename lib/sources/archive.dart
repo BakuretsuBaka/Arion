@@ -66,6 +66,22 @@ class ArchiveSource extends OnlineSource {
     ];
   }
 
+  /// The item (`archive.org/details/ITEM`) a song is a file of, from its id
+  /// (`archive:ITEM/FILE`), for songs saved before they carried it.
+  static String? itemOf(Track t) {
+    final m = RegExp(r'^archive:([^/]+)/').firstMatch(t.id);
+    return m?.group(1);
+  }
+
+  /// All songs of the item [id].
+  Future<List<Track>> item(String id, [String title = '']) => expand(OnlineResult(
+        title: title.isEmpty ? id : title,
+        subtitle: '',
+        kind: ResultKind.collection,
+        collectionId: id,
+        collectionType: 'collection',
+      ));
+
   static const _playable = ['VBR MP3', '320Kbps MP3', '256Kbps MP3', '128Kbps MP3', '64Kbps MP3', 'MP3'];
 
   @override
