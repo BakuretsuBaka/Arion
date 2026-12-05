@@ -10,7 +10,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 - **One search, every source** — songs, albums and matches from your own library in one place, with a top result and recent searches
 - **Your library, Spotify-style** — tap ♡ to save any song (local or online) to **Liked Songs**, build **playlists**, save whole albums
 - **Albums that merge** — songs you save from online sources join your local files in Albums and Artists; songs from the same album land in the same album
-- **Full albums in-app** — open any Saavn album or Internet Archive item and play, save or download the whole thing
+- **Full albums in-app** — open any Saavn or YouTube Music album or Internet Archive item and play, save or download the whole thing
 - **Liked Songs work offline** — liking a song downloads it to `Music/Arion`; unliking deletes that download (your own files are never touched). Can be turned off in Settings
 - **Built-in updater** — checks GitHub Releases on launch and installs new versions
 - Queue, shuffle, repeat, light / dark / pure-black themes with accent colours, layouts for phones and desktops
@@ -19,10 +19,16 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 
 | Source | In Arion |
 | --- | --- |
-| **Saavn** (via [saavn.odskyler.com](https://saavn.odskyler.com/)) | songs & albums — stream, save, download (96 / 160 / 320 kbps) |
+| **JioSaavn** (via [ODSkyler/jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | songs, albums, playlists, artists — stream, save, download (96 / 160 / 320 kbps). The API server can be changed in Settings |
+| **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | songs & albums — stream, save, download (m4a) |
+| **SoundCloud** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | tracks — stream, save, download |
 | **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download |
 | **Musify** ([musify.club](https://musify.club)) | songs — stream, save, download (in the main search) |
 | **Lucida** ([lucida.to](https://lucida.to)) | *Lucida* filter in search; opens on the site (it sits behind a browser check) |
+
+On desktop, Arion downloads the official yt-dlp build on first launch and keeps it up to date (Settings → yt-dlp). On Android it is bundled via [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
+
+Playlists can be made **available offline**: every song in them is downloaded and kept while it stays in the playlist.
 
 ## Downloads
 

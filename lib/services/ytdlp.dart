@@ -1,0 +1,199 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Runs yt-dlp (https://github.com/yt-dlp/yt-dlp), used for YouTube Music and
+/// SoundCloud streams and downloads.
+///
+/// * Desktop: the official "onedir" build is downloaded once into the app's
+///   support folder and replaced when yt-dlp publishes a new release.
+/// * Android: the youtubedl-android library bundles Python + yt-dlp; we talk to
+///   it over a method channel (see MainActivity.kt).
+class YtDlp extends ChangeNotifier {
+  YtDlp({Future<Directory> Function()? supportDir}) : _supportDir = supportDir ?? getApplicationSupportDirectory;
+  final Future<Directory> Function() _supportDir;
+
+  static const _channel = MethodChannel('arion/ytdlp');
+  static const _releaseApi = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
+
+  /// Human-readable state for Settings ("Downloading yt-dlp…", "2026.11.23").
+  String status = 'Not installed yet';
+  String? version;
+  bool busy = false;
+
+  Future<void>? _ready;
+
+  /// Makes sure yt-dlp is installed (downloads it on first use).
+  Future<void> ensureReady() => _ready ??= _install().catchError((Object e) {
+        _ready = null;
+        status = 'Setup failed: $e';
+        busy = false;
+        notifyListeners();
+        throw e;
+      });
+
+  /// Runs yt-dlp with [args] and returns its stdout.
+  Future<String> run(List<String> args) async {
+    await ensureReady();
+    if (Platform.isAndroid) {
+      final out = await _channel.invokeMethod<String>('run', {'args': args});
+      return out ?? '';
+    }
+    final res = await Process.run(await _binary(), args, stdoutEncoding: utf8, stderrEncoding: utf8);
+    if (res.exitCode != 0) {
+      final err = (res.stderr as String).trim().split('\n').where((l) => l.startsWith('ERROR')).join('\n');
+      throw YtDlpException(err.isEmpty ? (res.stderr as String).trim() : err);
+    }
+    return res.stdout as String;
+  }
+
+  /// Checks for a newer yt-dlp and installs it (at most once a day unless [force]).
+  Future<void> update({bool force = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final last = DateTime.tryParse(prefs.getString('ytdlp.checked') ?? '');
+    if (!force && last != null && DateTime.now().difference(last) < const Duration(days: 1)) return;
+    try {
+      await ensureReady();
+      if (Platform.isAndroid) {
+        _set(busy: true, status: 'Checking for updates…');
+        final v = await _channel.invokeMethod<String>('update');
+        version = v;
+        _set(busy: false, status: v ?? 'Installed');
+      } else {
+        final tag = await _latestTag();
+        if (tag != version) await _download(tag);
+      }
+      await prefs.setString('ytdlp.checked', DateTime.now().toIso8601String());
+    } catch (e) {
+      _set(busy: false, status: 'Update failed: $e');
+    }
+  }
+
+  void _set({required bool busy, required String status}) {
+    this.busy = busy;
+    this.status = status;
+    notifyListeners();
+  }
+
+  // ---------- install ----------
+
+  Future<void> _install() async {
+    if (Platform.isAndroid) {
+      _set(busy: true, status: 'Preparing yt-dlp…');
+      version = await _channel.invokeMethod<String>('init');
+      _set(busy: false, status: version ?? 'Installed');
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    version = prefs.getString('ytdlp.version');
+    if (version != null && File(await _binary()).existsSync()) {
+      _set(busy: false, status: version!);
+      return;
+    }
+    await _download(await _latestTag());
+  }
+
+  Future<Directory> _dir() async => Directory(p.join((await _supportDir()).path, 'yt-dlp'));
+
+  static String get _asset {
+    if (Platform.isMacOS) return 'yt-dlp_macos.zip';
+    if (Platform.isWindows) return 'yt-dlp_win.zip';
+    final arm = (Platform.version.contains('arm64') || Platform.version.contains('aarch64'));
+    return arm ? 'yt-dlp_linux_aarch64.zip' : 'yt-dlp_linux.zip';
+  }
+
+  static String get _exe {
+    if (Platform.isMacOS) return 'yt-dlp_macos';
+    if (Platform.isWindows) return 'yt-dlp.exe';
+    return 'yt-dlp_linux';
+  }
+
+  Future<String> _binary() async => p.join((await _dir()).path, _exe);
+
+  Future<String> _latestTag() async {
+    final res = await http.get(Uri.parse(_releaseApi), headers: {'Accept': 'application/vnd.github+json'});
+    if (res.statusCode != 200) throw YtDlpException('GitHub returned HTTP ${res.statusCode}');
+    return (jsonDecode(res.body) as Map<String, dynamic>)['tag_name'] as String;
+  }
+
+  Future<void> _download(String tag) async {
+    _set(busy: true, status: 'Downloading yt-dlp $tag…');
+    final dir = await _dir();
+    final tmp = Directory('${dir.path}.new');
+    final zip = File('${dir.path}.zip');
+    try {
+      final url = 'https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$_asset';
+      final res = await http.Client().send(http.Request('GET', Uri.parse(url)));
+      if (res.statusCode != 200) throw YtDlpException('download returned HTTP ${res.statusCode}');
+      await res.stream.pipe(zip.openWrite());
+      if (tmp.existsSync()) await tmp.delete(recursive: true);
+      await extractFileToDisk(zip.path, tmp.path);
+      final exe = File(p.join(tmp.path, _exe));
+      if (!exe.existsSync()) throw YtDlpException('$_exe missing from $_asset');
+      if (!Platform.isWindows) await Process.run('chmod', ['+x', exe.path]);
+      if (dir.existsSync()) await dir.delete(recursive: true);
+      await tmp.rename(dir.path);
+      version = tag;
+      (await SharedPreferences.getInstance()).setString('ytdlp.version', tag);
+      _set(busy: false, status: tag);
+    } finally {
+      if (zip.existsSync()) await zip.delete();
+      if (tmp.existsSync()) await tmp.delete(recursive: true);
+    }
+  }
+
+  // ---------- high-level helpers ----------
+
+  static const audioFormat = 'ba[ext=m4a]/ba[ext=mp3]/ba[protocol^=http]/ba';
+
+  /// Resolves [url] to a direct audio stream plus the headers it needs.
+  Future<YtStream> stream(String url) async {
+    final out = await run(['-q', '--no-warnings', '--no-playlist', '-f', audioFormat, '-j', url]);
+    final j = jsonDecode(out.trim().split('\n').last) as Map<String, dynamic>;
+    final headers = (j['http_headers'] as Map?)?.map((k, v) => MapEntry('$k', '$v'));
+    return YtStream(j['url'] as String, headers, j['ext'] as String?);
+  }
+
+  /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
+  Future<String> download(String url, String folder, String name) async {
+    final out = await run([
+      '-q', '--no-warnings', '--no-playlist', '--no-mtime', '--no-part',
+      '-f', audioFormat,
+      '-o', p.join(folder, '$name.%(ext)s'),
+      '--print', 'after_move:filepath',
+      url,
+    ]);
+    final path = out.trim().split('\n').lastWhere((l) => l.trim().isNotEmpty, orElse: () => '').trim();
+    if (path.isEmpty || !File(path).existsSync()) throw YtDlpException('yt-dlp did not produce a file');
+    return path;
+  }
+
+  /// Runs a flat search such as `scsearch20:query` and returns the entries.
+  Future<List<Map<String, dynamic>>> flatSearch(String query) async {
+    final out = await run(['-q', '--no-warnings', '--flat-playlist', '-J', query]);
+    final j = jsonDecode(out) as Map<String, dynamic>;
+    return [for (final e in (j['entries'] as List? ?? const [])) e as Map<String, dynamic>];
+  }
+}
+
+class YtStream {
+  YtStream(this.url, this.headers, this.ext);
+  final String url;
+  final Map<String, String>? headers;
+  final String? ext;
+}
+
+class YtDlpException implements Exception {
+  YtDlpException(this.message);
+  final String message;
+  @override
+  String toString() => message.replaceFirst(RegExp(r'^ERROR:\s*'), '');
+}

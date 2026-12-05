@@ -1,0 +1,210 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../core/track.dart';
+import 'source.dart';
+
+/// YouTube Music — search and album pages come from the same InnerTube API the
+/// website uses; audio is resolved through yt-dlp (`ytdlp:<url>` uris).
+class YouTubeMusicSource extends OnlineSource {
+  static const _api = 'https://music.youtube.com/youtubei/v1';
+  static const _songsFilter = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+  static const _albumsFilter = 'EgWKAQIYAWoKEAkQAxAEEAkQBQ%3D%3D';
+
+  @override
+  String get id => 'youtube';
+  @override
+  String get name => 'YouTube Music';
+  @override
+  String get description => 'music.youtube.com via yt-dlp';
+  @override
+  IconData get icon => Icons.smart_display_rounded;
+
+  Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body) async {
+    final res = await httpClient.post(
+      Uri.parse('$_api/$endpoint?prettyPrint=false'),
+      headers: {'Content-Type': 'application/json', 'User-Agent': userAgent, 'Origin': 'https://music.youtube.com'},
+      body: jsonEncode({
+        'context': {
+          'client': {'clientName': 'WEB_REMIX', 'clientVersion': '1.20241127.01.00', 'hl': 'en', 'gl': 'US'},
+        },
+        ...body,
+      }),
+    );
+    if (res.statusCode != 200) throw Exception('YouTube Music returned HTTP ${res.statusCode}');
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  static void _find(Object? o, String key, List<Map<String, dynamic>> out) {
+    if (o is Map) {
+      for (final e in o.entries) {
+        if (e.key == key && e.value is Map) out.add((e.value as Map).cast<String, dynamic>());
+        _find(e.value, key, out);
+      }
+    } else if (o is List) {
+      for (final v in o) {
+        _find(v, key, out);
+      }
+    }
+  }
+
+  static List<Map<String, dynamic>> _items(Map<String, dynamic> json) {
+    final out = <Map<String, dynamic>>[];
+    _find(json, 'musicResponsiveListItemRenderer', out);
+    return out;
+  }
+
+  static List<Map<String, dynamic>> _runs(Map<String, dynamic> item, int column) {
+    final cols = item['flexColumns'] as List? ?? const [];
+    if (column >= cols.length) return const [];
+    final runs = cols[column]['musicResponsiveListItemFlexColumnRenderer']?['text']?['runs'] as List?;
+    return [for (final r in runs ?? const []) (r as Map).cast<String, dynamic>()];
+  }
+
+  static String? _pageType(Map<String, dynamic> run) => run['navigationEndpoint']?['browseEndpoint']
+      ?['browseEndpointContextSupportedConfigs']?['browseEndpointContextMusicConfig']?['pageType'] as String?;
+
+  static String? _thumb(Object? thumbnailHolder) {
+    final out = <Map<String, dynamic>>[];
+    _find(thumbnailHolder, 'thumbnail', out);
+    for (final t in out) {
+      final list = t['thumbnails'] as List?;
+      if (list != null && list.isNotEmpty) {
+        final url = list.last['url'] as String;
+        return url.replaceFirst(RegExp(r'=w\d+-h\d+'), '=w544-h544');
+      }
+    }
+    return null;
+  }
+
+  static Duration? _duration(String? s) {
+    if (s == null || !RegExp(r'^\d+(:\d+)+$').hasMatch(s)) return null;
+    var secs = 0;
+    for (final part in s.split(':')) {
+      secs = secs * 60 + int.parse(part);
+    }
+    return Duration(seconds: secs);
+  }
+
+  static Track track({
+    required String videoId,
+    required String title,
+    required String artist,
+    String? album,
+    String? albumId,
+    String? art,
+    Duration? duration,
+    int? trackNumber,
+  }) {
+    final url = 'https://music.youtube.com/watch?v=$videoId';
+    return Track(
+      id: 'yt:$videoId',
+      title: title,
+      artist: artist.isEmpty ? 'Unknown artist' : artist,
+      album: album ?? title,
+      albumId: albumId,
+      origin: TrackOrigin.youtube,
+      artUrl: art,
+      duration: duration,
+      trackNumber: trackNumber,
+      uri: 'ytdlp:$url',
+      pageUrl: url,
+      downloadExtension: 'm4a',
+    );
+  }
+
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    final json = await _post('search', {'query': query, 'params': _songsFilter});
+    final results = <OnlineResult>[];
+    for (final item in _items(json)) {
+      final videoId = item['playlistItemData']?['videoId'] as String? ??
+          _runs(item, 0).firstOrNull?['navigationEndpoint']?['watchEndpoint']?['videoId'] as String?;
+      if (videoId == null) continue;
+      final title = _runs(item, 0).map((r) => r['text']).join();
+      final meta = _runs(item, 1);
+      final artists = [for (final r in meta) if (_pageType(r) == 'MUSIC_PAGE_TYPE_ARTIST') r['text'] as String];
+      final albumRun = meta.where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
+      final duration = _duration(meta.map((r) => r['text'] as String).lastOrNull?.trim());
+      final t = track(
+        videoId: videoId,
+        title: title,
+        // Some songs list their artist without a link; fall back to the first run.
+        artist: artists.isNotEmpty ? artists.join(', ') : (meta.firstOrNull?['text'] as String? ?? ''),
+        album: albumRun?['text'] as String?,
+        albumId: albumRun?['navigationEndpoint']?['browseEndpoint']?['browseId'] as String?,
+        art: _thumb(item['thumbnail']),
+        duration: duration,
+      );
+      results.add(OnlineResult(
+        title: t.title,
+        subtitle: t.artist,
+        kind: ResultKind.track,
+        artUrl: t.artUrl,
+        duration: duration,
+        track: t,
+        pageUrl: t.pageUrl,
+      ));
+    }
+    return results;
+  }
+
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) async {
+    final json = await _post('search', {'query': query, 'params': _albumsFilter});
+    return [
+      for (final item in _items(json))
+        if (item['navigationEndpoint']?['browseEndpoint']?['browseId'] case final String browseId)
+          OnlineResult(
+            title: _runs(item, 0).map((r) => r['text']).join(),
+            subtitle: [
+              for (final r in _runs(item, 1))
+                if (_pageType(r) == 'MUSIC_PAGE_TYPE_ARTIST' || RegExp(r'^\d{4}$').hasMatch(r['text'] as String))
+                  r['text'] as String,
+            ].join(' • '),
+            kind: ResultKind.collection,
+            artUrl: _thumb(item['thumbnail']),
+            collectionId: browseId,
+            pageUrl: 'https://music.youtube.com/browse/$browseId',
+          ),
+    ];
+  }
+
+  /// The tracks of an album (browse id `MPREb_…`).
+  Future<List<Track>> album(String browseId) async {
+    final json = await _post('browse', {'browseId': browseId});
+    final headers = <Map<String, dynamic>>[];
+    _find(json, 'musicResponsiveHeaderRenderer', headers);
+    final header = headers.firstOrNull;
+    String text(Object? o) => [for (final r in (o as Map?)?['runs'] as List? ?? const []) r['text']].join();
+    final albumTitle = text(header?['title']);
+    final albumArtist = text(header?['straplineTextOne']);
+    final art = _thumb(header?['thumbnail']);
+    final tracks = <Track>[];
+    for (final item in _items(json)) {
+      final videoId = item['playlistItemData']?['videoId'] as String?;
+      if (videoId == null) continue;
+      final artists = [for (final r in _runs(item, 1)) r['text'] as String].join();
+      final fixed = item['fixedColumns'] as List?;
+      final dur = fixed == null || fixed.isEmpty
+          ? null
+          : text(fixed.first['musicResponsiveListItemFixedColumnRenderer']?['text']);
+      tracks.add(track(
+        videoId: videoId,
+        title: _runs(item, 0).map((r) => r['text']).join(),
+        artist: artists.isNotEmpty ? artists : albumArtist,
+        album: albumTitle.isEmpty ? null : albumTitle,
+        albumId: browseId,
+        art: art,
+        duration: _duration(dur),
+        trackNumber: tracks.length + 1,
+      ));
+    }
+    return tracks;
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) async =>
+      result.collectionId == null ? const [] : album(result.collectionId!);
+}

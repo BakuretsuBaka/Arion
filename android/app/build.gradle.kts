@@ -27,6 +27,15 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        ndk {
+            // youtubedl-android ships Python for these ABIs.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+        }
+    }
+
+    packaging {
+        // The bundled Python must be extracted to disk to run.
+        jniLibs { useLegacyPackaging = true }
     }
 
     buildTypes {
@@ -46,4 +55,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // yt-dlp + Python for YouTube Music / SoundCloud (github.com/JunkFood02/youtubedl-android)
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }

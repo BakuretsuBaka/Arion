@@ -7,6 +7,7 @@ import 'package:arion/sources/lucida.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/saavn.dart';
 import 'package:arion/sources/source.dart';
+import 'package:arion/sources/youtube_music.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -52,5 +53,24 @@ void main() {
   test('lucida links', () async {
     final r = await LucidaSource().search('believer');
     expect(r.first.pageUrl, startsWith('https://lucida.to/search?'));
+  });
+
+  test('youtube music search + album', () async {
+    final src = YouTubeMusicSource();
+    final songs = await src.search('daft punk one more time');
+    expect(songs, isNotEmpty);
+    final t = songs.first.track!;
+    expect(t.uri, startsWith('ytdlp:https://music.youtube.com/watch?v='));
+    expect(t.artist, contains('Daft Punk'));
+    expect(t.duration, isNotNull);
+    expect(t.albumId, isNotNull);
+    final albums = await src.searchAlbums('daft punk discovery');
+    expect(albums, isNotEmpty);
+    final tracks = await src.expand(albums.first);
+    expect(tracks.length, greaterThan(5));
+    expect(tracks.every((x) => x.album == tracks.first.album && x.albumId == albums.first.collectionId), isTrue);
+    // ignore: avoid_print
+    print('ytm: ${t.title} — ${t.artist} • ${t.album} ${t.duration}; album ${albums.first.title}: ${tracks.length} tracks, '
+        '#1 ${tracks.first.title} — ${tracks.first.artist}');
   });
 }

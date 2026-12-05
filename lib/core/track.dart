@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum TrackOrigin { local, saavn, archive, musify, lucida }
+enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -9,6 +9,8 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.archive => 'Internet Archive',
         TrackOrigin.musify => 'Musify',
         TrackOrigin.lucida => 'Lucida',
+        TrackOrigin.youtube => 'YouTube Music',
+        TrackOrigin.soundcloud => 'SoundCloud',
       };
 }
 

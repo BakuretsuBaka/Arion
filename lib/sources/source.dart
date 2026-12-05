@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
+import 'saavn.dart';
+import 'youtube_music.dart';
 
 enum ResultKind { track, collection, artist, link }
 
@@ -76,4 +78,19 @@ class ArtistPageData {
   final List<OnlineResult> collections;
   final String? image;
   final String? subtitle;
+}
+
+/// Loads the complete album a streamed track belongs to, when its source has album pages.
+Future<List<Track>> Function()? fullAlbumLoader(List<OnlineSource> sources, Track t) {
+  final id = t.albumId;
+  if (id == null) return null;
+  return switch (t.origin) {
+    TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let((s) => () => s.album(id)),
+    TrackOrigin.youtube => sources.whereType<YouTubeMusicSource>().firstOrNull.let((s) => () => s.album(id)),
+    _ => null,
+  };
+}
+
+extension _Let<T extends Object> on T? {
+  R? let<R>(R Function(T) f) => this == null ? null : f(this as T);
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,20 @@ class DownloadService extends ChangeNotifier {
     if (jobs.remove(t.id) != null) notifyListeners();
   }
 
+  /// yt-dlp downloads are separate processes; run a few at a time.
+  final _ytdlpSlots = _Slots(3);
+
+  /// A file name (without extension) not yet used in [folder].
+  static String _unique(String folder, Track t) {
+    final name = _safe('${t.artist} - ${t.title}');
+    bool taken(String n) => Directory(folder).listSync().any((e) => p.basenameWithoutExtension(e.path) == n);
+    var candidate = name;
+    for (var n = 2; taken(candidate); n++) {
+      candidate = '$name ($n)';
+    }
+    return candidate;
+  }
+
   static String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
   Future<void> download(Track track, String folder) async {
@@ -50,6 +65,17 @@ class DownloadService extends ChangeNotifier {
         await Permission.storage.request();
       }
       await Directory(folder).create(recursive: true);
+      if (StreamResolver.usesYtDlp(track)) {
+        final path = await _ytdlpSlots.run(() => resolver.ytdlp
+            .download(track.uri!.substring(StreamResolver.ytdlpScheme.length), folder, _unique(folder, track)));
+        job
+          ..progress = 1
+          ..path = path;
+        onDownloaded?.call(track, path);
+        onCompleted?.call();
+        notifyListeners();
+        return;
+      }
       final resolved = await resolver.resolve(track);
       final url = resolved.url;
       final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
@@ -90,5 +116,27 @@ class DownloadService extends ChangeNotifier {
       job.error = '$e';
     }
     notifyListeners();
+  }
+}
+
+class _Slots {
+  _Slots(this.max);
+  final int max;
+  int _running = 0;
+  final _waiting = <Completer<void>>[];
+
+  Future<T> run<T>(Future<T> Function() task) async {
+    if (_running >= max) {
+      final c = Completer<void>();
+      _waiting.add(c);
+      await c.future;
+    }
+    _running++;
+    try {
+      return await task();
+    } finally {
+      _running--;
+      if (_waiting.isNotEmpty) _waiting.removeAt(0).complete();
+    }
   }
 }

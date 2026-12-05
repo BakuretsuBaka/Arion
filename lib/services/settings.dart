@@ -39,6 +39,10 @@ class SettingsService extends ChangeNotifier {
   String get downloadFolder => _prefs.getString('downloadFolder') ?? p.join(defaultMusicDir(), 'Arion');
   set downloadFolder(String v) => _set(() => _prefs.setString('downloadFolder', v));
 
+  /// Base URL of the JioSaavn API (github.com/ODSkyler/jiosaavn-api). Empty = built-in default.
+  String get saavnHost => _prefs.getString('saavnHost') ?? '';
+  set saavnHost(String v) => _set(() => _prefs.setString('saavnHost', v.trim().replaceFirst(RegExp(r'/+$'), '')));
+
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? true;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 

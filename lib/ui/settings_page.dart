@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../services/library.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
+import '../services/ytdlp.dart';
+import '../sources/saavn.dart';
 import 'update_dialog.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -122,6 +124,24 @@ class SettingsPage extends StatelessWidget {
             onSelectionChanged: (v) => s.saavnQuality = v.first,
           ),
         ),
+        ListTile(
+          leading: const Icon(Icons.dns_rounded),
+          title: const Text('JioSaavn API server'),
+          subtitle: Text(s.saavnHost.isEmpty ? 'Default (${SaavnSource.defaultHost})' : s.saavnHost),
+          onTap: () => _editSaavnHost(context, s),
+        ),
+        Builder(builder: (context) {
+          final y = context.watch<YtDlp>();
+          return ListTile(
+            leading: const Icon(Icons.smart_display_rounded),
+            title: const Text('yt-dlp (YouTube Music, SoundCloud)'),
+            subtitle: Text(y.status),
+            trailing: y.busy
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh_rounded),
+            onTap: y.busy ? null : () => y.update(force: true),
+          );
+        }),
         header('Updates'),
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
@@ -156,5 +176,31 @@ class SettingsPage extends StatelessWidget {
         ),
       ]),
     );
+  }
+
+  Future<void> _editSaavnHost(BuildContext context, SettingsService s) async {
+    final controller = TextEditingController(text: s.saavnHost);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('JioSaavn API server'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('JioSaavn shows a smaller catalog outside India. Host your own copy of '
+              'github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. '
+              'Leave empty for the default.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: SaavnSource.defaultHost, border: OutlineInputBorder()),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (value != null) s.saavnHost = value;
   }
 }

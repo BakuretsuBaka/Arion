@@ -14,7 +14,7 @@ import '../widgets/artwork.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 
-enum SearchFilter { all, songs, albums, saavn, musify, archive, web }
+enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, web }
 
 /// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
 /// results never bury the others'.
@@ -170,6 +170,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 (SearchFilter.songs, 'Songs'),
                 (SearchFilter.albums, 'Albums'),
                 (SearchFilter.saavn, 'Saavn'),
+                (SearchFilter.youtube, 'YouTube Music'),
+                (SearchFilter.soundcloud, 'SoundCloud'),
                 (SearchFilter.musify, 'Musify'),
                 (SearchFilter.archive, 'Archive'),
                 (SearchFilter.web, 'Lucida'),
@@ -245,7 +247,11 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       SearchFilter.songs => _songList(_songs),
       SearchFilter.albums => _albumGrid(context),
       SearchFilter.web => _webList(context),
-      SearchFilter.saavn || SearchFilter.musify || SearchFilter.archive => _sourceView(context, _filter.name),
+      SearchFilter.saavn ||
+      SearchFilter.youtube ||
+      SearchFilter.soundcloud ||
+      SearchFilter.musify ||
+      SearchFilter.archive => _sourceView(context, _filter.name),
     };
   }
 

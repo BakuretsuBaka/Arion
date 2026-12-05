@@ -9,6 +9,7 @@
     <application
         android:label="Arion"
         android:requestLegacyExternalStorage="true"
+        android:extractNativeLibs="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

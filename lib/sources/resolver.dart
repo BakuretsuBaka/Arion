@@ -1,4 +1,5 @@
 import '../core/track.dart';
+import '../services/ytdlp.dart';
 import 'musify.dart';
 
 /// A playable link plus any HTTP headers the server expects with it.
@@ -12,10 +13,21 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify);
+  StreamResolver(this.musify, this.ytdlp);
   final MusifySource musify;
+  final YtDlp ytdlp;
 
-  bool needsResolve(Track t) => t.uri?.startsWith(MusifySource.scheme) ?? false;
+  static const ytdlpScheme = 'ytdlp:';
 
-  Future<ResolvedStream> resolve(Track t) async => needsResolve(t) ? musify.stream(t) : ResolvedStream(t.uri!);
+  static bool usesYtDlp(Track t) => t.uri?.startsWith(ytdlpScheme) ?? false;
+
+  bool needsResolve(Track t) => (t.uri?.startsWith(MusifySource.scheme) ?? false) || usesYtDlp(t);
+
+  Future<ResolvedStream> resolve(Track t) async {
+    if (usesYtDlp(t)) {
+      final s = await ytdlp.stream(t.uri!.substring(ytdlpScheme.length));
+      return ResolvedStream(s.url, s.headers);
+    }
+    return needsResolve(t) ? musify.stream(t) : ResolvedStream(t.uri!);
+  }
 }

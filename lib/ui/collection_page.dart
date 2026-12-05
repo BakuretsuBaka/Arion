@@ -8,7 +8,6 @@ import '../services/downloads.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
-import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
@@ -53,11 +52,11 @@ class _CollectionPageState extends State<CollectionPage> {
     if (widget.loader != null) _future = widget.loader!();
   }
 
-  /// For a library album that came from Saavn, fetch the complete album.
+  /// For a library album that came from an online source, fetch the complete album.
   void _loadFullAlbum(Track ref) {
-    final saavn = context.read<List<OnlineSource>>().whereType<SaavnSource>().firstOrNull;
-    if (saavn == null || ref.albumId == null) return;
-    setState(() => _future = saavn.album(ref.albumId!));
+    final loader = fullAlbumLoader(context.read<List<OnlineSource>>(), ref);
+    if (loader == null) return;
+    setState(() => _future = loader());
   }
 
   @override
@@ -86,7 +85,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final downloadable = playable.where((t) => t.isDownloadable && user.downloadedPath(t) == null).toList();
     final allSaved = playable.isNotEmpty && playable.every(user.isLiked);
     final fullAlbumRef = widget.isAlbum && _future == null
-        ? list.where((t) => t.origin == TrackOrigin.saavn && t.albumId != null).firstOrNull
+        ? list.where((t) => fullAlbumLoader(context.read<List<OnlineSource>>(), t) != null).firstOrNull
         : null;
     final totalDuration = list.fold<Duration>(Duration.zero, (a, t) => a + (t.duration ?? Duration.zero));
 

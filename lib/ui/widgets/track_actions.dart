@@ -8,7 +8,6 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/user_library.dart';
-import '../../sources/saavn.dart';
 import '../../sources/source.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
@@ -137,7 +136,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
 void openAlbumOf(BuildContext context, Track t) {
   final lib = context.read<LibraryService>();
   final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
-  final saavn = context.read<List<OnlineSource>>().whereType<SaavnSource>().firstOrNull;
+  final loader = fullAlbumLoader(context.read<List<OnlineSource>>(), t);
   Navigator.push(
     context,
     MaterialPageRoute(
@@ -146,8 +145,8 @@ void openAlbumOf(BuildContext context, Track t) {
         subtitle: t.artist,
         artBytes: local?.artBytes ?? t.artBytes,
         artUrl: local?.artUrl ?? t.artUrl,
-        tracks: t.origin == TrackOrigin.saavn && t.albumId != null && saavn != null ? null : (local?.tracks ?? [t]),
-        loader: t.origin == TrackOrigin.saavn && t.albumId != null && saavn != null ? () => saavn.album(t.albumId!) : null,
+        tracks: loader == null ? (local?.tracks ?? [t]) : null,
+        loader: loader,
         isAlbum: true,
       ),
     ),
