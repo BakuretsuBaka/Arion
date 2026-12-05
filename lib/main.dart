@@ -16,6 +16,7 @@ import 'services/lyrics.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
+import 'services/url_scheme.dart';
 import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/archive.dart';
@@ -55,6 +56,7 @@ Future<void> main() async {
     ..host = saavnHost());
   // Fetch / refresh yt-dlp in the background so YouTube Music and SoundCloud are ready.
   unawaited(ytdlp.update());
+  unawaited(registerWindowsUrlScheme(prefs));
   downloads.onDownloaded = user.markDownloaded;
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {

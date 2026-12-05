@@ -42,9 +42,11 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
-    // Android: music links Arion is allowed to open (App info → Open by
-    // default → Supported links), including the one that launched it.
-    if (Platform.isAndroid) {
+    // Links Arion is asked to open, including the one that launched it.
+    // Android: music links it's allowed to open (App info → Open by default
+    // → Supported links). macOS / Windows: arion: links from the "Open in
+    // Arion" button on shared playlist pages.
+    if (Platform.isAndroid || Platform.isMacOS || Platform.isWindows) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;
         () async {

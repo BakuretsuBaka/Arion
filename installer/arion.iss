@@ -34,5 +34,12 @@ Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignore
 Name: "{autoprograms}\Arion"; Filename: "{app}\arion.exe"
 Name: "{autodesktop}\Arion"; Filename: "{app}\arion.exe"; Tasks: desktopicon
 
+[Registry]
+; "Open in Arion" on shared playlist pages (arion: links).
+Root: HKCU; Subkey: "Software\Classes\arion"; ValueType: string; ValueName: ""; ValueData: "URL:Arion"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\arion"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\arion\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\arion.exe,0"
+Root: HKCU; Subkey: "Software\Classes\arion\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\arion.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\arion.exe"; Description: "Launch Arion"; Flags: nowait postinstall
