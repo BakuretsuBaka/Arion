@@ -49,6 +49,31 @@ class SettingsService extends ChangeNotifier {
   bool get autoUpdate => _prefs.getBool('autoUpdate') ?? true;
   set autoUpdate(bool v) => _set(() => _prefs.setBool('autoUpdate', v));
 
+  /// Reopen with the last queue and position (paused), like Spotify.
+  bool get resumeSession => _prefs.getBool('resumeSession') ?? true;
+  set resumeSession(bool v) => _set(() => _prefs.setBool('resumeSession', v));
+
+  /// Tab shown when Arion opens: 0 Home, 1 Discover, 2 Search, 3 Your Library.
+  int get startTab => (_prefs.getInt('startTab') ?? 0).clamp(0, 3);
+  set startTab(int v) => _set(() => _prefs.setInt('startTab', v));
+
+  /// Fetch and show lyrics (LRCLIB).
+  bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
+  set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
+
+  /// Move on to the next song when one can't be played.
+  bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
+  set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
+
+  /// Online sources the user switched off (ids), left out of Search and Discover.
+  Set<String> get disabledSources => (_prefs.getStringList('disabledSources') ?? const []).toSet();
+  bool sourceEnabled(String id) => !disabledSources.contains(id);
+  void setSourceEnabled(String id, bool on) {
+    final s = disabledSources;
+    on ? s.remove(id) : s.add(id);
+    _set(() => _prefs.setStringList('disabledSources', s.toList()));
+  }
+
   List<String> get recentSearches => _prefs.getStringList('recentSearches') ?? const [];
   void addRecentSearch(String q) {
     final list = [q, ...recentSearches.where((s) => s.toLowerCase() != q.toLowerCase())].take(12).toList();

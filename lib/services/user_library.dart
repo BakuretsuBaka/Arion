@@ -63,6 +63,11 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  void clearRecent() {
+    _recent.clear();
+    _changed();
+  }
+
   static Future<UserLibrary> load() async {
     final dir = await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));

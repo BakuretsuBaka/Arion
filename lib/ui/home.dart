@@ -25,7 +25,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int _tab = 0;
+  late int _tab = context.read<SettingsService>().startTab;
 
   /// Keeps the tabs (and e.g. the current search) alive when the window
   /// crosses the phone/desktop layout breakpoint, e.g. entering full screen.

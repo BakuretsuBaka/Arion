@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../services/player.dart';
+import '../../services/settings.dart';
 import '../../sources/source.dart';
 import '../widgets/artwork.dart';
 import '../widgets/result_cards.dart';
@@ -38,7 +39,9 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
       _loading = true;
       _errors.clear();
     });
-    final sources = context.read<List<OnlineSource>>().where((s) => s.streamable).toList();
+    final settings = context.read<SettingsService>();
+    final sources =
+        context.read<List<OnlineSource>>().where((s) => s.streamable && settings.sourceEnabled(s.id)).toList();
     final perSource = await Future.wait([
       for (final s in sources)
         s.discover().catchError((Object e) {

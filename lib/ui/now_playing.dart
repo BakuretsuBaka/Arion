@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../services/player.dart';
+import '../services/settings.dart';
+import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart';
@@ -193,6 +195,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ]),
         centerTitle: true,
         actions: [
+          if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
+            IconButton(tooltip: 'Lyrics', icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
           IconButton(
             tooltip: 'Queue',
             icon: const Icon(Icons.queue_music_rounded),
@@ -216,19 +220,53 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 children: [
                   Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: art))),
                   const SizedBox(width: 48),
-                  Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: controls))),
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            controls,
+                            const SizedBox(height: 20),
+                            const LyricsCard(maxLines: 4),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             );
           }
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-            child: Column(
-              children: [
-                Expanded(child: Center(child: art)),
-                const SizedBox(height: 28),
-                controls,
-              ],
+          // Like Spotify: the player fills the screen; scroll down for the lyrics.
+          var closing = false;
+          return NotificationListener<OverscrollNotification>(
+            onNotification: (n) {
+              // Pulling down at the top closes the player.
+              if (!closing && n.overscroll < -6 && n.dragDetails != null) {
+                closing = true;
+                Navigator.maybePop(context);
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(children: [
+                SizedBox(
+                  height: c.maxHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: Column(
+                      children: [
+                        Expanded(child: Center(child: art)),
+                        const SizedBox(height: 28),
+                        controls,
+                      ],
+                    ),
+                  ),
+                ),
+                const Padding(padding: EdgeInsets.fromLTRB(24, 0, 24, 24), child: LyricsCard()),
+              ]),
             ),
           );
         }),

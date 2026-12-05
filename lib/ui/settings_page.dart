@@ -1,13 +1,23 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/library.dart';
+import '../services/lyrics.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
+import '../services/user_library.dart';
 import '../services/ytdlp.dart';
 import '../sources/saavn.dart';
+import '../sources/source.dart';
 import 'update_dialog.dart';
+import 'widgets/color_picker.dart';
+import 'widgets/track_actions.dart' show toast;
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -19,13 +29,16 @@ class SettingsPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     Widget header(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
           child: Text(t, style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700)),
         );
 
+    final sources = context.read<List<OnlineSource>>();
+    final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings'), centerTitle: true),
-      body: ListView(children: [
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
         header('Appearance'),
         ListTile(
           leading: const Icon(Icons.brightness_6_rounded),
@@ -33,9 +46,9 @@ class SettingsPage extends StatelessWidget {
           trailing: SegmentedButton<ThemeMode>(
             showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_rounded)),
-              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded)),
-              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded)),
+              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_rounded), tooltip: 'System'),
+              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded), tooltip: 'Light'),
+              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded), tooltip: 'Dark'),
             ],
             selected: {s.themeMode},
             onSelectionChanged: (v) => s.themeMode = v.first,
@@ -44,33 +57,72 @@ class SettingsPage extends StatelessWidget {
         SwitchListTile(
           secondary: const Icon(Icons.contrast_rounded),
           title: const Text('Pure black dark mode'),
+          subtitle: const Text('Saves battery on OLED screens'),
           value: s.pureBlack,
           onChanged: (v) => s.pureBlack = v,
         ),
         ListTile(
           leading: const Icon(Icons.palette_rounded),
           title: const Text('Accent colour'),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final c in SettingsService.accents)
-                GestureDetector(
-                  onTap: () => s.accent = c,
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: c,
-                    child: s.accent.toARGB32() == c.toARGB32() ? const Icon(Icons.check_rounded, color: Colors.black87) : null,
-                  ),
-                ),
-            ]),
+          subtitle: Text(hexOf(s.accent)),
+          trailing: CircleAvatar(radius: 14, backgroundColor: s.accent),
+          onTap: () async {
+            final c = await pickColor(context, s.accent, presets: SettingsService.accents);
+            if (c != null) s.accent = c;
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.start_rounded),
+          title: const Text('Open on'),
+          trailing: DropdownButton<int>(
+            value: s.startTab,
+            underline: const SizedBox.shrink(),
+            items: const [
+              DropdownMenuItem(value: 0, child: Text('Home')),
+              DropdownMenuItem(value: 1, child: Text('Discover')),
+              DropdownMenuItem(value: 2, child: Text('Search')),
+              DropdownMenuItem(value: 3, child: Text('Your Library')),
+            ],
+            onChanged: (v) => s.startTab = v ?? 0,
           ),
         ),
+
+        header('Playback'),
+        SwitchListTile(
+          secondary: const Icon(Icons.restore_rounded),
+          title: const Text('Resume where you left off'),
+          subtitle: const Text('Reopen with your last queue, paused at the same spot'),
+          value: s.resumeSession,
+          onChanged: (v) => s.resumeSession = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.skip_next_rounded),
+          title: const Text('Skip songs that can’t be played'),
+          subtitle: const Text('Otherwise playback stops with an error'),
+          value: s.skipUnplayable,
+          onChanged: (v) => s.skipUnplayable = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.lyrics_outlined),
+          title: const Text('Lyrics'),
+          subtitle: const Text('Synced lyrics from LRCLIB, fetched when a song starts and kept for offline'),
+          value: s.lyricsEnabled,
+          onChanged: (v) => s.lyricsEnabled = v,
+        ),
+        if (desktop)
+          ListTile(
+            leading: const Icon(Icons.keyboard_rounded),
+            title: const Text('Keyboard shortcuts'),
+            onTap: () => _showShortcuts(context),
+          ),
+
         header('Library'),
         for (final f in s.libraryFolders)
           ListTile(
             leading: const Icon(Icons.folder_rounded),
             title: Text(f),
             trailing: IconButton(
+              tooltip: 'Remove folder',
               icon: const Icon(Icons.remove_circle_outline_rounded),
               onPressed: () {
                 s.libraryFolders = [...s.libraryFolders]..remove(f);
@@ -93,7 +145,8 @@ class SettingsPage extends StatelessWidget {
           title: const Text('Rescan library'),
           onTap: () => lib.scan(s.libraryFolders),
         ),
-        header('Online'),
+
+        header('Downloads'),
         ListTile(
           leading: const Icon(Icons.download_rounded),
           title: const Text('Download folder'),
@@ -110,6 +163,21 @@ class SettingsPage extends StatelessWidget {
           value: s.downloadLiked,
           onChanged: (v) => s.downloadLiked = v,
         ),
+
+        header('Sources'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+          child: Text('Switched-off sources are left out of Search and Discover.',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+        ),
+        for (final src in sources)
+          SwitchListTile(
+            secondary: Icon(src.icon),
+            title: Text(src.name),
+            subtitle: Text(src.description),
+            value: s.sourceEnabled(src.id),
+            onChanged: (v) => s.setSourceEnabled(src.id, v),
+          ),
         ListTile(
           leading: const Icon(Icons.high_quality_rounded),
           title: const Text('Saavn quality'),
@@ -142,6 +210,28 @@ class SettingsPage extends StatelessWidget {
             onTap: y.busy ? null : () => y.update(force: true),
           );
         }),
+
+        header('Privacy & storage'),
+        ListTile(
+          leading: const Icon(Icons.history_rounded),
+          title: const Text('Clear recent searches'),
+          enabled: s.recentSearches.isNotEmpty,
+          onTap: () {
+            s.clearRecentSearches();
+            toast(context, 'Recent searches cleared');
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.history_toggle_off_rounded),
+          title: const Text('Clear recently played'),
+          enabled: context.watch<UserLibrary>().recent.isNotEmpty,
+          onTap: () {
+            context.read<UserLibrary>().clearRecent();
+            toast(context, 'Recently played cleared');
+          },
+        ),
+        const _CacheTile(),
+
         header('Updates'),
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
@@ -168,13 +258,60 @@ class SettingsPage extends StatelessWidget {
             },
           );
         }),
+
         header('About'),
-        const ListTile(
-          leading: Icon(Icons.info_outline_rounded),
-          title: Text('Arion'),
-          subtitle: Text('A music player with online search. Respect the terms of each source and the rights of artists.'),
+        ListTile(
+          leading: const Icon(Icons.info_outline_rounded),
+          title: const Text('Arion'),
+          subtitle: Text('Version ${context.read<UpdateService>().currentVersion} • Respect the terms of each source and the rights of artists.'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.code_rounded),
+          title: const Text('Source code'),
+          subtitle: const Text('github.com/BakuretsuBaka/Arion'),
+          onTap: () => launchUrl(Uri.parse(_repo), mode: LaunchMode.externalApplication),
+        ),
+        ListTile(
+          leading: const Icon(Icons.bug_report_outlined),
+          title: const Text('Report a problem'),
+          onTap: () => launchUrl(Uri.parse('$_repo/issues/new'), mode: LaunchMode.externalApplication),
+        ),
+        ListTile(
+          leading: const Icon(Icons.description_outlined),
+          title: const Text('Open-source licences'),
+          onTap: () => showLicensePage(context: context, applicationName: 'Arion'),
         ),
       ]),
+    );
+  }
+
+  static const _repo = 'https://github.com/BakuretsuBaka/Arion';
+
+  void _showShortcuts(BuildContext context) {
+    final mod = Platform.isMacOS ? '⌘' : 'Ctrl';
+    final rows = [
+      ('Space', 'Play / pause'),
+      ('$mod →', 'Next song'),
+      ('$mod ←', 'Previous song'),
+      ('$mod ↑ / ↓', 'Volume up / down'),
+      ('$mod F', 'Search'),
+    ];
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keyboard shortcuts'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (k, what) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                SizedBox(width: 90, child: Text(k, style: const TextStyle(fontWeight: FontWeight.w700))),
+                Text(what),
+              ]),
+            ),
+        ]),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
     );
   }
 
@@ -203,4 +340,51 @@ class SettingsPage extends StatelessWidget {
     );
     if (value != null) s.saavnHost = value;
   }
+}
+
+/// Lyrics and temporary audio files (SoundCloud songs joined for playback).
+/// Downloads and artist photos are kept.
+class _CacheTile extends StatefulWidget {
+  const _CacheTile();
+
+  @override
+  State<_CacheTile> createState() => _CacheTileState();
+}
+
+class _CacheTileState extends State<_CacheTile> {
+  late Future<int> _size = _measure();
+
+  Future<Directory> _hlsDir() async => Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+
+  Future<int> _measure() async {
+    var total = await context.read<LyricsService>().cacheSize();
+    final d = await _hlsDir();
+    if (await d.exists()) {
+      total += d.listSync().whereType<File>().fold<int>(0, (a, f) => a + f.lengthSync());
+    }
+    return total;
+  }
+
+  Future<void> _clear() async {
+    final lyrics = context.read<LyricsService>();
+    await lyrics.clearCache();
+    final d = await _hlsDir();
+    if (await d.exists()) await d.delete(recursive: true);
+    if (!mounted) return;
+    setState(() => _size = _measure());
+    toast(context, 'Cache cleared');
+  }
+
+  static String _fmt(int b) => b < 1024 * 1024 ? '${(b / 1024).toStringAsFixed(0)} KB' : '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<int>(
+        future: _size,
+        builder: (context, snap) => ListTile(
+          leading: const Icon(Icons.cleaning_services_rounded),
+          title: const Text('Clear cache'),
+          subtitle: Text('Lyrics and temporary audio files${snap.hasData ? ' • ${_fmt(snap.data!)}' : ''}. Downloads are kept.'),
+          onTap: _clear,
+        ),
+      );
 }

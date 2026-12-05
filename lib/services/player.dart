@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -61,6 +63,19 @@ class PlayerService extends ChangeNotifier {
   double volume = 100;
   String? lastError;
 
+  /// Skip to the next song when one can't be played (Settings → Playback).
+  bool autoSkip = true;
+
+  /// Where the queue is saved so the next launch can pick up where you left
+  /// off (Settings → Playback → Resume where you left off). Null = off.
+  File? sessionFile;
+  Timer? _sessionTimer;
+
+  /// Restored from the last session but not loaded into the player yet:
+  /// pressing play opens it at [_resumeAt].
+  bool _needsOpen = false;
+  Duration? _resumeAt;
+
   /// What the queue was started from ("Liked Songs", an album, …), shown as
   /// "Playing from" on the Now Playing screen like Spotify.
   String? playingFrom;
@@ -94,6 +109,8 @@ class PlayerService extends ChangeNotifier {
   /// Starts the song at [i] in the queue.
   Future<void> _playAt(int i, {bool fresh = false}) async {
     if (i < 0 || i >= _order.length) return;
+    if (i != index) _resumeAt = null;
+    _needsOpen = false;
     final gen = ++_generation;
     index = i;
     lastError = null;
@@ -109,6 +126,9 @@ class PlayerService extends ChangeNotifier {
       final media = await _media(t, fresh: fresh);
       if (gen != _generation) return;
       await _player.open(media);
+      final resume = _resumeAt;
+      _resumeAt = null;
+      if (resume != null && resume > Duration.zero) await _player.seek(resume);
       _loading = false;
       if (!fresh) _retried = false;
       user.addRecent(t);
@@ -121,7 +141,7 @@ class PlayerService extends ChangeNotifier {
       notifyListeners();
       // Skip songs that can't be played, like Spotify does.
       Future.delayed(const Duration(seconds: 2), () {
-        if (gen == _generation && index < _order.length - 1) _playAt(index + 1);
+        if (autoSkip && gen == _generation && index < _order.length - 1) _playAt(index + 1);
       });
     }
     notifyListeners();
@@ -233,12 +253,25 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> toggle() async {
     if (current == null) return;
+    if (_needsOpen) {
+      _needsOpen = false;
+      return _playAt(index);
+    }
     // After the queue ended, play starts the last song again.
     if (!playing && _player.state.completed) return _playAt(index);
     await _player.playOrPause();
   }
 
-  Future<void> seek(Duration d) => _player.seek(d);
+  Future<void> seek(Duration d) async {
+    if (_needsOpen) {
+      // Not loaded yet (restored session): remember where to start.
+      _resumeAt = d;
+      position = d;
+      notifyListeners();
+      return;
+    }
+    await _player.seek(d);
+  }
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
@@ -285,8 +318,78 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- resume where you left off ----------
+
+  /// Saves the queue and position (called on changes and every few seconds).
+  void _saveSession() {
+    final f = sessionFile;
+    if (f == null) return;
+    final t = current;
+    if (t == null) return;
+    final pos = _resumeAt ?? position;
+    final data = {
+      'order': [for (final x in _order) x.toJson()],
+      'original': [for (final x in _original) x.id],
+      'index': index,
+      'positionMs': pos.inMilliseconds,
+      'from': playingFrom,
+      'shuffle': shuffle,
+      'repeat': repeat.index,
+    };
+    f.writeAsString(jsonEncode(data)).ignore();
+  }
+
+  /// Turns saving on/off; [file] null = off (and forgets the saved queue).
+  void setSessionFile(File? file) {
+    _sessionTimer?.cancel();
+    sessionFile = file;
+    if (file == null) return;
+    _sessionTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (playing) _saveSession();
+    });
+  }
+
+  /// Loads the last session's queue, paused at the saved position.
+  Future<void> restoreSession() async {
+    final f = sessionFile;
+    if (f == null || !await f.exists() || current != null) return;
+    try {
+      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      final order = [for (final t in (j['order'] as List)) user.resolve(Track.fromJson((t as Map).cast()))];
+      final i = j['index'] as int? ?? 0;
+      if (order.isEmpty || i < 0 || i >= order.length) return;
+      final byId = {for (final t in order) t.id: t};
+      _order = order;
+      _original = [for (final id in (j['original'] as List? ?? const [])) ?byId['$id']];
+      if (_original.isEmpty) _original = [...order];
+      index = i;
+      playingFrom = j['from'] as String?;
+      shuffle = j['shuffle'] as bool? ?? false;
+      repeat = LoopMode.values[(j['repeat'] as int? ?? 0).clamp(0, LoopMode.values.length - 1)];
+      _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
+      position = _resumeAt!;
+      duration = order[i].duration ?? Duration.zero;
+      _needsOpen = true;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    // Cheap: only writes when the song or queue shape changed.
+    final key = '$index/${_order.length}/${current?.id}/$playing';
+    if (key != _lastSavedKey && current != null && !_needsOpen) {
+      _lastSavedKey = key;
+      _saveSession();
+    }
+  }
+
+  String? _lastSavedKey;
+
   @override
   void dispose() {
+    _sessionTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

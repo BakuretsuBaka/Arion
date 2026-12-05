@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../services/player.dart';
+import '../../services/settings.dart';
+import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
@@ -225,6 +227,8 @@ class _PlayerBarState extends State<_PlayerBar> {
     ]);
 
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+      if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
+        IconButton(tooltip: 'Lyrics', iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
       IconButton(tooltip: 'Queue', iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
       IconButton(
         tooltip: player.volume == 0 ? 'Unmute' : 'Mute',

@@ -101,7 +101,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   /// "Searching…" until it has actually answered.
   final Map<String, int> _outstanding = {};
 
-  List<OnlineSource> get _sources => context.read<List<OnlineSource>>();
+  List<OnlineSource> get _sources {
+    final settings = context.read<SettingsService>();
+    return context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id)).toList();
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -307,6 +310,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 (SearchFilter.khinsider, 'KHInsider'),
                 (SearchFilter.web, 'Lucida'),
               ])
+                if (_filterEnabled(f))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(label: Text(label), selected: _filter == f, onSelected: (_) => setState(() => _filter = f)),
@@ -318,6 +322,16 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       // Keyed by filter so each view starts at the top.
       Expanded(child: KeyedSubtree(key: ValueKey(_filter), child: _query.isEmpty ? _browse(context) : _results(context))),
     ]);
+  }
+
+  /// Source chips only for sources that are switched on.
+  bool _filterEnabled(SearchFilter f) {
+    final id = switch (f) {
+      SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
+      SearchFilter.web => 'lucida',
+      _ => f.name,
+    };
+    return id == null || context.read<SettingsService>().sourceEnabled(id);
   }
 
   // ---------- empty state ----------

@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
+import 'services/lyrics.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
@@ -71,6 +75,33 @@ Future<void> main() async {
   library.scan([...settings.libraryFolders, settings.downloadFolder]);
   if (settings.autoUpdate) updater.check();
 
+  final player = PlayerService(user, resolver)..autoSkip = settings.skipUnplayable;
+  final sessionFile = File(p.join((await getApplicationSupportDirectory()).path, 'queue.json'));
+  if (settings.resumeSession) {
+    player.setSessionFile(sessionFile);
+    await player.restoreSession();
+  }
+  final lyrics = LyricsService()..enabled = settings.lyricsEnabled;
+  var resumeWas = settings.resumeSession;
+  settings.addListener(() {
+    lyrics.enabled = settings.lyricsEnabled;
+    player.autoSkip = settings.skipUnplayable;
+    if (settings.resumeSession != resumeWas) {
+      resumeWas = settings.resumeSession;
+      player.setSessionFile(resumeWas ? sessionFile : null);
+      if (!resumeWas && sessionFile.existsSync()) sessionFile.deleteSync();
+    }
+  });
+  // Fetch lyrics in the background as each song starts, so they're ready
+  // when you open them (and saved for offline).
+  String? lyricsFor;
+  player.addListener(() {
+    final t = player.current;
+    if (t == null || t.id == lyricsFor) return;
+    lyricsFor = t.id;
+    if (settings.lyricsEnabled) lyrics.get(t);
+  });
+
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: settings),
@@ -81,7 +112,8 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: ytdlp),
       ChangeNotifierProvider.value(value: artistImages),
       ChangeNotifierProvider.value(value: updater),
-      ChangeNotifierProvider(create: (_) => PlayerService(user, resolver)),
+      ChangeNotifierProvider.value(value: player),
+      ChangeNotifierProvider.value(value: lyrics),
     ],
     child: const ArionApp(),
   ));
