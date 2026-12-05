@@ -95,8 +95,7 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
   final code = PlaylistCode.encode(pl.name, shareable,
       description: pl.description, by: context.read<SettingsService>().shareName);
   final skipped = tracks.length - shareable.length;
-  final text = '“${pl.name}” on Arion: $code';
-  await shareText(context, text, copied: skipped > 0 ? 'Playlist link copied ($skipped local songs left out)' : 'Playlist link copied');
+  await shareText(context, code, copied: skipped > 0 ? 'Playlist link copied ($skipped local songs left out)' : 'Playlist link copied');
 }
 
 /// Asks to add a shared playlist; opens it when added. Returns false if
