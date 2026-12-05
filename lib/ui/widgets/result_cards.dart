@@ -28,6 +28,8 @@ class CollectionCard extends StatelessWidget {
             artUrl: r.artUrl,
             loader: () => source.expand(r),
             isAlbum: r.collectionType == 'album',
+            pageUrl: r.pageUrl,
+            isOnlinePlaylist: r.collectionType != 'album',
             icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded,
           ),
         ),

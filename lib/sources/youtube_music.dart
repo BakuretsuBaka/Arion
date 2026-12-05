@@ -167,7 +167,7 @@ class YouTubeMusicSource extends OnlineSource {
             kind: ResultKind.collection,
             artUrl: _thumb(item['thumbnail']),
             collectionId: browseId,
-            pageUrl: 'https://music.youtube.com/browse/$browseId',
+            pageUrl: browseUrl(browseId),
           ),
     ];
   }
@@ -233,6 +233,12 @@ class YouTubeMusicSource extends OnlineSource {
   }
 
   /// The songs of a playlist (browse id `VL…`).
+  /// The page users know for a browse id: playlists ("VL…") as
+  /// music.youtube.com/playlist?list=…, albums as their browse page.
+  static String browseUrl(String id) => id.startsWith('VL')
+      ? 'https://music.youtube.com/playlist?list=${id.substring(2)}'
+      : 'https://music.youtube.com/browse/$id';
+
   Future<List<Track>> playlist(String browseId) async {
     final json = await _post('browse', {'browseId': browseId});
     final tracks = <Track>[];
@@ -280,7 +286,7 @@ class YouTubeMusicSource extends OnlineSource {
             collectionType: id.startsWith('VL') ? 'playlist' : 'album',
             artUrl: _thumb(c['thumbnailRenderer']),
             collectionId: id,
-            pageUrl: 'https://music.youtube.com/browse/$id',
+            pageUrl: browseUrl(id),
           ),
     ];
   }

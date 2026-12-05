@@ -8,7 +8,9 @@ import '../services/downloads.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
+import '../services/sharing.dart';
 import '../sources/source.dart';
+import 'playlist_page.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart';
@@ -29,7 +31,15 @@ class CollectionPage extends StatefulWidget {
     this.gradient,
     this.isLikedSongs = false,
     this.artistName,
+    this.pageUrl,
+    this.isOnlinePlaylist = false,
   });
+
+  /// The collection's page on its site; shared as is (not as an Arion link).
+  final String? pageUrl;
+
+  /// A playlist from an online source: can be saved as one of your playlists.
+  final bool isOnlinePlaylist;
 
   /// Set for an artist page: the header shows the artist's photo.
   final String? artistName;
@@ -53,6 +63,22 @@ class CollectionPage extends StatefulWidget {
 
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
+
+  /// The playlist this page was saved as (tapping again opens it).
+  Playlist? _saved;
+
+  void _saveAsPlaylist(List<Track> tracks) {
+    final user = context.read<UserLibrary>();
+    final saved = _saved;
+    if (saved != null && user.playlists.contains(saved)) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: saved)));
+      return;
+    }
+    final pl = user.createPlaylist(widget.title, tracks: tracks);
+    if (widget.subtitle.isNotEmpty) user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
+    setState(() => _saved = pl);
+    toast(context, 'Saved “${pl.name}” to your playlists');
+  }
 
   @override
   void initState() {
@@ -160,6 +186,16 @@ class _CollectionPageState extends State<CollectionPage> {
                         }
                       },
                     ),
+                  if (widget.isOnlinePlaylist && playable.isNotEmpty)
+                    IconButton(
+                      tooltip: _saved != null && user.playlists.contains(_saved)
+                          ? 'Saved to your playlists'
+                          : 'Save as your playlist',
+                      icon: _saved != null && user.playlists.contains(_saved)
+                          ? Icon(Icons.check_circle_rounded, color: scheme.primary)
+                          : const Icon(Icons.add_circle_outline_rounded),
+                      onPressed: () => _saveAsPlaylist(playable),
+                    ),
                   if (playable.isNotEmpty)
                     IconButton(
                       tooltip: 'Add to queue',
@@ -189,6 +225,13 @@ class _CollectionPageState extends State<CollectionPage> {
                         user.likeAll(downloadable); // downloads the rest
                         toast(context, 'Downloading ${downloadable.length} songs to Liked Songs');
                       },
+                    ),
+                  if (widget.pageUrl != null)
+                    IconButton(
+                      tooltip: isPhone ? 'Share' : 'Copy link',
+                      icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
+                      onPressed: () => shareText(context, widget.pageUrl!,
+                          copied: widget.isAlbum ? 'Album link copied' : 'Link copied'),
                     ),
                   if (fullAlbumRef != null)
                     TextButton.icon(
