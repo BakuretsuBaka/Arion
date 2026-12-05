@@ -14,4 +14,8 @@ void main() {
     expect(back.cover, isNull);
     expect(back.description, isNull);
   });
+  test('a saved album or playlist remembers what it was saved from', () {
+    final a = Playlist(id: 'al_1', name: 'GTA VI', created: DateTime(2026), savedFrom: 'album:gtavi|various');
+    expect(Playlist.fromJson(a.toJson()).savedFrom, 'album:gtavi|various');
+  });
 }

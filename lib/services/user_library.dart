@@ -50,6 +50,13 @@ class UserLibrary extends ChangeNotifier {
   final Map<String, Track> _tracks = {};
   final Map<String, DateTime> _liked = {};
   final List<Playlist> playlists = [];
+
+  /// Albums saved with their heart, like Spotify: in your library, but only
+  /// downloaded when you turn on their download.
+  final List<Playlist> savedAlbums = [];
+
+  /// Playlists and saved albums (both can be kept offline).
+  Iterable<Playlist> get _collections => [...playlists, ...savedAlbums];
   final Map<String, String> _downloads = {};
 
   /// Called when songs are liked (used to download them).
@@ -94,6 +101,9 @@ class UserLibrary extends ChangeNotifier {
         for (final pl in (j['playlists'] as List?) ?? const []) {
           lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
         }
+        for (final a in (j['albums'] as List?) ?? const []) {
+          lib.savedAlbums.add(Playlist.fromJson((a as Map).cast()));
+        }
         for (final t in (j['recent'] as List?) ?? const []) {
           lib._recent.add(Track.fromJson((t as Map).cast()));
         }
@@ -119,6 +129,7 @@ class UserLibrary extends ChangeNotifier {
         'tracks': {for (final e in _tracks.entries) e.key: e.value.toJson()},
         'liked': {for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch},
         'playlists': [for (final pl in playlists) pl.toJson()],
+        'albums': [for (final a in savedAlbums) a.toJson()],
         'downloads': _downloads,
         'offline': _offline.toList(),
         'recent': [for (final t in _recent) t.toJson()],
@@ -136,7 +147,7 @@ class UserLibrary extends ChangeNotifier {
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
   Map<String, dynamic> exportData() {
-    final ids = {..._liked.keys, for (final pl in playlists) ...pl.trackIds};
+    final ids = {..._liked.keys, for (final pl in _collections) ...pl.trackIds};
     return {
       'tracks': {
         for (final id in ids)
@@ -157,6 +168,10 @@ class UserLibrary extends ChangeNotifier {
               'coverExt': p.extension(c).replaceFirst('.', ''),
             },
           },
+      ],
+      'albums': [
+        for (final a in savedAlbums)
+          {...a.toJson(), 'tracks': [for (final id in a.trackIds) if (_tracks[id]?.isLocal == false) id]},
       ],
     };
   }
@@ -202,6 +217,13 @@ class UserLibrary extends ChangeNotifier {
         } catch (_) {}
       }
     }
+    for (final raw in (j['albums'] as List?) ?? const []) {
+      final a = Playlist.fromJson((raw as Map).cast());
+      if (a.savedFrom == null || savedAlbum(a.savedFrom!) != null) continue;
+      savedAlbums.add(Playlist(
+          id: a.id, name: a.name, created: a.created, savedFrom: a.savedFrom,
+          trackIds: a.trackIds.where(_tracks.containsKey).toList()));
+    }
     _changed();
     if (newlyLiked.isNotEmpty) onLiked?.call(newlyLiked);
     return (newlyLiked.length, added);
@@ -237,7 +259,7 @@ class UserLibrary extends ChangeNotifier {
 
   /// A download is kept while the song is liked or in an offline playlist.
   bool _wanted(String id) =>
-      _liked.containsKey(id) || playlists.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
+      _liked.containsKey(id) || _collections.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
 
   void _prune() {
     for (final id in _downloads.keys.toList()) {
@@ -304,9 +326,9 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
-  /// Saved online songs (liked or in a playlist), with downloads resolved.
+  /// Saved online songs (liked, in a playlist or a saved album), with downloads resolved.
   List<Track> get savedOnlineTracks => [
-        for (final id in {..._liked.keys, for (final pl in playlists) ...pl.trackIds})
+        for (final id in {..._liked.keys, for (final pl in _collections) ...pl.trackIds})
           if (_tracks[id] case final t? when !t.isLocal) resolve(t),
       ];
 
@@ -387,6 +409,34 @@ class UserLibrary extends ChangeNotifier {
     try {
       File(c).deleteSync();
     } catch (_) {}
+  }
+
+  // ---- saved albums ----
+  /// The saved album for [key] (see [albumSaveKey]), if any.
+  Playlist? savedAlbum(String key) => savedAlbums.where((a) => a.savedFrom == key).firstOrNull;
+
+  static String albumSaveKey(Track t) => 'album:${t.albumKey}';
+
+  Playlist saveAlbum(String name, List<Track> tracks) {
+    final a = Playlist(
+      id: 'al_${DateTime.now().microsecondsSinceEpoch}',
+      name: name.trim(),
+      created: DateTime.now(),
+      savedFrom: albumSaveKey(tracks.first),
+      trackIds: [for (final t in tracks) t.id],
+    );
+    tracks.forEach(_remember);
+    savedAlbums.add(a);
+    _changed();
+    return a;
+  }
+
+  /// Removes a saved album and the downloads only it kept.
+  void removeSavedAlbum(Playlist a) {
+    savedAlbums.remove(a);
+    _offline.remove(a.id);
+    _prune();
+    _changed();
   }
 
   void deletePlaylist(Playlist pl) {

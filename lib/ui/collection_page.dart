@@ -65,16 +65,58 @@ class CollectionPage extends StatefulWidget {
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
 
-  Future<void> _toggleSavedPlaylist(List<Track> tracks) async {
+  /// What the heart saves on this page: an online playlist (as one of your
+  /// playlists) or an album. Null elsewhere (Liked Songs, artists, mixes).
+  String? _saveKey(List<Track> list) =>
+      widget.playlistKey ?? (widget.isAlbum && list.isNotEmpty ? UserLibrary.albumSaveKey(list.first) : null);
+
+  Playlist? _saved(UserLibrary user, String key) =>
+      widget.playlistKey != null ? user.savedPlaylist(key) : user.savedAlbum(key);
+
+  Playlist _save(UserLibrary user, List<Track> tracks) {
+    if (widget.playlistKey == null) return user.saveAlbum(widget.title, tracks);
+    final pl = user.createPlaylist(widget.title, tracks: tracks, savedFrom: widget.playlistKey);
+    if (widget.subtitle.isNotEmpty) user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
+    return pl;
+  }
+
+  /// The heart, like Spotify: saves the album / playlist to your library
+  /// without downloading it, or removes it again.
+  Future<void> _toggleSaved(String key, List<Track> tracks) async {
     final user = context.read<UserLibrary>();
-    final saved = user.savedPlaylist(widget.playlistKey!);
-    if (saved != null) {
+    final saved = _saved(user, key);
+    if (saved == null) {
+      _save(user, tracks);
+      toast(context, widget.playlistKey != null ? 'Saved to your playlists' : 'Saved to your library');
+      return;
+    }
+    if (widget.playlistKey != null) {
       await confirmDeletePlaylist(context, saved);
       return;
     }
-    final pl = user.createPlaylist(widget.title, tracks: tracks, savedFrom: widget.playlistKey);
-    if (widget.subtitle.isNotEmpty) user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
-    toast(context, 'Saved “${pl.name}” to your playlists');
+    if (user.isOffline(saved)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Remove from your library?'),
+          content: const Text('Its downloaded songs that aren’t liked or in an offline playlist will be deleted from this device.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    user.removeSavedAlbum(saved);
+    if (mounted) toast(context, 'Removed from your library');
+  }
+
+  /// The download button: downloading also saves, like Spotify.
+  Future<void> _toggleDownload(String key, List<Track> tracks) async {
+    final user = context.read<UserLibrary>();
+    final saved = _saved(user, key) ?? _save(user, tracks);
+    await setPlaylistOffline(context, saved, !user.isOffline(saved));
   }
 
   @override
@@ -118,6 +160,8 @@ class _CollectionPageState extends State<CollectionPage> {
     final fullAlbumRef = widget.isAlbum && _future == null
         ? list.where((t) => fullAlbumLoader(context.read<List<OnlineSource>>(), t) != null).firstOrNull
         : null;
+    final saveKey = _saveKey(list);
+    final saved = saveKey == null ? null : _saved(user, saveKey);
     final totalDuration = list.fold<Duration>(Duration.zero, (a, t) => a + (t.duration ?? Duration.zero));
 
     return CustomScrollView(
@@ -168,16 +212,15 @@ class _CollectionPageState extends State<CollectionPage> {
             child: Row(children: [
               Expanded(
                 child: Wrap(spacing: 0, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (widget.playlistKey != null && playable.isNotEmpty)
-                    Builder(builder: (context) {
-                      final saved = user.savedPlaylist(widget.playlistKey!) != null;
-                      return IconButton(
-                        tooltip: saved ? 'Remove from your playlists' : 'Save to your playlists',
-                        icon: Icon(saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                            color: saved ? scheme.primary : null),
-                        onPressed: () => _toggleSavedPlaylist(playable),
-                      );
-                    })
+                  if (saveKey != null && playable.isNotEmpty)
+                    IconButton(
+                      tooltip: saved != null
+                          ? (widget.playlistKey != null ? 'Remove from your playlists' : 'Remove from your library')
+                          : (widget.playlistKey != null ? 'Save to your playlists' : 'Save to your library'),
+                      icon: Icon(saved != null ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          color: saved != null ? scheme.primary : null),
+                      onPressed: () => _toggleSaved(saveKey, playable),
+                    )
                   else if (playable.isNotEmpty && !widget.isLikedSongs)
                     IconButton(
                       tooltip: allSaved ? 'Saved to your library' : 'Save all to your library',
@@ -208,7 +251,21 @@ class _CollectionPageState extends State<CollectionPage> {
                       icon: const Icon(Icons.playlist_add_rounded),
                       onPressed: () => showAddToPlaylist(context, playable),
                     ),
-                  if (downloadable.isNotEmpty)
+                  if (saveKey != null && playable.any((t) => t.isDownloadable))
+                    Builder(builder: (context) {
+                      final on = saved != null && user.isOffline(saved);
+                      final (done, total) = saved == null ? (0, 0) : user.offlineProgress(saved);
+                      return IconButton(
+                        tooltip: on ? (done < total ? 'Downloading $done/$total' : 'Downloaded') : 'Download',
+                        icon: Icon(
+                            on
+                                ? (done < total ? Icons.downloading_rounded : Icons.download_done_rounded)
+                                : Icons.download_for_offline_outlined,
+                            color: on ? scheme.primary : null),
+                        onPressed: () => _toggleDownload(saveKey, playable),
+                      );
+                    })
+                  else if (downloadable.isNotEmpty)
                     IconButton(
                       tooltip: 'Download all',
                       icon: const Icon(Icons.download_rounded),

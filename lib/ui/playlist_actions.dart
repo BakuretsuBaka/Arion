@@ -157,7 +157,7 @@ Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) asyn
       builder: (ctx) => AlertDialog(
         title: const Text('Remove downloads?'),
         content: const Text(
-            'Songs in this playlist that aren’t liked or in another offline playlist will be deleted from this device. They stay in the playlist and can still stream.'),
+            'Its songs that aren’t liked or in another offline playlist or album will be deleted from this device. They stay here and can still stream.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
