@@ -123,7 +123,17 @@ class ArionApp extends StatelessWidget {
   const ArionApp({super.key});
 
   ThemeData _theme(Color seed, Brightness b, bool pureBlack) {
-    var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b);
+    // Fidelity keeps the picked accent itself as the main colour; the
+    // default (tonal spot) turns every pick into a soft pastel.
+    var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
+    // Material still lightens the main colour in dark mode (a pure red
+    // becomes pink), so use the exact pick, like Spotify's green — unless it
+    // would barely show against the background.
+    final lum = seed.computeLuminance();
+    final visible = b == Brightness.dark ? lum > 0.04 : lum < 0.6;
+    if (visible) {
+      scheme = scheme.copyWith(primary: seed, onPrimary: lum > 0.3 ? Colors.black : Colors.white);
+    }
     if (b == Brightness.dark && pureBlack) {
       scheme = scheme.copyWith(surface: Colors.black, surfaceContainer: const Color(0xFF0E0E0E));
     }
