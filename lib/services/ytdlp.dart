@@ -10,6 +10,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hls.dart';
+
 /// Runs yt-dlp (https://github.com/yt-dlp/yt-dlp), used for YouTube Music and
 /// SoundCloud streams and downloads.
 ///
@@ -159,7 +161,14 @@ class YtDlp extends ChangeNotifier {
     final out = await run(['-q', '--no-warnings', '--no-playlist', '-f', audioFormat, '-j', url]);
     final j = jsonDecode(out.trim().split('\n').last) as Map<String, dynamic>;
     final headers = (j['http_headers'] as Map?)?.map((k, v) => MapEntry('$k', '$v'));
-    return YtStream(j['url'] as String, headers, j['ext'] as String?);
+    final link = j['url'] as String;
+    // SoundCloud only offers HLS now, which the bundled audio-only libmpv can't open.
+    if (HlsFlattener.isHls(link, protocol: j['protocol'] as String?)) {
+      final dir = Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+      final file = await HlsFlattener(dir).flatten(link, headers: headers);
+      return YtStream(file, null, 'm4a');
+    }
+    return YtStream(link, headers, j['ext'] as String?);
   }
 
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
