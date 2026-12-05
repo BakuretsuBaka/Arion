@@ -40,8 +40,8 @@ class _ArtistPageState extends State<ArtistPage> {
   }
 
   Widget _heading(String s) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
-        child: Text(s, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+        child: Text(s, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
       );
 
   Widget _body(BuildContext context, ArtistPageData data) {

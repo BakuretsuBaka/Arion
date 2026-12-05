@@ -255,7 +255,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final scheme = Theme.of(context).colorScheme;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
         child: SearchBar(
           controller: _controller,
           focusNode: _focus,
@@ -280,7 +280,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       ),
       if (_query.isNotEmpty)
         SizedBox(
-          height: 48,
+          height: 40,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -388,9 +388,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       );
 
   Widget _heading(String s, {VoidCallback? onMore}) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
         child: Row(children: [
-          Text(s, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text(s, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const Spacer(),
           if (onMore != null) TextButton(onPressed: onMore, child: const Text('See all')),
         ]),
@@ -417,16 +417,16 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => ArtistPage(artist: topArtist.result, source: topArtist.source))),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Row(children: [
-                  ClipOval(child: Artwork(url: topArtist.result.artUrl, size: 96, radius: 0, icon: Icons.person_rounded)),
+                  ClipOval(child: Artwork(url: topArtist.result.artUrl, size: 64, radius: 0, icon: Icons.person_rounded)),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(topArtist.result.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text('Artist • ${topArtist.source.name}', style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
@@ -450,23 +450,23 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
               onTap: () => _playSong(top, _songs),
               onLongPress: () => showTrackActions(context, top),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Row(children: [
-                  Artwork(url: top.artUrl, size: 96, radius: 12),
+                  Artwork(url: top.artUrl, size: 64, radius: 4),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(top.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
                       Text('Song • ${top.artist} • ${top.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
                   LikeButton(track: top),
                   IconButton.filled(
-                    iconSize: 30,
+                    iconSize: 24,
                     onPressed: () => _playSong(top, _songs),
                     icon: const Icon(Icons.play_arrow_rounded),
                   ),

@@ -79,13 +79,13 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
       child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
         for (final shelf in shelves) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Flexible(
                 child: Text(shelf.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               ),
               const SizedBox(width: 8),
               Padding(

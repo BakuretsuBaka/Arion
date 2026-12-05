@@ -40,16 +40,17 @@ class TrackTile extends StatelessWidget {
     final tile = GestureDetector(
       onSecondaryTap: () => showTrackActions(context, track, playlist: playlist),
       child: ListTile(
-        contentPadding: const EdgeInsets.only(left: 16, right: 4),
+        contentPadding: const EdgeInsets.only(left: 16, right: 0),
+        horizontalTitleGap: 12,
         onTap: onTap,
         onLongPress: () => showTrackActions(context, track, playlist: playlist),
         leading: Stack(
           children: [
-            Artwork(bytes: track.artBytes, url: track.artUrl, size: 50, radius: 10),
+            Artwork(bytes: track.artBytes, url: track.artUrl, size: 48, radius: 4),
             if (isCurrent)
               Positioned.fill(
                 child: Container(
-                  decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                  decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(4)),
                   child: Icon(player.playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
                 ),
               ),
@@ -59,7 +60,7 @@ class TrackTile extends StatelessWidget {
           track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: isCurrent ? scheme.primary : null, fontWeight: FontWeight.w500),
+          style: TextStyle(color: isCurrent ? scheme.primary : null, fontWeight: FontWeight.w500, fontSize: 15),
         ),
         subtitle: Row(
           children: [
@@ -91,9 +92,11 @@ class TrackTile extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (showLike && track.isPlayable) LikeButton(track: track),
+                if (showLike && track.isPlayable) LikeButton(track: track, size: 20),
                 IconButton(
-                  icon: const Icon(Icons.more_vert_rounded),
+                  tooltip: 'More',
+                  iconSize: 20,
+                  icon: const Icon(Icons.more_horiz_rounded),
                   onPressed: () => showTrackActions(context, track, playlist: playlist),
                 ),
               ],

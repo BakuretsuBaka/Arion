@@ -23,7 +23,6 @@ class ForYouTab extends StatelessWidget {
     final lib = context.watch<LibraryService>();
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final user = context.watch<UserLibrary>();
     // Local songs carry their cover in memory only; take it from the library.
     final played = [for (final t in user.recent) lib.byId(t.id) ?? t];
@@ -35,8 +34,8 @@ class ForYouTab extends StatelessWidget {
     final artists = (lib.artists..shuffle(rnd)).take(10).toList();
 
     Widget heading(String s) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-          child: Text(s, style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+          child: Text(s, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         );
 
     return ListView(

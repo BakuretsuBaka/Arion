@@ -96,8 +96,48 @@ class ArionApp extends StatelessWidget {
       colorScheme: scheme,
       useMaterial3: true,
       scaffoldBackgroundColor: scheme.surface,
-      appBarTheme: AppBarTheme(backgroundColor: scheme.surface, scrolledUnderElevation: 0),
-      navigationBarTheme: NavigationBarThemeData(backgroundColor: scheme.surfaceContainer, height: 72),
+      // Denser than Material's defaults, closer to Spotify's proportions.
+      visualDensity: VisualDensity.compact,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        scrolledUnderElevation: 0,
+        toolbarHeight: 52,
+        centerTitle: false,
+        titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: scheme.onSurface),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: scheme.surfaceContainer,
+        height: 60,
+        // Spotify marks the current tab with a filled, brighter icon, no pill.
+        indicatorColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+              size: 24,
+              color: s.contains(WidgetState.selected) ? scheme.onSurface : scheme.onSurfaceVariant,
+            )),
+        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+              fontSize: 11,
+              fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400,
+              color: s.contains(WidgetState.selected) ? scheme.onSurface : scheme.onSurfaceVariant,
+            )),
+      ),
+      listTileTheme: ListTileThemeData(
+        minVerticalPadding: 6,
+        titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.onSurface),
+        subtitleTextStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+      ),
+      chipTheme: ChipThemeData(
+        labelStyle: TextStyle(fontSize: 13, color: scheme.onSurface),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        shape: const StadiumBorder(),
+        showCheckmark: false,
+      ),
+      searchBarTheme: const SearchBarThemeData(
+        constraints: BoxConstraints(minHeight: 44, maxHeight: 44),
+        textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
+        hintStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
         TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
