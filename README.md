@@ -16,6 +16,8 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 - **Liked Songs work offline** — liking a song downloads it to `Music/Arion`; unliking deletes that download (your own files are never touched). Can be turned off in Settings
 - **Opens music links** — paste a YouTube Music, SoundCloud, JioSaavn, archive.org or KHInsider link into Search; on Android Arion can open these links directly (App info → Open by default → Add link)
 - **Queue like Spotify** — songs you add play next, in the order you added them, before the rest of the album or playlist
+- **Share** — songs as a link to their site; playlists as a link that opens a small page listing the songs (the playlist is inside the link, nothing is uploaded) and that Arion can add in one tap
+- **Backup** — export Liked Songs, playlists and settings to a file and import them on another device
 - **Swipe a song to queue it**, swipe the mini player to skip, "Playing from" in the player
 - **Picks up where you left off** — the queue and position are restored on launch; on desktop the window reopens at its last size and position
 - **Settings for what matters** — theme, pure black, any accent colour (colour wheel or hex; used sparingly like Spotify's green), start tab, sources on/off, lyrics, skipping unplayable songs, cache clearing, keyboard shortcuts (desktop)
@@ -29,7 +31,7 @@ UI inspired by [Symphony](https://github.com/zyrouge/symphony).
 | **JioSaavn** (via [ODSkyler/jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | songs, albums, playlists, artists — stream, save, download (96 / 160 / 320 kbps). The API server can be changed in Settings |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | songs & albums — stream, save, download (m4a) |
 | **SoundCloud** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | tracks — stream, save, download |
-| **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download |
+| **Internet Archive** ([archive.org/details/audio](https://archive.org/details/audio)) | items as albums — stream, save, download. Sign in (Settings → Sources) for items only members can play |
 | **Musify** ([musify.club](https://musify.club)) | songs — stream, save, download (in the main search) |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | game soundtrack albums — stream, save, download (MP3) |
 | **Lucida** ([lucida.to](https://lucida.to)) | *Lucida* filter in search; opens on the site (it sits behind a browser check) |
