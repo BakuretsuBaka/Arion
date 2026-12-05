@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/sources/radio_browser.dart';
+import 'package:arion/ui/search_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -109,5 +110,19 @@ void main() {
     expect(s.startPage, 'library');
     s.startPage = 'radio';
     expect(s.startPage, 'radio');
+  });
+
+  test('searching for the song on air cleans it and fires every time', () {
+    final got = <String>[];
+    void listen() {
+      if (searchRequest.value case final q?) got.add(q);
+    }
+
+    searchRequest.addListener(listen);
+    searchFor('  Daft Punk - One More Time [radio-xyz.de] ');
+    searchFor('Daft Punk - One More Time');
+    searchFor('   ');
+    searchRequest.removeListener(listen);
+    expect(got, ['Daft Punk - One More Time', 'Daft Punk - One More Time']);
   });
 }

@@ -74,10 +74,16 @@ class _AlbumHit {
 
 /// One search box over every source — Spotify style.
 class SearchTab extends StatefulWidget {
-  const SearchTab({super.key});
+  const SearchTab({super.key, this.initialQuery});
+
+  /// Searched for as soon as the page opens.
+  final String? initialQuery;
 
   /// Bump to focus the search box (⌘/Ctrl+F).
   static final focusRequest = ValueNotifier(0);
+
+  /// Set to search for something from elsewhere (see searchFor).
+  static final queryRequest = ValueNotifier<String?>(null);
 
   @override
   State<SearchTab> createState() => _SearchTabState();
@@ -181,6 +187,22 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   void initState() {
     super.initState();
     SearchTab.focusRequest.addListener(_focusSearch);
+    SearchTab.queryRequest.addListener(_onQueryRequest);
+    final q = widget.initialQuery;
+    if (q != null) WidgetsBinding.instance.addPostFrameCallback((_) => _searchFor(q));
+  }
+
+  void _onQueryRequest() {
+    final q = SearchTab.queryRequest.value;
+    if (q != null) _searchFor(q);
+  }
+
+  /// Fills in the search box and searches everything, like typing it.
+  void _searchFor(String q) {
+    if (!mounted) return;
+    _controller.text = q;
+    setState(() => _filter = SearchFilter.all);
+    _run(q, remember: true);
   }
 
   void _focusSearch() {
@@ -191,6 +213,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   @override
   void dispose() {
     SearchTab.focusRequest.removeListener(_focusSearch);
+    SearchTab.queryRequest.removeListener(_onQueryRequest);
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();

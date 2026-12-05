@@ -14,6 +14,7 @@ import '../services/settings.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
 import 'app_pages.dart';
+import 'search_request.dart';
 import 'settings_page.dart';
 import 'tabs/discover_tab.dart';
 import 'tabs/for_you_tab.dart';
@@ -46,6 +47,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    searchRequest.addListener(_onSearchRequest);
     // Links Arion is asked to open, including the one that launched it.
     // Android: music links it's allowed to open (App info → Open by default
     // → Supported links). macOS / Windows: arion: links from the "Open in
@@ -68,6 +70,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _links?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
+    searchRequest.removeListener(_onSearchRequest);
     super.dispose();
   }
 
@@ -116,23 +119,38 @@ class _HomePageState extends State<HomePage> {
 
   void _goOnline() => _openPage('search');
 
+  /// Search for something asked for elsewhere (e.g. a radio station's song):
+  /// closes what's on top and shows Search with the query.
+  void _onSearchRequest() {
+    final q = searchRequest.value;
+    if (q == null || !mounted) return;
+    if (_bar().contains('search')) {
+      _openPage('search');
+      SearchTab.queryRequest.value = null;
+      SearchTab.queryRequest.value = q;
+    } else {
+      _openPage('search', query: q);
+    }
+  }
+
   List<String> _bar() => context
       .read<SettingsService>()
       .barPages(wide: MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint);
 
   /// Shows a page: in place when it's in the bar, else on its own screen
   /// (pages left out of the bar live in the ⋯ menu).
-  void _openPage(String id) {
+  void _openPage(String id, {String? query}) {
     if (_bar().contains(id)) {
       Navigator.of(context).popUntil((r) => r.isFirst);
       setState(() => _page = id);
       return;
     }
     final label = pageInfo[id]!.$3;
+    if (query != null) Navigator.of(context).popUntil((r) => r.isFirst);
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
         appBar: AppBar(title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
-        body: _pageBody(id),
+        body: query != null && id == 'search' ? SearchTab(initialQuery: query) : _pageBody(id),
         bottomNavigationBar: const MiniPlayer(),
       ),
     ));
