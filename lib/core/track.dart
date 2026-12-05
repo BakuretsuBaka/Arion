@@ -154,3 +154,15 @@ String formatDuration(Duration? d) {
 
 /// "1 song", "12 songs".
 String songCount(int n) => n == 1 ? '1 song' : '$n songs';
+
+/// Removes download-site watermarks that some MP3 sites put in tags, e.g.
+/// "Zillakami [mp3xa.cc]", "Song (www.site.net)", "Album - musicsite.com".
+String cleanTag(String s) {
+  const domain = r'(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|cc|ru|me|info|biz|to|io|co|tv|fm|su|ws|in|pk|xyz|site|online|club|top|pro|us|uk|de|eu)';
+  final out = s
+      .replaceAll(RegExp(r'\s*[\(\[\{]\s*' + domain + r'\s*[\)\]\}]', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s*[-–|@]\s*' + domain + r'\s*$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'^\s*' + domain + r'\s*[-–|]\s*', caseSensitive: false), '')
+      .trim();
+  return out.isEmpty ? s.trim() : out;
+}

@@ -205,9 +205,9 @@ List<_RawTrack> _scanFolders(List<String> folders) {
       int? durationMs, year, trackNumber;
       try {
         final m = readMetadata(e, getImage: true);
-        if ((m.title ?? '').trim().isNotEmpty) title = m.title!.trim();
-        if ((m.artist ?? '').trim().isNotEmpty) artist = m.artist!.trim();
-        if ((m.album ?? '').trim().isNotEmpty) album = m.album!.trim();
+        if ((m.title ?? '').trim().isNotEmpty) title = cleanTag(m.title!);
+        if ((m.artist ?? '').trim().isNotEmpty) artist = cleanTag(m.artist!);
+        if ((m.album ?? '').trim().isNotEmpty) album = cleanTag(m.album!);
         if (m.pictures.isNotEmpty) art = m.pictures.first.bytes;
         durationMs = m.duration?.inMilliseconds;
         year = m.year?.year;
