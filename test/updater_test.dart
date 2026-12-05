@@ -9,4 +9,9 @@ void main() {
     expect(UpdateService.isNewer('v0.9.9', '1.0.0'), isFalse);
     expect(UpdateService.isNewer('v2.0', '1.9.9+5'), isTrue);
   });
+
+  test('release notes lose markdown', () {
+    expect(UpdateService.plainNotes('## What\'s new\n**Full Changelog**: [compare](https://x)'),
+        "What's new\nFull Changelog: compare");
+  });
 }

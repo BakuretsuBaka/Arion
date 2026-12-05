@@ -74,7 +74,7 @@ class UpdateService extends ChangeNotifier {
           .firstOrNull;
       latest = AppRelease(
         tag.replaceFirst(RegExp(r'^v'), ''),
-        json['body'] as String? ?? '',
+        plainNotes(json['body'] as String? ?? ''),
         json['html_url'] as String? ?? 'https://github.com/$repo/releases',
         asset?['name'] as String?,
         asset?['browser_download_url'] as String?,
@@ -100,7 +100,7 @@ class UpdateService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final dir = Platform.isAndroid ? (await getExternalCacheDirectories())!.first : await getTemporaryDirectory();
+      final dir = await _workDir();
       final file = File(p.join(dir.path, rel.assetName!));
       final res = await http.Client().send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
       if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
@@ -187,8 +187,26 @@ nohup ${_q(exe)} >/dev/null 2>&1 &
     }
   }
 
+  /// A folder for the update download. The platform cache folder may not
+  /// exist yet (e.g. the app's ~/Library/Caches folder on a fresh Mac install).
+  static Future<Directory> _workDir() async {
+    final base = Platform.isAndroid
+        ? ((await getExternalCacheDirectories())?.firstOrNull ?? await getTemporaryDirectory())
+        : await getTemporaryDirectory();
+    final dir = Directory(p.join(base.path, 'arion-update'));
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// GitHub release notes are markdown; show them as plain text.
+  static String plainNotes(String md) => md
+      .replaceAll(RegExp(r'\*\*|__'), '')
+      .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+      .replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]+\)'), (m) => m[1]!)
+      .trim();
+
   static Future<void> _runDetachedScript(String body) async {
-    final script = File(p.join((await getTemporaryDirectory()).path, 'arion-update.sh'));
+    final script = File(p.join((await _workDir()).path, 'arion-update.sh'));
     await script.writeAsString('#!/bin/bash\n$body');
     await Process.run('chmod', ['+x', script.path]);
     await Process.start('/bin/bash', [script.path], mode: ProcessStartMode.detached);
