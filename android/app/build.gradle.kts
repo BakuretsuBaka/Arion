@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "io.github.bakuretsubaka.arion"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
