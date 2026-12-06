@@ -4,13 +4,14 @@ import android.os.Handler
 import android.os.Looper
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 /** Bridges Dart to yt-dlp (youtubedl-android) on the "arion/ytdlp" channel. */
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private val pool = Executors.newFixedThreadPool(4)
     private val main = Handler(Looper.getMainLooper())
 

@@ -394,6 +394,24 @@ class PlayerService extends ChangeNotifier {
     await _player.playOrPause();
   }
 
+  /// Plays / pauses (media keys, headphone buttons, notification).
+  Future<void> play() async {
+    if (current == null || playing) return;
+    return toggle();
+  }
+
+  Future<void> pause() async {
+    if (playing) await _player.pause();
+  }
+
+  bool _ducked = false;
+
+  /// Lowers the volume while another app speaks (navigation prompts).
+  Future<void> setDucked(bool ducked) async {
+    _ducked = ducked;
+    await _player.setVolume(ducked ? volume * 0.3 : volume);
+  }
+
   Future<void> seek(Duration d) async {
     if (_needsOpen) {
       // Not loaded yet (restored session): remember where to start.
@@ -407,7 +425,7 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
-    await _player.setVolume(volume);
+    await _player.setVolume(_ducked ? volume * 0.3 : volume);
     notifyListeners();
   }
 

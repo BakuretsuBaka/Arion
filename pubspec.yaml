@@ -28,6 +28,10 @@ dependencies:
   screen_retriever: ^0.2.0
   app_links: ^7.2.2
   share_plus: ^13.3.1
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  audio_service_mpris: ^1.0.0-beta.4
+  smtc_windows: ^1.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -13,6 +13,7 @@ import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/lyrics.dart';
+import 'services/media_session.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
@@ -89,6 +90,7 @@ Future<void> main() async {
   final player = PlayerService(user, resolver)
     ..autoSkip = settings.skipUnplayable
     ..onStationStarted = radio.countClick;
+  await startMediaSession(player);
   final sessionFile = File(p.join((await getApplicationSupportDirectory()).path, 'queue.json'));
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
