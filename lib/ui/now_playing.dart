@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/track.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import '../sources/musify.dart';
 import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/sleep_timer.dart';
@@ -58,12 +59,16 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           child: GestureDetector(
             onTap: t.isRadio ? null : () => openAlbumOf(context, t),
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
-            child: Artwork(
-                bytes: t.artBytes,
-                url: t.artUrl,
-                radius: 28,
-                icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                name: t.isRadio ? t.title : null),
+            child: FutureBuilder<String?>(
+              key: ValueKey(t.id),
+              future: t.origin == TrackOrigin.musify && t.artBytes == null ? MusifySource.sharperCover(t.artist, t.title) : null,
+              builder: (context, sharp) => Artwork(
+                  bytes: t.artBytes,
+                  url: sharp.data ?? t.artUrl,
+                  radius: 28,
+                  icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+                  name: t.isRadio ? t.title : null),
+            ),
           ),
         ),
       ),

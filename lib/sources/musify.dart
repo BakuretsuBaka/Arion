@@ -258,6 +258,41 @@ class MusifySource extends OnlineSource {
     return raw.startsWith('http') ? raw : '$base$raw';
   }
 
+  static final _sharp = <String, String?>{};
+
+  static String _plain(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '')
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+      .trim();
+
+  static bool _same(String a, String b) => a.isNotEmpty && b.isNotEmpty && (a == b || a.contains(b) || b.contains(a));
+
+  /// Musify's covers are only about 250 px, which looks soft on the Now
+  /// Playing screen. iTunes has the same cover large; used only when its
+  /// artist and title match, so a wrong cover never replaces the right one.
+  static Future<String?> sharperCover(String artist, String title) async {
+    final key = '${_plain(artist)}|${_plain(title)}';
+    if (_sharp.containsKey(key)) return _sharp[key];
+    try {
+      final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '5'});
+      final res = await httpClient.get(uri).timeout(const Duration(seconds: 5));
+      final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
+      final firstArtist = _plain(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first);
+      for (final r in results) {
+        if (r is! Map) continue;
+        final url = r['artworkUrl100'];
+        if (url is! String) continue;
+        if (_same(_plain('${r['artistName']}'), firstArtist) && _same(_plain('${r['trackName']}'), _plain(title))) {
+          return _sharp[key] = url.replaceFirst('100x100bb', '1000x1000bb');
+        }
+      }
+      return _sharp[key] = null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static final _covers = <String, String?>{};
 
   /// Album art from the public iTunes Search API, cached per song.
