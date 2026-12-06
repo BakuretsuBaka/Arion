@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../core/track.dart';
 import 'archive.dart';
 import 'khinsider.dart';
+import 'musify.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
 
@@ -99,6 +100,10 @@ Future<List<Track>> Function()? fullAlbumLoader(List<OnlineSource> sources, Trac
   if (t.origin == TrackOrigin.archive) {
     final item = t.albumId ?? ArchiveSource.itemOf(t);
     return item == null ? null : sources.whereType<ArchiveSource>().firstOrNull.let((s) => () => s.item(item, t.album));
+  }
+  // Musify's search rows have no album; its song page links to the release.
+  if (t.origin == TrackOrigin.musify) {
+    return sources.whereType<MusifySource>().firstOrNull.let((s) => () => s.albumOf(t));
   }
   final id = t.albumId;
   if (id == null) return null;

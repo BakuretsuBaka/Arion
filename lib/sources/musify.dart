@@ -181,6 +181,25 @@ class MusifySource extends OnlineSource {
     );
   }
 
+  /// The release link on a song's page ("/release/…"), the album it's on.
+  static ({String href, String title})? releaseOn(dom.Document doc) {
+    for (final a in doc.querySelectorAll('a[href^="/release/"]')) {
+      final href = a.attributes['href']!.split('#').first;
+      final title = a.text.trim().isNotEmpty ? a.text.trim() : (a.attributes['title'] ?? '').trim();
+      if (title.isNotEmpty) return (href: href, title: title);
+    }
+    return null;
+  }
+
+  /// The whole album a song belongs to (search results only carry the song).
+  Future<List<Track>> albumOf(Track t) async {
+    final page = t.pageUrl;
+    if (page == null) return const [];
+    final r = releaseOn(html.parse(await getText(Uri.parse(page))));
+    if (r == null) return const [];
+    return expand(OnlineResult(title: r.title, subtitle: '', kind: ResultKind.collection, collectionId: r.href));
+  }
+
   /// The songs of a release (album page).
   @override
   Future<List<Track>> expand(OnlineResult result) async {

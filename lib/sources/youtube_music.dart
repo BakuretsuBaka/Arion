@@ -267,8 +267,10 @@ class YouTubeMusicSource extends OnlineSource {
       ? 'https://music.youtube.com/playlist?list=${id.substring(2)}'
       : 'https://music.youtube.com/browse/$id';
 
-  Future<List<Track>> playlist(String browseId) async {
-    final json = await _post('browse', {'browseId': browseId});
+  Future<List<Track>> playlist(String browseId) async => _tracksOf(await _post('browse', {'browseId': browseId}));
+
+  /// The song rows of a browse page (playlist, or an artist's top songs).
+  List<Track> _tracksOf(Map<String, dynamic> json) {
     final tracks = <Track>[];
     for (final item in _items(json)) {
       final videoId = item['playlistItemData']?['videoId'] as String?;
@@ -290,6 +292,34 @@ class YouTubeMusicSource extends OnlineSource {
       ));
     }
     return tracks;
+  }
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async {
+    final json = await _post('search', {'query': query, 'params': _artistsFilter});
+    return [
+      for (final item in _items(json))
+        if (item['navigationEndpoint']?['browseEndpoint']?['browseId'] case final String browseId when browseId.startsWith('UC'))
+          OnlineResult(
+            title: _runs(item, 0).map((r) => r['text']).join(),
+            subtitle: 'Artist',
+            kind: ResultKind.artist,
+            artUrl: _thumb(item['thumbnail']),
+            collectionId: browseId,
+            pageUrl: 'https://music.youtube.com/channel/$browseId',
+          ),
+    ].take(12).toList();
+  }
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final json = await _post('browse', {'browseId': artist.collectionId});
+    final seen = <String>{};
+    return ArtistPageData(
+      _tracksOf(json).where((t) => seen.add(t.id)).toList(),
+      _cards(json).where((c) => seen.add('c:${c.collectionId}')).toList(),
+      image: _thumb(json['header']) ?? artist.artUrl,
+    );
   }
 
   @override

@@ -168,15 +168,21 @@ void openAlbumOf(BuildContext context, Track t) {
   );
 }
 
-/// Opens the (first) artist of [t]: the online artist page when a source has
-/// that exact artist, otherwise their songs in your library.
+/// Opens the (first) artist of [t]: their page on the platform the song is
+/// from when it has one, else on another source with that exact artist,
+/// otherwise their songs in your library.
 Future<void> openArtistOf(BuildContext context, Track t) async {
   final name = t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
   String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-  for (final s in sources.where((s) => s.streamable)) {
+  // The platform the song comes from first, then the others.
+  final ordered = [
+    ...sources.where((s) => s.streamable && s.id == t.origin.name),
+    ...sources.where((s) => s.streamable && s.id != t.origin.name),
+  ];
+  for (final s in ordered) {
     try {
       final hits = await s.searchArtists(name);
       final hit = hits.where((a) => norm(a.title) == norm(name)).firstOrNull;

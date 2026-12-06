@@ -196,8 +196,8 @@ class YtDlp extends ChangeNotifier {
   }
 
   /// Runs a flat search such as `scsearch20:query` and returns the entries.
-  Future<List<Map<String, dynamic>>> flatSearch(String query) async {
-    final out = await run(['-q', '--no-warnings', '--flat-playlist', '-J', query]);
+  Future<List<Map<String, dynamic>>> flatSearch(String query, {int? limit}) async {
+    final out = await run(['-q', '--no-warnings', '--flat-playlist', if (limit != null) ...['--playlist-end', '$limit'], '-J', query]);
     final j = jsonDecode(out) as Map<String, dynamic>;
     return [for (final e in (j['entries'] as List? ?? const [])) e as Map<String, dynamic>];
   }
