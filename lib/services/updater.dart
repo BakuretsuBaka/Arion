@@ -198,9 +198,9 @@ nohup ${_q(exe)} >/dev/null 2>&1 &
   /// A folder for the update download. The platform cache folder may not
   /// exist yet (e.g. the app's ~/Library/Caches folder on a fresh Mac install).
   static Future<Directory> _workDir() async {
-    final base = Platform.isAndroid
-        ? ((await getExternalCacheDirectories())?.firstOrNull ?? await getTemporaryDirectory())
-        : await getTemporaryDirectory();
+    // Android: the app's own cache. A file outside the app's own folders makes
+    // Android 11+ ask for "all files access", which many phones can't grant.
+    final base = await getTemporaryDirectory();
     final dir = Directory(p.join(base.path, 'arion-update'));
     await dir.create(recursive: true);
     return dir;
