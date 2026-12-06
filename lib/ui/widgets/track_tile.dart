@@ -66,7 +66,8 @@ class TrackTile extends StatelessWidget {
                 url: track.artUrl,
                 size: 48,
                 radius: 4,
-                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded),
+                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+                name: track.isRadio ? track.title : null),
             if (isCurrent)
               Positioned.fill(
                 child: Container(

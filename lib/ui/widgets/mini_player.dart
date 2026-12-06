@@ -84,7 +84,8 @@ class _PhoneMiniPlayer extends StatelessWidget {
                           url: t.artUrl,
                           size: 42,
                           radius: 6,
-                          icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded)),
+                          icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+                name: t.isRadio ? t.title : null)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: AnimatedSwitcher(
@@ -166,7 +167,8 @@ class _PlayerBarState extends State<_PlayerBar> {
                   url: t.artUrl,
                   size: 56,
                   radius: 6,
-                  icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded)),
+                  icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+                name: t.isRadio ? t.title : null)),
         ),
       ),
       const SizedBox(width: 12),

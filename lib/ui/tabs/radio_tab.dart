@@ -266,7 +266,7 @@ class StationTile extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 4),
         leading: Stack(children: [
-          Artwork(url: t.artUrl, size: 48, radius: 6, icon: Icons.radio_rounded),
+          Artwork(url: t.artUrl, size: 48, radius: 6, icon: Icons.radio_rounded, name: t.title),
           if (current)
             Positioned.fill(
               child: Container(
@@ -300,7 +300,7 @@ class _StationRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final list = List<Track>.of(stations);
     return SizedBox(
-      height: 178,
+      height: 200,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -318,7 +318,7 @@ class _StationRow extends StatelessWidget {
               child: SizedBox(
                 width: 140,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Artwork(url: t.artUrl, size: 140, radius: 8, icon: Icons.radio_rounded),
+                  Artwork(url: t.artUrl, size: 140, radius: 8, icon: Icons.radio_rounded, name: t.title),
                   const SizedBox(height: 8),
                   Text(t.title,
                       maxLines: 2,

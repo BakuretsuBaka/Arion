@@ -4,6 +4,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/sources/radio_browser.dart';
 import 'package:arion/ui/search_request.dart';
+import 'package:arion/ui/widgets/artwork.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -124,5 +125,13 @@ void main() {
     searchFor('   ');
     searchRequest.removeListener(listen);
     expect(got, ['Daft Punk - One More Time', 'Daft Punk - One More Time']);
+  });
+
+  test('stations without a logo get a name tile', () {
+    expect(NameTile.initials('Best Of Rock.FM Alternative Rock'), 'BO');
+    expect(NameTile.initials('RADIO BOB - Power Metal'), 'RB');
+    expect(NameTile.initials('1LIVE'), '1');
+    // Same name, same colour.
+    expect(NameTile.colorFor('SWR3'), NameTile.colorFor('swr3'));
   });
 }
