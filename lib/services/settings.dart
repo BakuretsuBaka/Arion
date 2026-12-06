@@ -90,8 +90,29 @@ class SettingsService extends ChangeNotifier {
   List<String> barPages({required bool wide}) {
     final stored = _prefs.getStringList(wide ? 'barPagesDesktop' : 'barPagesPhone');
     final shown = (stored ?? (wide ? pages : _phoneBar)).toSet();
-    final list = [for (final p in pages) if (shown.contains(p)) p];
+    final list = [for (final p in pageOrder) if (shown.contains(p)) p];
     return list.isEmpty ? const ['home'] : list;
+  }
+
+  /// All pages in the order you arranged them (Settings → Appearance).
+  /// Pages missing from the saved order (added by an update) go at the end.
+  List<String> get pageOrder {
+    final saved = [
+      for (final p in _prefs.getStringList('pageOrder') ?? const <String>[])
+        if (pages.contains(p)) p,
+    ];
+    final order = saved.toSet().toList();
+    return [...order, for (final p in pages) if (!order.contains(p)) p];
+  }
+
+  /// Moves a page from [from] to [to] (indexes as in [pageOrder], and [to]
+  /// as ReorderableListView gives it).
+  void movePage(int from, int to) {
+    final list = pageOrder;
+    if (from < 0 || from >= list.length) return;
+    if (to > from) to--;
+    list.insert(to.clamp(0, list.length - 1), list.removeAt(from));
+    _set(() => _prefs.setStringList('pageOrder', list));
   }
 
   /// Shows or hides a page in the bar; at least one page stays.
@@ -99,7 +120,7 @@ class SettingsService extends ChangeNotifier {
     final set = barPages(wide: wide).toSet();
     shown ? set.add(page) : set.remove(page);
     if (set.isEmpty) return;
-    _set(() => _prefs.setStringList(wide ? 'barPagesDesktop' : 'barPagesPhone', [for (final p in pages) if (set.contains(p)) p]));
+    _set(() => _prefs.setStringList(wide ? 'barPagesDesktop' : 'barPagesPhone', [for (final p in pageOrder) if (set.contains(p)) p]));
   }
 
   /// Fetch and show lyrics (LRCLIB).
@@ -142,7 +163,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'accent', 'autoUpdate', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
-    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'radioCountry', 'themeMode',
+    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {

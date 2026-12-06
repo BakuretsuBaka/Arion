@@ -98,16 +98,39 @@ class SettingsPage extends StatelessWidget {
               title: Text(wide ? 'In the sidebar' : 'In the bottom bar'),
               subtitle: const Text('The other pages are in the ⋯ menu at the top right'),
             ),
-            for (final id in SettingsService.pages)
-              CheckboxListTile(
-                contentPadding: const EdgeInsets.only(left: 72, right: 16),
-                dense: true,
-                secondary: Icon(pageInfo[id]!.$1, size: 20),
-                title: Text(pageInfo[id]!.$3),
-                value: bar.contains(id),
-                // At least one page stays in the bar.
-                onChanged: bar.length == 1 && bar.contains(id) ? null : (v) => s.setInBar(id, v ?? false, wide: wide),
-              ),
+            // Drag a page by its handle to change the order.
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              onReorder: s.movePage,
+              children: [
+                for (final (i, id) in s.pageOrder.indexed)
+                  ListTile(
+                    key: ValueKey(id),
+                    dense: true,
+                    contentPadding: const EdgeInsets.only(left: 48, right: 16),
+                    leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                      ReorderableDragStartListener(
+                        index: i,
+                        child: const MouseRegion(
+                          cursor: SystemMouseCursors.grab,
+                          child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, size: 20)),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(pageInfo[id]!.$1, size: 20),
+                    ]),
+                    title: Text(pageInfo[id]!.$3),
+                    trailing: Checkbox(
+                      value: bar.contains(id),
+                      // At least one page stays in the bar.
+                      onChanged: bar.length == 1 && bar.contains(id) ? null : (v) => s.setInBar(id, v ?? false, wide: wide),
+                    ),
+                    onTap: bar.length == 1 && bar.contains(id) ? null : () => s.setInBar(id, !bar.contains(id), wide: wide),
+                  ),
+              ],
+            ),
           ]);
         }),
 

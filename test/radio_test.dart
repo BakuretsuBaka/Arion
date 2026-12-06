@@ -134,4 +134,23 @@ void main() {
     // Same name, same colour.
     expect(NameTile.colorFor('SWR3'), NameTile.colorFor('swr3'));
   });
+
+  test('the order of the pages can be changed and is used by the bar', () async {
+    SharedPreferences.setMockInitialValues({});
+    final s = SettingsService(await SharedPreferences.getInstance());
+    expect(s.pageOrder, SettingsService.pages);
+    s.movePage(4, 0); // Your Library to the top
+    expect(s.pageOrder, ['library', 'home', 'discover', 'search', 'radio']);
+    expect(s.barPages(wide: false), ['library', 'home', 'discover', 'search']);
+    s.movePage(0, 3); // dropped after the item at index 2, like ReorderableListView reports
+    expect(s.pageOrder, ['home', 'discover', 'library', 'search', 'radio']);
+    s.setInBar('radio', true, wide: false);
+    expect(s.barPages(wide: false), ['home', 'discover', 'library', 'search', 'radio']);
+  });
+
+  test('an old or partial saved order still lists every page once', () async {
+    SharedPreferences.setMockInitialValues({'pageOrder': ['search', 'bogus', 'search', 'home']});
+    final s = SettingsService(await SharedPreferences.getInstance());
+    expect(s.pageOrder, ['search', 'home', 'discover', 'radio', 'library']);
+  });
 }

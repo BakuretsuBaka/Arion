@@ -183,7 +183,7 @@ class _HomePageState extends State<HomePage> {
         });
       }
     }
-    final menuPages = [for (final p in SettingsService.pages) if (!bar.contains(p)) p];
+    final menuPages = [for (final p in settings.pageOrder) if (!bar.contains(p)) p];
 
     final body = IndexedStack(key: _bodyKey, index: bar.indexOf(page), children: [
       for (final id in bar) KeyedSubtree(key: ValueKey(id), child: _pageBody(id)),
