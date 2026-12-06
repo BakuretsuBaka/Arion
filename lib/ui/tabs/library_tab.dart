@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart' show songCount;
 
+import '../../services/file_sync.dart';
 import '../../services/jam.dart';
 import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../jam_page.dart';
+import '../sync_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_import_page.dart';
 import '../playlist_page.dart';
@@ -199,6 +201,18 @@ class _Playlists extends StatelessWidget {
           JamRole.off => tr('Listen together with people nearby'),
         }),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage())),
+      ),
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+          child: const Icon(Icons.sync_alt_rounded),
+        ),
+        title: Text(tr('Sync music')),
+        subtitle: Text(context.watch<FileSyncService>().sharing ? tr('Sharing your music') : tr('Copy songs between your devices over Wi-Fi')),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage())),
       ),
       if (user.likedIds.isEmpty && user.playlists.isEmpty)
         Padding(

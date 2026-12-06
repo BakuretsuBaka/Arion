@@ -1,0 +1,116 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:arion/services/file_sync.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+Uint8List bytes(int n, int seed) {
+  final r = Random(seed);
+  return Uint8List.fromList([for (var i = 0; i < n; i++) r.nextInt(256)]);
+}
+
+void main() {
+  late Directory tmp;
+  late String music, other, dest;
+  late FileSyncServer server;
+  late FileSyncClient client;
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('arion_sync');
+    music = p.join(tmp.path, 'Music');
+    other = p.join(tmp.path, 'x', 'Music'); // same folder name on purpose
+    dest = p.join(tmp.path, 'dest');
+    await Directory(p.join(music, 'Band', 'Album')).create(recursive: true);
+    await Directory(other).create(recursive: true);
+    File(p.join(music, 'Band', 'Album', '01 One.mp3')).writeAsBytesSync(bytes(300000, 1));
+    File(p.join(music, 'two.flac')).writeAsBytesSync(bytes(5000, 2));
+    File(p.join(music, 'notes.txt')).writeAsStringSync('not music');
+    File(p.join(other, 'three.m4a')).writeAsBytesSync(bytes(1234, 3));
+    server = FileSyncServer([music, other, p.join(tmp.path, 'missing')], bindAddress: InternetAddress.loopbackIPv4);
+    await server.start();
+    client = FileSyncClient('127.0.0.1', server.port, server.token);
+  });
+
+  tearDown(() async {
+    client.close();
+    await server.stop();
+    await tmp.delete(recursive: true);
+  });
+
+  test('shares only audio files, with unique folder names', () async {
+    final m = await client.manifest();
+    expect(m.map((e) => e.path).toSet(), {'Music/Band/Album/01 One.mp3', 'Music/two.flac', 'Music (2)/three.m4a'});
+    expect(m.map((e) => e.folder).toSet(), {'Music', 'Music (2)'});
+  });
+
+  test('gets what is missing, skips what is there, keeps dates', () async {
+    final m = await client.manifest();
+    await Directory(p.join(dest, 'Music')).create(recursive: true);
+    File(p.join(dest, 'Music', 'two.flac')).writeAsBytesSync(bytes(5000, 2)); // already here
+    final todo = [for (final e in m) if (!FileSyncClient.has(dest, e)) e];
+    expect(todo.length, 2);
+    final job = SyncJob(client, dest, todo);
+    await job.run();
+    expect((job.doneFiles, job.failed, job.error), (2, 0, null));
+    expect(job.doneBytes, 300000 + 1234);
+    expect(File(p.join(dest, 'Music', 'Band', 'Album', '01 One.mp3')).readAsBytesSync(), bytes(300000, 1));
+    expect(File(p.join(dest, 'Music (2)', 'three.m4a')).readAsBytesSync(), bytes(1234, 3));
+    final src = File(p.join(music, 'Band', 'Album', '01 One.mp3')).lastModifiedSync();
+    expect(File(p.join(dest, 'Music', 'Band', 'Album', '01 One.mp3')).lastModifiedSync().difference(src).inSeconds.abs(), lessThan(2));
+    expect(Directory(dest).listSync(recursive: true).where((e) => e.path.endsWith('.part')), isEmpty);
+    // A second run has nothing left.
+    expect([for (final e in m) if (!FileSyncClient.has(dest, e)) e], isEmpty);
+  });
+
+  test('continues a half-finished file', () async {
+    final m = await client.manifest();
+    final e = m.firstWhere((e) => e.path.endsWith('01 One.mp3'));
+    final target = FileSyncClient.destination(dest, e);
+    await Directory(p.dirname(target)).create(recursive: true);
+    File('$target.part').writeAsBytesSync(bytes(300000, 1).sublist(0, 120000));
+    final job = SyncJob(client, dest, [e]);
+    await job.run();
+    expect(job.failed, 0);
+    expect(job.doneBytes, 180000); // only the rest was sent
+    expect(File(target).readAsBytesSync(), bytes(300000, 1));
+  });
+
+  test('refuses a wrong secret and a wrong code', () async {
+    final bad = FileSyncClient('127.0.0.1', server.port, (server.token + 1) & 0xFFFF);
+    await expectLater(bad.manifest(), throwsA(isA<SyncException>()));
+    bad.close();
+    expect(FileSyncClient.fromCode('nope'), isNull);
+  });
+
+  test('paths from another device are checked', () {
+    for (final ok in ['Music/a.mp3', 'Music/Band/Album/01 One.flac', 'Music (2)/x.m4a']) {
+      expect(FileSyncClient.safePath(ok), ok);
+    }
+    for (final bad in [
+      '../a.mp3', 'Music/../../a.mp3', '/etc/a.mp3', 'C:/a.mp3', 'C:\\a.mp3', 'Music\\a.mp3', 'a.mp3', 'Music//a.mp3',
+      'Music/a.txt', 'Music/.', '', 'Music/a.mp3\u0000'
+    ]) {
+      expect(FileSyncClient.safePath(bad), isNull, reason: bad);
+    }
+    expect(FileSyncClient.safePath(5), isNull);
+  });
+
+  test('only files from the list can be asked for', () async {
+    final h = HttpClient();
+    Future<int> status(String path) async {
+      final r = await (await h.getUrl(Uri.parse('http://127.0.0.1:${server.port}$path'))).close();
+      await r.drain<void>();
+      return r.statusCode;
+    }
+
+    final k = '?k=${server.token}';
+    expect(await status('/file/0$k'), 200);
+    expect(await status('/file/99$k'), 404);
+    expect(await status('/file/..%2F..%2Fetc%2Fpasswd$k'), 404);
+    expect(await status('/file/0'), 403);
+    expect(await status('/etc/passwd$k'), 404);
+    h.close(force: true);
+  });
+}

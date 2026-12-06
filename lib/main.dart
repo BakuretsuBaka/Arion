@@ -15,6 +15,7 @@ import 'services/library.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
+import 'services/file_sync.dart';
 import 'services/jam.dart';
 import 'services/media_session.dart';
 import 'ui/mini_window.dart';
@@ -133,6 +134,7 @@ Future<void> main() async {
 
   final onlineSources = <OnlineSource>[saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()];
   final jam = JamService(player, onlineSources);
+  final fileSync = FileSyncService();
 
   runApp(MultiProvider(
     providers: [
@@ -142,6 +144,7 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: library),
       Provider<List<OnlineSource>>.value(value: onlineSources),
       ChangeNotifierProvider.value(value: jam),
+      ChangeNotifierProvider.value(value: fileSync),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: ytdlp),
       ChangeNotifierProvider.value(value: artistImages),
