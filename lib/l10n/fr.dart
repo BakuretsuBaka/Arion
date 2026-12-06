@@ -2,6 +2,7 @@
 const Map<String, String> fr = {
   '+ {0} more': '+ {0} de plus',
   '1 hour': '1 heure',
+  'A file called “liked songs” (like Exportify’s liked_songs.csv) goes to your Liked Songs. Any other file becomes a playlist.': 'Un fichier nommé « liked songs » (comme liked_songs.csv d’Exportify) va dans tes titres likés. Tout autre fichier devient une playlist.',
   'About': 'À propos',
   'Accent colour': 'Couleur d’accent',
   'Acoustic': 'Acoustique',
@@ -348,6 +349,7 @@ const Map<String, String> fr = {
   'Your stations': 'Vos stations',
   'archive.org account': 'Compte archive.org',
   'used by Arion': 'utilisé par Arion',
+  '{0} new songs in Liked Songs · {1} of {2} songs found': '{0} nouveaux titres likés · {1} titres sur {2} trouvés',
   '{0} of {1} songs found': '{0} titres sur {1} trouvés',
   '“{0}” by {1} is already in Liked Songs': '« {0} » de {1} est déjà dans les titres likés',
   '“{0}” plays next': '« {0} » sera lu ensuite',

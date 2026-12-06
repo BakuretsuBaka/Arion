@@ -387,17 +387,26 @@ class UserLibrary extends ChangeNotifier {
 
   void toggleLike(Track t) => isLiked(t) ? unlike(t) : like(t);
 
-  void likeAll(Iterable<Track> tracks) {
+  /// Likes songs. [at] gives the date a song was saved elsewhere, so an
+  /// imported library keeps its order. [download] false skips the automatic
+  /// offline copies (an import of thousands of songs shouldn't start thousands
+  /// of downloads). Returns how many were new.
+  int likeAll(Iterable<Track> tracks, {Map<String, DateTime>? at, bool download = true}) {
     final added = <Track>[];
+    final now = DateTime.now();
+    var i = 0;
     for (final t in tracks) {
       _remember(t);
       if (!_liked.containsKey(t.id)) {
-        _liked[t.id] = DateTime.now();
+        // Without a date: keep the given order, first = most recent.
+        _liked[t.id] = at?[t.id] ?? now.subtract(Duration(microseconds: i));
         added.add(t);
       }
+      i++;
     }
     _changed();
-    if (added.isNotEmpty) onLiked?.call(added);
+    if (download && added.isNotEmpty) onLiked?.call(added);
+    return added.length;
   }
 
   void unlikeAll(Iterable<Track> tracks) {

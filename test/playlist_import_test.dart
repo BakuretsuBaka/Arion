@@ -2,6 +2,7 @@ import 'package:arion/services/playlist_import.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  likedSongsTests();
   test('knows which links it can import', () {
     expect(PlaylistImport.isImportLink('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc'), isTrue);
     expect(PlaylistImport.isImportLink('https://open.spotify.com/intl-de/album/4aawyAB9vmqN3uQ7FjRGTy'), isTrue);
@@ -29,5 +30,20 @@ void main() {
 
   test('a file without title and artist columns is refused', () {
     expect(() => PlaylistImport.fromFile('a,b\n1,2\n'), throwsA(isA<ImportException>()));
+  });
+}
+
+void likedSongsTests() {
+  test('saved-songs files go to Liked Songs, playlists stay playlists', () {
+    for (final n in ['liked songs', 'Liked Songs', 'liked_songs', 'YourLibrary', 'Saved tracks', 'Lieblingssongs']) {
+      expect(PlaylistImport.looksLikeLikedSongs(n), isTrue, reason: n);
+    }
+    for (final n in ['anabolic', 'My liked playlist', 'Road trip', 'liked songs 2020 mix', 'Imported playlist']) {
+      expect(PlaylistImport.looksLikeLikedSongs(n), isFalse, reason: n);
+    }
+    final l = PlaylistImport.fromFile('Track Name,Artist Name(s),Added At\nA,B,2020-01-02T03:04:05Z\n', name: 'liked songs');
+    expect(l.liked, isTrue);
+    expect(l.songs.single.addedAt, DateTime.utc(2020, 1, 2, 3, 4, 5));
+    expect(PlaylistImport.fromFile('Track Name,Artist Name(s)\nA,B\n', name: 'anabolic').liked, isFalse);
   });
 }

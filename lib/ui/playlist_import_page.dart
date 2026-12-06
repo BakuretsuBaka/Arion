@@ -32,6 +32,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   List<ImportedSong> _missing = const [];
   int _found = 0;
 
+  /// Set when the file was the user's saved songs: how many are new in Liked Songs.
+  int? _likedAdded;
+
   @override
   void initState() {
     super.initState();
@@ -103,13 +106,28 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         for (var i = 0; i < tracks.length; i++)
           if (tracks[i] == null) list.songs[i],
       ];
-      final pl = found.isEmpty ? null : user.createPlaylist(list.name, tracks: found);
+      Playlist? pl;
+      int? likedAdded;
+      if (found.isNotEmpty) {
+        if (list.liked) {
+          // Keep the dates the songs were saved on, so the order matches.
+          final byTrack = <String, DateTime>{};
+          for (var i = 0; i < tracks.length; i++) {
+            final t = tracks[i], d = list.songs[i].addedAt;
+            if (t != null && d != null) byTrack.putIfAbsent(t.id, () => d);
+          }
+          likedAdded = user.likeAll(found, at: byTrack, download: false);
+        } else {
+          pl = user.createPlaylist(list.name, tracks: found);
+        }
+      }
       setState(() {
+        _likedAdded = likedAdded;
         _result = pl;
         _found = found.length;
         _missing = missing;
         _stage = 'done';
-        if (pl == null) _error = tr('None of the songs could be found.');
+        if (pl == null && likedAdded == null) _error = tr('None of the songs could be found.');
       });
     } catch (e) {
       if (!mounted) return;
@@ -152,6 +170,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
             style: TextStyle(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 12),
         OutlinedButton.icon(onPressed: _fromFile, icon: const Icon(Icons.upload_file_rounded), label: Text(tr('Choose a file'))),
+        const SizedBox(height: 8),
+        Text(tr('A file called “liked songs” (like Exportify’s liked_songs.csv) goes to your Liked Songs. Any other file becomes a playlist.'),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
         const SizedBox(height: 24),
         Text(tr('Arion looks up each song in YouTube Music, JioSaavn, Musify and SoundCloud. Some songs may not be found, or a different version may match.'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
@@ -167,7 +188,18 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       ];
 
   List<Widget> _summary(ColorScheme scheme) => [
-        if (_result != null) ...[
+        if (_likedAdded != null) ...[
+          Text(tr('Added to Liked Songs'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(tr('{0} new songs in Liked Songs · {1} of {2} songs found', [_likedAdded, _found, _found + _missing.length]),
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.check_rounded),
+            label: Text(tr('Done')),
+          ),
+        ] else if (_result != null) ...[
           Text(tr('Created “{0}”', [_result!.name]), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(tr('{0} of {1} songs found', [_found, _found + _missing.length]), style: TextStyle(color: scheme.onSurfaceVariant)),

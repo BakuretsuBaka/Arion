@@ -6,17 +6,24 @@ import '../sources/source.dart';
 import 'song_match.dart';
 
 class ImportedSong {
-  const ImportedSong(this.title, this.artist);
+  const ImportedSong(this.title, this.artist, {this.addedAt});
   final String title;
   final String artist;
+
+  /// When it was saved in the old service ("Added At" in Exportify files).
+  final DateTime? addedAt;
   @override
   String toString() => '$artist - $title';
 }
 
 class ImportedList {
-  const ImportedList(this.name, this.songs);
+  const ImportedList(this.name, this.songs, {this.liked = false});
   final String name;
   final List<ImportedSong> songs;
+
+  /// The file is the user's saved songs ("Liked Songs"), not a playlist: they
+  /// go to Liked Songs instead of a new playlist.
+  final bool liked;
 }
 
 class ImportException implements Exception {
@@ -153,7 +160,15 @@ class PlaylistImport {
     if (songs.isEmpty) {
       throw const ImportException('Found no songs in that file. It needs a title and an artist column.');
     }
-    return ImportedList(name, songs);
+    return ImportedList(name, songs, liked: looksLikeLikedSongs(name));
+  }
+
+  /// Names of files that hold someone's saved songs: Exportify's
+  /// "liked_songs.csv", Spotify's "YourLibrary.json", "Saved tracks" …
+  static bool looksLikeLikedSongs(String name) {
+    final n = name.toLowerCase().replaceAll(RegExp(r'[_\-.]+'), ' ').replaceFirst(RegExp(r'\s+(csv|json)$'), '').trim();
+    return RegExp(r'^(liked|saved|favou?rite|lieblings)[a-z ]*$|^your ?library$|^spotify ?(liked|saved)').hasMatch(n) &&
+        !RegExp(r'playlist').hasMatch(n);
   }
 
   static List<ImportedSong> _fromJson(String text) {
@@ -189,11 +204,14 @@ class PlaylistImport {
     }
 
     final ti = col(['track name', 'title', 'track', 'song', 'song name', 'name', 'track title']);
+    final di = col(['added at', 'added', 'date added']);
     final ai = col(['artist name(s)', 'artist name', 'artist', 'artists', 'artist(s)', 'album artist name(s)', 'album artist']);
     if (ti < 0 || ai < 0) return const [];
     return [
       for (final r in rows.skip(1))
-        if (r.length > ti && r.length > ai && r[ti].trim().isNotEmpty) ImportedSong(r[ti].trim(), r[ai].trim().replaceAll(';', ', ')),
+        if (r.length > ti && r.length > ai && r[ti].trim().isNotEmpty)
+          ImportedSong(r[ti].trim(), r[ai].trim().replaceAll(';', ', '),
+              addedAt: di >= 0 && r.length > di ? DateTime.tryParse(r[di].trim()) : null),
     ];
   }
 
