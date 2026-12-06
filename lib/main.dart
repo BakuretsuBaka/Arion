@@ -98,7 +98,14 @@ Future<void> main() async {
   }
   final lyrics = LyricsService()..enabled = settings.lyricsEnabled;
   var resumeWas = settings.resumeSession;
+  void applyAudio() {
+    player.fadeSeconds = settings.fadeSeconds;
+    player.setAudioEffects(normalize: settings.normalizeVolume, eq: settings.eqOn ? settings.eqGains : null);
+  }
+
+  applyAudio();
   settings.addListener(() {
+    applyAudio();
     lyrics.enabled = settings.lyricsEnabled;
     player.autoSkip = settings.skipUnplayable;
     if (settings.resumeSession != resumeWas) {

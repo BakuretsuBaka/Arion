@@ -1,0 +1,77 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/settings.dart';
+
+const _bands = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
+
+const _presets = <String, List<int>>{
+  'Flat': [0, 0, 0, 0, 0],
+  'Bass boost': [6, 4, 0, 0, 0],
+  'Treble boost': [0, 0, 0, 3, 6],
+  'Vocal': [-2, 0, 4, 3, 0],
+  'Rock': [4, 2, -2, 2, 4],
+  'Electronic': [5, 2, 0, 2, 5],
+  'Acoustic': [3, 1, 1, 2, 2],
+};
+
+class EqualizerPage extends StatelessWidget {
+  const EqualizerPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<SettingsService>();
+    final gains = s.eqGains;
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Equalizer')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        SwitchListTile(title: const Text('Equalizer'), value: s.eqOn, onChanged: (v) => s.eqOn = v),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in _presets.entries)
+            ChoiceChip(
+              label: Text(e.key),
+              selected: gains.join(',') == e.value.join(','),
+              onSelected: (_) {
+                s.eqGains = e.value;
+                s.eqOn = e.key != 'Flat';
+              },
+            ),
+        ]),
+        const SizedBox(height: 24),
+        Opacity(
+          opacity: s.eqOn ? 1 : 0.5,
+          child: SizedBox(
+            height: 260,
+            child: Row(children: [
+              for (var i = 0; i < 5; i++)
+                Expanded(
+                  child: Column(children: [
+                    Text('${gains[i] > 0 ? '+' : ''}${gains[i]} dB', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                    Expanded(
+                      child: RotatedBox(
+                        quarterTurns: 3,
+                        child: Slider(
+                          min: -12,
+                          max: 12,
+                          divisions: 24,
+                          value: gains[i].toDouble(),
+                          onChanged: (v) {
+                            final g = [...gains]..[i] = v.round();
+                            s.eqGains = g;
+                            s.eqOn = true;
+                          },
+                        ),
+                      ),
+                    ),
+                    Text(_bands[i], style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}

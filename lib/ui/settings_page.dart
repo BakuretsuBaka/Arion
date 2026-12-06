@@ -19,6 +19,7 @@ import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'app_pages.dart';
 import 'playlist_actions.dart' show setLikedDownloads;
+import 'equalizer_page.dart';
 import 'update_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
@@ -141,6 +142,35 @@ class SettingsPage extends StatelessWidget {
           subtitle: const Text('Reopen with your last queue, paused at the same spot'),
           value: s.resumeSession,
           onChanged: (v) => s.resumeSession = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.graphic_eq_rounded),
+          title: const Text('Normalize volume'),
+          subtitle: const Text('Keeps loud and quiet songs at a similar level'),
+          value: s.normalizeVolume,
+          onChanged: (v) => s.normalizeVolume = v,
+        ),
+        ListTile(
+          leading: const Icon(Icons.blur_linear_rounded),
+          title: const Text('Fade between songs'),
+          subtitle: Text(s.fadeSeconds == 0 ? 'Off' : '${s.fadeSeconds} seconds'),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Slider(
+            value: s.fadeSeconds.toDouble(),
+            max: 12,
+            divisions: 12,
+            label: s.fadeSeconds == 0 ? 'Off' : '${s.fadeSeconds} s',
+            onChanged: (v) => s.fadeSeconds = v.round(),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.equalizer_rounded),
+          title: const Text('Equalizer'),
+          subtitle: Text(s.eqOn ? 'On' : 'Off'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EqualizerPage())),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.skip_next_rounded),

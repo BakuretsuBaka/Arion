@@ -112,7 +112,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             LikeButton(track: t, size: 28),
-            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t)),
+            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
           ],
         ),
         const SizedBox(height: 20),

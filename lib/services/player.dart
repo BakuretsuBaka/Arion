@@ -29,6 +29,7 @@ class PlayerService extends ChangeNotifier {
       }),
       _player.stream.position.listen((v) {
         position = v;
+        _updateFade();
         notifyListeners();
       }),
       _player.stream.duration.listen((v) {
@@ -430,11 +431,60 @@ class PlayerService extends ChangeNotifier {
   }
 
   bool _ducked = false;
+  double _fade = 1;
+  String _af = '';
+  int fadeSeconds = 0;
+  double speed = 1;
+
+  Future<void> _applyVolume() => _player.setVolume(volume * (_ducked ? 0.3 : 1) * _fade);
+
+  /// Playback speed (0.5 – 2). Pitch stays the same.
+  Future<void> setSpeed(double v) async {
+    speed = v;
+    await _player.setRate(v);
+    notifyListeners();
+  }
+
+  /// Equalizer and volume normalization, as an mpv audio filter chain.
+  void setAudioEffects({required bool normalize, List<int>? eq}) {
+    final bands = const [60, 230, 910, 3600, 14000];
+    final parts = [
+      if (eq != null && eq.any((g) => g != 0))
+        for (var i = 0; i < 5; i++)
+          if (eq[i] != 0) 'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i]}',
+      if (normalize) 'loudnorm=I=-14:TP=-1.5:LRA=11',
+    ];
+    final af = parts.isEmpty ? '' : 'lavfi=[${parts.join(',')}]';
+    if (af == _af) return;
+    _af = af;
+    final native = _player.platform;
+    if (native is NativePlayer) native.setProperty('af', af).ignore();
+  }
+
+  /// Fades the volume at the start and end of a song.
+  void _updateFade() {
+    var f = 1.0;
+    final t = current;
+    if (fadeSeconds > 0 && t != null && !t.isRadio && duration.inSeconds > fadeSeconds * 3 && playing) {
+      final s = fadeSeconds * 1000;
+      final left = (duration - position).inMilliseconds;
+      final at = position.inMilliseconds;
+      if (left < s) {
+        f = (left / s).clamp(0.0, 1.0);
+      } else if (at < s) {
+        f = (at / s).clamp(0.0, 1.0);
+      }
+    }
+    if ((f - _fade).abs() > 0.03 || (f == 1 && _fade != 1)) {
+      _fade = f;
+      _applyVolume();
+    }
+  }
 
   /// Lowers the volume while another app speaks (navigation prompts).
   Future<void> setDucked(bool ducked) async {
     _ducked = ducked;
-    await _player.setVolume(ducked ? volume * 0.3 : volume);
+    await _applyVolume();
   }
 
   Future<void> seek(Duration d) async {
@@ -450,7 +500,7 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
-    await _player.setVolume(_ducked ? volume * 0.3 : volume);
+    await _applyVolume();
     notifyListeners();
   }
 

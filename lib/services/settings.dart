@@ -127,6 +127,24 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
   set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
 
+  /// Evens out loud and quiet songs.
+  bool get normalizeVolume => _prefs.getBool('normalizeVolume') ?? false;
+  set normalizeVolume(bool v) => _set(() => _prefs.setBool('normalizeVolume', v));
+
+  /// Seconds a song fades out at its end and the next fades in (0 = off).
+  int get fadeSeconds => _prefs.getInt('fadeSeconds') ?? 0;
+  set fadeSeconds(int v) => _set(() => _prefs.setInt('fadeSeconds', v));
+
+  /// Equalizer: gain in dB (-12…12) for 60 Hz, 230 Hz, 910 Hz, 3.6 kHz, 14 kHz.
+  bool get eqOn => _prefs.getBool('eqOn') ?? false;
+  set eqOn(bool v) => _set(() => _prefs.setBool('eqOn', v));
+  List<int> get eqGains {
+    final l = _prefs.getStringList('eqGains');
+    return l != null && l.length == 5 ? [for (final x in l) int.tryParse(x) ?? 0] : List.filled(5, 0);
+  }
+
+  set eqGains(List<int> v) => _set(() => _prefs.setStringList('eqGains', [for (final x in v) '$x']));
+
   /// Move on to the next song when one can't be played.
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
@@ -161,7 +179,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
+    'accent', 'autoUpdate', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'themeMode',
   };

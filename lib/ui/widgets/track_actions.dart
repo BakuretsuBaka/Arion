@@ -210,7 +210,7 @@ class _TrackAction {
 
 /// What you can do with a song, in groups (the right-click menu draws a line
 /// between groups, like Spotify's).
-List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist) {
+List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist, {bool nowPlaying = false}) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   if (track.isRadio) {
@@ -270,6 +270,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         }),
     ],
     [
+      if (nowPlaying)
+        _TrackAction(Icons.speed_rounded, 'Playback speed (${_speedLabel(player.speed)})', () => showPlaybackSpeed(context)),
       if (track.isPlayable)
         _TrackAction(Icons.radio_rounded, 'Start song radio', () => startSongRadio(context, track)),
       if (track.artist != 'Unknown artist')
@@ -300,9 +302,36 @@ Future<void> startSongRadio(BuildContext context, Track track) async {
   await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: 'Radio • ${track.title}');
 }
 
+String _speedLabel(double v) => v == 1 ? 'Normal' : '${v}x';
+
+Future<void> showPlaybackSpeed(BuildContext context) {
+  final player = context.read<PlayerService>();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('Playback speed', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        ),
+        for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+          ListTile(
+            title: Text(_speedLabel(v)),
+            trailing: player.speed == v ? const Icon(Icons.check_rounded) : null,
+            onTap: () {
+              player.setSpeed(v);
+              Navigator.pop(ctx);
+            },
+          ),
+      ]),
+    ),
+  );
+}
+
 /// The song menu as a sheet (⋯ button, long-press).
-Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist}) async {
-  final groups = _trackActions(context, track, playlist);
+Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist, bool nowPlaying = false}) async {
+  final groups = _trackActions(context, track, playlist, nowPlaying: nowPlaying);
   final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
     showDragHandle: true,
