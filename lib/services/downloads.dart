@@ -61,11 +61,14 @@ class DownloadService extends ChangeNotifier {
   }
 
   /// yt-dlp downloads are separate processes; run a few at a time.
-  final _ytdlpSlots = _Slots(3);
+  /// A short pause after each one before the next starts, so a big batch
+  /// (importing a library with downloads on) trickles instead of hammering
+  /// the sources.
+  final _ytdlpSlots = TaskSlots(3, gap: const Duration(seconds: 1));
 
   /// Direct downloads, a few at a time too (an offline album or playlist
   /// queues every song at once).
-  final _httpSlots = _Slots(4);
+  final _httpSlots = TaskSlots(4, gap: const Duration(milliseconds: 400));
 
   /// A file name (without extension) not yet used in [folder].
   static String _unique(String folder, Track t) {
@@ -175,24 +178,40 @@ class DownloadService extends ChangeNotifier {
   }
 }
 
-class _Slots {
-  _Slots(this.max);
+class TaskSlots {
+  TaskSlots(this.max, {this.gap = Duration.zero});
   final int max;
+
+  /// How long a slot stays taken after its task ends.
+  final Duration gap;
   int _running = 0;
   final _waiting = <Completer<void>>[];
 
   Future<T> run<T>(Future<T> Function() task) async {
     if (_running >= max) {
+      // The slot is handed over by _release, already counted.
       final c = Completer<void>();
       _waiting.add(c);
       await c.future;
+    } else {
+      _running++;
     }
-    _running++;
     try {
       return await task();
     } finally {
+      if (gap == Duration.zero) {
+        _release();
+      } else {
+        Timer(gap, _release);
+      }
+    }
+  }
+
+  void _release() {
+    if (_waiting.isNotEmpty) {
+      _waiting.removeAt(0).complete();
+    } else {
       _running--;
-      if (_waiting.isNotEmpty) _waiting.removeAt(0).complete();
     }
   }
 }

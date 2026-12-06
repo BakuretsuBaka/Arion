@@ -60,7 +60,7 @@ class SettingsService extends ChangeNotifier {
   String get shareName => _prefs.getString('shareName') ?? '';
   set shareName(String v) => _set(() => _prefs.setString('shareName', v.trim()));
 
-  bool get downloadLiked => _prefs.getBool('downloadLiked') ?? true;
+  bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
   bool get autoUpdate => _prefs.getBool('autoUpdate') ?? true;
