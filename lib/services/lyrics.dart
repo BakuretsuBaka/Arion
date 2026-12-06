@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -87,9 +88,22 @@ class LyricsService extends ChangeNotifier {
   final Map<String, Future<Lyrics?>> _inFlight = {};
 
   /// Already-known lyrics for [t] (null = unknown or none).
+  bool _offline = false;
+  final _offlineMissing = <String>{};
+
+  set offline(bool value) {
+    if (_offline == value) return;
+    _offline = value;
+    if (!value) _offlineMissing.clear();
+    notifyListeners();
+  }
+
+  bool get offline => _offline;
+
   Lyrics? cached(Track t) => _memory[t.id];
   bool isLoading(Track t) => _inFlight.containsKey(t.id);
-  bool knownMissing(Track t) => _memory.containsKey(t.id) && _memory[t.id] == null;
+  bool knownMissing(Track t) =>
+      (_memory.containsKey(t.id) && _memory[t.id] == null) || _offlineMissing.contains(t.id);
 
   Future<Directory> _folder() async {
     final d = Directory(p.join((await _dir()).path, 'lyrics'));
@@ -97,10 +111,11 @@ class LyricsService extends ChangeNotifier {
     return d;
   }
 
-  static String _fileName(String id) => '${id.hashCode.toUnsigned(32).toRadixString(16)}-${id.length}.json';
+  static String _fileName(String id) => '${sha256.convert(utf8.encode(id))}.json';
+  static String _legacyFileName(String id) => '${id.hashCode.toUnsigned(32).toRadixString(16)}-${id.length}.json';
 
   Future<Lyrics?> get(Track t) {
-    if (!enabled) return Future.value(null);
+    if (!enabled || _offlineMissing.contains(t.id)) return Future.value(null);
     if (_memory.containsKey(t.id)) return Future.value(_memory[t.id]);
     return _inFlight[t.id] ??= _load(t).whenComplete(() {
       _inFlight.remove(t.id);
@@ -115,8 +130,11 @@ class LyricsService extends ChangeNotifier {
     final file = File(p.join(folder.path, _fileName(t.id)));
     // Disk first.
     try {
-      if (await file.exists()) {
-        final j = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      final saved = await file.exists() ? file : File(p.join(folder.path, _legacyFileName(t.id)));
+      if (await saved.exists()) {
+        final contents = await saved.readAsString();
+        final j = jsonDecode(contents) as Map<String, dynamic>;
+        if (saved.path != file.path) await file.writeAsString(contents);
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
         if (!none) return _memory[t.id] = _fromJson(j);
@@ -124,6 +142,10 @@ class LyricsService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    if (offline) {
+      _offlineMissing.add(t.id);
+      return null;
+    }
     try {
       final hit = await _fetch(t);
       final lyrics = hit == null ? null : _fromJson(hit);
@@ -223,6 +245,7 @@ class LyricsService extends ChangeNotifier {
   /// Removes cached lyrics; returns the bytes freed.
   Future<int> clearCache() async {
     _memory.clear();
+    _offlineMissing.clear();
     final d = await _folder();
     var freed = 0;
     for (final f in d.listSync().whereType<File>()) {

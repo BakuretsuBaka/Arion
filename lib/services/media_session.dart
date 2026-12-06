@@ -38,17 +38,37 @@ Future<void> startMediaSession(PlayerService player) async {
 
 /// A cover picture for the system: its link, or for local files a small file
 /// written once from the embedded picture.
-Uri? _artUri(Track t) {
-  final url = t.artUrl;
-  if (url != null && url.startsWith('http')) return Uri.parse(url);
+Uri? _artUri(PlayerService player, Track t) {
+  final saved = player.cachedArtwork?.call(t);
+  if (saved != null) return File(saved).uri;
   final bytes = t.artBytes;
-  if (bytes == null || bytes.isEmpty) return null;
+  if (bytes == null || bytes.isEmpty) {
+    final url = t.artUrl;
+    return !player.offlineMode && url != null && url.startsWith('http') ? Uri.tryParse(url) : null;
+  }
   try {
     final f = File(p.join(Directory.systemTemp.path, 'arion_cover_${t.id.hashCode & 0x7fffffff}.img'));
     if (!f.existsSync()) f.writeAsBytesSync(bytes);
     return f.uri;
   } catch (_) {
     return null;
+  }
+}
+
+class _MediaArtwork {
+  Track? _track;
+  bool? _wasOffline;
+  int? _coverVersion;
+  Uri? _uri;
+
+  Uri? forTrack(PlayerService player, Track? track) {
+    if (!identical(_track, track) || _wasOffline != player.offlineMode || _coverVersion != player.coverVersion) {
+      _track = track;
+      _wasOffline = player.offlineMode;
+      _coverVersion = player.coverVersion;
+      _uri = track == null ? null : _artUri(player, track);
+    }
+    return _uri;
   }
 }
 
@@ -61,6 +81,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
 
   final PlayerService player;
   String? _key;
+  final _artwork = _MediaArtwork();
   Duration _lastPos = Duration.zero;
   DateTime _lastAt = DateTime.now();
   bool _askedNotifications = false;
@@ -80,7 +101,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> onTaskRemoved() => player.pause();
 
-  MediaItem? _item(Track? t) {
+  MediaItem? _item(Track? t, Uri? artwork) {
     if (t == null) return null;
     return MediaItem(
       id: t.id,
@@ -88,16 +109,17 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
       album: t.isRadio ? t.artist : (t.album == 'Unknown album' ? null : t.album),
       duration: t.isRadio ? null : (player.duration > Duration.zero ? player.duration : t.duration),
-      artUri: _artUri(t),
+      artUri: artwork,
     );
   }
 
   void _sync() {
     final t = player.current;
-    final key = '${t?.id}/${player.playing}/${player.buffering}/${player.duration.inSeconds}/${player.liveTitle}';
+    final art = _artwork.forTrack(player, t);
+    final key = '${t?.title}/${t?.album}/${t?.artist}/$art/${t?.id}/${player.playing}/${player.buffering}/${player.duration.inSeconds}/${player.liveTitle}';
     if (key != _key) {
       _key = key;
-      mediaItem.add(_item(t));
+      mediaItem.add(_item(t, art));
       _publish();
       if (player.playing && !_askedNotifications) {
         _askedNotifications = true;
@@ -185,6 +207,7 @@ class _WindowsMedia {
   final PlayerService player;
   late final SMTCWindows smtc;
   String? _key;
+  final _artwork = _MediaArtwork();
 
   static Future<void> start(PlayerService player) async {
     await SMTCWindows.initialize();
@@ -221,7 +244,8 @@ class _WindowsMedia {
 
   void _sync() {
     final t = player.current;
-    final key = '${t?.id}/${player.playing}/${player.duration.inSeconds}/${player.liveTitle}';
+    final art = _artwork.forTrack(player, t);
+    final key = '${t?.title}/${t?.album}/${t?.artist}/$art/${t?.id}/${player.playing}/${player.duration.inSeconds}/${player.liveTitle}';
     if (key == _key) return;
     _key = key;
     () async {
@@ -234,7 +258,7 @@ class _WindowsMedia {
           title: t.title,
           artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
           album: t.isRadio || t.album == 'Unknown album' ? '' : t.album,
-          thumbnail: t.artUrl != null && t.artUrl!.startsWith('http') ? t.artUrl : null,
+          thumbnail: art?.toString(),
         ));
         final end = player.duration.inMilliseconds;
         await smtc.updateTimeline(PlaybackTimeline(

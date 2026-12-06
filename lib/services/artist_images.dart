@@ -42,7 +42,10 @@ class ArtistImageService extends ChangeNotifier {
     }
   }
 
+  bool offline = false;
+
   /// The cached photo for [name], or null (a lookup starts if there is none yet).
+
   String? pathFor(String name) {
     if (_dir == null || name.isEmpty || name == 'Unknown artist') return null;
     final key = _key(name);
@@ -53,7 +56,7 @@ class ArtistImageService extends ChangeNotifier {
     }
     final checked = _checked[key];
     final fresh = checked != null && DateTime.now().difference(checked) < const Duration(days: 7);
-    if (!fresh && _pending.add(key)) {
+    if (!offline && !fresh && _pending.add(key)) {
       _queue.add(name);
       _pump();
     }
@@ -61,7 +64,7 @@ class ArtistImageService extends ChangeNotifier {
   }
 
   void _pump() {
-    while (_running < 3 && _queue.isNotEmpty) {
+    while (!offline && _running < 3 && _queue.isNotEmpty) {
       final name = _queue.removeAt(0);
       _running++;
       _fetch(name).whenComplete(() {
@@ -76,6 +79,7 @@ class ArtistImageService extends ChangeNotifier {
     try {
       final url = await youtube.artistImage(name);
       var file = '';
+      if (offline) return;
       if (url != null) {
         final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 20));
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {

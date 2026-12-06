@@ -82,7 +82,8 @@ class _PhoneMiniPlayer extends StatelessWidget {
                   Hero(
                       tag: 'artwork',
                       child: Artwork(
-                          bytes: t.artBytes,
+                          track: t,
+                  bytes: t.artBytes,
                           url: t.artUrl,
                           size: 42,
                           radius: 6,
@@ -165,6 +166,7 @@ class _PlayerBarState extends State<_PlayerBar> {
           child: Hero(
               tag: 'artwork',
               child: Artwork(
+                  track: t,
                   bytes: t.artBytes,
                   url: t.artUrl,
                   size: 56,

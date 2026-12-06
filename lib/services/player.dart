@@ -9,10 +9,24 @@ import 'package:media_kit/media_kit.dart' hide Track;
 import '../core/play_context.dart';
 import '../core/track.dart';
 import 'jam.dart';
+import 'snapshot_writer.dart';
 import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
 
 enum LoopMode { off, all, one }
+
+/// Resampling keeps the five EQ bands valid for low sample rate files.
+String audioFilterGraph({required bool normalize, List<int>? eq}) {
+  final bands = const [60, 230, 910, 3600, 14000];
+  final parts = [
+    if (eq != null && eq.length == bands.length)
+      for (var i = 0; i < 5; i++)
+        if (eq[i] != 0) 'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
+    if (normalize) 'loudnorm=I=-14:TP=-1.5:LRA=11',
+  ];
+  // The top band is above Nyquist for some radio and low-rate audio.
+  return parts.isEmpty ? '' : 'lavfi=[aresample=48000,${parts.join(',')},aresample=48000]';
+}
 
 /// Playback and the play queue.
 ///
@@ -62,6 +76,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       RegExp(r'ffurl_read|tcp:|tls:|connection reset|timed out|timeout|reconnect|end of file|broken pipe', caseSensitive: false)
           .hasMatch(e);
 
+  /// Supplies a durable album cover for system media controls.
+  String? Function(Track)? cachedArtwork;
+  int coverVersion = 0;
+  void refreshArtwork() {
+    coverVersion++;
+    notifyListeners();
+  }
+
   /// Used to play downloaded copies instead of streaming.
   final UserLibrary user;
   final StreamResolver resolver;
@@ -97,6 +119,44 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Called when a radio station starts (Radio Browser counts plays).
   void Function(Track station)? onStationStarted;
 
+  static const _unavailableOffline = 'This song isn’t available offline.';
+  bool _offlineMode = false;
+  bool get offlineMode => _offlineMode;
+  bool canPlay(Track track) => _offlineMode ? user.playableFile(track) != null : track.isPlayable;
+
+  void setOfflineMode(bool value) {
+    if (_offlineMode == value) return;
+    _offlineMode = value;
+    if (!value && lastError == _unavailableOffline) lastError = null;
+    final track = current;
+    if (value && track != null && !_needsOpen && (_loading || !_playingFile)) {
+      final wasPlaying = playing || _loading;
+      ++_generation;
+      _loading = false;
+      buffering = false;
+      _resumeAt = position;
+      _needsOpen = true;
+      unawaited(_player.stop());
+      if (user.playableFile(track) == null) {
+        lastError = _unavailableOffline;
+      } else if (wasPlaying) {
+        unawaited(_playAt(index));
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Replace a track in the current queue after its tags have been edited.
+  void refreshTrack(Track track) {
+    if (!_order.any((t) => t.id == track.id)) return;
+    _order = [for (final t in _order) t.id == track.id ? track : t];
+    _original = [for (final t in _original) t.id == track.id ? track : t];
+    _saveSession();
+    notifyListeners();
+  }
+
+  bool _playingFile = false;
+
   /// Skip to the next song when one can't be played (Settings → Playback).
   bool autoSkip = true;
 
@@ -104,6 +164,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// off (Settings → Playback → Resume where you left off). Null = off.
   File? sessionFile;
   Timer? _sessionTimer;
+  final _sessionWriter = SnapshotWriter();
 
   /// Restored from the last session but not loaded into the player yet:
   /// pressing play opens it at [_resumeAt].
@@ -133,7 +194,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   int get queueLength => _order.length;
   @override
   Track? get current => index >= 0 && index < _order.length ? _order[index] : null;
-  bool get hasNext => index < _order.length - 1 || (repeat == LoopMode.all && _order.isNotEmpty);
+  bool get hasNext => _nextPlayable() != null;
+
+  int? _nextPlayable() {
+    if (index < 0) return null;
+    final limit = repeat == LoopMode.all ? _order.length : _order.length - index - 1;
+    for (var step = 1; step <= limit; step++) {
+      final i = (index + step) % _order.length;
+      if (canPlay(_order[i])) return i;
+    }
+    return null;
+  }
 
   /// Songs after the current one.
   @override
@@ -149,6 +220,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }
 
   Future<Media> _media(Track t, {bool fresh = false}) async {
+    final file = user.playableFile(t);
+    if (file != null) return Media(file);
+    if (_offlineMode) throw const FileSystemException(_unavailableOffline);
+    // Queue snapshots can still carry the path of a deleted download.
+    if (!t.isLocal && t.path != null) {
+      final original = user.stored(t.id);
+      if (original == null || original.path != null || !original.isPlayable) {
+        throw const FileSystemException('The downloaded file is missing.');
+      }
+      t = original;
+    }
     final cached = _links[t.id];
     if (!fresh && cached != null && DateTime.now().difference(cached.$2) < _linkTtl) return cached.$1;
     final r = await resolver.resolve(t);
@@ -158,8 +240,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }
 
   /// Starts the song at [i] in the queue.
-  Future<void> _playAt(int i, {bool fresh = false}) async {
+  Future<void> _playAt(int i, {bool fresh = false, bool play = true}) async {
     if (i < 0 || i >= _order.length) return;
+    if (!canPlay(_order[i])) {
+      lastError = _unavailableOffline;
+      notifyListeners();
+      return;
+    }
     if (i != index) _resumeAt = null;
     _needsOpen = false;
     final gen = ++_generation;
@@ -175,9 +262,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     unawaited(_player.stop());
     final t = _order[i];
     try {
+      final local = user.playableFile(t) != null;
       final media = await _media(t, fresh: fresh);
       if (gen != _generation) return;
-      await _player.open(media);
+      _playingFile = local;
+      await _player.open(media, play: play);
+      if (gen != _generation) return;
       final resume = _resumeAt;
       _resumeAt = null;
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
@@ -196,13 +286,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _prefetch();
     } catch (e) {
       if (gen != _generation) return;
+      if (await _recoverAudioEffects('$e') || gen != _generation) return;
       _loading = false;
       buffering = false;
       lastError = _explain(t, '$e');
       notifyListeners();
       // Skip songs that can't be played, like Spotify does.
       Future.delayed(const Duration(seconds: 2), () {
-        if (autoSkip && gen == _generation && index < _order.length - 1) _playAt(index + 1);
+        if (autoSkip && gen == _generation && index < _order.length - 1) next();
       });
     }
     notifyListeners();
@@ -237,7 +328,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Fetch the next song's link in the background so it starts instantly.
   void _prefetch() {
     final n = index + 1;
-    if (n < _order.length && resolver.needsResolve(_order[n])) {
+    if (!_offlineMode && n < _order.length && resolver.needsResolve(_order[n])) {
       _media(_order[n]).ignore();
     }
   }
@@ -270,10 +361,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     }
     if (repeat == LoopMode.one) {
       _playAt(index);
-    } else if (index < _order.length - 1) {
-      _playAt(index + 1);
-    } else if (repeat == LoopMode.all && _order.isNotEmpty) {
-      _playAt(0);
+    } else {
+      next();
     }
   }
 
@@ -291,10 +380,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Links expire; on a playback error fetch a fresh one once, then give up.
   Future<void> _onError(String e) async {
     final t = current;
-    if (t == null || _loading) return;
+    final generation = _generation;
+    if (t == null || await _recoverAudioEffects(e) || generation != _generation || _loading) return;
     // Mid-song network hiccup: give the player a few seconds to recover.
     // Only if the song really stalled, reopen it where it stopped.
-    if (_isNetworkHiccup(e) && position > Duration.zero) {
+    if (!_offlineMode && !_playingFile && _isNetworkHiccup(e) && position > Duration.zero) {
       final gen = _generation;
       final at = position;
       await Future.delayed(const Duration(seconds: 5));
@@ -307,7 +397,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         return;
       }
     }
-    if (resolver.needsResolve(t) && !_retried) {
+    if (!_offlineMode && !_playingFile && resolver.needsResolve(t) && !_retried) {
       _retried = true;
       _links.remove(t.id);
       final at = position;
@@ -328,12 +418,18 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (tracks.isEmpty) return;
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
     shuffled ??= shuffle;
-    playingFrom = from;
-    playingContext = context;
     tracks = tracks.map(user.resolve).toList();
     final first = tracks[(start ?? 0).clamp(0, tracks.length - 1)];
-    final playable = tracks.where((t) => t.isPlayable).toList();
-    if (playable.isEmpty) return;
+    final playable = tracks.where(canPlay).toList();
+    if (playable.isEmpty || (_offlineMode && start != null && !canPlay(first))) {
+      if (_offlineMode) {
+        lastError = _unavailableOffline;
+        notifyListeners();
+      }
+      return;
+    }
+    playingFrom = from;
+    playingContext = context;
     _original = playable;
     shuffle = shuffled;
     if (shuffled) {
@@ -355,7 +451,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   void addToQueue(Track t, {bool next = false}) => addAllToQueue([t], next: next);
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
-    final add = tracks.map(user.resolve).where((t) => t.isPlayable).toList();
+    final add = tracks.map(user.resolve).where(canPlay).toList();
     if (add.isEmpty) return;
     if (_order.isEmpty) {
       playQueue(add);
@@ -403,6 +499,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       if (at <= i) i++;
       index = i;
     }
+    _saveSession();
     notifyListeners();
   }
 
@@ -423,7 +520,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   Future<void> toggle() async {
     if (current == null) return;
     if (_needsOpen) {
-      _needsOpen = false;
       return _playAt(index);
     }
     // After the queue ended, play starts the last song again.
@@ -444,6 +540,26 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   bool _ducked = false;
   double _fade = 1;
   String _af = '';
+  bool audioEffectsBypassed = false;
+
+  /// A build of libmpv can reject a filter. Retry this track without effects
+  /// instead of reporting a broken song or skipping it.
+  Future<bool> _recoverAudioEffects(String error) async {
+    if (!RegExp(r'audio filter.*fail|fail.*audio filter', caseSensitive: false).hasMatch(error)) return false;
+    final native = _player.platform;
+    if (_af.isEmpty || audioEffectsBypassed || native is! NativePlayer || current == null) return false;
+    audioEffectsBypassed = true;
+    final gen = ++_generation;
+    final at = _resumeAt ?? position;
+    final wasPlaying = playing || _loading;
+    await native.setProperty('af', '');
+    if (gen == _generation && !_needsOpen) {
+      _resumeAt = at;
+      await _playAt(index, play: wasPlaying);
+    }
+    notifyListeners();
+    return true;
+  }
   int fadeSeconds = 0;
   double speed = 1;
 
@@ -458,16 +574,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   /// Equalizer and volume normalization, as an mpv audio filter chain.
   void setAudioEffects({required bool normalize, List<int>? eq}) {
-    final bands = const [60, 230, 910, 3600, 14000];
-    final parts = [
-      if (eq != null && eq.any((g) => g != 0))
-        for (var i = 0; i < 5; i++)
-          if (eq[i] != 0) 'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i]}',
-      if (normalize) 'loudnorm=I=-14:TP=-1.5:LRA=11',
-    ];
-    final af = parts.isEmpty ? '' : 'lavfi=[${parts.join(',')}]';
+    final af = audioFilterGraph(normalize: normalize, eq: eq);
     if (af == _af) return;
     _af = af;
+    audioEffectsBypassed = false;
     final native = _player.platform;
     if (native is NativePlayer) native.setProperty('af', af).ignore();
   }
@@ -517,11 +627,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   @override
   Future<void> next() async {
-    if (index < _order.length - 1) {
-      await _playAt(index + 1);
-    } else if (repeat == LoopMode.all && _order.isNotEmpty) {
-      await _playAt(0);
-    }
+    final i = _nextPlayable();
+    if (i != null) await _playAt(i);
   }
 
   Future<void> previous() async {
@@ -534,12 +641,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (position > const Duration(seconds: 3) || index <= 0) {
       await _player.seek(Duration.zero);
     } else {
-      await _playAt(index - 1);
+      for (var i = index - 1; i >= 0; i--) {
+        if (canPlay(_order[i])) return _playAt(i);
+      }
     }
   }
 
   void cycleRepeat() {
     repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
+    if (_needsOpen) _saveSession();
     notifyListeners();
   }
 
@@ -571,6 +681,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       index = before.length;
       _prefetch();
     }
+    if (_needsOpen) _saveSession();
     notifyListeners();
   }
 
@@ -594,14 +705,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       'shuffle': shuffle,
       'repeat': repeat.index,
     };
-    f.writeAsString(jsonEncode(data)).ignore();
+    _sessionWriter.save(f, jsonEncode(data));
   }
 
   /// Turns saving on/off; [file] null = off (and forgets the saved queue).
   void setSessionFile(File? file) {
     _sessionTimer?.cancel();
+    final previous = sessionFile;
     sessionFile = file;
-    if (file == null) return;
+    if (file == null) {
+      if (previous != null) _sessionWriter.remove(previous);
+      return;
+    }
+    _saveSession();
     _sessionTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (playing) _saveSession();
     });
@@ -639,7 +755,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   void notifyListeners() {
     super.notifyListeners();
     // Cheap: only writes when the song or queue shape changed.
-    final key = '$index/${_order.length}/${current?.id}/$playing';
+    final key = '$index/${_order.length}/${current?.id}/$playing/$shuffle/$repeat';
     if (key != _lastSavedKey && current != null && !_needsOpen) {
       _lastSavedKey = key;
       _saveSession();

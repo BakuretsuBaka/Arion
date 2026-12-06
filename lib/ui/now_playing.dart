@@ -38,6 +38,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
+    final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final t = player.current;
     final scheme = Theme.of(context).colorScheme;
     if (t == null) {
@@ -61,10 +62,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
             child: FutureBuilder<String?>(
               key: ValueKey(t.id),
-              future: t.origin == TrackOrigin.musify && t.artBytes == null ? MusifySource.sharperCover(t.artist, t.title) : null,
+              future: !offline && t.origin == TrackOrigin.musify && t.artBytes == null ? MusifySource.sharperCover(t.artist, t.title) : null,
               builder: (context, sharp) => Artwork(
+                  track: t,
                   bytes: t.artBytes,
-                  url: sharp.data ?? t.artUrl,
+                  url: offline ? t.artUrl : sharp.data ?? t.artUrl,
                   radius: 28,
                   icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
                   name: t.isRadio ? t.title : null),

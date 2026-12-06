@@ -7,12 +7,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/play_context.dart';
 import '../core/track.dart';
+import 'snapshot_writer.dart';
 
 class Playlist {
-  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description, this.savedFrom})
+  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description, this.savedFrom, this.pinned = false})
       : trackIds = trackIds ?? [];
   final String id;
   String name;
+  bool pinned;
 
   /// Custom cover picked by the user (a file in the app's data folder).
   String? cover;
@@ -26,7 +28,7 @@ class Playlist {
   final List<String> trackIds;
 
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description, 'savedFrom': ?savedFrom};
+      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description, 'savedFrom': ?savedFrom, if (pinned) 'pinned': true};
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
         id: j['id'] as String,
@@ -36,6 +38,7 @@ class Playlist {
         cover: j['cover'] as String?,
         description: j['description'] as String?,
         savedFrom: j['savedFrom'] as String?,
+        pinned: j['pinned'] == true,
       );
 }
 
@@ -59,6 +62,7 @@ class UserLibrary extends ChangeNotifier {
   /// Playlists and saved albums (both can be kept offline).
   Iterable<Playlist> get _collections => [...playlists, ...savedAlbums];
   final Map<String, String> _downloads = {};
+  final _editedTags = <String>{};
 
   /// Called when songs are liked (used to download them).
   void Function(List<Track> tracks)? onLiked;
@@ -132,8 +136,8 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
-  static Future<UserLibrary> load() async {
-    final dir = await getApplicationSupportDirectory();
+  static Future<UserLibrary> load({Directory? directory}) async {
+    final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
     try {
       if (lib._file.existsSync()) {
@@ -158,6 +162,7 @@ class UserLibrary extends ChangeNotifier {
         for (final t in (j['recentStations'] as List?) ?? const []) {
           lib.recentStations.add(Track.fromJson((t as Map).cast()));
         }
+        lib._editedTags.addAll(((j['editedTags'] as List?) ?? const []).cast<String>());
         lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
         ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
           if (File(v as String).existsSync()) lib._downloads[k as String] = v;
@@ -170,10 +175,11 @@ class UserLibrary extends ChangeNotifier {
   }
 
   Future<void>? _pendingSave;
+  final _writer = SnapshotWriter();
 
   void _changed() {
     notifyListeners();
-    _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () async {
+    _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () {
       _pendingSave = null;
       final j = {
         'version': 1,
@@ -182,19 +188,28 @@ class UserLibrary extends ChangeNotifier {
         'playlists': [for (final pl in playlists) pl.toJson()],
         'albums': [for (final a in savedAlbums) a.toJson()],
         'downloads': _downloads,
+        if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
         'offline': _offline.toList(),
         'recent': [for (final r in _recent) r.toJson()],
         'stations': [for (final t in stations) t.toJson()],
         'recentStations': [for (final t in recentStations) t.toJson()],
       };
-      await _file.parent.create(recursive: true);
-      final tmp = File('${_file.path}.tmp');
-      await tmp.writeAsString(jsonEncode(j));
-      await tmp.rename(_file.path);
+      _writer.save(_file, jsonEncode(j));
     });
   }
 
-  void _remember(Track t) => _tracks[t.id] = t;
+  Track _withEditedTags(Track track) {
+    final stored = _editedTags.contains(track.id) ? _tracks[track.id] : null;
+    return stored == null ? track : track.copyWith(title: stored.title, artist: stored.artist, album: stored.album);
+  }
+
+  void _remember(Track t) {
+    // A playable snapshot may point at a download. Retain the source URI so
+    // removing that download still leaves the track available to stream.
+    final previous = _tracks[t.id];
+    if (!t.isLocal && t.path != null && previous != null && previous.path == null) return;
+    _tracks[t.id] = _withEditedTags(t);
+  }
 
   // ---- backup ----
   /// Liked songs and playlists for moving to another device. Local files
@@ -262,6 +277,7 @@ class UserLibrary extends ChangeNotifier {
         trackIds: ids,
         description: incoming.description,
         savedFrom: incoming.savedFrom,
+        pinned: incoming.pinned,
       );
       playlists.add(pl);
       added++;
@@ -334,7 +350,7 @@ class UserLibrary extends ChangeNotifier {
   /// Liked songs downloaded only because they're liked (not also kept by an
   /// offline playlist or album).
   List<String> get likedOnlyDownloads =>
-      [for (final id in _liked.keys) if (_downloads.containsKey(id) && !_inOfflineCollection(id)) id];
+      [for (final id in _liked.keys) if (_existingDownload(id) != null && !_inOfflineCollection(id)) id];
 
   /// Deletes [likedOnlyDownloads]; the songs stay liked and stream again.
   int deleteLikedDownloads() {
@@ -350,7 +366,7 @@ class UserLibrary extends ChangeNotifier {
   /// Liked songs that can be downloaded but aren't yet.
   List<Track> get likedNotDownloaded => [
         for (final id in _liked.keys)
-          if (_tracks[id] case final t? when t.isDownloadable && !_downloads.containsKey(id)) t,
+          if (_tracks[id] case final t? when t.isDownloadable && downloadedPath(t) == null) t,
       ];
 
   // ---- offline playlists ----
@@ -371,7 +387,7 @@ class UserLibrary extends ChangeNotifier {
   /// How many of the playlist's downloadable songs are on disk.
   (int done, int total) offlineProgress(Playlist pl) {
     final ts = [for (final id in pl.trackIds) ?_tracks[id]].where((t) => t.isDownloadable).toList();
-    return (ts.where((t) => _downloads.containsKey(t.id)).length, ts.length);
+    return (ts.where((t) => downloadedPath(t) != null).length, ts.length);
   }
 
   void _deleteDownload(String id) {
@@ -428,12 +444,39 @@ class UserLibrary extends ChangeNotifier {
 
   /// Plays downloaded copies from disk instead of streaming.
   Track resolve(Track t) {
-    final path = _downloads[t.id];
-    return path == null ? t : t.copyWith(uri: path, path: path);
+    final track = _withEditedTags(t);
+    final path = downloadedPath(track);
+    return path == null ? track : track.copyWith(uri: path, path: path);
   }
 
-  // ---- downloads ----
-  String? downloadedPath(Track t) => _downloads[t.id];
+  /// A file can be removed or moved outside Arion while the app is running.
+  String? downloadedPath(Track t) => _existingDownload(t.id);
+
+  String? _existingDownload(String id) {
+    final path = _downloads[id];
+    return path != null && File(path).existsSync() ? path : null;
+  }
+
+  String? playableFile(Track t) {
+    final download = downloadedPath(t);
+    if (download != null) return download;
+    final path = t.isLocal ? t.path ?? t.uri : null;
+    return path != null && File(path).existsSync() ? path : null;
+  }
+
+  Iterable<Track> get downloadedTracks sync* {
+    for (final id in _downloads.keys) {
+      if (_tracks[id] case final track? when downloadedPath(track) != null) yield track;
+    }
+  }
+
+  void updateTrack(Track track) {
+    if (!_tracks.containsKey(track.id)) return;
+    _editedTags.add(track.id);
+    _tracks[track.id] = track;
+    _changed();
+  }
+
   Set<String> get downloadedPaths => _downloads.values.toSet();
 
   /// Records a finished download. If the song was unliked while it was
@@ -451,6 +494,18 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- playlists ----
+  /// Pinned playlists first, newest first within each group.
+  Iterable<Playlist> get orderedPlaylists sync* {
+    yield* playlists.reversed.where((p) => p.pinned);
+    yield* playlists.reversed.where((p) => !p.pinned);
+  }
+
+  void setPlaylistPinned(Playlist playlist, bool pinned) {
+    if (!playlists.contains(playlist) || playlist.pinned == pinned) return;
+    playlist.pinned = pinned;
+    _changed();
+  }
+
   /// Your saved copy of the online playlist [key], if any.
   Playlist? savedPlaylist(String key) => playlists.where((p) => p.savedFrom == key).firstOrNull;
 

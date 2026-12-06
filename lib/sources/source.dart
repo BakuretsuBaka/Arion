@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -68,7 +70,21 @@ abstract class OnlineSource {
 const userAgent =
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
-final httpClient = http.Client();
+final httpClient = OnlineHttpClient();
+
+class OnlineHttpClient extends http.BaseClient {
+  final _client = http.Client();
+  bool offline = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (offline) throw const SocketException('Offline mode');
+    return _client.send(request);
+  }
+
+  @override
+  void close() => _client.close();
+}
 
 Future<String> getText(Uri uri) async {
   final res = await httpClient.get(uri, headers: {'User-Agent': userAgent});

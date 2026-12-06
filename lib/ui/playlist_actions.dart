@@ -75,7 +75,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
       final offline = user.isOffline(pl);
       final tracks = [for (final id in pl.trackIds) ?lib.byId(id)];
       return SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: ListView(shrinkWrap: true, children: [
           ListTile(
             leading: PlaylistCover(playlist: pl, size: 48),
             title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -88,6 +88,14 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
             onTap: () {
               Navigator.pop(sheet);
               editPlaylistDetails(context, pl);
+            },
+          ),
+          ListTile(
+            leading: Icon(pl.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded),
+            title: Text(tr(pl.pinned ? 'Unpin playlist' : 'Pin playlist')),
+            onTap: () {
+              Navigator.pop(sheet);
+              user.setPlaylistPinned(pl, !pl.pinned);
             },
           ),
           if (tracks.isNotEmpty)
@@ -153,6 +161,10 @@ Future<bool> confirmDeletePlaylist(BuildContext context, Playlist pl) async {
 
 /// Turns "available offline" on or off (asks before removing downloads).
 Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) async {
+  if (on && context.read<SettingsService>().offlineMode) {
+    toast(context, tr('Turn off Offline mode to download songs'));
+    return;
+  }
   final user = context.read<UserLibrary>();
   if (!on) {
     final ok = await showDialog<bool>(
@@ -341,6 +353,10 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
   final settings = context.read<SettingsService>();
   final user = context.read<UserLibrary>();
   final dl = context.read<DownloadService>();
+  if (on && settings.offlineMode) {
+    toast(context, tr('Turn off Offline mode to download songs'));
+    return;
+  }
   if (on) {
     final missing = user.likedNotDownloaded;
     final ok = await showDialog<bool>(

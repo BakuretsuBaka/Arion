@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import '../services/library.dart';
+import '../services/player.dart';
+import '../services/settings.dart';
+import '../services/track_metadata.dart';
+import '../services/user_library.dart';
+
+Future<void> editTrackMetadata(
+  BuildContext context,
+  Track track,
+  String path,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => _EditTrackDialog(track: track, path: path),
+);
+
+class _EditTrackDialog extends StatefulWidget {
+  const _EditTrackDialog({required this.track, required this.path});
+
+  final Track track;
+  final String path;
+
+  @override
+  State<_EditTrackDialog> createState() => _EditTrackDialogState();
+}
+
+class _EditTrackDialogState extends State<_EditTrackDialog> {
+  late final _title = TextEditingController(text: widget.track.title);
+  late final _artist = TextEditingController(text: widget.track.artist);
+  late final _album = TextEditingController(text: widget.track.album);
+  final _form = GlobalKey<FormState>();
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    final user = context.read<UserLibrary>();
+    final library = context.read<LibraryService>();
+    final player = context.read<PlayerService>();
+    final settings = context.read<SettingsService>();
+    final title = _title.text.trim(),
+        artist = _artist.text.trim(),
+        album = _album.text.trim();
+    final track = widget.track;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await TrackMetadata.write(
+        widget.path,
+        title: title,
+        artist: artist,
+        album: album,
+      );
+      final updated = (user.stored(track.id) ?? track).copyWith(
+        title: title,
+        artist: artist,
+        album: album,
+      );
+      user.updateTrack(updated);
+      player.refreshTrack(user.resolve(updated));
+      await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = tr('Could not save tags: {0}', [error]);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _artist.dispose();
+    _album.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AlertDialog(
+      title: Text(tr('Edit song metadata')),
+      content: SizedBox(
+        width: 420,
+        child: Form(
+          key: _form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (label, controller) in [
+                  ('Title', _title),
+                  ('Artist', _artist),
+                  ('Album', _album),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      controller: controller,
+                      enabled: !_saving,
+                      decoration: InputDecoration(labelText: tr(label)),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? tr('Enter a value')
+                          : null,
+                    ),
+                  ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: Text(tr('Cancel')),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(tr('Save')),
+        ),
+      ],
+    ),
+  );
+}

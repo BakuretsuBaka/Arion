@@ -204,7 +204,13 @@ class MusifySource extends OnlineSource {
   @override
   Future<List<Track>> expand(OnlineResult result) async {
     final doc = html.parse(await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!))));
+    return parseReleaseTracks(doc, result);
+  }
+
+  static List<Track> parseReleaseTracks(dom.Document doc, OnlineResult result) {
     final cover = result.artUrl ?? _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
+    final heading = doc.querySelector('h1')?.text.trim();
+    final title = heading == null || heading.isEmpty ? result.title : heading;
     final tracks = parseTracks(doc, firstListOnly: true);
     return [
       for (final (i, t) in tracks.indexed)
@@ -212,7 +218,8 @@ class MusifySource extends OnlineSource {
           id: t.id,
           title: t.title,
           artist: t.artist,
-          album: result.title,
+          album: title,
+          albumId: result.collectionId,
           origin: t.origin,
           artUrl: t.artUrl ?? cover,
           duration: t.duration,

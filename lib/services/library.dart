@@ -42,6 +42,21 @@ class LibraryService extends ChangeNotifier {
   final UserLibrary user;
   List<Track> _local = [];
   List<Track>? _merged;
+  Map<String, Track> _localByPath = {};
+  Map<String, Track> _localById = {};
+  bool _offlineMode = false;
+
+  set offlineMode(bool value) {
+    if (_offlineMode == value) return;
+    _offlineMode = value;
+    _invalidate();
+  }
+
+  Track resolve(Track track) {
+    final resolved = user.resolve(track);
+    final local = _localByPath[resolved.path];
+    return local == null ? resolved : (resolved.isLocal ? local : resolved.copyWith(artBytes: local.artBytes));
+  }
   bool scanning = false;
   String? error;
 
@@ -52,20 +67,24 @@ class LibraryService extends ChangeNotifier {
 
   List<Track> get tracks => _merged ??= () {
         final downloaded = user.downloadedPaths;
+        final saved = user.savedOnlineTracks;
+        final savedIds = saved.map((t) => t.id).toSet();
         return [
           for (final t in _local)
             if (!downloaded.contains(t.path)) t,
-          for (final t in user.savedOnlineTracks) t.withAddedAt(user.likedAt(t)),
+          for (final t in saved)
+            if (!_offlineMode || user.playableFile(t) != null) resolve(t).withAddedAt(user.likedAt(t)),
+          for (final t in user.downloadedTracks)
+            if (!savedIds.contains(t.id)) resolve(t),
         ];
       }();
 
   /// Looks up a track by id, preferring the live local copy (with artwork).
   Track? byId(String id) {
-    for (final t in _local) {
-      if (t.id == id) return t;
-    }
+    final local = _localById[id];
+    if (local != null) return local;
     final s = user.stored(id);
-    return s == null ? null : user.resolve(s);
+    return s == null ? null : resolve(s);
   }
 
   List<Track> get liked => [for (final id in user.likedIds) ?byId(id)];
@@ -169,6 +188,8 @@ class LibraryService extends ChangeNotifier {
             addedAt: DateTime.fromMillisecondsSinceEpoch(r.modifiedMs),
           ),
       ];
+      _localByPath = {for (final t in _local) t.path!: t};
+      _localById = {for (final t in _local) t.id: t};
     } catch (e) {
       error = '$e';
     } finally {
@@ -191,7 +212,7 @@ class _RawTrack {
   final int modifiedMs;
 }
 
-const audioExtensions = {'.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.wma', '.alac', '.aiff', '.mp4'};
+const audioExtensions = {'.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.wma', '.alac', '.aiff', '.mp4', '.webm'};
 
 List<_RawTrack> _scanFolders(List<String> folders) {
   final out = <_RawTrack>[];

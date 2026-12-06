@@ -63,6 +63,9 @@ class SettingsService extends ChangeNotifier {
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
+  bool get offlineMode => _prefs.getBool('offlineMode') ?? false;
+  set offlineMode(bool v) => _set(() => _prefs.setBool('offlineMode', v));
+
   bool get autoUpdate => _prefs.getBool('autoUpdate') ?? true;
   set autoUpdate(bool v) => _set(() => _prefs.setBool('autoUpdate', v));
 

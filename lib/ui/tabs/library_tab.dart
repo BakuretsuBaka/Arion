@@ -148,7 +148,7 @@ class _Playlists extends StatelessWidget {
         subtitle: Text(tr('Playlist • {0}', [songCount(user.likedIds.length)])),
         onTap: () => openLikedSongs(context),
       ),
-      for (final pl in user.playlists.reversed)
+      for (final pl in user.orderedPlaylists)
         GestureDetector(
           onSecondaryTap: () => showPlaylistMenu(context, pl),
           child: ListTile(
@@ -157,6 +157,7 @@ class _Playlists extends StatelessWidget {
             title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
+            trailing: pl.pinned ? Icon(Icons.push_pin_rounded, size: 18, color: scheme.primary, semanticLabel: tr('Pinned')) : null,
             onLongPress: () => showPlaylistMenu(context, pl),
           ),
         ),

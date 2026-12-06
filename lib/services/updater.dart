@@ -52,7 +52,10 @@ class UpdateService extends ChangeNotifier {
     return false;
   }
 
+  bool offline = false;
+
   Future<void> check() async {
+    if (offline) return;
     state = UpdateState.checking;
     error = null;
     notifyListeners();
@@ -89,6 +92,7 @@ class UpdateService extends ChangeNotifier {
   }
 
   Future<void> install() async {
+    if (offline) return;
     final rel = latest;
     if (rel == null) return;
     if (rel.assetUrl == null) {

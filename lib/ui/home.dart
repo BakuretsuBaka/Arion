@@ -149,21 +149,27 @@ class _HomePageState extends State<HomePage> {
     final label = tr(pageInfo[id]!.$3);
     if (query != null) Navigator.of(context).popUntil((r) => r.isFirst);
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Scaffold(
+      builder: (routeContext) => Scaffold(
         appBar: AppBar(title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
-        body: query != null && id == 'search' ? SearchTab(initialQuery: query) : _pageBody(id),
+        body: query != null && id == 'search' ? SearchTab(initialQuery: query) : _pageBody(id, screenContext: routeContext),
         bottomNavigationBar: const MiniPlayer(),
       ),
     ));
   }
 
-  Widget _pageBody(String id) => switch (id) {
+  Widget _pageBody(String id, {BuildContext? screenContext}) {
+    final offline = (screenContext ?? context).watch<SettingsService>().offlineMode;
+    if (offline && (id == 'discover' || id == 'radio')) {
+      return Center(child: Text(tr('Available when Offline mode is off')));
+    }
+    return switch (id) {
         'discover' => const DiscoverTab(),
         'search' => const SearchTab(),
         'radio' => const RadioTab(),
         'library' => LibraryTab(onGoSearch: _goOnline),
         _ => ForYouTab(onGoOnline: _goOnline),
       };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +219,8 @@ class _HomePageState extends State<HomePage> {
           ),
         PopupMenuButton<String>(
           onSelected: (v) {
-            if (v == 'rescan') lib.scan(settings.libraryFolders);
+            if (v == 'rescan') lib.scan([...settings.libraryFolders, settings.downloadFolder]);
+            if (v == 'offline') settings.offlineMode = !settings.offlineMode;
             if (v == 'settings') Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
             if (v.startsWith('page:')) _openPage(v.substring(5));
           },
@@ -229,6 +236,7 @@ class _HomePageState extends State<HomePage> {
                 ]),
               ),
             if (menuPages.isNotEmpty) const PopupMenuDivider(),
+            CheckedPopupMenuItem(value: 'offline', checked: settings.offlineMode, child: Text(tr('Offline mode'))),
             PopupMenuItem(value: 'rescan', child: Text(tr('Rescan library'))),
             PopupMenuItem(value: 'settings', child: Text(tr('Settings'))),
           ],

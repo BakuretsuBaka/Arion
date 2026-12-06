@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../services/downloads.dart';
+import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/user_library.dart';
 import 'artwork.dart';
@@ -48,21 +49,25 @@ class TrackTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
     final user = context.watch<UserLibrary>();
+    final library = context.watch<LibraryService?>();
+    final track = library?.resolve(this.track) ?? user.resolve(this.track);
     final job = context.watch<DownloadService>().jobFor(track);
     final isCurrent = player.current?.id == track.id;
     final scheme = Theme.of(context).colorScheme;
-    final downloaded = user.downloadedPath(track) != null || track.isLocal;
+    final downloaded = user.playableFile(track) != null;
+    final unavailable = player.offlineMode && !downloaded;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
       onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 0),
         horizontalTitleGap: 12,
-        onTap: onTap,
+        onTap: unavailable ? null : onTap,
         onLongPress: () => showTrackActions(context, track, playlist: playlist),
         leading: Stack(
           children: [
             Artwork(
+                track: track,
                 bytes: track.artBytes,
                 url: track.artUrl,
                 size: 48,
@@ -91,7 +96,7 @@ class TrackTile extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 4),
                 child: Icon(Icons.download_done_rounded, size: 14, color: scheme.primary),
               ),
-            if (job != null && !job.done && job.error == null)
+            if (!player.offlineMode && job != null && !job.done && job.error == null)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: SizedBox(
@@ -102,7 +107,7 @@ class TrackTile extends StatelessWidget {
               ),
             Expanded(
               child: Text(
-                subtitleFor(track, showAlbum: showAlbum),
+                unavailable ? tr('Unavailable offline') : subtitleFor(track, showAlbum: showAlbum),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

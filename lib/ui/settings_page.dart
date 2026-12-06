@@ -152,6 +152,12 @@ class SettingsPage extends StatelessWidget {
 
         header(tr('Playback')),
         SwitchListTile(
+          title: Text(tr('Offline mode')),
+          subtitle: Text(tr('Play music stored on this device')),
+          value: s.offlineMode,
+          onChanged: (v) => s.offlineMode = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.restore_rounded),
           title: Text(tr('Resume where you left off')),
           subtitle: Text(tr('Reopen with your last queue, paused at the same spot')),
@@ -218,7 +224,7 @@ class SettingsPage extends StatelessWidget {
               icon: const Icon(Icons.remove_circle_outline_rounded),
               onPressed: () {
                 s.libraryFolders = [...s.libraryFolders]..remove(f);
-                lib.scan(s.libraryFolders);
+                lib.scan([...s.libraryFolders, s.downloadFolder]);
               },
             ),
           ),
@@ -229,13 +235,13 @@ class SettingsPage extends StatelessWidget {
             final dir = await FilePicker.getDirectoryPath();
             if (dir == null) return;
             s.libraryFolders = {...s.libraryFolders, dir}.toList();
-            lib.scan(s.libraryFolders);
+            lib.scan([...s.libraryFolders, s.downloadFolder]);
           },
         ),
         ListTile(
           leading: const Icon(Icons.refresh_rounded),
           title: Text(tr('Rescan library')),
-          onTap: () => lib.scan(s.libraryFolders),
+          onTap: () => lib.scan([...s.libraryFolders, s.downloadFolder]),
         ),
 
         header(tr('Downloads')),

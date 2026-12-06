@@ -101,6 +101,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   int _generation = 0;
 
   bool _loading = false;
+  bool? _wasOffline;
   List<Track> _songs = [];
   List<_AlbumHit> _albums = [];
   List<_AlbumHit> _artists = [];
@@ -114,6 +115,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   List<OnlineSource> get _sources {
     final settings = context.read<SettingsService>();
+    if (settings.offlineMode) return const [];
     return context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id)).toList();
   }
 
@@ -150,7 +152,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       try {
         return await f;
       } catch (e) {
-        _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        if (mounted && gen == _generation) {
+          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        }
         return <T>[];
       }
     }
@@ -235,8 +239,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     _query = q;
     final gen = ++_generation;
     _extra.clear();
-    if (q.isEmpty) {
+    if (q.isEmpty || context.read<SettingsService>().offlineMode) {
       setState(() {
+        _loading = false;
         _songs = [];
         _albums = [];
         _artists = [];
@@ -290,7 +295,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     // Show results as each source answers instead of waiting for the slowest
     // one (SoundCloud through yt-dlp and archive.org take a few seconds;
     // Saavn and YouTube Music answer in well under one).
-    var scheduled = false;
+    Timer? pendingPublish;
     void publish({bool done = false}) {
       if (!mounted || gen != _generation) return;
       List<T> got<T>(List<List<T>?> slots) => [for (final l in slots) ...?l];
@@ -323,10 +328,8 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
     // Several sources often answer within the same few milliseconds; redraw once per frame.
     void schedule() {
-      if (scheduled) return;
-      scheduled = true;
-      Future.delayed(const Duration(milliseconds: 60), () {
-        scheduled = false;
+      pendingPublish ??= Timer(const Duration(milliseconds: 60), () {
+        pendingPublish = null;
         publish();
       });
     }
@@ -335,7 +338,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       try {
         slots[i] = await f;
       } catch (e) {
-        _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        if (mounted && gen == _generation) {
+          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        }
         slots[i] = <T>[];
       }
       if (gen != _generation) return;
@@ -359,6 +364,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       for (var i = 0; i < web.length; i++)
         fill(web[i], web[i].search(q).then((r) => [for (final x in r) (x, web[i])]), webSlots, i),
     ]);
+    pendingPublish?.cancel();
     publish(done: true);
   }
 
@@ -370,13 +376,22 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   Widget build(BuildContext context) {
     super.build(context);
     final scheme = Theme.of(context).colorScheme;
+    final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
+    final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;
+    if (_wasOffline == true && !offline && _query.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !context.read<SettingsService>().offlineMode) _run(_controller.text, remember: true);
+      });
+    }
+    _wasOffline = offline;
+    final local = offline ? context.watch<LibraryService>().search(_query) : const <Track>[];
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
         child: SearchBar(
           controller: _controller,
           focusNode: _focus,
-          hintText: tr('What do you want to listen to?'),
+          hintText: tr(offline ? 'Search your library' : 'What do you want to listen to?'),
           leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search_rounded)),
           trailing: [
             if (_controller.text.isNotEmpty)
@@ -391,6 +406,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           ],
           onChanged: _onChanged,
           onSubmitted: (v) async {
+            if (offline) {
+              await _run(v, remember: true);
+              return;
+            }
             // A pasted music or playlist link opens directly, like Spotify.
             if (PlaylistCode.decode(v) != null) {
               await openPlaylistCode(context, v);
@@ -411,7 +430,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
         ),
       ),
-      if (_query.isNotEmpty)
+      if (!offline && _query.isNotEmpty)
         SizedBox(
           height: 40,
           child: ListView(
@@ -433,21 +452,25 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                 if (_filterEnabled(f))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: Text(label), selected: _filter == f, onSelected: (_) => _select(f)),
+                  child: ChoiceChip(label: Text(label), selected: filter == f, onSelected: (_) => _select(f)),
                 ),
             ],
           ),
         ),
-      if (_loading) const LinearProgressIndicator(minHeight: 2),
+      if (!offline && _loading) const LinearProgressIndicator(minHeight: 2),
       // Keyed by filter so each view starts at the top.
-      Expanded(child: KeyedSubtree(key: ValueKey(_filter), child: _query.isEmpty ? _browse(context) : _results(context))),
+      Expanded(
+        child: offline
+            ? (local.isEmpty ? Center(child: Text(tr(_query.isEmpty ? 'Search your library' : 'No songs found'))) : _songList(local))
+            : KeyedSubtree(key: ValueKey(filter), child: _query.isEmpty ? _browse(context) : _results(context, filter)),
+      ),
     ]);
   }
 
   /// Source chips only for sources that are switched on.
   bool _filterEnabled(SearchFilter f) {
     final id = _sourceOf(f);
-    return id == null || context.read<SettingsService>().sourceEnabled(id);
+    return id == null || context.select<SettingsService, bool>((s) => s.sourceEnabled(id));
   }
 
   // ---------- empty state ----------
@@ -501,9 +524,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         ]),
       );
 
-  Widget _results(BuildContext context) {
+  Widget _results(BuildContext context, SearchFilter filter) {
     final nothing = _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty;
-    final combined = _sourceOf(_filter) == null;
+    final combined = _sourceOf(filter) == null;
     if (combined && _loading && nothing) return _searching();
     if (combined && !_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
       return Center(
@@ -516,7 +539,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         ),
       );
     }
-    return switch (_filter) {
+    return switch (filter) {
       SearchFilter.all => _all(context),
       SearchFilter.songs => _songs.isNotEmpty
           ? _songList(_songs)
@@ -534,7 +557,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       SearchFilter.soundcloud ||
       SearchFilter.musify ||
       SearchFilter.archive ||
-      SearchFilter.khinsider => _sourceView(context, _filter.name),
+      SearchFilter.khinsider => _sourceView(context, filter.name),
     };
   }
 
@@ -680,9 +703,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final albums = [..._albums, ...?extra?.albums].where(mine).toList();
     final artists = [..._artists, ...?extra?.artists].where(mine).toList();
     final playlists = [..._playlists, ...?extra?.playlists].where(mine).toList();
-    final error = _errors[_sources.firstWhere((s) => s.id == sourceId).name];
+    final source = _sources.where((s) => s.id == sourceId).firstOrNull;
+    if (source == null) return _all(context);
+    final error = _errors[source.name];
     if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
-      final source = _sources.firstWhere((s) => s.id == sourceId);
       if ((_outstanding[sourceId] ?? 0) > 0) return _searching('Searching ${source.name}…');
       return Center(child: Text(error == null ? tr('No results on this source') : tr('Search failed: {0}', [error]), textAlign: TextAlign.center));
     }

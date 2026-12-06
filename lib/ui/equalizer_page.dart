@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/settings.dart';
+import '../services/player.dart';
 import '../l10n/tr.dart';
 
 const _bands = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
@@ -28,6 +29,8 @@ class EqualizerPage extends StatelessWidget {
       appBar: AppBar(title: Text(tr('Equalizer'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         SwitchListTile(title: Text(tr('Equalizer')), value: s.eqOn, onChanged: (v) => s.eqOn = v),
+        if (context.select<PlayerService?, bool>((p) => p?.audioEffectsBypassed ?? false))
+          ListTile(title: Text(tr('Audio effects couldn’t start. Playback continued without them.'))),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in _presets.entries)

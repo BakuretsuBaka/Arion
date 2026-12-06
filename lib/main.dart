@@ -8,8 +8,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/track.dart';
 import 'services/archive_account.dart';
 import 'services/artist_images.dart';
+import 'services/artwork_cache.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/lyrics.dart';
@@ -44,18 +46,21 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   await WindowState.restore(prefs);
   final settings = SettingsService(prefs);
-  final user = await UserLibrary.load();
-  final library = LibraryService(user);
+  final support = await getApplicationSupportDirectory();
+  final artwork = ArtworkCache(Directory(p.join(support.path, 'download_covers')))..offline = settings.offlineMode;
+  httpClient.offline = settings.offlineMode;
+  final user = await UserLibrary.load(directory: support);
+  final library = LibraryService(user)..offlineMode = settings.offlineMode;
   final musify = MusifySource();
-  final ytdlp = YtDlp();
+  final ytdlp = YtDlp()..offline = settings.offlineMode;
   final khinsider = KhinsiderSource();
   final youtube = YouTubeMusicSource();
-  final artistImages = ArtistImageService(youtube);
+  final artistImages = ArtistImageService(youtube)..offline = settings.offlineMode;
   await artistImages.load();
-  final archiveAccount = ArchiveAccount(prefs);
+  final archiveAccount = ArchiveAccount(prefs, client: httpClient);
   final resolver = StreamResolver(musify, ytdlp, khinsider, archive: archiveAccount);
-  final downloads = DownloadService(resolver);
-  final updater = UpdateService();
+  final downloads = DownloadService(resolver, artwork: artwork, downloadedPath: user.downloadedPath)..offline = settings.offlineMode;
+  final updater = UpdateService()..offline = settings.offlineMode;
   String saavnHost() => settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
   final saavn = SaavnSource(quality: settings.saavnQuality, host: saavnHost());
   settings.addListener(() => saavn
@@ -65,6 +70,7 @@ Future<void> main() async {
   unawaited(ytdlp.update());
   unawaited(registerWindowsUrlScheme(prefs));
   downloads.onDownloaded = user.markDownloaded;
+  unawaited(artwork.backfill(user.downloadedTracks.toList()));
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
     if (!settings.downloadLiked) return;
@@ -85,24 +91,29 @@ Future<void> main() async {
     rescan = Timer(const Duration(seconds: 3), () {
       final folders = settings.libraryFolders;
       final dl = settings.downloadFolder;
-      library.scan(folders.any((f) => dl.startsWith(f)) ? folders : [...folders, dl]);
+      library.scan(folders.any((f) => p.equals(f, dl) || p.isWithin(f, dl)) ? folders : [...folders, dl]);
     });
   };
   library.scan([...settings.libraryFolders, settings.downloadFolder]);
   if (settings.autoUpdate) updater.check();
 
-  final radio = RadioBrowser();
+  final radio = RadioBrowser(client: httpClient);
   final player = PlayerService(user, resolver)
+    ..cachedArtwork = ((track) => artwork.archivePathFor(track) ?? (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
     ..autoSkip = settings.skipUnplayable
-    ..onStationStarted = radio.countClick;
+    ..onStationStarted = radio.countClick
+    ..setOfflineMode(settings.offlineMode);
+  artwork.addListener(player.refreshArtwork);
   await startMediaSession(player);
   await DesktopWindow.startTray(player);
-  final sessionFile = File(p.join((await getApplicationSupportDirectory()).path, 'queue.json'));
+  final sessionFile = File(p.join(support.path, 'queue.json'));
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
     await player.restoreSession();
   }
-  final lyrics = LyricsService()..enabled = settings.lyricsEnabled;
+  final lyrics = LyricsService()
+    ..enabled = settings.lyricsEnabled
+    ..offline = settings.offlineMode;
   var resumeWas = settings.resumeSession;
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
@@ -113,13 +124,28 @@ Future<void> main() async {
   downloads.wifiOnly = settings.wifiOnlyDownloads;
   settings.addListener(() {
     downloads.wifiOnly = settings.wifiOnlyDownloads;
+    final offline = settings.offlineMode;
+    if (offline != player.offlineMode) {
+      httpClient.offline = offline;
+      artwork.offline = offline;
+      artistImages.offline = offline;
+      downloads.offline = offline;
+      ytdlp.offline = offline;
+      updater.offline = offline;
+      lyrics.offline = offline;
+      library.offlineMode = offline;
+      player.setOfflineMode(offline);
+      if (!offline) {
+        unawaited(artwork.backfill(user.downloadedTracks.toList()));
+        unawaited(ytdlp.update());
+      }
+    }
     applyAudio();
     lyrics.enabled = settings.lyricsEnabled;
     player.autoSkip = settings.skipUnplayable;
     if (settings.resumeSession != resumeWas) {
       resumeWas = settings.resumeSession;
       player.setSessionFile(resumeWas ? sessionFile : null);
-      if (!resumeWas && sessionFile.existsSync()) sessionFile.deleteSync();
     }
   });
   // Fetch lyrics in the background as each song starts, so they're ready
@@ -129,6 +155,14 @@ Future<void> main() async {
     final t = player.current;
     if (t == null || t.id == lyricsFor || t.isRadio) return;
     lyricsFor = t.id;
+    if (t.origin == TrackOrigin.archive) {
+      final original = user.stored(t.id);
+      unawaited(artwork.cacheArchiveCover(
+        original != null && original.path == null ? original : t,
+        localPath: user.playableFile(t),
+        headers: archiveAccount.signedIn ? archiveAccount.headers : null,
+      ));
+    }
     if (settings.lyricsEnabled) lyrics.get(t);
   });
 
@@ -148,6 +182,7 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: ytdlp),
       ChangeNotifierProvider.value(value: artistImages),
+      ChangeNotifierProvider.value(value: artwork),
       ChangeNotifierProvider.value(value: updater),
       ChangeNotifierProvider.value(value: player),
       ChangeNotifierProvider.value(value: lyrics),

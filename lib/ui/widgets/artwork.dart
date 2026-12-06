@@ -4,14 +4,18 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/track.dart';
 import '../../services/artist_images.dart';
+import '../../services/artwork_cache.dart';
+import '../../services/settings.dart';
 
 class Artwork extends StatelessWidget {
   const Artwork(
-      {super.key, this.bytes, this.url, this.file, this.size, this.radius = 12, this.icon = Icons.music_note_rounded, this.name});
+      {super.key, this.bytes, this.url, this.track, this.file, this.size, this.radius = 12, this.icon = Icons.music_note_rounded, this.name});
 
   final Uint8List? bytes;
   final String? url;
+  final Track? track;
 
   /// A picture on disk (takes precedence).
   final String? file;
@@ -34,15 +38,23 @@ class Artwork extends StatelessWidget {
             size: (c.biggest.shortestSide.isFinite ? c.biggest.shortestSide : 48) * 0.42, color: scheme.onSurfaceVariant),
       ),
     );
+    final cache = context.watch<ArtworkCache?>();
+    final offline = context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false);
+    final embedded = track == null ? null : cache?.archivePathFor(track!);
+    final cached = embedded ?? cache?.pathFor(url);
+    Widget onlineCover() => url == null || offline
+        ? placeholder
+        : Image.network(url!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
     Widget child;
-    if (file != null) {
-      child = Image.file(File(file!), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
+    final disk = file ?? embedded;
+    if (disk != null) {
+      child = Image.file(File(disk), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
     } else if (bytes != null) {
       child = Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
-    } else if (url != null) {
-      child = Image.network(url!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
+    } else if (cached != null) {
+      child = Image.file(File(cached), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => onlineCover());
     } else {
-      child = placeholder;
+      child = onlineCover();
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),

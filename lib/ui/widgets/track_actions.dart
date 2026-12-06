@@ -9,6 +9,8 @@ import '../../services/downloads.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
+import '../../services/track_metadata.dart';
+import '../edit_track_dialog.dart';
 import '../../services/sharing.dart';
 import '../../services/song_radio.dart';
 import '../../services/user_library.dart';
@@ -123,7 +125,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
               messenger.showSnackBar(SnackBar(content: Text(tr('Added to Liked Songs')), behavior: SnackBarBehavior.floating));
             },
           ),
-          for (final pl in user.playlists.reversed)
+          for (final pl in user.orderedPlaylists)
             ListTile(
               leading: const CircleAvatar(child: Icon(Icons.queue_music_rounded)),
               title: Text(pl.name),
@@ -151,16 +153,18 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
 void openAlbumOf(BuildContext context, Track t) {
   final lib = context.read<LibraryService>();
   final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
-  final loader = fullAlbumLoader(context.read<List<OnlineSource>>(), t);
+  final offline = context.read<SettingsService>().offlineMode;
+  final loader = offline ? null : fullAlbumLoader(context.read<List<OnlineSource>>(), t);
   Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => CollectionPage(
         title: t.album,
-        subtitle: t.artist,
+        subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
         artBytes: local?.artBytes ?? t.artBytes,
         artUrl: local?.artUrl ?? t.artUrl,
-        tracks: loader == null ? (local?.tracks ?? [t]) : null,
+        tracks: local?.tracks ?? [t],
+        useLoadedAlbumTitle: t.origin == TrackOrigin.musify && loader != null,
         loader: loader,
         isAlbum: true,
       ),
@@ -178,7 +182,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   final nav = Navigator.of(context);
   String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
   // The platform the song comes from first, then the others.
-  final ordered = [
+  final ordered = context.read<SettingsService>().offlineMode ? <OnlineSource>[] : [
     ...sources.where((s) => s.streamable && s.id == t.origin.name),
     ...sources.where((s) => s.streamable && s.id != t.origin.name),
   ];
@@ -243,6 +247,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   }
   final liked = user.isLiked(track);
   final downloaded = user.downloadedPath(track) != null;
+  final file = user.playableFile(track);
+  final offline = context.read<SettingsService>().offlineMode;
   return [
     [
       if (track.isPlayable)
@@ -256,30 +262,29 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           user.toggleLike(track);
           toast(context, likeMessage(context, track, nowLiked: !liked));
         }),
-      if (track.isPlayable)
+      if (player.canPlay(track))
         _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
           player.addToQueue(user.resolve(track), next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
         }),
-      if (track.isPlayable)
+      if (player.canPlay(track))
         _TrackAction(Icons.add_to_queue_rounded, 'Add to queue', () {
           player.addToQueue(user.resolve(track));
           toast(context, tr('Added to queue'));
         }),
-      if (track.isDownloadable && !downloaded)
+      if (!offline && track.isDownloadable && !downloaded)
         _TrackAction(Icons.download_rounded, liked ? tr('Download') : tr('Download (saves to Liked Songs)'), () {
-          if (liked) {
-            context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
-          } else {
-            user.like(track);
-          }
+          if (!liked) user.like(track);
+          context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
     ],
     [
+      if (!isPhone && file != null && TrackMetadata.supports(file))
+        _TrackAction(Icons.edit_outlined, 'Edit metadata', () => editTrackMetadata(context, track, file)),
       if (nowPlaying)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
-      if (track.isPlayable)
+      if (!offline && track.isPlayable)
         _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
       if (track.artist != 'Unknown artist')
         _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),

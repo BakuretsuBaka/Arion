@@ -2,33 +2,56 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/play_context.dart';
-import '../core/track.dart' show songCount;
+import '../core/track.dart' show Track, songCount;
 
 import '../services/library.dart';
 import '../services/player.dart';
 import '../services/user_library.dart';
 import 'playlist_actions.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
-class PlaylistPage extends StatelessWidget {
+class PlaylistPage extends StatefulWidget {
   const PlaylistPage({super.key, required this.playlist});
   final Playlist playlist;
 
   @override
+  State<PlaylistPage> createState() => _PlaylistPageState();
+}
+
+class _PlaylistPageState extends State<PlaylistPage> {
+  PlaylistTrackView _view = const PlaylistTrackView();
+
+  @override
   Widget build(BuildContext context) {
+    final playlist = widget.playlist;
     final user = context.watch<UserLibrary>();
     final lib = context.watch<LibraryService>();
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
-    final tracks = [for (final id in playlist.trackIds) ?lib.byId(id)];
+    final entries = [
+      for (final (i, id) in playlist.trackIds.indexed)
+        if (lib.byId(id) case final track?) (i, track),
+    ];
+    final tracks = [for (final entry in entries) entry.$2];
+    final visible = _view.apply(tracks, onDevice: (track) => user.playableFile(track) != null);
+    final playable = visible.where(player.canPlay).toList();
     // Deleted from elsewhere (e.g. its menu in Your Library): nothing to show.
     if (!user.playlists.contains(playlist)) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This playlist was deleted'))));
     }
     void edit() => editPlaylistDetails(context, playlist);
+    final playContext = PlayContext.playlist(playlist.id, playlist.name);
+    Widget songTile(Track track, int index) => TrackTile(
+      track: track,
+      playlist: playlist,
+      onTap: !player.canPlay(track) ? null : () => player.playQueue(
+        visible, start: index, from: playlist.name, context: playContext,
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(),
@@ -69,11 +92,11 @@ class PlaylistPage extends StatelessWidget {
                   IconButton(
                     tooltip: tr('Add to queue'),
                     icon: const Icon(Icons.queue_music_rounded),
-                    onPressed: tracks.isEmpty
+                    onPressed: playable.isEmpty
                         ? null
                         : () {
-                            player.addAllToQueue(tracks);
-                            toast(context, tr('Added {0} to the queue', [songCount(tracks.length)]));
+                            player.addAllToQueue(playable);
+                            toast(context, tr('Added {0} to the queue', [songCount(playable.length)]));
                           },
                   ),
                   _OfflineToggle(playlist: playlist),
@@ -85,29 +108,39 @@ class PlaylistPage extends StatelessWidget {
                 ]),
               ),
               PlayRow(
-                onPlay: tracks.isEmpty ? null : () => player.playQueue(tracks, from: playlist.name, context: PlayContext.playlist(playlist.id, playlist.name)),
+                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: playlist.name, context: playContext),
               ),
             ]),
           ),
         ),
-        if (tracks.isEmpty)
+        if (tracks.isNotEmpty || _view.filtered)
+          SliverToBoxAdapter(
+            child: PlaylistTrackTools(view: _view, onChanged: (value) => setState(() => _view = value)),
+          ),
+        if (visible.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: Text(tr('Add songs from Search with ⋮ → Add to playlist'))),
-          ),
-        SliverReorderableList(
-          itemCount: tracks.length,
-          onReorder: (a, b) => user.movePlaylistTrack(playlist, a, b),
-          itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-            key: ValueKey('${tracks[i].id}#$i'),
-            index: i,
-            child: TrackTile(
-              track: tracks[i],
-              playlist: playlist,
-              onTap: () => player.playQueue(tracks, start: i, from: playlist.name, context: PlayContext.playlist(playlist.id, playlist.name)),
+            child: Center(child: Text(tr(_view.filtered ? 'No matching songs' : 'Add songs from Search with ⋮ → Add to playlist'))),
+          )
+        else if (_view.canReorder)
+          SliverReorderableList(
+            itemCount: entries.length,
+            onReorder: (from, to) {
+              if (from == to || from + 1 == to) return;
+              final target = to == entries.length ? entries.last.$1 + 1 : entries[to].$1;
+              user.movePlaylistTrack(playlist, entries[from].$1, target);
+            },
+            itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+              key: ValueKey('${entries[i].$2.id}#${entries[i].$1}'),
+              index: i,
+              child: songTile(entries[i].$2, i),
             ),
+          )
+        else
+          SliverList.builder(
+            itemCount: visible.length,
+            itemBuilder: (context, i) => songTile(visible[i], i),
           ),
-        ),
       ]),
     );
   }

@@ -1,7 +1,49 @@
+import 'package:arion/services/settings.dart';
+import 'package:arion/sources/source.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _EmptySaavn extends OnlineSource {
+  @override
+  String get id => 'saavn';
+  @override
+  String get name => 'Saavn';
+  @override
+  String get description => '';
+  @override
+  IconData get icon => Icons.music_note;
+  @override
+  Future<List<OnlineResult>> search(String query) async => [];
+}
+
 void main() {
+  testWidgets('disabling the selected source returns search to All', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        Provider<List<OnlineSource>>.value(value: [_EmptySaavn()]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    await tester.enterText(find.byType(EditableText), 'anything');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Saavn'));
+    await tester.pumpAndSettle();
+    expect(find.text('No results on this source'), findsOneWidget);
+
+    settings.setSourceEnabled('saavn', false);
+    await tester.pumpAndSettle();
+    final all = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'));
+    expect(all.selected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   test('interleave mixes sources evenly', () {
     expect(interleave([
       ['s1', 's2', 's3'],

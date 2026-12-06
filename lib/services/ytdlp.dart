@@ -30,6 +30,7 @@ class YtDlp extends ChangeNotifier {
   String status = 'Not installed yet';
   String? version;
   bool busy = false;
+  bool offline = false;
 
   Future<void>? _ready;
 
@@ -44,7 +45,9 @@ class YtDlp extends ChangeNotifier {
 
   /// Runs yt-dlp with [args] and returns its stdout.
   Future<String> run(List<String> args) async {
+    if (offline) throw YtDlpException('Offline mode');
     await ensureReady();
+    if (offline) throw YtDlpException('Offline mode');
     if (Platform.isAndroid) {
       final out = await _channel.invokeMethod<String>('run', {'args': args});
       return out ?? '';
@@ -59,6 +62,7 @@ class YtDlp extends ChangeNotifier {
 
   /// Checks for a newer yt-dlp and installs it (at most once a day unless [force]).
   Future<void> update({bool force = false}) async {
+    if (offline) return;
     final prefs = await SharedPreferences.getInstance();
     final last = DateTime.tryParse(prefs.getString('ytdlp.checked') ?? '');
     if (!force && last != null && DateTime.now().difference(last) < const Duration(days: 1)) return;

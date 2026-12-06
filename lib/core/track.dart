@@ -75,20 +75,23 @@ class Track {
       duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
       addedAt: addedAt, downloadExtension: downloadExtension, albumId: albumId);
 
-  Track copyWith({String? uri, String? path, Uint8List? artBytes}) => Track(
+  Track copyWith({
+    String? uri, String? path, Uint8List? artBytes, String? title, String? artist, String? album,
+    int? year, int? trackNumber,
+  }) => Track(
         id: id,
-        title: title,
+        title: title ?? this.title,
         origin: origin,
-        artist: artist,
-        album: album,
+        artist: artist ?? this.artist,
+        album: album ?? this.album,
         artUrl: artUrl,
         artBytes: artBytes ?? this.artBytes,
         duration: duration,
         uri: uri ?? this.uri,
         pageUrl: pageUrl,
         path: path ?? this.path,
-        year: year,
-        trackNumber: trackNumber,
+        year: year ?? this.year,
+        trackNumber: trackNumber ?? this.trackNumber,
         addedAt: addedAt,
         downloadExtension: downloadExtension,
         albumId: albumId,

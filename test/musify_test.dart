@@ -1,4 +1,5 @@
 import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/source.dart';
 import 'package:html/parser.dart' as html;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +13,21 @@ void main() {
 
   test('missing url gives null', () {
     expect(MusifySource.parseStreamUrl('{"error":"nope"}'), isNull);
+  });
+
+  test('release tracks use the album heading, even when opened from a song', () {
+    final tracks = MusifySource.parseReleaseTracks(
+      html.parse('''
+        <h1>German Top 100</h1>
+        <meta property="og:image" content="https://example.com/album.jpg">
+        <ul><li class="playlist__item" data-song-id="1" data-name="One Dance"></li></ul>
+        <ul><li class="playlist__item" data-song-id="2" data-name="Related Song"></li></ul>
+      '''),
+      OnlineResult(title: 'One Dance', subtitle: '', kind: ResultKind.collection, collectionId: '/release/top-100'),
+    );
+    expect(tracks.single.title, 'One Dance');
+    expect(tracks.single.album, 'German Top 100');
+    expect(tracks.single.artUrl, 'https://example.com/album.jpg');
   });
 
   test('finds artists and releases on Musify pages', () {
