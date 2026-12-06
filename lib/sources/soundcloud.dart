@@ -26,69 +26,9 @@ class SoundCloudSource extends OnlineSource {
     return best['url'] as String?;
   }
 
-  // The song search and the artist search use the same yt-dlp call.
-  final _searches = <String, Future<List<Map<String, dynamic>>>>{};
-
-  Future<List<Map<String, dynamic>>> _entries(String query) {
-    if (_searches.length > 8) _searches.clear();
-    return _searches.putIfAbsent(query, () {
-      final f = ytdlp.flatSearch('scsearch20:$query');
-      f.catchError((Object _) {
-        _searches.remove(query); // a failed search can be tried again
-        return <Map<String, dynamic>>[];
-      });
-      return f;
-    });
-  }
-
-  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-
-  /// SoundCloud can't search for people through yt-dlp, so the artists are the
-  /// uploaders of the matching songs whose name fits what was typed.
-  @override
-  Future<List<OnlineResult>> searchArtists(String query) async {
-    final q = _norm(query);
-    if (q.length < 2) return const [];
-    final out = <OnlineResult>[];
-    final seen = <String>{};
-    for (final e in await _entries(query)) {
-      final name = e['uploader'] as String?;
-      final url = e['uploader_url'] as String?;
-      if (name == null || url == null || !seen.add(url)) continue;
-      final n = _norm(name);
-      if (n.isEmpty || !(n.contains(q) || q.contains(n))) continue;
-      out.add(OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, collectionId: url, pageUrl: url));
-      if (out.length >= 4) break;
-    }
-    return out;
-  }
-
-  /// An artist's latest songs from their SoundCloud page.
-  @override
-  Future<ArtistPageData> artist(OnlineResult artist) async {
-    final entries = await ytdlp.flatSearch('${artist.collectionId ?? artist.pageUrl}/tracks', limit: 40);
-    final tracks = <Track>[];
-    for (final e in entries) {
-      final page = e['url'] as String?;
-      final title = e['title'] as String?;
-      if (page == null || title == null || !page.contains('soundcloud.com')) continue;
-      tracks.add(Track(
-        id: 'sc:${e['id']}',
-        title: title,
-        artist: artist.title,
-        album: title,
-        origin: TrackOrigin.soundcloud,
-        uri: 'ytdlp:$page',
-        pageUrl: page,
-        downloadExtension: 'm4a',
-      ));
-    }
-    return ArtistPageData(tracks, const []);
-  }
-
   @override
   Future<List<OnlineResult>> search(String query) async {
-    final entries = await _entries(query);
+    final entries = await ytdlp.flatSearch('scsearch20:$query');
     final results = <OnlineResult>[];
     for (final e in entries) {
       final page = e['webpage_url'] as String? ?? e['url'] as String?;
