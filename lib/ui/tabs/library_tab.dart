@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart' show songCount;
 
+import '../../services/jam.dart';
 import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
+import '../jam_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_import_page.dart';
 import '../playlist_page.dart';
@@ -181,6 +183,22 @@ class _Playlists extends StatelessWidget {
         title: Text(tr('Import a playlist')),
         subtitle: Text(tr('From Spotify, Deezer, Apple Music or a file')),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistImportPage())),
+      ),
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+          child: const Icon(Icons.wifi_tethering_rounded),
+        ),
+        title: Text(tr('Jam')),
+        subtitle: Text(switch (context.watch<JamService>().role) {
+          JamRole.host => tr('Your Jam is on'),
+          JamRole.guest => tr('You are in a Jam'),
+          JamRole.off => tr('Listen together with people nearby'),
+        }),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage())),
       ),
       if (user.likedIds.isEmpty && user.playlists.isEmpty)
         Padding(

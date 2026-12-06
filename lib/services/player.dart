@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/play_context.dart';
 import '../core/track.dart';
+import 'jam.dart';
 import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
 
@@ -20,7 +21,7 @@ enum LoopMode { off, all, one }
 /// (and the next one is fetched in the background), so starting an album
 /// never waits for every song's link, and tapping another song stops the old
 /// one straight away.
-class PlayerService extends ChangeNotifier {
+class PlayerService extends ChangeNotifier implements JamPlayer {
   PlayerService(this.user, this.resolver) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
@@ -76,7 +77,9 @@ class PlayerService extends ChangeNotifier {
   /// Like Spotify, those play before the rest of the album/playlist,
   /// in the order they were added.
   List<bool> _queued = [];
+  @override
   int index = -1;
+  @override
   bool playing = false;
   bool buffering = false;
   bool shuffle = false;
@@ -124,11 +127,16 @@ class PlayerService extends ChangeNotifier {
   final Map<String, (Media, DateTime)> _links = {};
   static const _linkTtl = Duration(minutes: 20);
 
+  @override
   List<Track> get queue => List.unmodifiable(_order);
+  @override
+  int get queueLength => _order.length;
+  @override
   Track? get current => index >= 0 && index < _order.length ? _order[index] : null;
   bool get hasNext => index < _order.length - 1 || (repeat == LoopMode.all && _order.isNotEmpty);
 
   /// Songs after the current one.
+  @override
   List<Track> get upNext => index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
 
   /// How many of [upNext] (from the start) were added with "Add to queue".
@@ -314,6 +322,7 @@ class PlayerService extends ChangeNotifier {
   /// Plays [tracks]. [start] is the song that was tapped (it plays first,
   /// also when shuffling); without it Play starts at the top, or anywhere
   /// when shuffle is on.
+  @override
   Future<void> playQueue(List<Track> tracks,
       {int? start, bool? shuffled, String? from, PlayContext? context}) async {
     if (tracks.isEmpty) return;
@@ -342,6 +351,7 @@ class PlayerService extends ChangeNotifier {
   /// Adds songs to the queue like Spotify: after anything already added to
   /// the queue but before the rest of the album/playlist. [next] puts them
   /// first instead ("Play next").
+  @override
   void addToQueue(Track t, {bool next = false}) => addAllToQueue([t], next: next);
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
@@ -358,6 +368,7 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
   void removeAt(int i) {
     if (i == index || i < 0 || i >= _order.length) return;
     final t = _order.removeAt(i);
@@ -504,6 +515,7 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
   Future<void> next() async {
     if (index < _order.length - 1) {
       await _playAt(index + 1);

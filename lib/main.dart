@@ -15,6 +15,7 @@ import 'services/library.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
+import 'services/jam.dart';
 import 'services/media_session.dart';
 import 'ui/mini_window.dart';
 import 'services/player.dart';
@@ -130,13 +131,17 @@ Future<void> main() async {
     if (settings.lyricsEnabled) lyrics.get(t);
   });
 
+  final onlineSources = <OnlineSource>[saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()];
+  final jam = JamService(player, onlineSources);
+
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: archiveAccount),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: library),
-      Provider<List<OnlineSource>>.value(value: [saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()]),
+      Provider<List<OnlineSource>>.value(value: onlineSources),
+      ChangeNotifierProvider.value(value: jam),
       ChangeNotifierProvider.value(value: downloads),
       ChangeNotifierProvider.value(value: ytdlp),
       ChangeNotifierProvider.value(value: artistImages),
