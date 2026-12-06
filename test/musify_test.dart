@@ -1,4 +1,5 @@
 import 'package:arion/sources/musify.dart';
+import 'package:html/parser.dart' as html;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -11,5 +12,21 @@ void main() {
 
   test('missing url gives null', () {
     expect(MusifySource.parseStreamUrl('{"error":"nope"}'), isNull);
+  });
+
+  test('finds artists and releases on Musify pages', () {
+    final artists = MusifySource.parseArtists(html.parse('''
+      <a href="/artist/daft-punk-40" title="Daft Punk" data-entity-type="artist"><img src="https://x/y.jpg"></a>
+      <div class="contacts__item"><a title="Stardust" href="/artist/stardust-3235"><strong>Stardust</strong></a></div>
+      <div class="contacts__item"><a title="Daft Punk" href="/artist/daft-punk-40"></a></div>'''));
+    expect(artists.map((a) => a.title), ['Daft Punk', 'Stardust']);
+    expect(artists.first.collectionId, '/artist/daft-punk-40');
+    final releases = MusifySource.parseReleases(html.parse('''
+      <article class="release-thumbnail"><a class="release-thumbnail__cover" href="/release/a-1"></a>
+      <h3 class="release-thumbnail__title"><a href="/release/a-1">Discovery</a></h3>
+      <a class="release-thumbnail__year">2001</a></article>'''));
+    expect(releases.single.title, 'Discovery');
+    expect(releases.single.subtitle, '2001');
+    expect(releases.single.pageUrl, 'https://musify.club/release/a-1');
   });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
 import '../core/track.dart';
@@ -82,13 +83,14 @@ class MusifySource extends OnlineSource {
     return clean.startsWith('http') ? clean : '$base$clean';
   }
 
-  @override
-  Future<List<OnlineResult>> search(String query) async {
-    final doc = html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}')));
-    final out = <OnlineResult>[];
+  /// The songs listed on a Musify page (search results, artist or release page).
+  static List<Track> parseTracks(dom.Document doc, {bool firstListOnly = false}) {
     final tracks = <Track>[];
     final seen = <String>{};
-    for (final row in doc.querySelectorAll('.playlist__item[data-song-id]')) {
+    final rows = doc.querySelectorAll('.playlist__item[data-song-id]');
+    // An album page also lists other songs further down; keep the album's own list.
+    final list = firstListOnly && rows.isNotEmpty ? rows.where((r) => r.parent == rows.first.parent) : rows;
+    for (final row in list) {
       final id = row.attributes['data-song-id']!;
       if (!seen.add(id)) continue;
       final title = (row.attributes['data-name'] ?? row.querySelector('.tracklist__title a')?.text ?? '').trim();
@@ -97,7 +99,7 @@ class MusifySource extends OnlineSource {
       final art = _art(row.querySelector('[data-art]')?.attributes['data-art'] ?? row.querySelector('img')?.attributes['src']);
       final duration = _parse(row.querySelector('[data-duration]')?.attributes['data-duration']);
       final page = href == null ? '$base/track/$id' : (href.startsWith('http') ? href : '$base$href');
-      final track = Track(
+      tracks.add(Track(
         id: 'musify:$id',
         title: title.isEmpty ? 'Unknown' : title,
         artist: artist.isEmpty ? 'Unknown artist' : artist,
@@ -109,9 +111,105 @@ class MusifySource extends OnlineSource {
         uri: '$scheme$id',
         pageUrl: page,
         downloadExtension: 'mp3',
-      );
-      tracks.add(track);
+      ));
     }
+    return tracks;
+  }
+
+  static String _abs(String u) => u.startsWith('http') ? u : '$base$u';
+
+  /// Artists in the results page: the top card and the artists section.
+  static List<OnlineResult> parseArtists(dom.Document doc) {
+    final out = <OnlineResult>[];
+    final seen = <String>{};
+    void add(String? href, String name, String? img) {
+      if (href == null || name.isEmpty || !seen.add(href)) return;
+      out.add(OnlineResult(
+        title: name,
+        subtitle: 'Artist',
+        kind: ResultKind.artist,
+        artUrl: _art(img),
+        collectionId: href,
+        pageUrl: _abs(href),
+      ));
+    }
+
+    for (final a in doc.querySelectorAll('a[data-entity-type="artist"]')) {
+      add(a.attributes['href'], a.attributes['title'] ?? '', a.querySelector('img')?.attributes['src']);
+    }
+    for (final a in doc.querySelectorAll('.contacts__item a[href^="/artist/"]')) {
+      add(a.attributes['href'], a.attributes['title'] ?? a.querySelector('strong')?.text.trim() ?? '',
+          a.querySelector('img')?.attributes['src']);
+    }
+    return out;
+  }
+
+  /// The releases (albums, singles) on an artist page.
+  static List<OnlineResult> parseReleases(dom.Document doc) {
+    final out = <OnlineResult>[];
+    final seen = <String>{};
+    for (final r in doc.querySelectorAll('article.release-thumbnail')) {
+      final a = r.querySelector('.release-thumbnail__title a');
+      final href = a?.attributes['href'];
+      if (a == null || href == null || !seen.add(href)) continue;
+      out.add(OnlineResult(
+        title: a.text.trim(),
+        subtitle: r.querySelector('.release-thumbnail__year')?.text.trim() ?? '',
+        kind: ResultKind.collection,
+        collectionType: 'album',
+        artUrl: _art(r.querySelector('img')?.attributes['src']),
+        collectionId: href,
+        pageUrl: _abs(href),
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async =>
+      parseArtists(html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}&type=artist'))))
+          .take(12)
+          .toList();
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final doc = html.parse(await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))));
+    return ArtistPageData(
+      parseTracks(doc).take(20).toList(),
+      parseReleases(doc),
+      image: _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']) ?? artist.artUrl,
+    );
+  }
+
+  /// The songs of a release (album page).
+  @override
+  Future<List<Track>> expand(OnlineResult result) async {
+    final doc = html.parse(await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!))));
+    final cover = result.artUrl ?? _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
+    final tracks = parseTracks(doc, firstListOnly: true);
+    return [
+      for (final (i, t) in tracks.indexed)
+        Track(
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          album: result.title,
+          origin: t.origin,
+          artUrl: t.artUrl ?? cover,
+          duration: t.duration,
+          uri: t.uri,
+          pageUrl: t.pageUrl,
+          trackNumber: i + 1,
+          downloadExtension: t.downloadExtension,
+        ),
+    ];
+  }
+
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    final doc = html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}')));
+    final out = <OnlineResult>[];
+    final tracks = parseTracks(doc);
     // Musify hides some covers behind a "censored" placeholder; look those up elsewhere.
     final missing = tracks.where((t) => t.artUrl == null).take(15).toList();
     final found = await Future.wait(missing.map((t) => _coverFor(t.artist, t.title)));
