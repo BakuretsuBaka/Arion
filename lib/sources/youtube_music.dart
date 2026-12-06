@@ -183,6 +183,34 @@ class YouTubeMusicSource extends OnlineSource {
     return null;
   }
 
+  /// Songs YouTube Music suggests after [videoId] (its "radio"), first the song itself.
+  Future<List<Track>> radio(String videoId) async {
+    final json = await _post('next', {
+      'videoId': videoId,
+      'playlistId': 'RDAMVM$videoId',
+      'isAudioOnly': true,
+    });
+    final panels = <Map<String, dynamic>>[];
+    _find(json, 'playlistPanelVideoRenderer', panels);
+    String text(Object? o) => ((o as Map?)?['runs'] as List? ?? const []).map((r) => r['text']).join();
+    final out = <Track>[];
+    for (final p in panels) {
+      final id = p['videoId'] as String?;
+      if (id == null) continue;
+      final byline = ((p['longBylineText'] as Map?)?['runs'] as List? ?? const []).map((r) => '${r['text']}').toList();
+      final thumbs = (p['thumbnail']?['thumbnails'] as List?) ?? const [];
+      out.add(track(
+        videoId: id,
+        title: text(p['title']),
+        artist: byline.isEmpty ? '' : byline.first,
+        album: byline.length >= 3 ? byline[2] : null,
+        art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
+        duration: _duration(text(p['lengthText']).trim()),
+      ));
+    }
+    return out;
+  }
+
   /// One song by its video id (music.youtube.com/watch?v=…).
   Future<Track?> song(String videoId) async {
     final json = await _post('player', {'videoId': videoId});

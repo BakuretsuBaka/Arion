@@ -10,6 +10,7 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/sharing.dart';
+import '../../services/song_radio.dart';
 import '../../services/user_library.dart';
 import '../../sources/source.dart';
 import '../artist_page.dart';
@@ -269,6 +270,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         }),
     ],
     [
+      if (track.isPlayable)
+        _TrackAction(Icons.radio_rounded, 'Start song radio', () => startSongRadio(context, track)),
       if (track.artist != 'Unknown artist')
         _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
       if (track.album != 'Unknown album')
@@ -283,6 +286,18 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
     ],
   ].where((g) => g.isNotEmpty).toList();
+}
+
+/// Plays the song, then similar songs. Starts right away with the song
+/// itself; the rest is added when found (nothing happens if there's none).
+Future<void> startSongRadio(BuildContext context, Track track) async {
+  final player = context.read<PlayerService>();
+  final sources = context.read<List<OnlineSource>>().where((s) => s.streamable).toList();
+  final user = context.read<UserLibrary>();
+  toast(context, 'Starting radio…');
+  final songs = await buildSongRadio(track, sources);
+  if (songs.length < 2 && context.mounted) toast(context, 'No similar songs found, playing just this one');
+  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: 'Radio • ${track.title}');
 }
 
 /// The song menu as a sheet (⋯ button, long-press).
