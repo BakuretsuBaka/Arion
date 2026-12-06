@@ -13,7 +13,9 @@ import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/lyrics.dart';
+import 'services/desktop_window.dart';
 import 'services/media_session.dart';
+import 'ui/mini_window.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
 import 'services/updater.dart';
@@ -91,6 +93,7 @@ Future<void> main() async {
     ..autoSkip = settings.skipUnplayable
     ..onStationStarted = radio.countClick;
   await startMediaSession(player);
+  await DesktopWindow.startTray(player);
   final sessionFile = File(p.join((await getApplicationSupportDirectory()).path, 'queue.json'));
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
@@ -283,6 +286,12 @@ class ArionApp extends StatelessWidget {
       theme: _theme(s.accent, Brightness.light, false),
       darkTheme: _theme(s.accent, Brightness.dark, s.pureBlack),
       home: const HomePage(),
+      // The small always-on-top window replaces the app while it's on (it has no
+      // Navigator, so no tooltips there).
+      builder: (context, child) => ValueListenableBuilder<bool>(
+        valueListenable: DesktopWindow.mini,
+        builder: (_, mini, _) => mini ? const MiniWindow() : child!,
+      ),
     );
   }
 }

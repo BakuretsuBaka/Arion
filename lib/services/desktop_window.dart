@@ -1,0 +1,101 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:tray_manager/tray_manager.dart';
+import 'package:window_manager/window_manager.dart';
+
+import 'player.dart';
+import 'window_state.dart';
+
+/// Desktop only: the tray icon and the small always-on-top mini player.
+class DesktopWindow {
+  /// Whether the mini player is shown instead of the app.
+  static final mini = ValueNotifier<bool>(false);
+
+  static Rect? _before;
+  static TrayIcon? tray; // kept alive
+
+  static Future<void> enterMini() async {
+    if (!WindowState.supported || mini.value) return;
+    try {
+      _before = await windowManager.getBounds();
+      WindowState.suspended = true;
+      if (await windowManager.isMaximized()) await windowManager.unmaximize();
+      await windowManager.setMinimumSize(const Size(300, 110));
+      await windowManager.setSize(const Size(360, 130));
+      await windowManager.setAlwaysOnTop(true);
+      mini.value = true;
+    } catch (_) {
+      WindowState.suspended = false;
+    }
+  }
+
+  static Future<void> exitMini() async {
+    if (!mini.value) return;
+    mini.value = false;
+    try {
+      await windowManager.setAlwaysOnTop(false);
+      await windowManager.setMinimumSize(const Size(380, 520));
+      if (_before != null) await windowManager.setBounds(_before!);
+    } catch (_) {}
+    WindowState.suspended = false;
+  }
+
+  static Future<void> show() async {
+    try {
+      await windowManager.show();
+      await windowManager.focus();
+    } catch (_) {}
+  }
+
+  /// A tray icon with Show / Play-Pause / Next / Previous / Mini player / Quit.
+  /// Without a tray (some Linux desktops) the app just works as before.
+  static Future<void> startTray(PlayerService player) async {
+    if (!WindowState.supported) return;
+    try {
+      final data = await rootBundle.load('assets/tray_icon.png');
+      final file = File(p.join(Directory.systemTemp.path, 'arion_tray_icon.png'));
+      await file.writeAsBytes(data.buffer.asUint8List());
+      final tray = TrayIcon.create();
+      if (tray == null) return;
+      DesktopWindow.tray = tray;
+      tray.icon = Image.fromFile(file.path);
+      tray.setTooltip('Arion');
+
+      MenuItem item(String label, void Function() onTap) {
+        final i = MenuItem.createWithLabelAndType(label, MenuItemType.normal)!;
+        i.addListener((e) {
+          if (e is MenuItemClickedEvent) onTap();
+        });
+        return i;
+      }
+
+      final playPause = item('Play', () => player.playing ? player.pause() : player.play());
+      final menu = Menu.create()!
+        ..addItem(item('Show Arion', show))
+        ..addSeparator()
+        ..addItem(playPause)
+        ..addItem(item('Next', player.next))
+        ..addItem(item('Previous', player.previous))
+        ..addSeparator()
+        ..addItem(item('Mini player', enterMini))
+        ..addSeparator()
+        ..addItem(item('Quit', () => exit(0)));
+      tray.setContextMenu(menu);
+      tray.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
+      tray.addListener((e) {
+        if (e is TrayIconClickedEvent) show();
+      });
+      tray.setVisible(true);
+      player.addListener(() {
+        final t = player.playing ? 'Pause' : 'Play';
+        if (playPause.label != t) playPause.label = t;
+      });
+    } catch (e) {
+      // ignore: avoid_print
+      print('Tray icon unavailable: $e');
+    }
+  }
+}

@@ -17,6 +17,9 @@ class WindowState with WindowListener {
   static const _maximizedKey = 'window_maximized';
   static const _firstSize = Size(1280, 800);
 
+  /// True while the small mini-player window is shown (its size isn't saved).
+  static bool suspended = false;
+
   static bool get supported => Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
   static Future<void> restore(SharedPreferences prefs) async {
@@ -57,6 +60,7 @@ class WindowState with WindowListener {
   }
 
   void _scheduleSave() {
+    if (suspended) return;
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 400), () async {
       if (await windowManager.isMaximized() || await windowManager.isFullScreen() || await windowManager.isMinimized()) {

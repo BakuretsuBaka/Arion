@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
+import '../../services/desktop_window.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../lyrics_view.dart';
@@ -255,6 +256,8 @@ class _PlayerBarState extends State<_PlayerBar> {
     ]);
 
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+      IconButton(
+          tooltip: 'Mini player', iconSize: 20, onPressed: DesktopWindow.enterMini, icon: const Icon(Icons.picture_in_picture_alt_rounded)),
       if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
         IconButton(tooltip: 'Lyrics', iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
       IconButton(tooltip: 'Queue', iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),

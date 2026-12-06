@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../services/desktop_window.dart';
+import '../services/player.dart';
+import 'widgets/artwork.dart';
+
+/// The small always-on-top player: cover, title, controls.
+class MiniWindow extends StatelessWidget {
+  const MiniWindow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerService>();
+    final t = player.current;
+    final scheme = Theme.of(context).colorScheme;
+    final total = player.duration.inMilliseconds;
+    return Scaffold(
+      body: DragToMoveArea(
+        child: Row(children: [
+          Artwork(
+              bytes: t?.artBytes,
+              url: t?.artUrl,
+              size: 130,
+              radius: 0,
+              icon: (t?.isRadio ?? false) ? Icons.radio_rounded : Icons.music_note_rounded,
+              name: (t?.isRadio ?? false) ? t!.title : null),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(t?.title ?? 'Nothing playing',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(t == null ? '' : (t.isRadio ? (player.liveTitle ?? 'Live') : t.artist),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
+                  IconButton.filled(
+                    onPressed: t == null ? null : player.toggle,
+                    icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  ),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+                  const Spacer(),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: DesktopWindow.exitMini,
+                    icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                  ),
+                ]),
+                if (t != null && !t.isRadio && total > 0)
+                  LinearProgressIndicator(value: (player.position.inMilliseconds / total).clamp(0.0, 1.0), minHeight: 3),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
