@@ -38,12 +38,12 @@ void likedSongsTests() {
     for (final n in ['liked songs', 'Liked Songs', 'liked_songs', 'YourLibrary', 'Saved tracks', 'Lieblingssongs']) {
       expect(PlaylistImport.looksLikeLikedSongs(n), isTrue, reason: n);
     }
-    for (final n in ['anabolic', 'My liked playlist', 'Road trip', 'liked songs 2020 mix', 'Imported playlist']) {
+    for (final n in ['anabolic', 'My liked playlist', 'Road trip', 'Favorite Jazz.csv', 'Saved Road Trip', 'liked songs 2020 mix', 'Imported playlist']) {
       expect(PlaylistImport.looksLikeLikedSongs(n), isFalse, reason: n);
     }
     final l = PlaylistImport.fromFile('Track Name,Artist Name(s),Added At\nA,B,2020-01-02T03:04:05Z\n', name: 'liked songs');
     expect(l.liked, isTrue);
     expect(l.songs.single.addedAt, DateTime.utc(2020, 1, 2, 3, 4, 5));
-    expect(PlaylistImport.fromFile('Track Name,Artist Name(s)\nA,B\n', name: 'anabolic').liked, isFalse);
+    expect(PlaylistImport.fromFile('Track Name,Artist Name(s)\nA,B\n', name: 'Favorite Jazz.csv').liked, isFalse);
   });
 }

@@ -166,9 +166,15 @@ class PlaylistImport {
   /// Names of files that hold someone's saved songs: Exportify's
   /// "liked_songs.csv", Spotify's "YourLibrary.json", "Saved tracks" …
   static bool looksLikeLikedSongs(String name) {
-    final n = name.toLowerCase().replaceAll(RegExp(r'[_\-.]+'), ' ').replaceFirst(RegExp(r'\s+(csv|json)$'), '').trim();
-    return RegExp(r'^(liked|saved|favou?rite|lieblings)[a-z ]*$|^your ?library$|^spotify ?(liked|saved)').hasMatch(n) &&
-        !RegExp(r'playlist').hasMatch(n);
+    final n = name.toLowerCase().trim()
+        .replaceAll(RegExp(r'[_\-.]+'), ' ')
+        .replaceFirst(RegExp(r'\s+(csv|json|txt)$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    return const {
+      'liked songs', 'liked tracks', 'saved songs', 'saved tracks', 'favorite songs',
+      'favourite songs', 'yourlibrary', 'your library', 'spotify liked songs',
+      'spotify saved tracks', 'lieblingssongs',
+    }.contains(n);
   }
 
   static List<ImportedSong> _fromJson(String text) {

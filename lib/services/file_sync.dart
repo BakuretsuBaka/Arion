@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -19,7 +20,7 @@ import 'library.dart' show audioExtensions;
 
 /// One file in a shared library.
 class SyncEntry {
-  const SyncEntry(this.id, this.path, this.size, this.modifiedMs);
+  const SyncEntry(this.id, this.path, this.size, this.modifiedMs, [this.digest]);
 
   /// Position in the host's list; the only thing a client asks for.
   final int id;
@@ -28,17 +29,21 @@ class SyncEntry {
   final String path;
   final int size;
   final int modifiedMs;
+  final String? digest;
 
   String get folder => path.split('/').first;
 }
 
 class _HostFile {
-  _HostFile(this.abs, this.rel, this.size, this.modifiedMs);
+  _HostFile(this.abs, this.rel, this.size, this.modifiedMs, this.digest);
   final String abs, rel;
   final int size, modifiedMs;
+  final String digest;
 }
 
-List<_HostFile> _listFolders(List<String> folders) {
+Future<String> _digest(File file) async => (await sha256.bind(file.openRead()).first).toString();
+
+Future<List<_HostFile>> _listFolders(List<String> folders) async {
   final out = <_HostFile>[];
   final labels = <String>{};
   for (final folder in folders) {
@@ -54,9 +59,17 @@ List<_HostFile> _listFolders(List<String> folders) {
       for (final e in dir.listSync(recursive: true, followLinks: false)) {
         if (e is! File) continue;
         if (!audioExtensions.contains(p.extension(e.path).toLowerCase())) continue;
-        final st = e.statSync();
-        final rel = p.split(p.relative(e.path, from: folder)).join('/');
-        out.add(_HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch));
+        try {
+          final st = await e.stat();
+          final digest = await _digest(e);
+          final after = await e.stat();
+          if (st.size != after.size || st.modified != after.modified) continue;
+          final rel = p.split(p.relative(e.path, from: folder)).join('/');
+          out.add(_HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch, digest));
+        } on FileSystemException {
+          // A file can disappear or become unreadable during the scan.
+          continue;
+        }
       }
     } catch (_) {}
   }
@@ -79,7 +92,8 @@ class FileSyncServer {
   int get totalBytes => _files.fold(0, (a, f) => a + f.size);
 
   Future<void> start() async {
-    _files = await Isolate.run(() => _listFolders(folders));
+    final roots = folders;
+    _files = await Isolate.run(() => _listFolders(roots));
     token = Random.secure().nextInt(65536);
     _server = await HttpServer.bind(bindAddress ?? InternetAddress.anyIPv4, 0);
     port = _server!.port;
@@ -105,7 +119,8 @@ class FileSyncServer {
         res.write(jsonEncode({
           'v': 1,
           'files': [
-            for (var i = 0; i < _files.length; i++) {'i': i, 'p': _files[i].rel, 's': _files[i].size, 'm': _files[i].modifiedMs},
+            for (final (i, file) in _files.indexed)
+              {'i': i, 'p': file.rel, 's': file.size, 'm': file.modifiedMs, 'sha256': file.digest},
           ],
         }));
         return;
@@ -124,7 +139,7 @@ class FileSyncServer {
         if (range != null) {
           final m = RegExp(r'^bytes=(\d+)-$').firstMatch(range);
           final s = m == null ? null : int.tryParse(m.group(1)!);
-          if (s == null || s > len) {
+          if (s == null || s >= len) {
             res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
             return;
           }
@@ -185,6 +200,11 @@ class FileSyncClient {
     if (raw.contains('\\') || raw.contains('\u0000') || raw.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(raw)) return null;
     final parts = raw.split('/');
     if (parts.length < 2 || parts.any((s) => s.isEmpty || s == '.' || s == '..')) return null;
+    if (Platform.isWindows && parts.any((s) =>
+        RegExp(r'[<>:"|?*\x00-\x1f]|[ .]$').hasMatch(s) ||
+        RegExp(r'^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)', caseSensitive: false).hasMatch(s))) {
+      return null;
+    }
     if (!audioExtensions.contains(p.extension(raw).toLowerCase())) return null;
     return raw;
   }
@@ -205,7 +225,9 @@ class FileSyncClient {
         final path = safePath(f['p']);
         final id = f['i'], size = f['s'], m = f['m'];
         if (path == null || id is! int || size is! int || size < 0) continue;
-        out.add(SyncEntry(id, path, size, m is int ? m : 0));
+        final digest = f['sha256'];
+        out.add(SyncEntry(id, path, size, m is int ? m : 0,
+            digest is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ? digest : null));
       }
       return out;
     } on SyncException {
@@ -218,24 +240,57 @@ class FileSyncClient {
   /// Where [e] goes under [root].
   static String destination(String root, SyncEntry e) => p.joinAll([root, ...e.path.split('/')]);
 
-  /// Already there with the same size.
-  static bool has(String root, SyncEntry e) {
-    final f = File(destination(root, e));
+  static void _checkType(String path, FileSystemEntityType expected) {
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound && type != expected) {
+      throw const SyncException('Unsafe sync destination');
+    }
+  }
+
+  static String _checkedDestination(String root, SyncEntry e, {bool create = false}) {
+    final relative = safePath(e.path);
+    if (relative == null) throw const SyncException('Unsafe sync destination');
+    final parts = relative.split('/');
+    _checkType(root, FileSystemEntityType.directory);
+    if (create) Directory(root).createSync(recursive: true);
+    var parent = root;
+    final rootDir = Directory(root);
+    final resolvedRoot = rootDir.existsSync() ? rootDir.resolveSymbolicLinksSync() : null;
+    for (final name in parts.take(parts.length - 1)) {
+      parent = p.join(parent, name);
+      _checkType(parent, FileSystemEntityType.directory);
+      final dir = Directory(parent);
+      if (create) dir.createSync();
+      if (resolvedRoot != null && dir.existsSync() && !p.isWithin(resolvedRoot, dir.resolveSymbolicLinksSync())) {
+        throw const SyncException('Unsafe sync destination');
+      }
+    }
+    final dest = p.join(parent, parts.last);
+    _checkType(dest, FileSystemEntityType.file);
+    return dest;
+  }
+
+  /// A completed copy is reusable only when its contents match the manifest.
+  static Future<bool> has(String root, SyncEntry e) async {
+    if (e.digest == null) return false;
     try {
-      return f.existsSync() && f.lengthSync() == e.size;
-    } catch (_) {
+      final f = File(_checkedDestination(root, e));
+      return await f.length() == e.size && await _digest(f) == e.digest;
+    } on FileSystemException {
+      return false;
+    } on SyncException {
       return false;
     }
   }
 
-  /// Downloads one file to [root], continuing a half-finished copy. The file
-  /// only gets its real name when it is complete.
+  /// Key partial copies by both destination and content so a changed source
+  /// starts a fresh transfer. Older hosts without digests always send a full copy.
   Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled}) async {
-    final dest = destination(root, e);
-    if (!p.isWithin(root, dest)) throw const SyncException('bad path');
-    final part = File('$dest.part');
-    await part.parent.create(recursive: true);
-    var have = part.existsSync() ? part.lengthSync() : 0;
+    final dest = _checkedDestination(root, e, create: true);
+    final partialKey = sha256.convert(utf8.encode('${e.path}\n${e.digest ?? ''}'));
+    final part = File(p.join(p.dirname(dest), '.arion-$partialKey.part'));
+    _checkType(part.path, FileSystemEntityType.file);
+    var have = e.digest != null && part.existsSync() ? part.lengthSync() : 0;
     if (have > e.size) {
       part.deleteSync();
       have = 0;
@@ -244,28 +299,43 @@ class FileSyncClient {
       final req = await _http.getUrl(_uri('/file/${e.id}'));
       if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
       final res = await req.close().timeout(const Duration(seconds: 20));
-      if (res.statusCode != HttpStatus.ok && res.statusCode != HttpStatus.partialContent) {
-        await res.drain<void>();
+      final append = res.statusCode == HttpStatus.partialContent && have > 0 &&
+          res.headers.value(HttpHeaders.contentRangeHeader) == 'bytes $have-${e.size - 1}/${e.size}';
+      if (res.statusCode != HttpStatus.ok && !append) {
+        await res.drain<void>().timeout(const Duration(seconds: 30));
         throw SyncException('HTTP ${res.statusCode}');
       }
-      // A server that ignores Range sends everything again.
-      final append = res.statusCode == HttpStatus.partialContent && have > 0;
       if (!append) have = 0;
-      final sink = part.openWrite(mode: append ? FileMode.append : FileMode.write);
+      _checkedDestination(root, e);
+      _checkType(part.path, FileSystemEntityType.file);
+      final output = await part.open(mode: append ? FileMode.append : FileMode.write);
       try {
-        await sink.addStream(res.timeout(const Duration(seconds: 30)).map((chunk) {
+        var received = have;
+        await for (final chunk in res.timeout(const Duration(seconds: 30))) {
           if (cancelled?.call() ?? false) throw const SyncException('cancelled');
+          received += chunk.length;
+          if (received > e.size) throw const SyncException('File exceeded its advertised size');
+          await output.writeFrom(chunk);
           onBytes?.call(chunk.length);
-          return chunk;
-        }));
+        }
       } finally {
-        await sink.close();
+        await output.close();
       }
     }
+    _checkedDestination(root, e);
+    _checkType(part.path, FileSystemEntityType.file);
     if (part.lengthSync() != e.size) {
       throw SyncException(tr('{0} did not arrive completely', [p.basename(dest)]));
     }
-    await part.rename(dest);
+    final matches = e.digest == null || await _digest(part) == e.digest;
+    _checkedDestination(root, e);
+    _checkType(part.path, FileSystemEntityType.file);
+    if (!matches) {
+      part.deleteSync();
+      throw SyncException(tr('{0} did not arrive completely', [p.basename(dest)]));
+    }
+    if (cancelled?.call() ?? false) throw const SyncException('cancelled');
+    part.renameSync(dest);
     try {
       if (e.modifiedMs > 0) await File(dest).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
     } catch (_) {}
@@ -285,6 +355,8 @@ class SyncJob extends ChangeNotifier {
   bool running = false, cancelled = false, finished = false;
   String? error;
   Timer? _tick;
+  bool _disposed = false;
+  final copied = <SyncEntry>{};
 
   Future<void> run({int workers = 2}) async {
     if (running) return;
@@ -299,6 +371,7 @@ class SyncJob extends ChangeNotifier {
         final e = items[next++];
         try {
           await client.fetch(e, root, onBytes: (n) => doneBytes += n, cancelled: () => cancelled);
+          copied.add(e);
           doneFiles++;
         } on FileSystemException catch (x) {
           // Out of space or no permission: every other file would fail too.
@@ -313,7 +386,7 @@ class SyncJob extends ChangeNotifier {
     _tick?.cancel();
     running = false;
     finished = true;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void cancel() {
@@ -323,6 +396,7 @@ class SyncJob extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     cancelled = true;
     _tick?.cancel();
     super.dispose();

@@ -123,6 +123,7 @@ class _GetState extends State<_Get> {
   final _code = TextEditingController();
   FileSyncClient? _client;
   List<SyncEntry>? _entries;
+  Set<SyncEntry> _pending = {};
   final Set<String> _picked = {};
   SyncJob? _job;
   bool _busy = false;
@@ -139,6 +140,7 @@ class _GetState extends State<_Get> {
   }
 
   Future<void> _connect() async {
+    if (_busy) return;
     final client = FileSyncClient.fromCode(_code.text);
     if (client == null) {
       setState(() => _error = tr('That code doesn’t look right. It has 13 letters and digits.'));
@@ -150,10 +152,19 @@ class _GetState extends State<_Get> {
     });
     try {
       final all = await client.manifest();
-      if (!mounted) return;
+      final pending = <SyncEntry>{};
+      for (final entry in all) {
+        if (!mounted) break;
+        if (!await FileSyncClient.has(_root, entry)) pending.add(entry);
+      }
+      if (!mounted) {
+        client.close();
+        return;
+      }
       _client?.close();
       _client = client;
       _entries = all;
+      _pending = pending;
       _picked
         ..clear()
         ..addAll(all.map((e) => e.folder));
@@ -168,12 +179,12 @@ class _GetState extends State<_Get> {
 
   List<SyncEntry> get _todo => [
         for (final e in _entries ?? const <SyncEntry>[])
-          if (_picked.contains(e.folder) && !FileSyncClient.has(_root, e)) e,
+          if (_picked.contains(e.folder) && _pending.contains(e)) e,
       ];
 
   Future<void> _get() async {
     final todo = _todo;
-    if (todo.isEmpty || _client == null) return;
+    if (_busy || todo.isEmpty || _client == null) return;
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
     final job = SyncJob(_client!, _root, todo);
@@ -247,12 +258,12 @@ class _GetState extends State<_Get> {
           title: Text(f.key),
           subtitle: Text(tr('{0} songs · {1} new', [
             '${f.value.length}',
-            '${f.value.where((e) => !FileSyncClient.has(_root, e)).length}',
+            '${f.value.where((e) => _pending.contains(e)).length}',
           ])),
         ),
       const SizedBox(height: 8),
       FilledButton.icon(
-        onPressed: todo.isEmpty ? null : _get,
+        onPressed: _busy || todo.isEmpty ? null : _get,
         icon: const Icon(Icons.download_rounded),
         label: Text(todo.isEmpty ? tr('Everything is already here') : tr('Get {0} new songs ({1})', ['${todo.length}', formatBytes(bytes)])),
       ),
@@ -277,7 +288,10 @@ class _GetState extends State<_Get> {
         if (job.error != null) Text(job.error!, style: TextStyle(color: scheme.error)),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
-          onPressed: () => setState(() => _job = null),
+          onPressed: () => setState(() {
+            _job = null;
+            job.dispose();
+          }),
           icon: const Icon(Icons.check_rounded),
           label: Text(job.failed > 0 || job.cancelled || job.error != null ? tr('Back') : tr('Done')),
         ),

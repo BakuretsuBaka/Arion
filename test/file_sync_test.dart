@@ -49,7 +49,7 @@ void main() {
     final m = await client.manifest();
     await Directory(p.join(dest, 'Music')).create(recursive: true);
     File(p.join(dest, 'Music', 'two.flac')).writeAsBytesSync(bytes(5000, 2)); // already here
-    final todo = [for (final e in m) if (!FileSyncClient.has(dest, e)) e];
+    final todo = [for (final e in m) if (!await FileSyncClient.has(dest, e)) e];
     expect(todo.length, 2);
     final job = SyncJob(client, dest, todo);
     await job.run();
@@ -61,20 +61,78 @@ void main() {
     expect(File(p.join(dest, 'Music', 'Band', 'Album', '01 One.mp3')).lastModifiedSync().difference(src).inSeconds.abs(), lessThan(2));
     expect(Directory(dest).listSync(recursive: true).where((e) => e.path.endsWith('.part')), isEmpty);
     // A second run has nothing left.
-    expect([for (final e in m) if (!FileSyncClient.has(dest, e)) e], isEmpty);
+    expect([for (final e in m) if (!await FileSyncClient.has(dest, e)) e], isEmpty);
   });
 
   test('continues a half-finished file', () async {
     final m = await client.manifest();
     final e = m.firstWhere((e) => e.path.endsWith('01 One.mp3'));
     final target = FileSyncClient.destination(dest, e);
-    await Directory(p.dirname(target)).create(recursive: true);
-    File('$target.part').writeAsBytesSync(bytes(300000, 1).sublist(0, 120000));
+    var partialBytes = 0;
+    await expectLater(
+      client.fetch(e, dest, onBytes: (n) => partialBytes += n, cancelled: () => partialBytes > 0),
+      throwsA(isA<SyncException>()),
+    );
+    expect(partialBytes, inExclusiveRange(0, e.size));
     final job = SyncJob(client, dest, [e]);
     await job.run();
     expect(job.failed, 0);
-    expect(job.doneBytes, 180000); // only the rest was sent
+    expect(job.doneBytes, e.size - partialBytes);
     expect(File(target).readAsBytesSync(), bytes(300000, 1));
+  });
+
+  test('same-size changes invalidate existing copies and stale transfers', () async {
+    final old = (await client.manifest()).firstWhere((e) => e.path.endsWith('01 One.mp3'));
+    final target = File(FileSyncClient.destination(dest, old));
+    await client.fetch(old, dest);
+    var partialBytes = 0;
+    await expectLater(
+      client.fetch(old, dest, onBytes: (n) => partialBytes += n, cancelled: () => partialBytes > 0),
+      throwsA(isA<SyncException>()),
+    );
+
+    final updated = bytes(300000, 7);
+    File(p.join(music, 'Band', 'Album', '01 One.mp3')).writeAsBytesSync(updated);
+    await expectLater(client.fetch(old, dest), throwsA(isA<SyncException>()));
+    expect(target.readAsBytesSync(), bytes(300000, 1));
+
+    // Interrupt a run using the stale manifest, leaving an old partial on disk.
+    partialBytes = 0;
+    await expectLater(
+      client.fetch(old, dest, onBytes: (n) => partialBytes += n, cancelled: () => partialBytes > 0),
+      throwsA(isA<SyncException>()),
+    );
+    client.close();
+    await server.stop();
+    server = FileSyncServer([music], bindAddress: InternetAddress.loopbackIPv4);
+    await server.start();
+    client = FileSyncClient('127.0.0.1', server.port, server.token);
+    final fresh = (await client.manifest()).firstWhere((e) => e.path == old.path);
+    expect(await FileSyncClient.has(dest, fresh), isFalse);
+    var copiedBytes = 0;
+    await client.fetch(fresh, dest, onBytes: (n) => copiedBytes += n);
+    expect(copiedBytes, fresh.size);
+    expect(target.readAsBytesSync(), updated);
+  });
+
+  test('refuses to write through a linked destination directory', () async {
+    final e = (await client.manifest()).firstWhere((e) => e.path.endsWith('two.flac'));
+    final outside = await Directory(p.join(tmp.path, 'outside')).create();
+    await Directory(dest).create();
+    await Link(p.join(dest, 'Music')).create(outside.path);
+    await expectLater(client.fetch(e, dest), throwsA(isA<SyncException>()));
+    expect(outside.listSync(), isEmpty);
+  }, skip: Platform.isWindows ? 'Creating symlinks can require privileges on Windows' : false);
+
+  test('disposing a running job lets it finish without notifying listeners', () async {
+    final items = await client.manifest();
+    final job = SyncJob(client, dest, items);
+    final running = job.run();
+    job.dispose();
+    client.close();
+    await running;
+    expect(job.finished, isTrue);
+    expect(job.cancelled, isTrue);
   });
 
   test('refuses a wrong secret and a wrong code', () async {
