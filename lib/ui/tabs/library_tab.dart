@@ -7,6 +7,7 @@ import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../playlist_actions.dart';
+import '../playlist_import_page.dart';
 import '../playlist_page.dart';
 import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
@@ -168,6 +169,18 @@ class _Playlists extends StatelessWidget {
           final name = await askName(context);
           if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
         },
+      ),
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+          child: const Icon(Icons.move_to_inbox_rounded),
+        ),
+        title: Text(tr('Import a playlist')),
+        subtitle: Text(tr('From Spotify, Deezer, Apple Music or a file')),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistImportPage())),
       ),
       if (user.likedIds.isEmpty && user.playlists.isEmpty)
         Padding(

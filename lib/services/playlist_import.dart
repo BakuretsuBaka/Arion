@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../core/track.dart';
+import '../sources/source.dart';
+import 'song_match.dart';
+
+class ImportedSong {
+  const ImportedSong(this.title, this.artist);
+  final String title;
+  final String artist;
+  @override
+  String toString() => '$artist - $title';
+}
+
+class ImportedList {
+  const ImportedList(this.name, this.songs);
+  final String name;
+  final List<ImportedSong> songs;
+}
+
+class ImportException implements Exception {
+  const ImportException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Reads a playlist from another service (a link, or an exported file) and
+/// finds each song in Arion's sources.
+class PlaylistImport {
+  /// Spotify, Deezer and Apple Music playlist / album links.
+  static bool isImportLink(String text) => _parse(text) != null;
+
+  static ({String service, String kind, String id, Uri uri})? _parse(String text) {
+    final uri = Uri.tryParse(text.trim());
+    if (uri == null || !uri.scheme.startsWith('http')) return null;
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
+    final seg = uri.pathSegments.where((s) => s.isNotEmpty && !RegExp(r'^(intl-\w+|embed)$').hasMatch(s)).toList();
+    bool kind(String s) => s == 'playlist' || s == 'album';
+    if (host == 'open.spotify.com' && seg.length >= 2 && kind(seg[0])) {
+      return (service: 'spotify', kind: seg[0], id: seg[1], uri: uri);
+    }
+    if (host == 'deezer.com') {
+      final i = seg.indexWhere(kind);
+      if (i >= 0 && i + 1 < seg.length) return (service: 'deezer', kind: seg[i], id: seg[i + 1], uri: uri);
+    }
+    if (host == 'music.apple.com') {
+      final i = seg.indexWhere(kind);
+      if (i >= 0 && seg.length > i + 1) return (service: 'apple', kind: seg[i], id: seg.last, uri: uri);
+    }
+    return null;
+  }
+
+  static String serviceName(String link) => switch (_parse(link)?.service) {
+        'spotify' => 'Spotify',
+        'deezer' => 'Deezer',
+        'apple' => 'Apple Music',
+        _ => '',
+      };
+
+  /// The songs behind a link. Throws [ImportException] with a readable reason.
+  static Future<ImportedList> fromLink(String link) async {
+    final p = _parse(link);
+    if (p == null) throw const ImportException('That link isn’t a playlist or album from Spotify, Deezer or Apple Music.');
+    try {
+      final list = switch (p.service) {
+        'spotify' => await _spotify(p.kind, p.id),
+        'deezer' => await _deezer(p.kind, p.id),
+        _ => await _apple(p.uri),
+      };
+      if (list.songs.isEmpty) throw const ImportException('No songs found. Is the playlist public?');
+      return list;
+    } on ImportException {
+      rethrow;
+    } catch (_) {
+      throw const ImportException('Couldn’t read that playlist. It may be private, or the service changed.');
+    }
+  }
+
+  static Future<ImportedList> _spotify(String kind, String id) async {
+    // The public embed page lists the first songs without any login.
+    final html = await _get(Uri.parse('https://open.spotify.com/embed/$kind/$id'));
+    final m = RegExp(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', dotAll: true).firstMatch(html);
+    if (m == null) throw const ImportException('Couldn’t read that playlist. It may be private.');
+    final entity = (((jsonDecode(m.group(1)!) as Map)['props'] as Map)['pageProps'] as Map)['state']?['data']?['entity'] as Map?;
+    final tracks = (entity?['trackList'] as List?) ?? const [];
+    return ImportedList('${entity?['name'] ?? 'Spotify playlist'}', [
+      for (final t in tracks)
+        if (t is Map && t['title'] != null) ImportedSong('${t['title']}', '${t['subtitle'] ?? ''}'),
+    ]);
+  }
+
+  static Future<ImportedList> _deezer(String kind, String id) async {
+    final head = jsonDecode(await _get(Uri.parse('https://api.deezer.com/$kind/$id'))) as Map;
+    if (head['error'] != null) throw const ImportException('Couldn’t read that playlist. It may be private.');
+    final songs = <ImportedSong>[];
+    String? next = 'https://api.deezer.com/$kind/$id/tracks?limit=100';
+    while (next != null && songs.length < 2000) {
+      final j = jsonDecode(await _get(Uri.parse(next))) as Map;
+      for (final t in (j['data'] as List? ?? const [])) {
+        t as Map;
+        final artist = (t['artist'] as Map?)?['name'] ?? (head['artist'] as Map?)?['name'] ?? '';
+        songs.add(ImportedSong('${t['title']}', '$artist'));
+      }
+      next = j['next'] as String?;
+    }
+    return ImportedList('${head['title'] ?? 'Deezer playlist'}', songs);
+  }
+
+  static Future<ImportedList> _apple(Uri uri) async {
+    final html = await _get(uri);
+    final m = RegExp(r'<script[^>]*id="serialized-server-data"[^>]*>(.*?)</script>', dotAll: true).firstMatch(html);
+    if (m == null) throw const ImportException('Couldn’t read that playlist.');
+    final songs = <ImportedSong>[];
+    final seen = <String>{};
+    void walk(Object? o) {
+      if (o is Map) {
+        final d = o['contentDescriptor'];
+        if (o['title'] is String && o['artistName'] is String && d is Map && d['kind'] == 'song') {
+          if (seen.add('${d['identifiers']?['storeAdamID'] ?? o['title']}|${o['artistName']}')) {
+            songs.add(ImportedSong(o['title'] as String, o['artistName'] as String));
+          }
+        }
+        o.values.forEach(walk);
+      } else if (o is List) {
+        o.forEach(walk);
+      }
+    }
+
+    walk(jsonDecode(m.group(1)!));
+    final title = RegExp(r'<meta property="og:title" content="([^"]*)"').firstMatch(html)?.group(1);
+    return ImportedList(_unescape(title ?? 'Apple Music playlist').replaceFirst(RegExp(r' (on|bei|sur|en) Apple Music$'), ''), songs);
+  }
+
+  /// Pages as UTF-8 text (some servers don't say so, and umlauts would break).
+  static Future<String> _get(Uri uri) async {
+    final res = await httpClient.get(uri, headers: {'User-Agent': userAgent});
+    if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
+  static String _unescape(String s) =>
+      s.replaceAll('&amp;', '&').replaceAll('&quot;', '"').replaceAll('&#39;', '\'').replaceAll('&#x27;', '\'');
+
+  // ---- files ----
+
+  /// Songs from an exported file: CSV (Exportify, TuneMyMusic, Soundiiz …) or
+  /// Spotify's own data export (JSON).
+  static ImportedList fromFile(String text, {String name = 'Imported playlist'}) {
+    final t = text.trim().replaceFirst('﻿', '');
+    final songs = t.startsWith('{') || t.startsWith('[') ? _fromJson(t) : _fromCsv(t);
+    if (songs.isEmpty) {
+      throw const ImportException('Found no songs in that file. It needs a title and an artist column.');
+    }
+    return ImportedList(name, songs);
+  }
+
+  static List<ImportedSong> _fromJson(String text) {
+    final songs = <ImportedSong>[];
+    void walk(Object? o) {
+      if (o is List) {
+        o.forEach(walk);
+      } else if (o is Map) {
+        final title = o['track'] ?? o['trackName'] ?? o['title'] ?? o['name'];
+        final artist = o['artist'] ?? o['artistName'] ?? o['artists'];
+        if (title is String && artist != null && artist is! Map) {
+          songs.add(ImportedSong(title, artist is List ? artist.join(', ') : '$artist'));
+        } else {
+          o.values.forEach(walk);
+        }
+      }
+    }
+
+    walk(jsonDecode(text));
+    return songs;
+  }
+
+  static List<ImportedSong> _fromCsv(String text) {
+    final rows = parseCsv(text);
+    if (rows.length < 2) return const [];
+    final head = [for (final h in rows.first) h.trim().toLowerCase()];
+    int col(List<String> names) {
+      for (final n in names) {
+        final i = head.indexOf(n);
+        if (i >= 0) return i;
+      }
+      return -1;
+    }
+
+    final ti = col(['track name', 'title', 'track', 'song', 'song name', 'name', 'track title']);
+    final ai = col(['artist name(s)', 'artist name', 'artist', 'artists', 'artist(s)', 'album artist name(s)', 'album artist']);
+    if (ti < 0 || ai < 0) return const [];
+    return [
+      for (final r in rows.skip(1))
+        if (r.length > ti && r.length > ai && r[ti].trim().isNotEmpty) ImportedSong(r[ti].trim(), r[ai].trim().replaceAll(';', ', ')),
+    ];
+  }
+
+  /// A small CSV reader (quotes, "" escapes, commas or semicolons, line breaks in cells).
+  static List<List<String>> parseCsv(String text) {
+    final firstLine = text.split('\n').first;
+    final sep = ';'.allMatches(firstLine).length > ','.allMatches(firstLine).length ? ';' : ',';
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final cell = StringBuffer();
+    var quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (quoted) {
+        if (c == '"') {
+          if (i + 1 < text.length && text[i + 1] == '"') {
+            cell.write('"');
+            i++;
+          } else {
+            quoted = false;
+          }
+        } else {
+          cell.write(c);
+        }
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == sep) {
+        row.add(cell.toString());
+        cell.clear();
+      } else if (c == '\n' || c == '\r') {
+        if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
+        row.add(cell.toString());
+        cell.clear();
+        if (row.any((x) => x.isNotEmpty)) rows.add(row);
+        row = <String>[];
+      } else {
+        cell.write(c);
+      }
+    }
+    row.add(cell.toString());
+    if (row.any((x) => x.isNotEmpty)) rows.add(row);
+    return rows;
+  }
+
+  // ---- matching ----
+
+  /// Finds [songs] among [sources] a few at a time. [onProgress] gets the
+  /// number done; the result has a track (or null) per song, in order.
+  static Future<List<Track?>> match(
+    List<ImportedSong> songs,
+    List<OnlineSource> sources, {
+    void Function(int done)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final out = List<Track?>.filled(songs.length, null);
+    var next = 0, done = 0;
+    Future<void> worker() async {
+      while (next < songs.length && !(cancelled?.call() ?? false)) {
+        final i = next++;
+        try {
+          out[i] = await findOnAirSong('${songs[i].artist} - ${songs[i].title}', sources);
+        } catch (_) {}
+        onProgress?.call(++done);
+      }
+    }
+
+    await Future.wait([for (var k = 0; k < 4; k++) worker()]);
+    return out;
+  }
+}

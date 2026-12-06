@@ -18,6 +18,8 @@ import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 import '../../l10n/tr.dart';
+import '../../services/playlist_import.dart';
+import '../playlist_import_page.dart';
 
 enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, khinsider, web }
 
@@ -396,6 +398,11 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
             }
             if (MusicLink.parse(v) != null) {
               await openMusicLink(context, v);
+              return;
+            }
+            // A Spotify / Deezer / Apple Music playlist link: offer to import it.
+            if (PlaylistImport.isImportLink(v)) {
+              Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistImportPage(link: v.trim())));
               return;
             }
             _run(v, remember: true);

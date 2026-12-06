@@ -1,0 +1,194 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import '../services/playlist_import.dart';
+import '../services/settings.dart';
+import '../services/user_library.dart';
+import '../sources/source.dart';
+import 'playlist_page.dart';
+
+/// Brings a playlist from Spotify, Deezer or Apple Music (a link) or from an
+/// exported file into Arion as a new playlist.
+class PlaylistImportPage extends StatefulWidget {
+  const PlaylistImportPage({super.key, this.link});
+  final String? link;
+
+  @override
+  State<PlaylistImportPage> createState() => _PlaylistImportPageState();
+}
+
+class _PlaylistImportPageState extends State<PlaylistImportPage> {
+  late final _link = TextEditingController(text: widget.link ?? '');
+  String? _error;
+  String? _stage; // null = input form
+  int _done = 0, _total = 0;
+  bool _cancelled = false;
+  Playlist? _result;
+  List<ImportedSong> _missing = const [];
+  int _found = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.link != null) WidgetsBinding.instance.addPostFrameCallback((_) => _fromLink());
+  }
+
+  @override
+  void dispose() {
+    _cancelled = true;
+    _link.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fromLink() async {
+    final text = _link.text.trim();
+    if (!PlaylistImport.isImportLink(text)) {
+      setState(() => _error = tr('That link isn’t a playlist or album from Spotify, Deezer or Apple Music.'));
+      return;
+    }
+    await _run(() => PlaylistImport.fromLink(text));
+  }
+
+  Future<void> _fromFile() async {
+    try {
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt']);
+      if (f == null) return;
+      final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
+      final name = f.name.replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('_', ' ');
+      await _run(() async => PlaylistImport.fromFile(text, name: name));
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ImportException ? tr(e.message) : tr('Couldn’t open that file'));
+    }
+  }
+
+  Future<void> _run(Future<ImportedList> Function() read) async {
+    final sources = context.read<List<OnlineSource>>();
+    final settings = context.read<SettingsService>();
+    final user = context.read<UserLibrary>();
+    setState(() {
+      _error = null;
+      _stage = tr('Reading the playlist…');
+      _done = 0;
+    });
+    try {
+      final list = await read();
+      if (!mounted) return;
+      // The sources that find songs by title and artist, best first.
+      final use = [
+        for (final id in const ['youtube', 'saavn', 'musify', 'soundcloud'])
+          for (final s in sources)
+            if (s.id == id && s.streamable && settings.sourceEnabled(id)) s,
+      ];
+      setState(() {
+        _stage = tr('Finding songs…');
+        _total = list.songs.length;
+      });
+      final tracks = await PlaylistImport.match(list.songs, use,
+          onProgress: (n) {
+            if (mounted) setState(() => _done = n);
+          },
+          cancelled: () => _cancelled);
+      if (!mounted || _cancelled) return;
+      final seen = <String>{};
+      final found = <Track>[
+        for (final t in tracks)
+          if (t != null && seen.add(t.id)) t,
+      ];
+      final missing = [
+        for (var i = 0; i < tracks.length; i++)
+          if (tracks[i] == null) list.songs[i],
+      ];
+      final pl = found.isEmpty ? null : user.createPlaylist(list.name, tracks: found);
+      setState(() {
+        _result = pl;
+        _found = found.length;
+        _missing = missing;
+        _stage = 'done';
+        if (pl == null) _error = tr('None of the songs could be found.');
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _stage = null;
+        _error = e is ImportException ? tr(e.message) : tr('Couldn’t read that playlist.');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Import a playlist'))),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        if (_stage == null) ..._form(scheme) else if (_stage == 'done') ..._summary(scheme) else ..._progress(scheme),
+      ]),
+    );
+  }
+
+  List<Widget> _form(ColorScheme scheme) => [
+        Text(tr('Paste a link from Spotify, Deezer or Apple Music. The playlist has to be public.'),
+            style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _link,
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            hintText: 'https://open.spotify.com/playlist/…',
+            errorText: _error,
+            errorMaxLines: 3,
+          ),
+          onSubmitted: (_) => _fromLink(),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(onPressed: _fromLink, icon: const Icon(Icons.link_rounded), label: Text(tr('Import from link'))),
+        const SizedBox(height: 28),
+        Text(tr('Or use an exported file (CSV or JSON), for example from Exportify. It needs a title and an artist column.'),
+            style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: _fromFile, icon: const Icon(Icons.upload_file_rounded), label: Text(tr('Choose a file'))),
+        const SizedBox(height: 24),
+        Text(tr('Arion looks up each song in YouTube Music, JioSaavn, Musify and SoundCloud. Some songs may not be found, or a different version may match.'),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      ];
+
+  List<Widget> _progress(ColorScheme scheme) => [
+        const SizedBox(height: 40),
+        Center(child: Text(_stage!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+        const SizedBox(height: 16),
+        LinearProgressIndicator(value: _total == 0 ? null : _done / _total),
+        const SizedBox(height: 8),
+        if (_total > 0) Center(child: Text('$_done / $_total', style: TextStyle(color: scheme.onSurfaceVariant))),
+      ];
+
+  List<Widget> _summary(ColorScheme scheme) => [
+        if (_result != null) ...[
+          Text(tr('Created “{0}”', [_result!.name]), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Text(tr('{0} of {1} songs found', [_found, _found + _missing.length]), style: TextStyle(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: _result!))),
+            icon: const Icon(Icons.queue_music_rounded),
+            label: Text(tr('Open playlist')),
+          ),
+        ] else
+          Text(_error ?? '', style: TextStyle(color: scheme.error)),
+        if (_missing.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(tr('Not found ({0})', [_missing.length])),
+            children: [
+              for (final s in _missing)
+                ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(s.title), subtitle: Text(s.artist)),
+            ],
+          ),
+        ],
+      ];
+}
