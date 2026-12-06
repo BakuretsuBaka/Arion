@@ -8,6 +8,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import 'lyrics_view.dart';
 import 'queue_page.dart';
+import 'widgets/sleep_timer.dart';
 import 'widgets/artwork.dart';
 import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
@@ -233,6 +234,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         actions: [
           if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
             IconButton(tooltip: 'Lyrics', icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
+          IconButton(
+            tooltip: 'Sleep timer',
+            icon: Icon(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+                color: player.sleepActive ? scheme.primary : null),
+            onPressed: () => showSleepTimer(context),
+          ),
           IconButton(
             tooltip: 'Queue',
             icon: const Icon(Icons.queue_music_rounded),

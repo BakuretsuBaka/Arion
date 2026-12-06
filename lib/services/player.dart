@@ -233,7 +233,32 @@ class PlayerService extends ChangeNotifier {
     }
   }
 
+  // Sleep timer: stops after a set time, or when the current song ends.
+  Timer? _sleepTimer;
+  DateTime? sleepAt;
+  bool sleepAfterSong = false;
+  bool get sleepActive => sleepAt != null || sleepAfterSong;
+
+  void setSleepTimer(Duration? after, {bool endOfSong = false}) {
+    _sleepTimer?.cancel();
+    sleepAt = after == null ? null : DateTime.now().add(after);
+    sleepAfterSong = endOfSong;
+    if (after != null) {
+      _sleepTimer = Timer(after, () {
+        sleepAt = null;
+        pause();
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
+
   void _onCompleted() {
+    if (sleepAfterSong) {
+      sleepAfterSong = false;
+      notifyListeners();
+      return;
+    }
     if (repeat == LoopMode.one) {
       _playAt(index);
     } else if (index < _order.length - 1) {
@@ -563,6 +588,7 @@ class PlayerService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
     _sessionTimer?.cancel();
     _liveTimer?.cancel();
     for (final s in _subs) {
