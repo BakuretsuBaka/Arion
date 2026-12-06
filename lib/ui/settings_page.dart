@@ -20,6 +20,7 @@ import '../sources/source.dart';
 import 'app_pages.dart';
 import 'playlist_actions.dart' show setLikedDownloads;
 import 'equalizer_page.dart';
+import 'storage_page.dart';
 import 'update_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
@@ -355,6 +356,21 @@ class SettingsPage extends StatelessWidget {
             toast(context, 'Recently played cleared');
           },
         ),
+        ListTile(
+          leading: const Icon(Icons.pie_chart_outline_rounded),
+          title: const Text('Storage'),
+          subtitle: const Text('What takes up space'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoragePage())),
+        ),
+        if (Platform.isAndroid)
+          SwitchListTile(
+            secondary: const Icon(Icons.wifi_rounded),
+            title: const Text('Download on Wi-Fi only'),
+            subtitle: const Text('Downloads wait until you’re on Wi-Fi'),
+            value: s.wifiOnlyDownloads,
+            onChanged: (v) => s.wifiOnlyDownloads = v,
+          ),
         const _CacheTile(),
 
         header('Updates'),

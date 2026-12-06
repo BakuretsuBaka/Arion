@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -14,6 +15,9 @@ class DownloadJob {
   DownloadJob(this.track);
   final Track track;
   double progress = 0;
+
+  /// Waiting for Wi-Fi.
+  bool waiting = false;
   String? path;
   String? error;
   bool get done => path != null;
@@ -24,6 +28,25 @@ class DownloadService extends ChangeNotifier {
   final StreamResolver resolver;
 
   final Map<String, DownloadJob> jobs = {};
+
+  /// Android: only download over Wi-Fi (or a cable); wait otherwise.
+  bool wifiOnly = false;
+
+  bool _unmetered(List<ConnectivityResult> r) =>
+      r.isEmpty || r.contains(ConnectivityResult.wifi) || r.contains(ConnectivityResult.ethernet) || !r.contains(ConnectivityResult.mobile);
+
+  Future<void> _waitForWifi(DownloadJob job) async {
+    if (!wifiOnly || !Platform.isAndroid) return;
+    try {
+      if (_unmetered(await Connectivity().checkConnectivity())) return;
+      job.waiting = true;
+      notifyListeners();
+      await Connectivity().onConnectivityChanged.firstWhere(_unmetered);
+      job.waiting = false;
+    } catch (_) {
+      job.waiting = false;
+    }
+  }
 
   /// Called with the folder after each finished download (to refresh the library).
   VoidCallback? onCompleted;
@@ -75,6 +98,7 @@ class DownloadService extends ChangeNotifier {
         await Permission.storage.request();
       }
       await Directory(folder).create(recursive: true);
+      await _waitForWifi(job);
       if (StreamResolver.usesYtDlp(track)) {
         final path = await _ytdlpSlots.run(() async {
           final name = _unique(folder, track);

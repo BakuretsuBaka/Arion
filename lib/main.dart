@@ -104,7 +104,9 @@ Future<void> main() async {
   }
 
   applyAudio();
+  downloads.wifiOnly = settings.wifiOnlyDownloads;
   settings.addListener(() {
+    downloads.wifiOnly = settings.wifiOnlyDownloads;
     applyAudio();
     lyrics.enabled = settings.lyricsEnabled;
     player.autoSkip = settings.skipUnplayable;
