@@ -11,6 +11,7 @@ import '../../sources/radio_browser.dart';
 import '../widgets/artwork.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/track_actions.dart';
+import '../../l10n/tr.dart';
 
 /// Plays [stations] starting at [i]. Next / previous go through the list
 /// the station was picked from, in its order.
@@ -26,7 +27,7 @@ class RadioTab extends StatefulWidget {
   /// navigation bar).
   static Route<void> route() => MaterialPageRoute(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Radio', style: TextStyle(fontWeight: FontWeight.w700))),
+          appBar: AppBar(title: Text(tr('Radio'), style: TextStyle(fontWeight: FontWeight.w700))),
           body: const RadioTab(),
           bottomNavigationBar: const MiniPlayer(),
         ),
@@ -117,7 +118,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
         child: SearchBar(
           controller: _controller,
-          hintText: 'Search radio stations',
+          hintText: tr('Search radio stations'),
           leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search_rounded)),
           trailing: [
             if (_controller.text.isNotEmpty)
@@ -140,15 +141,15 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
       ),
       Expanded(
         child: _query.isNotEmpty
-            ? _StationList(future: _results!, from: 'Search', emptyText: 'No stations found for “$_query”.')
+            ? _StationList(future: _results!, from: tr('Search'), emptyText: tr('No stations found for “{0}”.', [_query]))
             : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
                 if (user.stations.isNotEmpty) ...[
                   _heading('Your stations'),
-                  _StationRow(stations: user.stations, from: 'Your stations'),
+                  _StationRow(stations: user.stations, from: tr('Your stations')),
                 ],
                 if (user.recentStations.isNotEmpty) ...[
                   _heading('Recently played'),
-                  _StationRow(stations: user.recentStations, from: 'Recently played'),
+                  _StationRow(stations: user.recentStations, from: tr('Recently played')),
                 ],
                 _heading('Genres'),
                 Padding(
@@ -173,12 +174,12 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
                     trailing: TextButton.icon(
                       onPressed: _pickCountry,
                       icon: const Icon(Icons.public_rounded, size: 18),
-                      label: const Text('Change country'),
+                      label: Text(tr('Change country')),
                     )),
                 _StationList(
                   future: _popular!,
-                  from: 'Popular in ${_countryName(country)}',
-                  emptyText: 'No stations found for this country.',
+                  from: tr('Popular in {0}', [_countryName(country)]),
+                  emptyText: tr('No stations found for this country.'),
                   shrinkWrap: true,
                 ),
               ]),
@@ -243,7 +244,7 @@ class StationListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
-        body: _StationList(future: load, from: title, emptyText: 'No stations found.'),
+        body: _StationList(future: load, from: title, emptyText: tr('No stations found.')),
         bottomNavigationBar: const MiniPlayer(),
       );
 }
@@ -351,7 +352,7 @@ class _CountryDialogState extends State<_CountryDialog> {
   Widget build(BuildContext context) {
     final current = context.read<SettingsService>().radioCountry;
     return AlertDialog(
-      title: const Text('Country'),
+      title: Text(tr('Country')),
       contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
       content: SizedBox(
         width: 380,
@@ -361,7 +362,7 @@ class _CountryDialogState extends State<_CountryDialog> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextField(
               autofocus: true,
-              decoration: const InputDecoration(hintText: 'Search countries', prefixIcon: Icon(Icons.search_rounded)),
+              decoration: InputDecoration(hintText: tr('Search countries'), prefixIcon: Icon(Icons.search_rounded)),
               onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
             ),
           ),
@@ -369,7 +370,7 @@ class _CountryDialogState extends State<_CountryDialog> {
             child: FutureBuilder<List<RadioCountry>>(
               future: _future,
               builder: (context, snap) {
-                if (snap.hasError) return const Center(child: Text('Couldn’t load the countries.'));
+                if (snap.hasError) return Center(child: Text(tr('Couldn’t load the countries.')));
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                 final list = snap.data!.where((c) => _filter.isEmpty || c.name.toLowerCase().contains(_filter)).toList();
                 return ListView.builder(
@@ -378,7 +379,7 @@ class _CountryDialogState extends State<_CountryDialog> {
                     final c = list[i];
                     return ListTile(
                       title: Text(c.name),
-                      subtitle: Text('${c.stations} stations'),
+                      subtitle: Text(tr('{0} stations', [c.stations])),
                       trailing: c.code == current ? const Icon(Icons.check_rounded) : null,
                       onTap: () => Navigator.pop(context, c.code),
                     );
@@ -389,7 +390,7 @@ class _CountryDialogState extends State<_CountryDialog> {
           ),
         ]),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel')))],
     );
   }
 }

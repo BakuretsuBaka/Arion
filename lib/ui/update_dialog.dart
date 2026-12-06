@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/updater.dart';
+import '../l10n/tr.dart';
 
 Future<void> showUpdateDialog(BuildContext context) => showDialog(
       context: context,
@@ -18,11 +19,11 @@ class _UpdateDialog extends StatelessWidget {
     final busy = u.state == UpdateState.downloading || u.state == UpdateState.installing;
     return AlertDialog(
       icon: const Icon(Icons.system_update_rounded),
-      title: Text(rel == null ? 'Update' : 'Arion ${rel.version} is available'),
+      title: Text(rel == null ? tr('Update') : tr('Arion {0} is available', [rel.version])),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420, maxHeight: 320),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('You have ${u.currentVersion}.'),
+          Text(tr('You have {0}.', [u.currentVersion])),
           if (rel != null && rel.notes.trim().isNotEmpty) ...[
             const SizedBox(height: 12),
             Flexible(child: SingleChildScrollView(child: Text(rel.notes.trim()))),
@@ -31,7 +32,7 @@ class _UpdateDialog extends StatelessWidget {
             const SizedBox(height: 16),
             LinearProgressIndicator(value: u.state == UpdateState.installing || u.progress == 0 ? null : u.progress),
             const SizedBox(height: 8),
-            Text(u.state == UpdateState.installing ? 'Installing…' : 'Downloading ${(u.progress * 100).round()}%'),
+            Text(u.state == UpdateState.installing ? tr('Installing…') : tr('Downloading {0}%', [(u.progress * 100).round()])),
           ],
           if (u.error != null) ...[
             const SizedBox(height: 12),
@@ -40,8 +41,8 @@ class _UpdateDialog extends StatelessWidget {
         ]),
       ),
       actions: [
-        TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Later')),
-        FilledButton(onPressed: busy ? null : u.install, child: const Text('Update now')),
+        TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(tr('Later'))),
+        FilledButton(onPressed: busy ? null : u.install, child: Text(tr('Update now'))),
       ],
     );
   }

@@ -7,6 +7,7 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../widgets/track_tile.dart';
 import 'empty_library.dart';
+import '../../l10n/tr.dart';
 
 class SongsTab extends StatefulWidget {
   const SongsTab({super.key, required this.onGoOnline});
@@ -20,12 +21,12 @@ class _SongsTabState extends State<SongsTab> {
   SongSort sort = SongSort.title;
   bool reverse = false;
 
-  static const labels = {
-    SongSort.title: 'Title',
-    SongSort.artist: 'Artist',
-    SongSort.album: 'Album',
-    SongSort.recentlyAdded: 'Recently added',
-    SongSort.duration: 'Duration',
+  static Map<SongSort, String> get labels => {
+    SongSort.title: tr('Title'),
+    SongSort.artist: tr('Artist'),
+    SongSort.album: tr('Album'),
+    SongSort.recentlyAdded: tr('Recently added'),
+    SongSort.duration: tr('Duration'),
   };
 
   @override
@@ -42,12 +43,12 @@ class _SongsTabState extends State<SongsTab> {
         onReverse: () => setState(() => reverse = !reverse),
         options: labels.values.toList(),
         onSelect: (i) => setState(() => sort = SongSort.values[i]),
-        onShuffle: () => player.playQueue(list, shuffled: true, from: 'Your Library'),
+        onShuffle: () => player.playQueue(list, shuffled: true, from: tr('Your Library')),
       ),
       Expanded(
         child: ListView.builder(
           itemCount: list.length,
-          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i, from: 'Your Library')),
+          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i, from: tr('Your Library'))),
         ),
       ),
     ]);

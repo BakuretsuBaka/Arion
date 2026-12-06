@@ -10,6 +10,7 @@ import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import 'search_tab.dart' show interleave;
+import '../../l10n/tr.dart';
 
 /// New releases, charts and editorial playlists from the online sources.
 class DiscoverTab extends StatefulWidget {
@@ -70,9 +71,9 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.cloud_off_rounded, size: 56, color: scheme.onSurfaceVariant),
             const SizedBox(height: 12),
-            const Text('Couldn’t load anything to discover', textAlign: TextAlign.center),
+            Text(tr('Couldn’t load anything to discover'), textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: _load, child: const Text('Try again')),
+            FilledButton.tonal(onPressed: _load, child: Text(tr('Try again'))),
           ]),
         ),
       );

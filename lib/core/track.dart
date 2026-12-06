@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../l10n/tr.dart';
 
 enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider, radio }
 
@@ -158,7 +159,7 @@ String formatDuration(Duration? d) {
 }
 
 /// "1 song", "12 songs".
-String songCount(int n) => n == 1 ? '1 song' : '$n songs';
+String songCount(int n) => songCountText(n);
 
 /// Removes download-site watermarks that some MP3 sites put in tags, e.g.
 /// "Zillakami [mp3xa.cc]", "Song (www.site.net)", "Album - musicsite.com".

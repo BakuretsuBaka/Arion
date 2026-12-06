@@ -11,6 +11,7 @@ import 'playlist_actions.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
+import '../l10n/tr.dart';
 
 class PlaylistPage extends StatelessWidget {
   const PlaylistPage({super.key, required this.playlist});
@@ -25,7 +26,7 @@ class PlaylistPage extends StatelessWidget {
     final tracks = [for (final id in playlist.trackIds) ?lib.byId(id)];
     // Deleted from elsewhere (e.g. its menu in Your Library): nothing to show.
     if (!user.playlists.contains(playlist)) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('This playlist was deleted')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This playlist was deleted'))));
     }
     void edit() => editPlaylistDetails(context, playlist);
 
@@ -38,7 +39,7 @@ class PlaylistPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Wrap(spacing: 24, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.end, children: [
               Tooltip(
-                message: 'Edit details',
+                message: tr('Edit details'),
                 child: InkWell(onTap: edit, child: PlaylistCover(playlist: playlist, size: 180, radius: 6)),
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -54,7 +55,7 @@ class PlaylistPage extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 4),
-                Text('Playlist • ${songCount(tracks.length)}', style: TextStyle(color: scheme.onSurfaceVariant)),
+                Text(tr('Playlist • {0}', [songCount(tracks.length)]), style: TextStyle(color: scheme.onSurfaceVariant)),
               ]),
             ]),
           ),
@@ -66,18 +67,18 @@ class PlaylistPage extends StatelessWidget {
               Expanded(
                 child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                   IconButton(
-                    tooltip: 'Add to queue',
+                    tooltip: tr('Add to queue'),
                     icon: const Icon(Icons.queue_music_rounded),
                     onPressed: tracks.isEmpty
                         ? null
                         : () {
                             player.addAllToQueue(tracks);
-                            toast(context, 'Added ${songCount(tracks.length)} to the queue');
+                            toast(context, tr('Added {0} to the queue', [songCount(tracks.length)]));
                           },
                   ),
                   _OfflineToggle(playlist: playlist),
                   IconButton(
-                    tooltip: 'More options for ${playlist.name}',
+                    tooltip: tr('More options for {0}', [playlist.name]),
                     icon: const Icon(Icons.more_horiz_rounded),
                     onPressed: () => showPlaylistMenu(context, playlist, onDeleted: () => Navigator.maybePop(context)),
                   ),
@@ -90,9 +91,9 @@ class PlaylistPage extends StatelessWidget {
           ),
         ),
         if (tracks.isEmpty)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: Text('Add songs from Search with ⋮ → Add to playlist')),
+            child: Center(child: Text(tr('Add songs from Search with ⋮ → Add to playlist'))),
           ),
         SliverReorderableList(
           itemCount: tracks.length,

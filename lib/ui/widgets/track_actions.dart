@@ -16,6 +16,7 @@ import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
+import '../../l10n/tr.dart';
 
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
@@ -25,8 +26,8 @@ void toast(BuildContext context, String msg) {
 
 String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
   final offline = t.isDownloadable && context.read<SettingsService>().downloadLiked;
-  if (nowLiked) return offline ? 'Added to Liked Songs — downloading' : 'Added to Liked Songs';
-  return offline ? 'Removed from Liked Songs — download deleted' : 'Removed from Liked Songs';
+  if (nowLiked) return offline ? tr('Added to Liked Songs — downloading') : tr('Added to Liked Songs');
+  return offline ? tr('Removed from Liked Songs — download deleted') : tr('Removed from Liked Songs');
 }
 
 class LikeButton extends StatelessWidget {
@@ -42,8 +43,8 @@ class LikeButton extends StatelessWidget {
     final liked = radio ? user.isStationSaved(track) : user.isLiked(track);
     return IconButton(
       tooltip: radio
-          ? (liked ? 'Remove from Your stations' : 'Save to Your stations')
-          : (liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'),
+          ? (liked ? tr('Remove from Your stations') : tr('Save to Your stations'))
+          : (liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs')),
       iconSize: size,
       icon: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
@@ -57,7 +58,7 @@ class LikeButton extends StatelessWidget {
       onPressed: () {
         if (radio) {
           user.toggleStation(track);
-          toast(context, liked ? 'Removed from Your stations' : 'Saved to Your stations');
+          toast(context, liked ? tr('Removed from Your stations') : tr('Saved to Your stations'));
           return;
         }
         user.toggleLike(track);
@@ -76,12 +77,12 @@ Future<String?> askName(BuildContext context, {String title = 'New playlist', St
       content: TextField(
         controller: c,
         autofocus: true,
-        decoration: const InputDecoration(hintText: 'Playlist name'),
+        decoration: InputDecoration(hintText: tr('Playlist name')),
         onSubmitted: (v) => Navigator.pop(ctx, v),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(tr('Save'))),
       ],
     ),
   );
@@ -100,26 +101,26 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
         child: ListView(shrinkWrap: true, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('Add to playlist', style: Theme.of(ctx).textTheme.titleLarge),
+            child: Text(tr('Add to playlist'), style: Theme.of(ctx).textTheme.titleLarge),
           ),
           ListTile(
             leading: const CircleAvatar(child: Icon(Icons.add_rounded)),
-            title: const Text('New playlist'),
+            title: Text(tr('New playlist')),
             onTap: () async {
               final name = await askName(ctx);
               if (name == null || name.trim().isEmpty) return;
               user.createPlaylist(name, tracks: tracks);
               if (ctx.mounted) Navigator.pop(ctx);
-              messenger.showSnackBar(SnackBar(content: Text('Created “${name.trim()}”'), behavior: SnackBarBehavior.floating));
+              messenger.showSnackBar(SnackBar(content: Text(tr('Created “{0}”', [name.trim()])), behavior: SnackBarBehavior.floating));
             },
           ),
           ListTile(
             leading: const CircleAvatar(child: Icon(Icons.favorite_rounded)),
-            title: const Text('Liked Songs'),
+            title: Text(tr('Liked Songs')),
             onTap: () {
               user.likeAll(tracks);
               Navigator.pop(ctx);
-              messenger.showSnackBar(const SnackBar(content: Text('Added to Liked Songs'), behavior: SnackBarBehavior.floating));
+              messenger.showSnackBar(SnackBar(content: Text(tr('Added to Liked Songs')), behavior: SnackBarBehavior.floating));
             },
           ),
           for (final pl in user.playlists.reversed)
@@ -134,7 +135,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
                 }
                 Navigator.pop(ctx);
                 messenger.showSnackBar(SnackBar(
-                  content: Text(added == 0 ? 'Already in “${pl.name}”' : 'Added to “${pl.name}”'),
+                  content: Text(added == 0 ? tr('Already in “{0}”', [pl.name]) : tr('Added to “{0}”', [pl.name])),
                   behavior: SnackBarBehavior.floating,
                 ));
               },
@@ -191,7 +192,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   nav.push(MaterialPageRoute(
     builder: (_) => CollectionPage(
       title: name,
-      subtitle: 'Artist',
+      subtitle: tr('Artist'),
       tracks: local?.tracks ?? [t],
       artBytes: local?.artBytes ?? t.artBytes,
       artUrl: local?.artUrl ?? t.artUrl,
@@ -218,13 +219,13 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
     return [
       [
         _TrackAction(saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            saved ? 'Remove from Your stations' : 'Save to Your stations', () {
+            saved ? tr('Remove from Your stations') : tr('Save to Your stations'), () {
           user.toggleStation(track);
-          toast(context, saved ? 'Removed from Your stations' : 'Saved to Your stations');
+          toast(context, saved ? tr('Removed from Your stations') : tr('Saved to Your stations'));
         }),
         _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
           player.addToQueue(track, next: true);
-          toast(context, '“${track.title}” plays next');
+          toast(context, tr('“{0}” plays next', [track.title]));
         }),
       ],
       [
@@ -245,35 +246,35 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             () => user.removeFromPlaylist(playlist, track.id)),
       if (track.isPlayable)
         _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            liked ? 'Remove from Liked Songs' : 'Save to Liked Songs', () {
+            liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'), () {
           user.toggleLike(track);
           toast(context, likeMessage(context, track, nowLiked: !liked));
         }),
       if (track.isPlayable)
         _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
           player.addToQueue(user.resolve(track), next: true);
-          toast(context, '“${track.title}” plays next');
+          toast(context, tr('“{0}” plays next', [track.title]));
         }),
       if (track.isPlayable)
         _TrackAction(Icons.add_to_queue_rounded, 'Add to queue', () {
           player.addToQueue(user.resolve(track));
-          toast(context, 'Added to queue');
+          toast(context, tr('Added to queue'));
         }),
       if (track.isDownloadable && !downloaded)
-        _TrackAction(Icons.download_rounded, liked ? 'Download' : 'Download (saves to Liked Songs)', () {
+        _TrackAction(Icons.download_rounded, liked ? tr('Download') : tr('Download (saves to Liked Songs)'), () {
           if (liked) {
             context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           } else {
             user.like(track);
           }
-          toast(context, 'Downloading “${track.title}”…');
+          toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
     ],
     [
       if (nowPlaying)
-        _TrackAction(Icons.speed_rounded, 'Playback speed (${_speedLabel(player.speed)})', () => showPlaybackSpeed(context)),
+        _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
       if (track.isPlayable)
-        _TrackAction(Icons.radio_rounded, 'Start song radio', () => startSongRadio(context, track)),
+        _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
       if (track.artist != 'Unknown artist')
         _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
       if (track.album != 'Unknown album')
@@ -281,7 +282,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
     ],
     [
       if (songLink(track) != null)
-        _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? 'Share' : 'Copy song link',
+        _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track)),
       if (track.pageUrl != null && !track.isPlayable)
         _TrackAction(Icons.open_in_new_rounded, 'Open on ${track.origin.label}',
@@ -296,13 +297,13 @@ Future<void> startSongRadio(BuildContext context, Track track) async {
   final player = context.read<PlayerService>();
   final sources = context.read<List<OnlineSource>>().where((s) => s.streamable).toList();
   final user = context.read<UserLibrary>();
-  toast(context, 'Starting radio…');
+  toast(context, tr('Starting radio…'));
   final songs = await buildSongRadio(track, sources);
-  if (songs.length < 2 && context.mounted) toast(context, 'No similar songs found, playing just this one');
-  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: 'Radio • ${track.title}');
+  if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));
+  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Radio • {0}', [track.title]));
 }
 
-String _speedLabel(double v) => v == 1 ? 'Normal' : '${v}x';
+String _speedLabel(double v) => v == 1 ? tr('Normal') : '${v}x';
 
 Future<void> showPlaybackSpeed(BuildContext context) {
   final player = context.read<PlayerService>();
@@ -311,9 +312,9 @@ Future<void> showPlaybackSpeed(BuildContext context) {
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('Playback speed', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          child: Text(tr('Playback speed'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
         ),
         for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
           ListTile(
@@ -409,7 +410,7 @@ class PlayRow extends StatelessWidget {
     final on = player.shuffle;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
-        tooltip: on ? 'Disable shuffle' : 'Enable shuffle',
+        tooltip: on ? tr('Disable shuffle') : tr('Enable shuffle'),
         iconSize: 28,
         onPressed: player.toggleShuffle,
         icon: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -427,7 +428,7 @@ class PlayRow extends StatelessWidget {
         width: 56,
         height: 56,
         child: Tooltip(
-          message: 'Play',
+          message: tr('Play'),
           child: FilledButton(
             style: FilledButton.styleFrom(
               shape: const CircleBorder(),
@@ -460,7 +461,7 @@ class DownloadButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final busy = on && done < total;
     return IconButton(
-      tooltip: on ? (busy ? 'Downloading $done/$total' : 'Downloaded') : offTooltip,
+      tooltip: on ? (busy ? tr('Downloading {0}/{1}', [done, total]) : tr('Downloaded')) : offTooltip,
       icon: Icon(
           on ? (busy ? Icons.downloading_rounded : Icons.download_done_rounded) : Icons.download_for_offline_outlined,
           color: on ? scheme.primary : null),

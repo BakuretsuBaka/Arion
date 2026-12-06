@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/tr.dart';
 
 /// "#RRGGBB" for [c].
 String hexOf(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
@@ -53,7 +54,7 @@ class _ColorDialogState extends State<_ColorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Accent colour'),
+      title: Text(tr('Accent colour')),
       content: SizedBox(
         width: 300,
         child: SingleChildScrollView(
@@ -85,7 +86,7 @@ class _ColorDialogState extends State<_ColorDialog> {
                 child: TextField(
                   controller: _hex,
                   decoration: InputDecoration(
-                    labelText: 'Hex',
+                    labelText: tr('Hex'),
                     isDense: true,
                     border: const OutlineInputBorder(),
                     errorText: _hexValid ? null : 'e.g. #D10200',
@@ -124,8 +125,8 @@ class _ColorDialogState extends State<_ColorDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, _color), child: const Text('Use colour')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, _color), child: Text(tr('Use colour'))),
       ],
     );
   }

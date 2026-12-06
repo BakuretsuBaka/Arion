@@ -13,6 +13,7 @@ import 'widgets/artwork.dart';
 import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
+import '../l10n/tr.dart';
 
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
@@ -39,7 +40,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final t = player.current;
     final scheme = Theme.of(context).colorScheme;
     if (t == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('Nothing playing')));
+      return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
     }
     final total = player.duration.inMilliseconds.toDouble();
     final pos = _dragValue ?? player.position.inMilliseconds.toDouble().clamp(0, total == 0 ? 1 : total);
@@ -146,13 +147,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             IconButton(
-              tooltip: 'Shuffle',
+              tooltip: tr('Shuffle'),
               onPressed: player.toggleShuffle,
               icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
             ),
             const SizedBox(width: 12),
             IconButton(
-              tooltip: 'Previous',
+              tooltip: tr('Previous'),
               iconSize: 40,
               onPressed: player.previous,
               icon: const Icon(Icons.skip_previous_rounded),
@@ -170,10 +171,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             const SizedBox(width: 16),
-            IconButton(tooltip: 'Next', iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+            IconButton(tooltip: tr('Next'), iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
             const SizedBox(width: 12),
             IconButton(
-              tooltip: 'Repeat',
+              tooltip: tr('Repeat'),
               onPressed: player.cycleRepeat,
               icon: Icon(
                 player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
@@ -187,7 +188,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             padding: const EdgeInsets.only(top: 12),
             child: Row(children: [
               IconButton(
-                tooltip: player.volume == 0 ? 'Unmute' : 'Mute',
+                tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
                 onPressed: () => player.setVolume(player.volume == 0 ? 100 : 0),
                 icon: Icon(player.volume == 0
                     ? Icons.volume_off_rounded
@@ -203,7 +204,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           child: TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
             icon: const Icon(Icons.queue_music_rounded),
-            label: Text(player.upNext.isEmpty ? 'Queue' : 'Queue • next: ${player.upNext.first.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: Text(player.upNext.isEmpty ? tr('Queue') : tr('Queue • next: {0}', [player.upNext.first.title]), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
         if (player.lastError != null)
@@ -220,7 +221,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         // "Playing from Liked Songs", like Spotify.
         title: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
-            player.playingFrom == null ? 'NOW PLAYING' : 'PLAYING FROM',
+            player.playingFrom == null ? tr('NOW PLAYING') : tr('PLAYING FROM'),
             style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: scheme.onSurfaceVariant),
           ),
           Text(
@@ -233,15 +234,15 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         centerTitle: true,
         actions: [
           if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
-            IconButton(tooltip: 'Lyrics', icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
+            IconButton(tooltip: tr('Lyrics'), icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
           IconButton(
-            tooltip: 'Sleep timer',
+            tooltip: tr('Sleep timer'),
             icon: Icon(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
                 color: player.sleepActive ? scheme.primary : null),
             onPressed: () => showSleepTimer(context),
           ),
           IconButton(
-            tooltip: 'Queue',
+            tooltip: tr('Queue'),
             icon: const Icon(Icons.queue_music_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
           ),

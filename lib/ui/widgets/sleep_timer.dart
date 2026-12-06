@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/player.dart';
+import '../../l10n/tr.dart';
 
 /// "Stop playing after…" — a list of times, or the end of the current song.
 Future<void> showSleepTimer(BuildContext context) {
@@ -12,7 +13,7 @@ Future<void> showSleepTimer(BuildContext context) {
     showDragHandle: true,
     builder: (ctx) {
       Widget option(String label, {Duration? after, bool endOfSong = false}) => ListTile(
-            title: Text(label),
+            title: Text(tr(label)),
             onTap: () {
               player.setSleepTimer(after, endOfSong: endOfSong);
               Navigator.pop(ctx);
@@ -20,9 +21,9 @@ Future<void> showSleepTimer(BuildContext context) {
           );
       return SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text('Sleep timer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            child: Text(tr('Sleep timer'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
           option('5 minutes', after: const Duration(minutes: 5)),
           option('15 minutes', after: const Duration(minutes: 15)),

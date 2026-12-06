@@ -12,6 +12,7 @@ import 'artwork.dart';
 import 'live_badge.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
+import '../../l10n/tr.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
 /// Spotify-desktop style bar (controls, seek bar, volume, queue) on wide windows.
@@ -110,7 +111,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                   ),
                   if (t.isPlayable) LikeButton(track: t),
                   IconButton(
-                    tooltip: player.playing ? 'Pause' : 'Play',
+                    tooltip: player.playing ? tr('Pause') : tr('Play'),
                     onPressed: player.toggle,
                     icon: _playPauseIcon(player),
                   ),
@@ -194,18 +195,18 @@ class _PlayerBarState extends State<_PlayerBar> {
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
-          tooltip: player.shuffle ? 'Disable shuffle' : 'Enable shuffle',
+          tooltip: player.shuffle ? tr('Disable shuffle') : tr('Enable shuffle'),
           iconSize: 20,
           onPressed: player.toggleShuffle,
           icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : scheme.onSurfaceVariant),
         ),
-        IconButton(tooltip: 'Previous', onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
+        IconButton(tooltip: tr('Previous'), onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
         const SizedBox(width: 4),
         SizedBox(
           width: 36,
           height: 36,
           child: IconButton.filled(
-            tooltip: player.playing ? 'Pause' : 'Play',
+            tooltip: player.playing ? tr('Pause') : tr('Play'),
             padding: EdgeInsets.zero,
             style: IconButton.styleFrom(backgroundColor: scheme.onSurface, foregroundColor: scheme.surface),
             onPressed: player.toggle,
@@ -213,7 +214,7 @@ class _PlayerBarState extends State<_PlayerBar> {
           ),
         ),
         const SizedBox(width: 4),
-        IconButton(tooltip: 'Next', onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+        IconButton(tooltip: tr('Next'), onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
         IconButton(
           tooltip: switch (player.repeat) {
             LoopMode.off => 'Enable repeat',
@@ -257,12 +258,12 @@ class _PlayerBarState extends State<_PlayerBar> {
 
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [
       IconButton(
-          tooltip: 'Mini player', iconSize: 20, onPressed: DesktopWindow.enterMini, icon: const Icon(Icons.picture_in_picture_alt_rounded)),
+          tooltip: tr('Mini player'), iconSize: 20, onPressed: DesktopWindow.enterMini, icon: const Icon(Icons.picture_in_picture_alt_rounded)),
       if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
-        IconButton(tooltip: 'Lyrics', iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
-      IconButton(tooltip: 'Queue', iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
+        IconButton(tooltip: tr('Lyrics'), iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
+      IconButton(tooltip: tr('Queue'), iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
       IconButton(
-        tooltip: player.volume == 0 ? 'Unmute' : 'Mute',
+        tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
         iconSize: 20,
         onPressed: () => player.setVolume(player.volume == 0 ? 100 : 0),
         icon: Icon(player.volume == 0
@@ -283,7 +284,7 @@ class _PlayerBarState extends State<_PlayerBar> {
         ),
       ),
       IconButton(
-        tooltip: 'Now playing view',
+        tooltip: tr('Now playing view'),
         iconSize: 20,
         onPressed: () => _openNowPlaying(context),
         icon: const Icon(Icons.open_in_full_rounded),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../services/library.dart';
 import '../../services/settings.dart';
+import '../../l10n/tr.dart';
 
 class EmptyLibrary extends StatelessWidget {
   const EmptyLibrary({super.key, required this.onGoOnline});
@@ -14,10 +15,10 @@ class EmptyLibrary extends StatelessWidget {
     final settings = context.read<SettingsService>();
     final scheme = Theme.of(context).colorScheme;
     if (lib.scanning) {
-      return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         CircularProgressIndicator(),
         SizedBox(height: 16),
-        Text('Scanning your music…'),
+        Text(tr('Scanning your music…')),
       ]));
     }
     return Center(
@@ -26,18 +27,18 @@ class EmptyLibrary extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.library_music_outlined, size: 72, color: scheme.onSurfaceVariant),
           const SizedBox(height: 16),
-          Text('Your library is empty', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Your library is empty'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('Arion looks in: ${settings.libraryFolders.join(', ')}',
+          Text(tr('Arion looks in: {0}', [settings.libraryFolders.join(', ')]),
               textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
           if (lib.error != null) Text(lib.error!, style: TextStyle(color: scheme.error)),
           const SizedBox(height: 24),
           Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-            FilledButton.icon(onPressed: onGoOnline, icon: const Icon(Icons.travel_explore_rounded), label: const Text('Search online')),
+            FilledButton.icon(onPressed: onGoOnline, icon: const Icon(Icons.travel_explore_rounded), label: Text(tr('Search online'))),
             OutlinedButton.icon(
               onPressed: () => lib.scan(settings.libraryFolders),
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Rescan'),
+              label: Text(tr('Rescan')),
             ),
           ]),
         ]),

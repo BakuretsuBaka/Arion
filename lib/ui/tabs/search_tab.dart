@@ -17,6 +17,7 @@ import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
+import '../../l10n/tr.dart';
 
 enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, khinsider, web }
 
@@ -373,7 +374,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         child: SearchBar(
           controller: _controller,
           focusNode: _focus,
-          hintText: 'What do you want to listen to?',
+          hintText: tr('What do you want to listen to?'),
           leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search_rounded)),
           trailing: [
             if (_controller.text.isNotEmpty)
@@ -454,9 +455,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.search_rounded, size: 64, color: scheme.onSurfaceVariant),
             const SizedBox(height: 12),
-            Text('Search songs, albums and artists', style: Theme.of(context).textTheme.titleMedium),
+            Text(tr('Search songs, albums and artists'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text('Saavn, YouTube Music, SoundCloud, Musify, Internet Archive and KHInsider, plus your library',
+            Text(tr('Saavn, YouTube Music, SoundCloud, Musify, Internet Archive and KHInsider, plus your library'),
                 style: TextStyle(color: scheme.onSurfaceVariant)),
           ]),
         ),
@@ -466,9 +467,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
         child: Row(children: [
-          Text('Recent searches', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Recent searches'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const Spacer(),
-          TextButton(onPressed: settings.clearRecentSearches, child: const Text('Clear')),
+          TextButton(onPressed: settings.clearRecentSearches, child: Text(tr('Clear'))),
         ]),
       ),
       for (final r in recent)
@@ -502,7 +503,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            _errors.isEmpty ? 'No results for “$_query”' : 'Search failed: ${_errors.entries.map((e) => '${e.key}: ${e.value}').join('\n')}',
+            _errors.isEmpty ? tr('No results for “{0}”', [_query]) : tr('Search failed: {0}', [_errors.entries.map((e) => '${e.key}: ${e.value}').join('\n')]),
             textAlign: TextAlign.center,
           ),
         ),
@@ -514,12 +515,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
           ? _songList(_songs)
           : _loading
               ? _searching()
-              : const Center(child: Text('No songs found')),
+              : Center(child: Text(tr('No songs found'))),
       SearchFilter.albums => _albums.isNotEmpty
           ? _albumGrid(context)
           : _loading
               ? _searching()
-              : const Center(child: Text('No albums found')),
+              : Center(child: Text(tr('No albums found'))),
       SearchFilter.web => _webList(context),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
@@ -531,7 +532,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   void _playSong(Track t, List<Track> list) =>
-      context.read<PlayerService>().playQueue(list, start: list.indexOf(t), from: 'Search: $_query');
+      context.read<PlayerService>().playQueue(list, start: list.indexOf(t), from: tr('Search: {0}', [_query]));
 
   Widget _songList(List<Track> songs) => ListView.builder(
         padding: const EdgeInsets.only(bottom: 16),
@@ -544,7 +545,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         child: Row(children: [
           Text(s, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const Spacer(),
-          if (onMore != null) TextButton(onPressed: onMore, child: const Text('See all')),
+          if (onMore != null) TextButton(onPressed: onMore, child: Text(tr('See all'))),
         ]),
       );
 
@@ -580,7 +581,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text('Artist • ${topArtist.source.name}', style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(tr('Artist • {0}', [topArtist.source.name]), style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
                   const Icon(Icons.chevron_right_rounded),
@@ -614,7 +615,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text('Song • ${top.artist} • ${top.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(tr('Song • {0} • {1}', [top.artist, top.origin.label]), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
                   LikeButton(track: top),
@@ -658,7 +659,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       if (_web.isNotEmpty)
         ListTile(
           leading: const Icon(Icons.public_rounded),
-          title: const Text('Search on Lucida (Qobuz, Tidal, Deezer…)'),
+          title: Text(tr('Search on Lucida (Qobuz, Tidal, Deezer…)')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => setState(() => _filter = SearchFilter.web),
         ),
@@ -676,7 +677,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
       final source = _sources.firstWhere((s) => s.id == sourceId);
       if ((_outstanding[sourceId] ?? 0) > 0) return _searching('Searching ${source.name}…');
-      return Center(child: Text(error == null ? 'No results on this source' : 'Search failed: $error', textAlign: TextAlign.center));
+      return Center(child: Text(error == null ? tr('No results on this source') : tr('Search failed: {0}', [error]), textAlign: TextAlign.center));
     }
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       if (artists.isNotEmpty) ...[
@@ -686,7 +687,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         ]),
       ],
       if (albums.isNotEmpty) ...[
-        _heading(sourceId == 'archive' ? 'Collections' : 'Albums'),
+        _heading(sourceId == 'archive' ? tr('Collections') : tr('Albums')),
         CardRow(children: [for (final a in albums) CollectionCard(result: a.result, source: a.source, showSource: false)]),
       ],
       if (playlists.isNotEmpty) ...[
@@ -718,12 +719,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     return ListView(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: Text('These open on the source website.', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        child: Text(tr('These open on the source website.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
       ),
       if (_web.isEmpty && (_extra['lucida']?.web.isEmpty ?? true))
         Padding(
           padding: const EdgeInsets.all(32),
-          child: Center(child: (_outstanding['lucida'] ?? 0) > 0 ? _searching('Searching Lucida…') : const Text('No results on this source')),
+          child: Center(child: (_outstanding['lucida'] ?? 0) > 0 ? _searching('Searching Lucida…') : Text(tr('No results on this source'))),
         ),
       for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
         ListTile(

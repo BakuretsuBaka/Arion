@@ -25,6 +25,7 @@ import 'update_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show toast;
+import '../l10n/tr.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -44,18 +45,18 @@ class SettingsPage extends StatelessWidget {
     final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(tr('Settings'))),
       body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-        header('Appearance'),
+        header(tr('Appearance')),
         ListTile(
           leading: const Icon(Icons.brightness_6_rounded),
-          title: const Text('Theme'),
+          title: Text(tr('Theme')),
           trailing: SegmentedButton<ThemeMode>(
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_rounded), tooltip: 'System'),
-              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded), tooltip: 'Light'),
-              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded), tooltip: 'Dark'),
+            segments: [
+              ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto_rounded), tooltip: tr('System')),
+              ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded), tooltip: tr('Light')),
+              ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded), tooltip: tr('Dark')),
             ],
             selected: {s.themeMode},
             onSelectionChanged: (v) => s.themeMode = v.first,
@@ -63,14 +64,14 @@ class SettingsPage extends StatelessWidget {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.contrast_rounded),
-          title: const Text('Pure black dark mode'),
-          subtitle: const Text('Saves battery on OLED screens'),
+          title: Text(tr('Pure black dark mode')),
+          subtitle: Text(tr('Saves battery on OLED screens')),
           value: s.pureBlack,
           onChanged: (v) => s.pureBlack = v,
         ),
         ListTile(
           leading: const Icon(Icons.palette_rounded),
-          title: const Text('Accent colour'),
+          title: Text(tr('Accent colour')),
           subtitle: Text(hexOf(s.accent)),
           trailing: CircleAvatar(radius: 14, backgroundColor: s.accent),
           onTap: () async {
@@ -79,13 +80,26 @@ class SettingsPage extends StatelessWidget {
           },
         ),
         ListTile(
+          leading: const Icon(Icons.language_rounded),
+          title: Text(tr('Language')),
+          trailing: DropdownButton<String>(
+            value: s.language,
+            underline: const SizedBox.shrink(),
+            items: [
+              for (final e in Lang.options.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.key == 'system' ? tr(e.value) : e.value)),
+            ],
+            onChanged: (v) => s.language = v ?? 'system',
+          ),
+        ),
+        ListTile(
           leading: const Icon(Icons.start_rounded),
-          title: const Text('Open on'),
+          title: Text(tr('Open on')),
           trailing: DropdownButton<String>(
             value: s.startPage,
             underline: const SizedBox.shrink(),
             items: [
-              for (final id in SettingsService.pages) DropdownMenuItem(value: id, child: Text(pageInfo[id]!.$3)),
+              for (final id in SettingsService.pages) DropdownMenuItem(value: id, child: Text(tr(pageInfo[id]!.$3))),
             ],
             onChanged: (v) => s.startPage = v ?? 'home',
           ),
@@ -97,8 +111,8 @@ class SettingsPage extends StatelessWidget {
           return Column(children: [
             ListTile(
               leading: const Icon(Icons.view_sidebar_rounded),
-              title: Text(wide ? 'In the sidebar' : 'In the bottom bar'),
-              subtitle: const Text('The other pages are in the ⋯ menu at the top right'),
+              title: Text(wide ? tr('In the sidebar') : tr('In the bottom bar')),
+              subtitle: Text(tr('The other pages are in the ⋯ menu at the top right')),
             ),
             // Drag a page by its handle to change the order.
             ReorderableListView(
@@ -123,7 +137,7 @@ class SettingsPage extends StatelessWidget {
                       const SizedBox(width: 4),
                       Icon(pageInfo[id]!.$1, size: 20),
                     ]),
-                    title: Text(pageInfo[id]!.$3),
+                    title: Text(tr(pageInfo[id]!.$3)),
                     trailing: Checkbox(
                       value: bar.contains(id),
                       // At least one page stays in the bar.
@@ -136,25 +150,25 @@ class SettingsPage extends StatelessWidget {
           ]);
         }),
 
-        header('Playback'),
+        header(tr('Playback')),
         SwitchListTile(
           secondary: const Icon(Icons.restore_rounded),
-          title: const Text('Resume where you left off'),
-          subtitle: const Text('Reopen with your last queue, paused at the same spot'),
+          title: Text(tr('Resume where you left off')),
+          subtitle: Text(tr('Reopen with your last queue, paused at the same spot')),
           value: s.resumeSession,
           onChanged: (v) => s.resumeSession = v,
         ),
         SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),
-          title: const Text('Normalize volume'),
-          subtitle: const Text('Keeps loud and quiet songs at a similar level'),
+          title: Text(tr('Normalize volume')),
+          subtitle: Text(tr('Keeps loud and quiet songs at a similar level')),
           value: s.normalizeVolume,
           onChanged: (v) => s.normalizeVolume = v,
         ),
         ListTile(
           leading: const Icon(Icons.blur_linear_rounded),
-          title: const Text('Fade between songs'),
-          subtitle: Text(s.fadeSeconds == 0 ? 'Off' : '${s.fadeSeconds} seconds'),
+          title: Text(tr('Fade between songs')),
+          subtitle: Text(s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} seconds'),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -162,45 +176,45 @@ class SettingsPage extends StatelessWidget {
             value: s.fadeSeconds.toDouble(),
             max: 12,
             divisions: 12,
-            label: s.fadeSeconds == 0 ? 'Off' : '${s.fadeSeconds} s',
+            label: s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} s',
             onChanged: (v) => s.fadeSeconds = v.round(),
           ),
         ),
         ListTile(
           leading: const Icon(Icons.equalizer_rounded),
-          title: const Text('Equalizer'),
-          subtitle: Text(s.eqOn ? 'On' : 'Off'),
+          title: Text(tr('Equalizer')),
+          subtitle: Text(s.eqOn ? 'On' : tr('Off')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EqualizerPage())),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.skip_next_rounded),
-          title: const Text('Skip songs that can’t be played'),
-          subtitle: const Text('Otherwise playback stops with an error'),
+          title: Text(tr('Skip songs that can’t be played')),
+          subtitle: Text(tr('Otherwise playback stops with an error')),
           value: s.skipUnplayable,
           onChanged: (v) => s.skipUnplayable = v,
         ),
         SwitchListTile(
           secondary: const Icon(Icons.lyrics_outlined),
-          title: const Text('Lyrics'),
-          subtitle: const Text('Synced lyrics from LRCLIB, fetched when a song starts and kept for offline'),
+          title: Text(tr('Lyrics')),
+          subtitle: Text(tr('Synced lyrics from LRCLIB, fetched when a song starts and kept for offline')),
           value: s.lyricsEnabled,
           onChanged: (v) => s.lyricsEnabled = v,
         ),
         if (desktop)
           ListTile(
             leading: const Icon(Icons.keyboard_rounded),
-            title: const Text('Keyboard shortcuts'),
+            title: Text(tr('Keyboard shortcuts')),
             onTap: () => _showShortcuts(context),
           ),
 
-        header('Library'),
+        header(tr('Library')),
         for (final f in s.libraryFolders)
           ListTile(
             leading: const Icon(Icons.folder_rounded),
             title: Text(f),
             trailing: IconButton(
-              tooltip: 'Remove folder',
+              tooltip: tr('Remove folder'),
               icon: const Icon(Icons.remove_circle_outline_rounded),
               onPressed: () {
                 s.libraryFolders = [...s.libraryFolders]..remove(f);
@@ -210,7 +224,7 @@ class SettingsPage extends StatelessWidget {
           ),
         ListTile(
           leading: const Icon(Icons.create_new_folder_rounded),
-          title: const Text('Add music folder'),
+          title: Text(tr('Add music folder')),
           onTap: () async {
             final dir = await FilePicker.getDirectoryPath();
             if (dir == null) return;
@@ -220,14 +234,14 @@ class SettingsPage extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.refresh_rounded),
-          title: const Text('Rescan library'),
+          title: Text(tr('Rescan library')),
           onTap: () => lib.scan(s.libraryFolders),
         ),
 
-        header('Downloads'),
+        header(tr('Downloads')),
         ListTile(
           leading: const Icon(Icons.download_rounded),
-          title: const Text('Download folder'),
+          title: Text(tr('Download folder')),
           subtitle: Text(s.downloadFolder),
           onTap: () async {
             final dir = await FilePicker.getDirectoryPath();
@@ -236,16 +250,16 @@ class SettingsPage extends StatelessWidget {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.offline_pin_rounded),
-          title: const Text('Download Liked Songs'),
-          subtitle: const Text('Liking a song downloads it; unliking deletes the download'),
+          title: Text(tr('Download Liked Songs')),
+          subtitle: Text(tr('Liking a song downloads it; unliking deletes the download')),
           value: s.downloadLiked,
           onChanged: (v) => setLikedDownloads(context, v),
         ),
 
-        header('Sources'),
+        header(tr('Sources')),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-          child: Text('Switched-off sources are left out of Search and Discover.',
+          child: Text(tr('Switched-off sources are left out of Search and Discover.'),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
         ),
         Builder(builder: (context) {
@@ -253,8 +267,8 @@ class SettingsPage extends StatelessWidget {
           final picked = on.where((x) => s.inAllSearch(x.id)).map((x) => x.name).toList();
           return ListTile(
             leading: const Icon(Icons.manage_search_rounded),
-            title: const Text('Searched by default'),
-            subtitle: Text(picked.length == on.length ? 'All sources' : (picked.isEmpty ? 'None' : picked.join(', '))),
+            title: Text(tr('Searched by default')),
+            subtitle: Text(picked.length == on.length ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
             onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: on)),
           );
         }),
@@ -270,19 +284,19 @@ class SettingsPage extends StatelessWidget {
           final a = context.watch<ArchiveAccount>();
           return ListTile(
             leading: const Icon(Icons.account_circle_outlined),
-            title: const Text('archive.org account'),
+            title: Text(tr('archive.org account')),
             subtitle: Text(a.signedIn
-                ? 'Signed in as ${a.screenname}'
-                : 'Sign in to play archive.org items that are only for members'),
+                ? tr('Signed in as {0}', [a.screenname])
+                : tr('Sign in to play archive.org items that are only for members')),
             trailing: a.signedIn
-                ? TextButton(onPressed: a.signOut, child: const Text('Sign out'))
+                ? TextButton(onPressed: a.signOut, child: Text(tr('Sign out')))
                 : const Icon(Icons.chevron_right_rounded),
             onTap: a.signedIn ? null : () => showDialog<void>(context: context, builder: (_) => const _ArchiveSignInDialog()),
           );
         }),
         ListTile(
           leading: const Icon(Icons.high_quality_rounded),
-          title: const Text('Saavn quality'),
+          title: Text(tr('Saavn quality')),
           trailing: SegmentedButton<int>(
             showSelectedIcon: false,
             segments: const [
@@ -296,15 +310,15 @@ class SettingsPage extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.dns_rounded),
-          title: const Text('JioSaavn API server'),
-          subtitle: Text(s.saavnHost.isEmpty ? 'Default (${SaavnSource.defaultHost})' : s.saavnHost),
+          title: Text(tr('JioSaavn API server')),
+          subtitle: Text(s.saavnHost.isEmpty ? tr('Default ({0})', [SaavnSource.defaultHost]) : s.saavnHost),
           onTap: () => _editSaavnHost(context, s),
         ),
         Builder(builder: (context) {
           final y = context.watch<YtDlp>();
           return ListTile(
             leading: const Icon(Icons.smart_display_rounded),
-            title: const Text('yt-dlp (YouTube Music, SoundCloud)'),
+            title: Text(tr('yt-dlp (YouTube Music, SoundCloud)')),
             subtitle: Text(y.status),
             trailing: y.busy
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
@@ -313,70 +327,70 @@ class SettingsPage extends StatelessWidget {
           );
         }),
 
-        header('Sharing'),
+        header(tr('Sharing')),
         ListTile(
           leading: const Icon(Icons.badge_outlined),
-          title: const Text('Your name'),
+          title: Text(tr('Your name')),
           subtitle: Text(s.shareName.isEmpty
-              ? 'Not set. Shared playlists say “Shared playlist”'
-              : 'Shared playlists say “${s.shareName} shared a playlist”'),
+              ? tr('Not set. Shared playlists say “Shared playlist”')
+              : tr('Shared playlists say “{0} shared a playlist”', [s.shareName])),
           onTap: () => _editShareName(context, s),
         ),
 
-        header('Backup'),
+        header(tr('Backup')),
         ListTile(
           leading: const Icon(Icons.upload_file_rounded),
-          title: const Text('Export library and settings'),
-          subtitle: const Text('Liked Songs, playlists and settings in one file, to move to another device'),
+          title: Text(tr('Export library and settings')),
+          subtitle: Text(tr('Liked Songs, playlists and settings in one file, to move to another device')),
           onTap: () => exportBackup(context),
         ),
         ListTile(
           leading: const Icon(Icons.download_rounded),
-          title: const Text('Import from a backup'),
-          subtitle: const Text('Adds the backup’s songs and playlists; nothing is removed'),
+          title: Text(tr('Import from a backup')),
+          subtitle: Text(tr('Adds the backup’s songs and playlists; nothing is removed')),
           onTap: () => importBackup(context),
         ),
 
-        header('Privacy & storage'),
+        header(tr('Privacy & storage')),
         ListTile(
           leading: const Icon(Icons.history_rounded),
-          title: const Text('Clear recent searches'),
+          title: Text(tr('Clear recent searches')),
           enabled: s.recentSearches.isNotEmpty,
           onTap: () {
             s.clearRecentSearches();
-            toast(context, 'Recent searches cleared');
+            toast(context, tr('Recent searches cleared'));
           },
         ),
         ListTile(
           leading: const Icon(Icons.history_toggle_off_rounded),
-          title: const Text('Clear recently played'),
+          title: Text(tr('Clear recently played')),
           enabled: context.watch<UserLibrary>().recent.isNotEmpty,
           onTap: () {
             context.read<UserLibrary>().clearRecent();
-            toast(context, 'Recently played cleared');
+            toast(context, tr('Recently played cleared'));
           },
         ),
         ListTile(
           leading: const Icon(Icons.pie_chart_outline_rounded),
-          title: const Text('Storage'),
-          subtitle: const Text('What takes up space'),
+          title: Text(tr('Storage')),
+          subtitle: Text(tr('What takes up space')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoragePage())),
         ),
         if (Platform.isAndroid)
           SwitchListTile(
             secondary: const Icon(Icons.wifi_rounded),
-            title: const Text('Download on Wi-Fi only'),
-            subtitle: const Text('Downloads wait until you’re on Wi-Fi'),
+            title: Text(tr('Download on Wi-Fi only')),
+            subtitle: Text(tr('Downloads wait until you’re on Wi-Fi')),
             value: s.wifiOnlyDownloads,
             onChanged: (v) => s.wifiOnlyDownloads = v,
           ),
         const _CacheTile(),
 
-        header('Updates'),
+        header(tr('Updates')),
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
-          title: const Text('Check for updates on launch'),
+          title: Text(tr('Check for updates on launch')),
           value: s.autoUpdate,
           onChanged: (v) => s.autoUpdate = v,
         ),
@@ -384,7 +398,7 @@ class SettingsPage extends StatelessWidget {
           final u = context.watch<UpdateService>();
           return ListTile(
             leading: const Icon(Icons.system_update_rounded),
-            title: const Text('Check for updates'),
+            title: Text(tr('Check for updates')),
             subtitle: Text(switch (u.state) {
               UpdateState.checking => 'Checking…',
               UpdateState.upToDate => 'Arion ${u.currentVersion} is up to date',
@@ -400,26 +414,26 @@ class SettingsPage extends StatelessWidget {
           );
         }),
 
-        header('About'),
+        header(tr('About')),
         ListTile(
           leading: const Icon(Icons.info_outline_rounded),
-          title: const Text('Arion'),
-          subtitle: Text('Version ${context.read<UpdateService>().currentVersion} • Respect the terms of each source and the rights of artists.'),
+          title: Text(tr('Arion')),
+          subtitle: Text(tr('Version {0} • Respect the terms of each source and the rights of artists.', [context.read<UpdateService>().currentVersion])),
         ),
         ListTile(
           leading: const Icon(Icons.code_rounded),
-          title: const Text('Source code'),
-          subtitle: const Text('github.com/BakuretsuBaka/Arion'),
+          title: Text(tr('Source code')),
+          subtitle: Text(tr('github.com/BakuretsuBaka/Arion')),
           onTap: () => launchUrl(Uri.parse(_repo), mode: LaunchMode.externalApplication),
         ),
         ListTile(
           leading: const Icon(Icons.bug_report_outlined),
-          title: const Text('Report a problem'),
+          title: Text(tr('Report a problem')),
           onTap: () => launchUrl(Uri.parse('$_repo/issues/new'), mode: LaunchMode.externalApplication),
         ),
         ListTile(
           leading: const Icon(Icons.description_outlined),
-          title: const Text('Open-source licences'),
+          title: Text(tr('Open-source licences')),
           onTap: () => showLicensePage(context: context, applicationName: 'Arion'),
         ),
       ]),
@@ -440,7 +454,7 @@ class SettingsPage extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Keyboard shortcuts'),
+        title: Text(tr('Keyboard shortcuts')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final (k, what) in rows)
             Padding(
@@ -451,7 +465,7 @@ class SettingsPage extends StatelessWidget {
               ]),
             ),
         ]),
-        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK')))],
       ),
     );
   }
@@ -461,7 +475,7 @@ class SettingsPage extends StatelessWidget {
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Your name'),
+        title: Text(tr('Your name')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only '
               'kept on this device and put into the links you share, not an account. Leave empty to share without a name.'),
@@ -470,13 +484,13 @@ class SettingsPage extends StatelessWidget {
             controller: controller,
             autofocus: true,
             maxLength: 40,
-            decoration: const InputDecoration(hintText: 'Name', border: OutlineInputBorder()),
+            decoration: InputDecoration(hintText: tr('Name'), border: OutlineInputBorder()),
             onSubmitted: (v) => Navigator.pop(context, v),
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -488,7 +502,7 @@ class SettingsPage extends StatelessWidget {
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('JioSaavn API server'),
+        title: Text(tr('JioSaavn API server')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('JioSaavn shows a smaller catalog outside India. Host your own copy of '
               'github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. '
@@ -501,8 +515,8 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -540,7 +554,7 @@ class _CacheTileState extends State<_CacheTile> {
     if (await d.exists()) await d.delete(recursive: true);
     if (!mounted) return;
     setState(() => _size = _measure());
-    toast(context, 'Cache cleared');
+    toast(context, tr('Cache cleared'));
   }
 
   static String _fmt(int b) => b < 1024 * 1024 ? '${(b / 1024).toStringAsFixed(0)} KB' : '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
@@ -550,8 +564,8 @@ class _CacheTileState extends State<_CacheTile> {
         future: _size,
         builder: (context, snap) => ListTile(
           leading: const Icon(Icons.cleaning_services_rounded),
-          title: const Text('Clear cache'),
-          subtitle: Text('Lyrics and temporary audio files${snap.hasData ? ' • ${_fmt(snap.data!)}' : ''}. Downloads are kept.'),
+          title: Text(tr('Clear cache')),
+          subtitle: Text(tr('Lyrics and temporary audio files{0}. Downloads are kept.', [snap.hasData ? ' • ${_fmt(snap.data!)}' : ''])),
           onTap: _clear,
         ),
       );
@@ -568,7 +582,7 @@ class _DefaultSearchDialog extends StatelessWidget {
     final s = context.watch<SettingsService>();
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Searched by default'),
+      title: Text(tr('Searched by default')),
       contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
       content: SizedBox(
         width: 380,
@@ -577,7 +591,7 @@ class _DefaultSearchDialog extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: Text(
-                'Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.',
+                tr('Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.'),
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               ),
             ),
@@ -592,7 +606,7 @@ class _DefaultSearchDialog extends StatelessWidget {
           ]),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done')))],
     );
   }
 }
@@ -628,7 +642,7 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
       await context.read<ArchiveAccount>().signIn(_email.text, _password.text);
       if (!mounted) return;
       Navigator.pop(context);
-      toast(context, 'Signed in to archive.org');
+      toast(context, tr('Signed in to archive.org'));
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -640,13 +654,13 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Sign in to archive.org'),
+      title: Text(tr('Sign in to archive.org')),
       content: SizedBox(
         width: 380,
         child: AutofillGroup(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              'Your password goes only to archive.org and isn’t saved; Arion keeps the sign-in archive.org gives back, like a browser does.',
+              tr('Your password goes only to archive.org and isn’t saved; Arion keeps the sign-in archive.org gives back, like a browser does.'),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
             ),
             const SizedBox(height: 16),
@@ -656,7 +670,7 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email, AutofillHints.username],
               textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder(), isDense: true),
+              decoration: InputDecoration(labelText: tr('Email'), border: OutlineInputBorder(), isDense: true),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -665,11 +679,11 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
               autofillHints: const [AutofillHints.password],
               onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
-                labelText: 'Password',
+                labelText: tr('Password'),
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixIcon: IconButton(
-                  tooltip: _show ? 'Hide password' : 'Show password',
+                  tooltip: _show ? tr('Hide password') : tr('Show password'),
                   icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded),
                   onPressed: () => setState(() => _show = !_show),
                 ),
@@ -683,12 +697,12 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Sign in'),
+              : Text(tr('Sign in')),
         ),
       ],
     );

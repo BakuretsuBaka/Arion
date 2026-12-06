@@ -7,6 +7,7 @@ import '../core/track.dart';
 import '../services/lyrics.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import '../l10n/tr.dart';
 
 /// The lyrics of the song that's playing, or null while unknown / missing /
 /// switched off. Starts the fetch if needed.
@@ -59,7 +60,7 @@ class LyricsCard extends StatelessWidget {
     Widget body;
     if (lyrics.instrumental && lyrics.synced == null && (lyrics.plain ?? '').trim().isEmpty) {
       body = Text(
-        '♪ Instrumental',
+        tr('♪ Instrumental'),
         style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w700),
       );
     } else if (lyrics.synced != null) {
@@ -104,7 +105,7 @@ class LyricsCard extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Lyrics',
+                    tr('Lyrics'),
                     style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15),
                   ),
                   const Spacer(),
@@ -180,12 +181,12 @@ class _LyricsPageState extends State<LyricsPage> {
 
     Widget content;
     if (t == null) {
-      content = const Center(child: Text('Nothing playing'));
+      content = Center(child: Text(tr('Nothing playing')));
     } else if (lyrics == null || lyrics.isEmpty) {
       content = Center(
         child: loading
             ? const CircularProgressIndicator()
-            : Text('No lyrics found for this song', style: TextStyle(color: fg)),
+            : Text(tr('No lyrics found for this song'), style: TextStyle(color: fg)),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
@@ -241,7 +242,7 @@ class _LyricsPageState extends State<LyricsPage> {
           children: [
             if ((lyrics.plain ?? '').trim().isEmpty)
               Text(
-                '♪ Instrumental',
+                tr('♪ Instrumental'),
                 style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: fg),
               )
             else
@@ -256,7 +257,7 @@ class _LyricsPageState extends State<LyricsPage> {
               ),
             const SizedBox(height: 16),
             Text(
-              'These lyrics aren’t synced to the song.',
+              tr('These lyrics aren’t synced to the song.'),
               style: TextStyle(color: fg.withValues(alpha: 0.6)),
             ),
           ],
@@ -271,7 +272,7 @@ class _LyricsPageState extends State<LyricsPage> {
         backgroundColor: bg,
         foregroundColor: fg,
         leading: IconButton(
-          tooltip: 'Close',
+          tooltip: tr('Close'),
           icon: const Icon(Icons.keyboard_arrow_down_rounded),
           onPressed: () => Navigator.pop(context),
         ),
@@ -311,7 +312,7 @@ class _LyricsPageState extends State<LyricsPage> {
                     ),
                     const SizedBox(width: 12),
                     IconButton.filled(
-                      tooltip: player.playing ? 'Pause' : 'Play',
+                      tooltip: player.playing ? tr('Pause') : tr('Play'),
                       style: IconButton.styleFrom(
                         backgroundColor: fg,
                         foregroundColor: bg,

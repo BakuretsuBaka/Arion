@@ -12,6 +12,7 @@ import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
 import 'radio_tab.dart';
 import 'songs_tab.dart';
+import '../../l10n/tr.dart';
 
 enum LibraryView { playlists, albums, artists, songs, stations }
 
@@ -26,12 +27,12 @@ class LibraryTab extends StatefulWidget {
 class _LibraryTabState extends State<LibraryTab> {
   LibraryView view = LibraryView.playlists;
 
-  static const labels = {
-    LibraryView.playlists: 'Playlists',
-    LibraryView.albums: 'Albums',
-    LibraryView.artists: 'Artists',
-    LibraryView.songs: 'Songs',
-    LibraryView.stations: 'Stations',
+  static Map<LibraryView, String> get labels => {
+    LibraryView.playlists: tr('Playlists'),
+    LibraryView.albums: tr('Albums'),
+    LibraryView.artists: tr('Artists'),
+    LibraryView.songs: tr('Songs'),
+    LibraryView.stations: tr('Stations'),
   };
 
   @override
@@ -80,12 +81,12 @@ class _Stations extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.all(32),
         child: Column(children: [
-          Text('Tap ♡ on a radio station to save it here.', style: TextStyle(color: scheme.onSurfaceVariant)),
+          Text(tr('Tap ♡ on a radio station to save it here.'), style: TextStyle(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: () => Navigator.push(context, RadioTab.route()),
             icon: const Icon(Icons.radio_rounded),
-            label: const Text('Find stations'),
+            label: Text(tr('Find stations')),
           ),
         ]),
       );
@@ -94,7 +95,7 @@ class _Stations extends StatelessWidget {
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
       itemCount: list.length,
-      itemBuilder: (_, i) => StationTile(stations: list, index: i, from: 'Your stations'),
+      itemBuilder: (_, i) => StationTile(stations: list, index: i, from: tr('Your stations')),
     );
   }
 }
@@ -110,8 +111,8 @@ void openLikedSongs(BuildContext context) => Navigator.push(
       MaterialPageRoute(
         builder: (_) => Consumer<LibraryService>(
           builder: (context, lib, _) => CollectionPage(
-            title: 'Liked Songs',
-            subtitle: 'Your library',
+            title: tr('Liked Songs'),
+            subtitle: tr('Your library'),
             tracks: lib.liked,
             icon: Icons.favorite_rounded,
             gradient: likedGradient,
@@ -138,8 +139,8 @@ class _Playlists extends StatelessWidget {
           decoration: BoxDecoration(gradient: likedGradient, borderRadius: BorderRadius.circular(12)),
           child: const Icon(Icons.favorite_rounded, color: Colors.white),
         ),
-        title: const Text('Liked Songs', style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text('Playlist • ${songCount(user.likedIds.length)}'),
+        title: Text(tr('Liked Songs'), style: TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(tr('Playlist • {0}', [songCount(user.likedIds.length)])),
         onTap: () => openLikedSongs(context),
       ),
       for (final pl in user.playlists.reversed)
@@ -149,7 +150,7 @@ class _Playlists extends StatelessWidget {
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             leading: PlaylistCover(playlist: pl, size: 56),
             title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('Playlist • ${songCount(pl.trackIds.length)}'),
+            subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
             onLongPress: () => showPlaylistMenu(context, pl),
           ),
@@ -162,7 +163,7 @@ class _Playlists extends StatelessWidget {
           decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
           child: const Icon(Icons.add_rounded),
         ),
-        title: const Text('Create playlist'),
+        title: Text(tr('Create playlist')),
         onTap: () async {
           final name = await askName(context);
           if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
@@ -172,9 +173,9 @@ class _Playlists extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.all(32),
           child: Column(children: [
-            Text('Tap ♡ on any song to save it to your library.', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text(tr('Tap ♡ on any song to save it to your library.'), style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 12),
-            FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: const Text('Find music')),
+            FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: Text(tr('Find music'))),
           ]),
         ),
     ]);

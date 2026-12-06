@@ -10,6 +10,7 @@ import '../../sources/source.dart';
 import '../search_request.dart';
 import 'text_link.dart';
 import 'track_actions.dart' show likeMessage;
+import '../../l10n/tr.dart';
 
 /// The red "LIVE" pill shown for radio stations instead of a seek bar.
 class LiveBadge extends StatelessWidget {
@@ -23,7 +24,7 @@ class LiveBadge extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: small ? 6 : 8, vertical: small ? 1 : 3),
       decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(4)),
       child: Text(
-        'LIVE',
+        tr('LIVE'),
         style: TextStyle(
           color: scheme.onPrimary,
           fontSize: small ? 10 : 12,
@@ -51,9 +52,9 @@ class LiveStatus extends StatelessWidget {
       const SizedBox(width: 10),
       Flexible(
         child: title == null
-            ? TextLink(text: 'Live radio', style: style)
+            ? TextLink(text: tr('Live radio'), style: style)
             : Tooltip(
-                message: 'Search for this song',
+                message: tr('Search for this song'),
                 child: TextLink(text: title!, style: style, onTap: () => searchFor(title!)),
               ),
       ),
@@ -98,8 +99,8 @@ class _SaveOnAirState extends State<_SaveOnAir> {
     if (t == null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-            content: Text('Couldn’t find this song. Tap its title to search for it.'),
+        ..showSnackBar(SnackBar(
+            content: Text(tr('Couldn’t find this song. Tap its title to search for it.')),
             behavior: SnackBarBehavior.floating));
       return;
     }
@@ -110,11 +111,11 @@ class _SaveOnAirState extends State<_SaveOnAir> {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(already ? '“${t.title}” by ${t.artist} is already in Liked Songs' : 'Saved “${t.title}” by ${t.artist}'),
+        content: Text(already ? tr('“{0}” by {1} is already in Liked Songs', [t.title, t.artist]) : tr('Saved “{0}” by {1}', [t.title, t.artist])),
         action: already
             ? null
             : SnackBarAction(
-                label: 'Undo',
+                label: tr('Undo'),
                 onPressed: () {
                   if (user.isLiked(t)) user.toggleLike(t);
                   if (mounted) setState(() => _saved = null);
@@ -129,7 +130,7 @@ class _SaveOnAirState extends State<_SaveOnAir> {
     final size = widget.small ? 16.0 : 20.0;
     final liked = _saved != null && context.watch<UserLibrary>().isLiked(_saved!);
     return IconButton(
-      tooltip: liked ? 'Remove from Liked Songs' : 'Save this song to Liked Songs',
+      tooltip: liked ? tr('Remove from Liked Songs') : tr('Save this song to Liked Songs'),
       visualDensity: VisualDensity.compact,
       iconSize: size,
       onPressed: _busy ? null : _save,

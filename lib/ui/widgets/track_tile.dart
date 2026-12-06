@@ -7,6 +7,7 @@ import '../../services/player.dart';
 import '../../services/user_library.dart';
 import 'artwork.dart';
 import 'track_actions.dart';
+import '../../l10n/tr.dart';
 
 class TrackTile extends StatelessWidget {
   const TrackTile({
@@ -115,7 +116,7 @@ class TrackTile extends StatelessWidget {
               children: [
                 if (showLike && track.isPlayable) LikeButton(track: track, size: 20),
                 IconButton(
-                  tooltip: 'More',
+                  tooltip: tr('More'),
                   iconSize: 20,
                   icon: const Icon(Icons.more_horiz_rounded),
                   onPressed: () => showTrackActions(context, track, playlist: playlist),
@@ -136,12 +137,12 @@ class TrackTile extends StatelessWidget {
         child: Row(children: [
           Icon(Icons.queue_music_rounded, color: scheme.onPrimaryContainer),
           const SizedBox(width: 12),
-          Text('Add to queue', style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
+          Text(tr('Add to queue'), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
         ]),
       ),
       confirmDismiss: (_) async {
         context.read<PlayerService>().addToQueue(track);
-        toast(context, 'Added to queue');
+        toast(context, tr('Added to queue'));
         return false; // the row springs back
       },
       child: tile,

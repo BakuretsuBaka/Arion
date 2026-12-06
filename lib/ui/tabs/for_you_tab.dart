@@ -15,6 +15,7 @@ import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart' show showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
+import '../../l10n/tr.dart';
 
 class ForYouTab extends StatelessWidget {
   const ForYouTab({super.key, required this.onGoOnline});
@@ -83,7 +84,7 @@ class ForYouTab extends StatelessWidget {
                   width: 140,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
+                    onTap: () => player.playQueue(played, start: played.indexOf(t), from: tr('Recently played')),
                     onLongPress: () => showTrackActions(context, t),
                     onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -111,7 +112,7 @@ class ForYouTab extends StatelessWidget {
               final t = recent[i];
               return InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () => player.playQueue(recent, start: i, from: 'Recently added'),
+                onTap: () => player.playQueue(recent, start: i, from: tr('Recently added')),
                 child: SizedBox(
                   width: 280,
                   child: Stack(fit: StackFit.expand, children: [
@@ -182,7 +183,7 @@ class ForYouTab extends StatelessWidget {
                 MaterialPageRoute(
                   builder: (_) => CollectionPage(
                       title: artists[i].name,
-                      subtitle: '${artists[i].albumCount} albums',
+                      subtitle: tr('{0} albums', [artists[i].albumCount]),
                       tracks: artists[i].tracks,
                       artBytes: artists[i].artBytes,
                       artUrl: artists[i].artUrl,
@@ -220,7 +221,7 @@ class _QuickTiles extends StatelessWidget {
     final player = context.read<PlayerService>();
     final tiles = <Widget>[
       _QuickTile(
-        title: 'Liked Songs',
+        title: tr('Liked Songs'),
         art: Container(
           decoration: const BoxDecoration(gradient: likedGradient),
           child: const Icon(Icons.favorite_rounded, color: Colors.white, size: 22),
@@ -252,7 +253,7 @@ class _QuickTiles extends StatelessWidget {
         title: t.title,
         art: Artwork(bytes: t.artBytes, url: t.artUrl, size: 56, radius: 0),
         playing: context.watch<PlayerService>().current?.id == t.id,
-        onTap: () => player.playQueue(played, start: played.indexOf(t), from: 'Recently played'),
+        onTap: () => player.playQueue(played, start: played.indexOf(t), from: tr('Recently played')),
         onMenu: () => showTrackActions(context, t),
         onMenuAt: (p) => showTrackMenuAt(context, t, p),
       ));
@@ -320,7 +321,7 @@ class _QuickTile extends StatelessWidget {
 /// "Playlist", "Album • Artist", like Spotify's Recently played.
 String playContextSubtitle(PlayContext c) => switch (c.kind) {
       'album' => ['Album', if (c.subtitle.isNotEmpty) c.subtitle].join(' • '),
-      'online' => c.subtitle.isEmpty ? 'Playlist' : c.subtitle,
+      'online' => c.subtitle.isEmpty ? tr('Playlist') : c.subtitle,
       _ => 'Playlist',
     };
 
@@ -365,7 +366,7 @@ void openPlayContext(BuildContext context, PlayContext c) {
     case 'playlist':
       final pl = context.read<UserLibrary>().playlists.where((p) => p.id == c.playlistId).firstOrNull;
       if (pl == null) {
-        toast(context, 'This playlist was deleted');
+        toast(context, tr('This playlist was deleted'));
         return;
       }
       Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)));

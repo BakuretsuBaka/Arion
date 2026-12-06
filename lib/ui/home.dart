@@ -25,6 +25,7 @@ import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart' show askName, toast;
 import 'widgets/track_tile.dart';
+import '../l10n/tr.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -58,7 +59,7 @@ class _HomePageState extends State<HomePage> {
         () async {
           final link = uri.toString();
           if (await openPlaylistCode(context, link) || !mounted) return;
-          if (!await openMusicLink(context, link) && mounted) toast(context, 'Arion can’t open this kind of link');
+          if (!await openMusicLink(context, link) && mounted) toast(context, tr('Arion can’t open this kind of link'));
         }();
       });
     }
@@ -145,7 +146,7 @@ class _HomePageState extends State<HomePage> {
       setState(() => _page = id);
       return;
     }
-    final label = pageInfo[id]!.$3;
+    final label = tr(pageInfo[id]!.$3);
     if (query != null) Navigator.of(context).popUntil((r) => r.isFirst);
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
@@ -191,11 +192,11 @@ class _HomePageState extends State<HomePage> {
 
     final appBar = AppBar(
       centerTitle: false,
-      title: Text(pageInfo[page]!.$3, style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: Text(tr(pageInfo[page]!.$3), style: const TextStyle(fontWeight: FontWeight.w700)),
       actions: [
         if (page == 'library')
           IconButton(
-            tooltip: 'Create playlist',
+            tooltip: tr('Create playlist'),
             icon: const Icon(Icons.add_rounded),
             onPressed: () async {
               final user = context.read<UserLibrary>();
@@ -206,7 +207,7 @@ class _HomePageState extends State<HomePage> {
         // Only the Library tab gets a library search; Search covers everything else.
         if (page == 'library')
           IconButton(
-            tooltip: 'Search your library',
+            tooltip: tr('Search your library'),
             icon: const Icon(Icons.search_rounded),
             onPressed: () => showSearch(context: context, delegate: _LibrarySearch()),
           ),
@@ -224,12 +225,12 @@ class _HomePageState extends State<HomePage> {
                 child: Row(children: [
                   Icon(pageInfo[id]!.$1, size: 20),
                   const SizedBox(width: 12),
-                  Text(pageInfo[id]!.$3),
+                  Text(tr(pageInfo[id]!.$3)),
                 ]),
               ),
             if (menuPages.isNotEmpty) const PopupMenuDivider(),
-            const PopupMenuItem(value: 'rescan', child: Text('Rescan library')),
-            const PopupMenuItem(value: 'settings', child: Text('Settings')),
+            PopupMenuItem(value: 'rescan', child: Text(tr('Rescan library'))),
+            PopupMenuItem(value: 'settings', child: Text(tr('Settings'))),
           ],
         ),
       ],
@@ -248,7 +249,7 @@ class _HomePageState extends State<HomePage> {
             destinations: [
               for (final id in bar)
                 NavigationRailDestination(
-                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: Text(pageInfo[id]!.$3)),
+                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: Text(tr(pageInfo[id]!.$3))),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -270,7 +271,7 @@ class _HomePageState extends State<HomePage> {
             destinations: [
               for (final id in bar)
                 NavigationDestination(
-                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: pageInfo[id]!.$3),
+                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: tr(pageInfo[id]!.$3)),
             ],
           ),
       ]),

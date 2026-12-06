@@ -13,6 +13,7 @@ import '../services/sharing.dart';
 import '../services/user_library.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart';
+import '../l10n/tr.dart';
 
 /// A playlist's picture, like Spotify: the user's own photo, else a 2×2 grid
 /// of the first four album covers, else the first cover, else an icon.
@@ -78,12 +79,12 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
           ListTile(
             leading: PlaylistCover(playlist: pl, size: 48),
             title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Playlist • ${songCount(pl.trackIds.length)}'),
+            subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
           ),
           const Divider(height: 8),
           ListTile(
             leading: const Icon(Icons.edit_outlined),
-            title: const Text('Edit details'),
+            title: Text(tr('Edit details')),
             onTap: () {
               Navigator.pop(sheet);
               editPlaylistDetails(context, pl);
@@ -92,17 +93,17 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
           if (tracks.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.queue_music_rounded),
-              title: const Text('Add to queue'),
+              title: Text(tr('Add to queue')),
               onTap: () {
                 Navigator.pop(sheet);
                 player.addAllToQueue(tracks);
-                toast(context, 'Added ${songCount(tracks.length)} to the queue');
+                toast(context, tr('Added {0} to the queue', [songCount(tracks.length)]));
               },
             ),
           if (tracks.isNotEmpty)
             ListTile(
               leading: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
-              title: Text(isPhone ? 'Share' : 'Copy playlist link'),
+              title: Text(isPhone ? tr('Share') : tr('Copy playlist link')),
               onTap: () {
                 Navigator.pop(sheet);
                 sharePlaylist(context, pl, tracks);
@@ -110,7 +111,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
             ),
           ListTile(
             leading: Icon(offline ? Icons.download_done_rounded : Icons.download_for_offline_outlined),
-            title: Text(offline ? 'Remove download' : 'Download'),
+            title: Text(offline ? tr('Remove download') : tr('Download')),
             onTap: () {
               Navigator.pop(sheet);
               setPlaylistOffline(context, pl, !offline);
@@ -118,7 +119,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
           ),
           ListTile(
             leading: const Icon(Icons.delete_outline_rounded),
-            title: const Text('Delete playlist'),
+            title: Text(tr('Delete playlist')),
             onTap: () async {
               Navigator.pop(sheet);
               if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
@@ -136,17 +137,17 @@ Future<bool> confirmDeletePlaylist(BuildContext context, Playlist pl) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('Delete “${pl.name}”?'),
-      content: const Text('This deletes the playlist. The songs stay in your library.'),
+      title: Text(tr('Delete “{0}”?', [pl.name])),
+      content: Text(tr('This deletes the playlist. The songs stay in your library.')),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Delete'))),
       ],
     ),
   );
   if (ok != true) return false;
   user.deletePlaylist(pl);
-  if (context.mounted) toast(context, 'Deleted “${pl.name}”');
+  if (context.mounted) toast(context, tr('Deleted “{0}”', [pl.name]));
   return true;
 }
 
@@ -157,19 +158,19 @@ Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) asyn
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove downloads?'),
-        content: const Text(
-            'Its songs that aren’t liked or in another offline playlist or album will be deleted from this device. They stay here and can still stream.'),
+        title: Text(tr('Remove downloads?')),
+        content: Text(
+            tr('Its songs that aren’t liked or in another offline playlist or album will be deleted from this device. They stay here and can still stream.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'))),
         ],
       ),
     );
     if (ok != true) return;
   }
   user.setOffline(pl, on);
-  if (on && context.mounted) toast(context, 'Downloading “${pl.name}”');
+  if (on && context.mounted) toast(context, tr('Downloading “{0}”', [pl.name]));
 }
 
 /// Spotify's "Edit details": photo, name and description.
@@ -205,7 +206,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
 
   Future<void> _choose() async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: 'Choose a photo');
+      final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo'));
       if (f == null) return;
       final bytes = await f.readAsBytes();
       if (!mounted) return;
@@ -215,7 +216,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         _removePhoto = false;
       });
     } catch (e) {
-      if (mounted) toast(context, 'Couldn’t open that picture');
+      if (mounted) toast(context, tr('Couldn’t open that picture'));
     }
   }
 
@@ -224,9 +225,9 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
     final v = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
-      items: const [
-        PopupMenuItem(value: 'choose', child: Text('Change photo')),
-        PopupMenuItem(value: 'remove', child: Text('Remove photo')),
+      items: [
+        PopupMenuItem(value: 'choose', child: Text(tr('Change photo'))),
+        PopupMenuItem(value: 'remove', child: Text(tr('Remove photo'))),
       ],
     );
     if (v == 'choose') await _choose();
@@ -272,10 +273,10 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
             width: side,
             height: side,
             decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(4)),
-            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.edit_outlined, color: Colors.white, size: 36),
               SizedBox(height: 4),
-              Text('Choose photo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              Text(tr('Choose photo'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
             ]),
           ),
         ]),
@@ -286,7 +287,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         controller: _name,
         autofocus: true,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder(), isDense: true),
+        decoration: InputDecoration(labelText: tr('Name'), border: OutlineInputBorder(), isDense: true),
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 12),
@@ -296,9 +297,9 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         maxLines: 4,
         maxLength: 300,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
-          labelText: 'Description',
-          hintText: 'Add an optional description',
+        decoration: InputDecoration(
+          labelText: tr('Description'),
+          hintText: tr('Add an optional description'),
           border: OutlineInputBorder(),
           isDense: true,
           alignLabelWithHint: true,
@@ -306,7 +307,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
       ),
     ]);
     return AlertDialog(
-      title: const Text('Edit details'),
+      title: Text(tr('Edit details')),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -324,10 +325,10 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
-          child: const Text('Save'),
+          child: Text(tr('Save')),
         ),
       ],
     );
@@ -345,14 +346,14 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Download Liked Songs?'),
+        title: Text(tr('Download Liked Songs?')),
         content: Text([
           'Songs you like will be downloaded to this device, and unliking a song deletes its download.',
           if (missing.isNotEmpty) '${songCount(missing.length)} you already liked will be downloaded now. This uses storage and data.',
         ].join('\n\n')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Download')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Download'))),
         ],
       ),
     );
@@ -361,7 +362,7 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
     for (final t in missing) {
       dl.download(t, settings.downloadFolder);
     }
-    if (context.mounted) toast(context, missing.isEmpty ? 'Liked Songs will be downloaded' : 'Downloading ${songCount(missing.length)}');
+    if (context.mounted) toast(context, missing.isEmpty ? tr('Liked Songs will be downloaded') : tr('Downloading {0}', [songCount(missing.length)]));
     return;
   }
   final downloaded = user.likedOnlyDownloads.length;
@@ -370,21 +371,21 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
-        title: const Text('Stop downloading Liked Songs?'),
+        title: Text(tr('Stop downloading Liked Songs?')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Songs you like from now on won’t be downloaded; they’ll stream instead and need a connection.'),
+          Text(tr('Songs you like from now on won’t be downloaded; they’ll stream instead and need a connection.')),
           if (downloaded > 0)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: delete,
               onChanged: (v) => setState(() => delete = v ?? false),
-              title: Text('Also delete the ${songCount(downloaded)} already downloaded'),
-              subtitle: const Text('They stay liked. Songs in a downloaded playlist or album are kept.'),
+              title: Text(tr('Also delete the {0} already downloaded', [songCount(downloaded)])),
+              subtitle: Text(tr('They stay liked. Songs in a downloaded playlist or album are kept.')),
             ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn off')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Turn off'))),
         ],
       ),
     ),
@@ -393,6 +394,6 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
   settings.downloadLiked = false;
   final removed = delete ? user.deleteLikedDownloads() : 0;
   if (context.mounted) {
-    toast(context, removed > 0 ? 'Deleted ${songCount(removed)} from this device' : 'Liked Songs won’t be downloaded');
+    toast(context, removed > 0 ? tr('Deleted {0} from this device', [songCount(removed)]) : tr('Liked Songs won’t be downloaded'));
   }
 }

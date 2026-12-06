@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/tr.dart';
 
 /// "Not available right now: X, Y" — tap it to see (and copy) why each source
 /// failed, so a problem on someone's phone can be reported exactly.
@@ -13,7 +14,7 @@ class SourceErrors extends StatelessWidget {
   void _show(BuildContext context) => showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Why these sources failed'),
+          title: Text(tr('Why these sources failed')),
           content: SingleChildScrollView(child: SelectableText(_report, style: const TextStyle(fontSize: 13))),
           actions: [
             TextButton(
@@ -21,12 +22,12 @@ class SourceErrors extends StatelessWidget {
                 Clipboard.setData(ClipboardData(text: _report));
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Copied'), behavior: SnackBarBehavior.floating),
+                  SnackBar(content: Text(tr('Copied')), behavior: SnackBarBehavior.floating),
                 );
               },
-              child: const Text('Copy'),
+              child: Text(tr('Copy')),
             ),
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
           ],
         ),
       );
@@ -46,10 +47,10 @@ class SourceErrors extends StatelessWidget {
             Icon(Icons.cloud_off_rounded, size: 16, color: scheme.error),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('Not available right now: ${errors.keys.join(', ')}',
+              child: Text(tr('Not available right now: {0}', [errors.keys.join(', ')]),
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
             ),
-            Text('Details', style: TextStyle(color: scheme.onSurface, decoration: TextDecoration.underline, fontSize: 12, fontWeight: FontWeight.w600)),
+            Text(tr('Details'), style: TextStyle(color: scheme.onSurface, decoration: TextDecoration.underline, fontSize: 12, fontWeight: FontWeight.w600)),
           ]),
         ),
       ),

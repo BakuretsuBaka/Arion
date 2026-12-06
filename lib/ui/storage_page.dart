@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../services/lyrics.dart';
 import '../services/settings.dart';
 import 'widgets/track_actions.dart' show toast;
+import '../l10n/tr.dart';
 
 /// What Arion keeps on this device, and how big each part is.
 class StoragePage extends StatefulWidget {
@@ -46,14 +47,14 @@ class _StoragePageState extends State<StoragePage> {
     final support = (await getApplicationSupportDirectory()).path;
     final tmp = Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
     return [
-      _Part('Downloads', Icons.download_done_rounded, await _dirSize(Directory(settings.downloadFolder)), 'Songs you saved for offline'),
-      _Part('Lyrics', Icons.lyrics_outlined, await lyrics.cacheSize(), 'Kept so they work offline', clearable: true),
-      _Part('Temporary audio', Icons.audiotrack_rounded, await _dirSize(tmp), 'Joined streams made for playback', clearable: true),
+      _Part(tr('Downloads'), Icons.download_done_rounded, await _dirSize(Directory(settings.downloadFolder)), tr('Songs you saved for offline')),
+      _Part(tr('Lyrics'), Icons.lyrics_outlined, await lyrics.cacheSize(), tr('Kept so they work offline'), clearable: true),
+      _Part(tr('Temporary audio'), Icons.audiotrack_rounded, await _dirSize(tmp), tr('Joined streams made for playback'), clearable: true),
       _Part(
-          'Pictures',
+          tr('Pictures'),
           Icons.image_outlined,
           await _dirSize(Directory(p.join(support, 'artist_images'))) + await _dirSize(Directory(p.join(support, 'playlist_covers'))),
-          'Artist photos and playlist covers'),
+          tr('Artist photos and playlist covers')),
     ];
   }
 
@@ -63,7 +64,7 @@ class _StoragePageState extends State<StoragePage> {
     if (await d.exists()) await d.delete(recursive: true);
     if (!mounted) return;
     setState(() => _parts = _measure());
-    toast(context, 'Cache cleared');
+    toast(context, tr('Cache cleared'));
   }
 
   static String _fmt(int b) {
@@ -77,7 +78,7 @@ class _StoragePageState extends State<StoragePage> {
     final scheme = Theme.of(context).colorScheme;
     final colors = [scheme.primary, scheme.tertiary, scheme.secondary, scheme.outline];
     return Scaffold(
-      appBar: AppBar(title: const Text('Storage')),
+      appBar: AppBar(title: Text(tr('Storage'))),
       body: FutureBuilder<List<_Part>>(
         future: _parts,
         builder: (context, snap) {
@@ -86,7 +87,7 @@ class _StoragePageState extends State<StoragePage> {
           final total = parts.fold<int>(0, (a, b) => a + b.bytes);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text(_fmt(total), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
-            Text('used by Arion', style: TextStyle(color: scheme.onSurfaceVariant)),
+            Text(tr('used by Arion'), style: TextStyle(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 16),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
@@ -111,7 +112,7 @@ class _StoragePageState extends State<StoragePage> {
             FilledButton.tonalIcon(
               onPressed: _clearCache,
               icon: const Icon(Icons.cleaning_services_rounded),
-              label: const Text('Clear cache (lyrics and temporary audio)'),
+              label: Text(tr('Clear cache (lyrics and temporary audio)')),
             ),
           ]);
         },

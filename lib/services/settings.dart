@@ -131,6 +131,10 @@ class SettingsService extends ChangeNotifier {
   bool get wifiOnlyDownloads => _prefs.getBool('wifiOnlyDownloads') ?? false;
   set wifiOnlyDownloads(bool v) => _set(() => _prefs.setBool('wifiOnlyDownloads', v));
 
+  /// App language: 'system' or 'en', 'de', 'es', 'fr', 'ru'.
+  String get language => _prefs.getString('language') ?? 'system';
+  set language(String v) => _set(() => _prefs.setString('language', v));
+
   /// Evens out loud and quiet songs.
   bool get normalizeVolume => _prefs.getBool('normalizeVolume') ?? false;
   set normalizeVolume(bool v) => _set(() => _prefs.setBool('normalizeVolume', v));
@@ -183,7 +187,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'themeMode',
   };

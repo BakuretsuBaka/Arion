@@ -8,6 +8,7 @@ import 'widgets/track_actions.dart' show PlayRow;
 import 'widgets/mini_player.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/track_tile.dart';
+import '../l10n/tr.dart';
 
 /// An online artist: popular songs plus albums, singles and playlists.
 class ArtistPage extends StatefulWidget {
@@ -31,7 +32,7 @@ class _ArtistPageState extends State<ArtistPage> {
       body: FutureBuilder<ArtistPageData>(
         future: _future,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text('Could not load: ${snap.error}'));
+          if (snap.hasError) return Center(child: Text(tr('Could not load: {0}', [snap.error])));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           return _body(context, snap.data!);
         },
@@ -79,7 +80,7 @@ class _ArtistPageState extends State<ArtistPage> {
           Center(
             child: TextButton(
               onPressed: () => setState(() => _allSongs = !_allSongs),
-              child: Text(_allSongs ? 'Show less' : 'See more'),
+              child: Text(_allSongs ? tr('Show less') : tr('See more')),
             ),
           ),
       ],

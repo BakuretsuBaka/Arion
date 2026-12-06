@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/settings.dart';
+import '../l10n/tr.dart';
 
 const _bands = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
 
@@ -24,14 +25,14 @@ class EqualizerPage extends StatelessWidget {
     final gains = s.eqGains;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Equalizer')),
+      appBar: AppBar(title: Text(tr('Equalizer'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        SwitchListTile(title: const Text('Equalizer'), value: s.eqOn, onChanged: (v) => s.eqOn = v),
+        SwitchListTile(title: Text(tr('Equalizer')), value: s.eqOn, onChanged: (v) => s.eqOn = v),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in _presets.entries)
             ChoiceChip(
-              label: Text(e.key),
+              label: Text(tr(e.key)),
               selected: gains.join(',') == e.value.join(','),
               onSelected: (_) {
                 s.eqGains = e.value;

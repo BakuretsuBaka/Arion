@@ -5,6 +5,7 @@ import 'package:window_manager/window_manager.dart';
 import '../services/desktop_window.dart';
 import '../services/player.dart';
 import 'widgets/artwork.dart';
+import '../l10n/tr.dart';
 
 /// The small always-on-top player: cover, title, controls.
 class MiniWindow extends StatelessWidget {
@@ -32,7 +33,7 @@ class MiniWindow extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text(t?.title ?? 'Nothing playing',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(t == null ? '' : (t.isRadio ? (player.liveTitle ?? 'Live') : t.artist),
+                Text(t == null ? '' : (t.isRadio ? (player.liveTitle ?? tr('Live')) : t.artist),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                 const SizedBox(height: 6),
                 Row(children: [

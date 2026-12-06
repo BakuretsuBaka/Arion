@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/player.dart';
 import 'widgets/track_tile.dart';
+import '../l10n/tr.dart';
 
 /// Now playing + up next, with drag to reorder and remove.
 class QueuePage extends StatelessWidget {
@@ -37,7 +38,7 @@ class QueuePage extends StatelessWidget {
                   onTap: () => player.jumpTo(first + i),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
-                      tooltip: 'Remove from queue',
+                      tooltip: tr('Remove from queue'),
                       icon: const Icon(Icons.remove_circle_outline_rounded),
                       onPressed: () => player.removeAt(first + i),
                     ),
@@ -61,7 +62,7 @@ class QueuePage extends StatelessWidget {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Queue'), centerTitle: true),
+      appBar: AppBar(title: Text(tr('Queue')), centerTitle: true),
       body: CustomScrollView(slivers: [
         if (current != null) ...[
           SliverToBoxAdapter(child: heading('Now playing')),
@@ -73,15 +74,15 @@ class QueuePage extends StatelessWidget {
         if (queued > 0) ...[
           SliverToBoxAdapter(
             child: heading('Next in queue',
-                trailing: TextButton(onPressed: player.clearQueued, child: const Text('Clear queue'))),
+                trailing: TextButton(onPressed: player.clearQueued, child: Text(tr('Clear queue')))),
           ),
           section(start, queued),
         ],
         if (upNext.length > queued) ...[
           SliverToBoxAdapter(
             child: heading(
-              player.playingFrom == null ? 'Next up' : 'Next from: ${player.playingFrom}',
-              trailing: TextButton(onPressed: player.clearUpNext, child: const Text('Clear')),
+              player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
+              trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),
           section(start + queued, upNext.length - queued),

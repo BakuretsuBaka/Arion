@@ -4,6 +4,7 @@ import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
+import '../../l10n/tr.dart';
 
 /// An online album / playlist / collection as a square card; opens its tracks.
 class CollectionCard extends StatelessWidget {
@@ -69,7 +70,7 @@ class ArtistCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(result.title,
             maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text('Artist', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        Text(tr('Artist'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
       ]),
     );
   }

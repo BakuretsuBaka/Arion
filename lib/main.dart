@@ -13,6 +13,7 @@ import 'services/artist_images.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/lyrics.dart';
+import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
 import 'services/media_session.dart';
 import 'ui/mini_window.dart';
@@ -279,13 +280,15 @@ class ArionApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsService>();
+    Lang.set(s.language, WidgetsBinding.instance.platformDispatcher.locale.languageCode);
     return MaterialApp(
       title: 'Arion',
       debugShowCheckedModeBanner: false,
       themeMode: s.themeMode,
       theme: _theme(s.accent, Brightness.light, false),
       darkTheme: _theme(s.accent, Brightness.dark, s.pureBlack),
-      home: const HomePage(),
+      // A new language rebuilds the home page (and so every text on it).
+      home: HomePage(key: ValueKey(Lang.code)),
       // The small always-on-top window replaces the app while it's on (it has no
       // Navigator, so no tooltips there).
       builder: (context, child) => ValueListenableBuilder<bool>(
