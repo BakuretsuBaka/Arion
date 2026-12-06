@@ -52,7 +52,7 @@ class MainActivity : AudioServiceActivity() {
                         if (call.method in listOf("init", "update", "run")) result.success(value) else result.notImplemented()
                     }
                 } catch (e: Throwable) {
-                    main.post { result.error("ytdlp", e.message ?: e.toString(), null) }
+                    main.post { result.error("ytdlp", "${e.javaClass.simpleName}: ${e.message ?: ""}".trim(), null) }
                 }
             }
         }
