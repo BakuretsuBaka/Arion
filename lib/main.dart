@@ -77,6 +77,7 @@ Future<void> main() async {
     resolver,
     artwork: artwork,
     downloadedPath: user.downloadedPath,
+    journal: Directory(p.join(support.path, 'download_jobs')),
   )..offline = settings.offlineMode;
   final updater = UpdateService()..offline = settings.offlineMode;
   String saavnHost() =>
@@ -87,7 +88,11 @@ Future<void> main() async {
       ..quality = settings.saavnQuality
       ..host = saavnHost(),
   );
-  downloads.onDownloaded = user.markDownloaded;
+  downloads
+    ..onDownloaded = user.markDownloaded
+    ..onRecorded = user.flush
+    ..shouldRestore = user.wantsDownload
+    ..indexArtwork = library.indexDownloadArtwork;
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
     if (!settings.downloadLiked) return;
@@ -101,27 +106,14 @@ Future<void> main() async {
     }
   };
   user.onUnliked = downloads.forget;
-  // Rescan once downloads settle, not after every song of an album.
-  Timer? rescan;
-  downloads.onCompleted = () {
-    rescan?.cancel();
-    rescan = Timer(const Duration(seconds: 3), () {
-      final folders = settings.libraryFolders;
-      final dl = settings.downloadFolder;
-      library.scan(
-        folders.any((f) => p.equals(f, dl) || p.isWithin(f, dl))
-            ? folders
-            : [...folders, dl],
-      );
-    });
-  };
-
   final radio = RadioBrowser(client: httpClient);
   final player = PlayerService(user, resolver)
     ..cachedArtwork = ((track) =>
-        artwork.archivePathFor(track) ??
-        library.resolve(track).artPath ??
-        (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
+        artwork.archivePathFor(track, verify: false) ??
+        library.resolveForDisplay(track).artPath ??
+        (track.artBytes == null
+            ? artwork.pathFor(track.artUrl, verify: false)
+            : null))
     ..autoSkip = settings.skipUnplayable
     ..onStationStarted = radio.countClick
     ..setOfflineMode(settings.offlineMode);
@@ -237,6 +229,7 @@ Future<void> main() async {
   );
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(artistImages.load());
+    unawaited(downloads.restore());
     unawaited(ytdlp.update());
     unawaited(registerWindowsUrlScheme(prefs));
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));

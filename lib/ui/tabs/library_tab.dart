@@ -126,11 +126,11 @@ void openLikedSongs(BuildContext context) => Navigator.push(
   context,
   MaterialPageRoute(
     builder: (_) => Selector<LibraryService, int>(
-      selector: (_, library) => library.contentRevision,
+      selector: (_, library) => library.metadataRevision,
       builder: (context, _, _) => CollectionPage(
         title: tr('Liked Songs'),
         subtitle: tr('Your library'),
-        tracks: context.read<LibraryService>().liked,
+        tracks: context.read<LibraryService>().likedForView,
         icon: Icons.favorite_rounded,
         gradient: likedGradient,
         isLikedSongs: true,

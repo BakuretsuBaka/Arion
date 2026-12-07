@@ -158,11 +158,24 @@ class UpdateService extends ChangeNotifier {
       }
       await _runDetachedScript('''
 while kill -0 $pid 2>/dev/null; do sleep 0.5; done
-MNT=\$(mktemp -d)
+MNT=\$(mktemp -d) || exit 1
+cleanup() {
+  local result=\$?
+  hdiutil detach -quiet "\$MNT"
+  rmdir "\$MNT"
+  if [ "\$result" -ne 0 ] && [ -d ${_q(app)} ]; then open ${_q(app)}; fi
+}
+trap cleanup EXIT
 hdiutil attach -nobrowse -quiet -mountpoint "\$MNT" ${_q(file.path)} || exit 1
-rm -rf ${_q('$app.new')}
-cp -R "\$MNT/Arion.app" ${_q('$app.new')} && rm -rf ${_q(app)} && mv ${_q('$app.new')} ${_q(app)}
-hdiutil detach -quiet "\$MNT"
+STAGE=\$(mktemp -d ${_q(p.join(p.dirname(app), '.arion-update.XXXXXX'))}) || exit 1
+cp -R "\$MNT/Arion.app" "\$STAGE/new.app" || exit 1
+test -x "\$STAGE/new.app/Contents/MacOS/Arion" || exit 1
+mv ${_q(app)} "\$STAGE/previous.app" || exit 1
+if ! mv "\$STAGE/new.app" ${_q(app)}; then
+  mv "\$STAGE/previous.app" ${_q(app)}
+  exit 1
+fi
+rm -rf "\$STAGE"
 xattr -cr ${_q(app)} 2>/dev/null
 open ${_q(app)}
 ''');

@@ -1,0 +1,156 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
+
+  late Directory root;
+  late HttpServer server;
+  late Track track;
+  late StreamResolver resolver;
+  final audio = Random(23).nextBytes(256 * 1024);
+  final halfway = audio.length ~/ 2;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('arion-resume');
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => root.delete(recursive: true));
+    addTearDown(() => server.close(force: true));
+    resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    track = Track(
+      id: 'fixture',
+      title: 'Track',
+      origin: TrackOrigin.saavn,
+      uri: 'http://127.0.0.1:${server.port}/track.mp3',
+    );
+  });
+
+  test(
+    'a broken transfer automatically resumes at the saved byte offset',
+    () async {
+      final ranges = <String?>[];
+      server.listen((request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        if (ranges.length == 1) {
+          final socket = await request.response.detachSocket(
+            writeHeaders: false,
+          );
+          socket.write(
+            'HTTP/1.1 200 OK\r\nContent-Length: ${audio.length}\r\nETag: "fixture"\r\nConnection: close\r\n\r\n',
+          );
+          socket.add(audio.sublist(0, halfway));
+          await socket.flush();
+          await socket.close();
+          socket.destroy();
+          return;
+        }
+        expect(request.headers.value(HttpHeaders.ifRangeHeader), '"fixture"');
+        request.response
+          ..statusCode = 206
+          ..headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes $halfway-${audio.length - 1}/${audio.length}',
+          )
+          ..headers.set(HttpHeaders.etagHeader, '"fixture"')
+          ..contentLength = halfway
+          ..add(audio.sublist(halfway));
+        await request.response.close();
+      });
+      final downloads = DownloadService(resolver);
+      addTearDown(downloads.dispose);
+      await downloads.download(track, root.path);
+      expect(ranges, [
+        null,
+        'bytes=$halfway-',
+      ], reason: downloads.jobFor(track)?.error);
+      expect(await File(downloads.jobFor(track)!.path!).readAsBytes(), audio);
+    },
+  );
+
+  test(
+    'Offline Mode pauses a transfer and a new service recovers its job',
+    () async {
+      final sentFirstHalf = Completer<void>();
+      final allowEnd = Completer<void>();
+      final ranges = <String?>[];
+      server.listen((request) async {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        ranges.add(range);
+        final response = request.response;
+        response.headers.set(HttpHeaders.etagHeader, '"fixture"');
+        if (ranges.length == 1) {
+          response.contentLength = audio.length;
+          response.add(audio.sublist(0, halfway));
+          await response.flush();
+          sentFirstHalf.complete();
+          await allowEnd.future;
+          try {
+            await response.close();
+          } catch (_) {
+            // The client closed its side when Offline Mode was enabled.
+          }
+        } else {
+          expect(range, 'bytes=$halfway-');
+          response
+            ..statusCode = 206
+            ..headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $halfway-${audio.length - 1}/${audio.length}',
+            )
+            ..contentLength = halfway
+            ..add(audio.sublist(halfway));
+          await response.close();
+        }
+      });
+      final journal = Directory('${root.path}/jobs');
+      final first = DownloadService(resolver, journal: journal);
+      addTearDown(first.dispose);
+      final running = first.download(track, root.path);
+      await sentFirstHalf.future;
+      // Wait until the bytes are on disk before simulating the mode change.
+      var partialLength = 0;
+      for (var i = 0; i < 100 && partialLength != halfway; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await for (final entity in root.list(recursive: true)) {
+          if (entity is File && entity.path.endsWith('direct.part')) {
+            partialLength = await entity.length();
+          }
+        }
+      }
+      expect(partialLength, halfway);
+      first.offline = true;
+      await running.timeout(const Duration(seconds: 5));
+      allowEnd.complete();
+      expect(first.jobFor(track)!.waiting, isTrue);
+      expect(first.jobFor(track)!.done, isFalse);
+      final finished = Completer<String>();
+      final reopened = DownloadService(resolver, journal: journal)
+        ..offline = true
+        ..onDownloaded = (_, path) => finished.complete(path);
+      addTearDown(reopened.dispose);
+      await reopened.restore();
+      expect(reopened.jobFor(track)!.waiting, isTrue);
+      expect(ranges, [null]);
+      reopened.offline = false;
+      final path = await finished.future.timeout(const Duration(seconds: 5));
+      expect(ranges, [null, 'bytes=$halfway-']);
+      expect(await File(path).readAsBytes(), audio);
+    },
+  );
+}
+
+extension on Random {
+  List<int> nextBytes(int count) =>
+      List<int>.generate(count, (_) => nextInt(256));
+}

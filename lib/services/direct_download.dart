@@ -1,0 +1,175 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+
+import '../core/request_cancellation.dart';
+import '../sources/resolver.dart';
+import '../sources/source.dart' show userAgent;
+
+class DownloadHttpException implements Exception {
+  DownloadHttpException(this.status);
+  final int status;
+  bool get retryable =>
+      status == 401 ||
+      status == 403 ||
+      status == 408 ||
+      status == 429 ||
+      status >= 500;
+  @override
+  String toString() => 'HTTP $status';
+}
+
+/// Transfers one audio resource into a stable, private staging directory.
+Future<File> downloadDirect(
+  ResolvedStream stream,
+  Directory staging,
+  String extension,
+  RequestCancellation cancellation,
+  void Function(double) progress,
+) async {
+  final complete = File(p.join(staging.path, 'audio.$extension'));
+  if (await complete.exists()) return complete;
+  final part = File(p.join(staging.path, 'direct.part'));
+  final sidecar = File(p.join(staging.path, 'direct.json'));
+  final uri = Uri.parse(stream.url);
+  // Never put signed URLs or cookies into the resume metadata.
+  final resource = uri.replace(query: '', fragment: '').toString();
+  final saved = await _ResumeInfo.read(sidecar);
+  var offset = saved?.resource == resource && await part.exists()
+      ? await part.length()
+      : 0;
+  if (offset >= (saved?.total ?? 0)) offset = 0;
+
+  final client = http.Client();
+  var running = true;
+  cancellation.signal.then((_) {
+    if (running) client.close();
+  });
+  try {
+    if (cancellation.isCancelled) {
+      throw const SocketException('Download paused');
+    }
+    Future<http.StreamedResponse> request(int from) => client
+        .send(
+          http.Request('GET', uri)
+            ..headers.addAll(stream.headers ?? const {})
+            ..headers['User-Agent'] = userAgent
+            ..headers['Accept-Encoding'] = 'identity'
+            ..headers.addAll(
+              from == 0
+                  ? const {}
+                  : {
+                      HttpHeaders.rangeHeader: 'bytes=$from-',
+                      HttpHeaders.ifRangeHeader: saved!.validator,
+                    },
+            ),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    var response = await request(offset);
+    if (offset > 0) {
+      final range = response.headers['content-range'];
+      final validator = _validator(response);
+      final matches =
+          response.statusCode == 206 &&
+          range == 'bytes $offset-${saved!.total - 1}/${saved.total}' &&
+          (validator == null || validator == saved.validator);
+      if (!matches && response.statusCode != 200) {
+        if (response.statusCode != 206 && response.statusCode != 416) {
+          throw DownloadHttpException(response.statusCode);
+        }
+        await response.stream.listen(null).cancel();
+        response = await request(0);
+      }
+      if (!matches) offset = 0;
+    }
+    if (response.statusCode != (offset == 0 ? 200 : 206)) {
+      throw DownloadHttpException(response.statusCode);
+    }
+    final total = offset == 0 ? response.contentLength : saved!.total;
+    if (offset == 0) {
+      // Reset the old bytes before recording a new validator.
+      await part.writeAsBytes(const []);
+      if (await sidecar.exists()) await sidecar.delete();
+      final validator = _validator(response);
+      final encoding = response.headers['content-encoding'];
+      if (validator != null &&
+          total != null &&
+          total > 0 &&
+          (encoding == null || encoding == 'identity')) {
+        await sidecar.writeAsString(
+          jsonEncode({
+            'resource': resource,
+            'validator': validator,
+            'total': total,
+          }),
+          flush: true,
+        );
+      }
+    }
+    var received = offset;
+    final output = await part.open(mode: FileMode.append);
+    final sinceUpdate = Stopwatch()..start();
+    if (offset > 0) progress(offset / total!);
+    try {
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 45),
+      )) {
+        if (cancellation.isCancelled) {
+          throw const SocketException('Download paused');
+        }
+        received += chunk.length;
+        if (total != null && received > total) {
+          throw const HttpException('Audio exceeds the advertised size');
+        }
+        await output.writeFrom(chunk);
+        if (total != null &&
+            total > 0 &&
+            sinceUpdate.elapsedMilliseconds >= 150) {
+          progress(received / total);
+          sinceUpdate.reset();
+        }
+      }
+    } finally {
+      await output.close();
+    }
+    if (cancellation.isCancelled) {
+      throw const SocketException('Download paused');
+    }
+    if (received == 0 || (total != null && received != total)) {
+      throw const HttpException('Audio stream ended early');
+    }
+    return await part.rename(complete.path);
+  } finally {
+    running = false;
+    client.close();
+  }
+}
+
+String? _validator(http.StreamedResponse response) {
+  final etag = response.headers['etag'];
+  if (etag != null && etag.startsWith('"')) return etag;
+  return response.headers['last-modified'];
+}
+
+class _ResumeInfo {
+  _ResumeInfo(this.resource, this.validator, this.total);
+  final String resource;
+  final String validator;
+  final int total;
+
+  static Future<_ResumeInfo?> read(File file) async {
+    try {
+      final json = jsonDecode(await file.readAsString()) as Map;
+      return _ResumeInfo(
+        json['resource'] as String,
+        json['validator'] as String,
+        json['total'] as int,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}

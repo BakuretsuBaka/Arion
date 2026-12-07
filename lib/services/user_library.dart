@@ -52,7 +52,7 @@ class Playlist {
     id: j['id'] as String,
     name: j['name'] as String,
     created: DateTime.fromMillisecondsSinceEpoch(j['created'] as int),
-    trackIds: (j['tracks'] as List).cast<String>(),
+    trackIds: List<String>.from(j['tracks'] as List),
     cover: j['cover'] as String?,
     description: j['description'] as String?,
     savedFrom: j['savedFrom'] as String?,
@@ -265,7 +265,19 @@ class UserLibrary extends ChangeNotifier {
   }
 
   Future<void>? _pendingSave;
+  Future<void>? _lastSave;
   final _writer = SnapshotWriter();
+
+  int _downloadsRevision = 0;
+  int get downloadsRevision => _downloadsRevision;
+  Timer? _downloadNotification;
+
+  bool wantsDownload(Track track) => _wanted(track.id);
+
+  Future<void> flush() async {
+    await _pendingSave;
+    await _lastSave;
+  }
 
   int _tracksRevision = 0;
   int get tracksRevision => _tracksRevision;
@@ -279,25 +291,38 @@ class UserLibrary extends ChangeNotifier {
       _trackSnapshot = null;
     }
     notifyListeners();
-    _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () {
-      _pendingSave = null;
-      final j = {
-        'version': 1,
-        'tracks': _trackSnapshot ??= Map.of(_tracks),
-        'liked': {
-          for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch,
-        },
-        'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
-        'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
-        'downloads': Map.of(_downloads),
-        if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
-        'offline': _offline.toList(),
-        'recent': [for (final r in _recent) r.toJson()],
-        'stations': [for (final t in stations) t.toJson()],
-        'recentStations': [for (final t in recentStations) t.toJson()],
-      };
-      _writer.saveLatestJson(_file, j, background: _tracks.length > 200);
-    });
+    _scheduleSave();
+  }
+
+  void _scheduleSave() {
+    _pendingSave ??= Future.delayed(
+      const Duration(milliseconds: 300),
+      () async {
+        final j = {
+          'version': 1,
+          'tracks': _trackSnapshot ??= Map.of(_tracks),
+          'liked': {
+            for (final e in _liked.entries)
+              e.key: e.value.millisecondsSinceEpoch,
+          },
+          'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
+          'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+          'downloads': Map.of(_downloads),
+          if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
+          'offline': _offline.toList(),
+          'recent': [for (final r in _recent) r.toJson()],
+          'stations': [for (final t in stations) t.toJson()],
+          'recentStations': [for (final t in recentStations) t.toJson()],
+        };
+        final write = _lastSave = _writer.saveLatestJson(
+          _file,
+          j,
+          background: _tracks.length > 200,
+        );
+        _pendingSave = null;
+        await write;
+      },
+    );
   }
 
   static Map<String, dynamic> _playlistSnapshot(Playlist playlist) => {
@@ -378,19 +403,45 @@ class UserLibrary extends ChangeNotifier {
   /// already here (same id) get the missing songs added.
   /// Returns (new liked songs, new playlists).
   Future<(int, int)> importData(Map<String, dynamic> j) async {
-    ((j['tracks'] as Map?) ?? const {}).forEach((k, v) {
-      _tracks.putIfAbsent(k as String, () => Track.fromJson((v as Map).cast()));
-    });
+    final importedTracks = ((j['tracks'] as Map?) ?? const {}).map(
+      (id, value) =>
+          MapEntry(id as String, Track.fromJson((value as Map).cast())),
+    );
+    final importedLikes = ((j['liked'] as Map?) ?? const {}).map(
+      (id, value) => MapEntry(
+        id as String,
+        DateTime.fromMillisecondsSinceEpoch(value as int),
+      ),
+    );
+    final importedPlaylists = [
+      for (final raw in (j['playlists'] as List?) ?? const [])
+        (
+          Playlist.fromJson({
+            ...(raw as Map).cast<String, dynamic>(),
+            'cover': null,
+          }),
+          raw['coverData'],
+          '${raw['coverExt'] ?? 'jpg'}',
+        ),
+    ];
+    final importedStations = [
+      for (final raw in (j['stations'] as List?) ?? const [])
+        Track.fromJson((raw as Map).cast()),
+    ];
+    final importedAlbums = [
+      for (final raw in (j['albums'] as List?) ?? const [])
+        Playlist.fromJson((raw as Map).cast()),
+    ];
+
+    importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
     final newlyLiked = <Track>[];
-    ((j['liked'] as Map?) ?? const {}).forEach((k, v) {
+    importedLikes.forEach((k, v) {
       if (_liked.containsKey(k) || _tracks[k] == null) return;
-      _liked[k as String] = DateTime.fromMillisecondsSinceEpoch(v as int);
+      _liked[k] = v;
       newlyLiked.add(_tracks[k]!);
     });
     var added = 0;
-    for (final raw in (j['playlists'] as List?) ?? const []) {
-      final m = (raw as Map).cast<String, dynamic>();
-      final incoming = Playlist.fromJson({...m, 'cover': null});
+    for (final (incoming, cover, ext) in importedPlaylists) {
       final ids = incoming.trackIds.where(_tracks.containsKey).toList();
       final existing = playlists.where((x) => x.id == incoming.id).firstOrNull;
       if (existing != null) {
@@ -410,22 +461,16 @@ class UserLibrary extends ChangeNotifier {
       );
       playlists.add(pl);
       added++;
-      if (m['coverData'] case final String data) {
+      if (cover case final String data) {
         try {
-          await setPlaylistCover(
-            pl,
-            base64Decode(data),
-            ext: '${m['coverExt'] ?? 'jpg'}',
-          );
+          await setPlaylistCover(pl, base64Decode(data), ext: ext);
         } catch (_) {}
       }
     }
-    for (final raw in (j['stations'] as List?) ?? const []) {
-      final t = Track.fromJson((raw as Map).cast());
+    for (final t in importedStations) {
       if (!isStationSaved(t)) stations.add(t);
     }
-    for (final raw in (j['albums'] as List?) ?? const []) {
-      final a = Playlist.fromJson((raw as Map).cast());
+    for (final a in importedAlbums) {
       if (a.savedFrom == null || savedAlbum(a.savedFrom!) != null) continue;
       savedAlbums.add(
         Playlist(
@@ -692,6 +737,7 @@ class UserLibrary extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _downloadNotification?.cancel();
     _displayChecks.clear();
     super.dispose();
   }
@@ -731,10 +777,19 @@ class UserLibrary extends ChangeNotifier {
       } catch (_) {}
       return;
     }
-    _remember(t);
+    // A liked track or a track from an offline playlist is already indexed.
+    _tracks.putIfAbsent(t.id, () {
+      _trackSnapshot = null;
+      return t;
+    });
     _downloads[t.id] = path;
     _displayFiles[path] = (true, DateTime.now());
-    _changed();
+    _downloadsRevision++;
+    _downloadNotification ??= Timer(const Duration(milliseconds: 100), () {
+      _downloadNotification = null;
+      if (!_disposed) notifyListeners();
+    });
+    _scheduleSave();
   }
 
   // ---- playlists ----

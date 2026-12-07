@@ -65,7 +65,7 @@ class SnapshotWriter {
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
-    _pending = _pending.then((_) async {
+    final result = _pending.then((_) async {
       try {
         await operation();
       } on FileSystemException catch (error) {
@@ -74,7 +74,8 @@ class SnapshotWriter {
         );
       }
     });
-    return _pending;
+    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
   }
 }
 

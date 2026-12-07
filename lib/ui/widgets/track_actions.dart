@@ -275,7 +275,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           toast(context, tr('Added to queue'));
         }),
       if (!offline && track.isDownloadable && !downloaded)
-        _TrackAction(Icons.download_rounded, liked ? tr('Download') : tr('Download (saves to Liked Songs)'), () {
+        _TrackAction(Icons.download_rounded, context.read<DownloadService>().jobFor(track)?.error != null
+            ? tr('Retry download')
+            : liked ? tr('Download') : tr('Download (saves to Liked Songs)'), () {
           if (!liked) user.like(track);
           context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           toast(context, tr('Downloading “{0}”…', [track.title]));

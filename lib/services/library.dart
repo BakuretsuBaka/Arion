@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/track.dart';
+import 'downloads.dart' show DownloadService;
 import 'user_library.dart';
 
 class Album {
@@ -59,7 +60,8 @@ enum SongSort { title, artist, album, recentlyAdded, duration }
 class LibraryService extends ChangeNotifier {
   LibraryService(this.user, {this.artworkDirectory})
     : _tracksRevision = user.tracksRevision,
-      _availabilityRevision = user.availabilityRevision {
+      _availabilityRevision = user.availabilityRevision,
+      _downloadsRevision = user.downloadsRevision {
     user.addListener(_userChanged);
   }
 
@@ -75,6 +77,14 @@ class LibraryService extends ChangeNotifier {
   List<(Track, String, String, String)>? _searchIndex;
   int _tracksRevision;
   int _availabilityRevision;
+  int _downloadsRevision;
+  int _metadataRevision = 0;
+  int get metadataRevision => _metadataRevision;
+  List<Track>? _likedForView;
+  List<Track> get likedForView => _likedForView ??= List.unmodifiable([
+    for (final id in user.likedIds) ?(_localById[id] ?? user.stored(id)),
+  ]);
+  final _downloadArt = <String, (String?, Uint8List?)>{};
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
   Map<String, _FileStamp> _stamps = {};
@@ -94,6 +104,10 @@ class LibraryService extends ChangeNotifier {
       _withLocalArtwork(user.resolveForDisplay(track));
 
   Track _withLocalArtwork(Track resolved) {
+    final downloaded = _downloadArt[resolved.path];
+    if (downloaded != null && !resolved.isLocal) {
+      return resolved.copyWith(artPath: downloaded.$1, artBytes: downloaded.$2);
+    }
     final local = _localByPath[resolved.path];
     return local == null
         ? resolved
@@ -111,15 +125,24 @@ class LibraryService extends ChangeNotifier {
   void _userChanged() {
     final revision = user.tracksRevision;
     final availability = user.availabilityRevision;
-    if (_tracksRevision == revision && _availabilityRevision == availability) {
+    final downloads = user.downloadsRevision;
+    if (_tracksRevision == revision &&
+        _availabilityRevision == availability &&
+        _downloadsRevision == downloads) {
       return;
     }
+    final metadataChanged = _tracksRevision != revision || _offlineMode;
     _availabilityRevision = availability;
     _tracksRevision = revision;
-    _invalidate();
+    _downloadsRevision = downloads;
+    _invalidate(metadataChanged: metadataChanged);
   }
 
-  void _invalidate({bool notify = true}) {
+  void _invalidate({bool notify = true, bool metadataChanged = true}) {
+    if (metadataChanged) {
+      _metadataRevision++;
+      _likedForView = null;
+    }
     _contentRevision++;
     _merged = null;
     _liked = null;
@@ -279,6 +302,21 @@ class LibraryService extends ChangeNotifier {
     return storage.isGranted;
   }
 
+  /// Newly downloaded tracks already belong to the user library. Index their
+  /// embedded picture directly instead of walking the music folders again.
+  Future<void> indexDownloadArtwork(String path) async {
+    final covers = artworkDirectory?.path;
+    if (covers == null) return;
+    final track = await Isolate.run(
+      () => _scanFolders(const [], const {}, covers, onlyPath: path)[path]?.$2,
+    );
+    if (!_disposed &&
+        track != null &&
+        (track.artPath != null || track.art != null)) {
+      _downloadArt[path] = (track.artPath, track.art);
+    }
+  }
+
   /// Folders to scan again once the scan that's running ends.
   List<String>? _rescan;
 
@@ -407,8 +445,9 @@ typedef _FileStamp = (int size, int modified, int changed);
 Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
   List<String> folders,
   Map<String, _FileStamp> stamps,
-  String? covers,
-) {
+  String? covers, {
+  String? onlyPath,
+}) {
   final out = <String, (_FileStamp, _RawTrack?)>{};
   final seen = <String>{};
   if (covers != null) {
@@ -418,112 +457,107 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       covers = null;
     }
   }
-  final indexFile = covers == null
+  final indexFile = covers == null || onlyPath != null
       ? null
       : File(p.join(covers, 'metadata-v1.json'));
   final cached = stamps.isEmpty
       ? _readScanCache(indexFile)
       : const <String, dynamic>{};
   var readNewMetadata = false;
-  for (final folder in folders) {
-    final dir = Directory(folder);
-    if (!dir.existsSync()) continue;
-    Iterable<FileSystemEntity> entries;
+  final entries = onlyPath == null ? _libraryFiles(folders) : [File(onlyPath)];
+  for (final e in entries) {
+    final ext = p.extension(e.path).toLowerCase();
+    if (!audioExtensions.contains(ext) || !seen.add(e.path)) continue;
+    final FileStat stat;
     try {
-      entries = dir.listSync(recursive: true, followLinks: false);
-    } catch (_) {
+      stat = e.statSync();
+    } on FileSystemException {
       continue;
     }
-    for (final e in entries) {
-      if (e is! File) continue;
-      final ext = p.extension(e.path).toLowerCase();
-      if (!audioExtensions.contains(ext) || !seen.add(e.path)) continue;
-      final FileStat stat;
+    if (stat.type != FileSystemEntityType.file) continue;
+    final stamp = (
+      stat.size,
+      stat.modified.microsecondsSinceEpoch,
+      stat.changed.microsecondsSinceEpoch,
+    );
+    if (stamps[e.path] == stamp) {
+      out[e.path] = (stamp, null);
+      continue;
+    }
+    final entry = cached[e.path];
+    if (entry case {
+      'stamp': [final int size, final int modified, final int changed],
+      'track': final Map data,
+    } when stamp == (size, modified, changed)) {
       try {
-        stat = e.statSync();
-      } on FileSystemException {
-        continue;
-      }
-      if (stat.type != FileSystemEntityType.file) continue;
-      final stamp = (
-        stat.size,
-        stat.modified.microsecondsSinceEpoch,
-        stat.changed.microsecondsSinceEpoch,
-      );
-      if (stamps[e.path] == stamp) {
-        out[e.path] = (stamp, null);
-        continue;
-      }
-      final entry = cached[e.path];
-      if (entry case {
-        'stamp': [final int size, final int modified, final int changed],
-        'track': final Map data,
-      } when stamp == (size, modified, changed)) {
-        try {
-          final track = _RawTrack.fromCache(e.path, data);
-          if (track.artPath == null || File(track.artPath!).existsSync()) {
-            out[e.path] = (stamp, track);
-            continue;
-          }
-        } catch (_) {
-          // A stale or incomplete cache entry can always be read from audio again.
+        final track = _RawTrack.fromCache(e.path, data);
+        if (track.artPath == null || File(track.artPath!).existsSync()) {
+          out[e.path] = (stamp, track);
+          continue;
         }
-      }
-      readNewMetadata = true;
-      final base = p.basenameWithoutExtension(e.path);
-      String title = base,
-          artist = 'Unknown artist',
-          album = p.basename(p.dirname(e.path));
-      Uint8List? art;
-      String? artPath;
-      int? durationMs, year, trackNumber;
-      try {
-        final m = readMetadata(e, getImage: true);
-        if ((m.title ?? '').trim().isNotEmpty) title = cleanTag(m.title!);
-        if ((m.artist ?? '').trim().isNotEmpty) artist = cleanTag(m.artist!);
-        if ((m.album ?? '').trim().isNotEmpty) album = cleanTag(m.album!);
-        if (m.pictures.isNotEmpty) art = m.pictures.first.bytes;
-        durationMs = m.duration?.inMilliseconds;
-        year = m.year?.year;
-        trackNumber = m.trackNumber;
       } catch (_) {
-        // Fall back to "Artist - Title" file names.
-        final parts = base.split(' - ');
-        if (parts.length >= 2) {
-          artist = parts.first.trim();
-          title = parts.sublist(1).join(' - ').trim();
-        }
+        // A stale or incomplete cache entry can always be read from audio again.
       }
-      if (art != null && covers != null) {
-        try {
-          final stored = File(p.join(covers, sha256.convert(art).toString()));
-          if (!stored.existsSync()) {
-            final temporary = File('${stored.path}.part');
+    }
+    readNewMetadata = true;
+    final base = p.basenameWithoutExtension(e.path);
+    String title = base,
+        artist = 'Unknown artist',
+        album = p.basename(p.dirname(e.path));
+    Uint8List? art;
+    String? artPath;
+    int? durationMs, year, trackNumber;
+    try {
+      final m = readMetadata(e, getImage: true);
+      if ((m.title ?? '').trim().isNotEmpty) title = cleanTag(m.title!);
+      if ((m.artist ?? '').trim().isNotEmpty) artist = cleanTag(m.artist!);
+      if ((m.album ?? '').trim().isNotEmpty) album = cleanTag(m.album!);
+      if (m.pictures.isNotEmpty) art = m.pictures.first.bytes;
+      durationMs = m.duration?.inMilliseconds;
+      year = m.year?.year;
+      trackNumber = m.trackNumber;
+    } catch (_) {
+      // Fall back to "Artist - Title" file names.
+      final parts = base.split(' - ');
+      if (parts.length >= 2) {
+        artist = parts.first.trim();
+        title = parts.sublist(1).join(' - ').trim();
+      }
+    }
+    if (art != null && covers != null) {
+      try {
+        final stored = File(p.join(covers, sha256.convert(art).toString()));
+        if (!stored.existsSync()) {
+          final work = Directory(covers).createTempSync('.cover-');
+          try {
+            final temporary = File(p.join(work.path, 'cover'));
             temporary.writeAsBytesSync(art);
             temporary.renameSync(stored.path);
+          } finally {
+            work.deleteSync(recursive: true);
           }
-          artPath = stored.path;
-          art = null;
-        } on FileSystemException {
-          // Keep the embedded cover in memory when the cache is unwritable.
         }
+        artPath = stored.path;
+        art = null;
+      } on FileSystemException {
+        // Keep the embedded cover in memory when the cache is unwritable.
       }
-      out[e.path] = (
-        stamp,
-        _RawTrack(
-          e.path,
-          title,
-          artist,
-          album,
-          art,
-          artPath,
-          durationMs,
-          year,
-          trackNumber,
-          stat.modified.millisecondsSinceEpoch,
-        ),
-      );
     }
+    out[e.path] = (
+      stamp,
+      _RawTrack(
+        e.path,
+        title,
+        artist,
+        album,
+        art,
+        artPath,
+        durationMs,
+        year,
+        trackNumber,
+        stat.modified.millisecondsSinceEpoch,
+      ),
+    );
   }
   final previousCount = stamps.isEmpty ? cached.length : stamps.length;
   if (indexFile != null && (out.length != previousCount || readNewMetadata)) {
@@ -548,6 +582,22 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
     }
   }
   return out;
+}
+
+Iterable<File> _libraryFiles(List<String> directories) sync* {
+  final pending = [for (final directory in directories) Directory(directory)];
+  while (pending.isNotEmpty) {
+    final dir = pending.removeLast();
+    if (p.basename(dir.path) == DownloadService.stagingFolder) continue;
+    try {
+      for (final entry in dir.listSync(followLinks: false)) {
+        if (entry is File) yield entry;
+        if (entry is Directory) pending.add(entry);
+      }
+    } on FileSystemException {
+      // An unavailable folder does not hide the rest of the library.
+    }
+  }
 }
 
 Map<String, dynamic> _readScanCache(File? file) {

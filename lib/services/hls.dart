@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -16,17 +19,31 @@ class HlsFlattener {
 
   final Directory cacheDir;
   final http.Client _client;
+  final _inFlight = <String, Future<String>>{};
+  DateTime? _lastCleanup;
 
   static bool isHls(String url, {String? protocol}) =>
       (protocol?.contains('m3u8') ?? false) || Uri.tryParse(url)?.path.endsWith('.m3u8') == true;
 
   /// Downloads [playlistUrl]'s chunks into one file and returns its path.
   Future<String> flatten(String playlistUrl, {Map<String, String>? headers}) async {
-    await cacheDir.create(recursive: true);
-    _cleanUp();
     final base = Uri.parse(playlistUrl);
-    // The path identifies the track; the query only carries an expiring signature.
-    final key = base.path.hashCode.toUnsigned(32).toRadixString(16);
+    final key = sha256.convert(utf8.encode(base.toString())).toString();
+    return _inFlight.putIfAbsent(
+      key,
+      () => _flatten(base, key, headers).whenComplete(() {
+        _inFlight.remove(key);
+      }),
+    );
+  }
+
+  Future<String> _flatten(Uri base, String key, Map<String, String>? headers) async {
+    await cacheDir.create(recursive: true);
+    final now = DateTime.now();
+    if (_lastCleanup == null || now.difference(_lastCleanup!) > const Duration(hours: 1)) {
+      _lastCleanup = now;
+      await _cleanUp();
+    }
 
     var playlist = await _text(base, headers);
     // A master playlist points at the real one(s); take the first.
@@ -80,7 +97,7 @@ class HlsFlattener {
   Future<List<int>> _bytes(Uri u, Map<String, String>? headers) async {
     for (var attempt = 0;; attempt++) {
       try {
-        final r = await _client.get(u, headers: headers);
+        final r = await _client.get(u, headers: headers).timeout(const Duration(seconds: 20));
         if (r.statusCode == 200) return r.bodyBytes;
         throw HttpException('HTTP ${r.statusCode}', uri: u);
       } catch (_) {
@@ -91,11 +108,11 @@ class HlsFlattener {
   }
 
   /// Joined files are only needed while a song plays; drop day-old ones.
-  void _cleanUp() {
+  Future<void> _cleanUp() async {
     try {
       final cutoff = DateTime.now().subtract(const Duration(days: 1));
-      for (final f in cacheDir.listSync().whereType<File>()) {
-        if (f.statSync().modified.isBefore(cutoff)) f.deleteSync();
+      await for (final f in cacheDir.list()) {
+        if (f is File && (await f.stat()).modified.isBefore(cutoff)) await f.delete();
       }
     } catch (_) {}
   }

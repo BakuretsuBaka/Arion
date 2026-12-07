@@ -73,6 +73,69 @@ class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
   PlaylistTrackView _view = const PlaylistTrackView();
 
+  List<Track>? _summaryList;
+  List<Track> _sourceTracks = const [];
+  List<Track> _downloadableTracks = const [];
+  Duration _totalDuration = Duration.zero;
+  (List<Track>, PlaylistTrackView, bool, int, int)? _filterKey;
+  List<Track> _visible = const [];
+  List<Track> _playable = const [];
+  (List<Track>, int, int, int)? _downloadCountKey;
+  int _downloadedCount = 0;
+
+  void _updateSummary(List<Track> list) {
+    if (identical(_summaryList, list)) return;
+    _summaryList = list;
+    _sourceTracks = list.where((t) => t.isPlayable).toList();
+    _downloadableTracks = _sourceTracks.where((t) => t.isDownloadable).toList();
+    _totalDuration = list.fold(
+      Duration.zero,
+      (sum, track) => sum + (track.duration ?? Duration.zero),
+    );
+  }
+
+  void _updateFilter(List<Track> list, UserLibrary user, bool offline) {
+    final checkFiles = offline || _view.downloadedOnly;
+    final key = (
+      list,
+      _view,
+      offline,
+      checkFiles ? user.downloadsRevision : 0,
+      checkFiles ? user.availabilityRevision : 0,
+    );
+    if (_filterKey == key) return;
+    _filterKey = key;
+    _visible = _view.apply(
+      list,
+      onDevice: (track) => user.playableFileForDisplay(track) != null,
+    );
+    _playable = !offline && identical(list, _visible)
+        ? _sourceTracks
+        : _visible
+              .where(
+                (track) => offline
+                    ? user.playableFileForDisplay(track) != null
+                    : track.isPlayable,
+              )
+              .toList();
+  }
+
+  int _countDownloaded(UserLibrary user) {
+    final key = (
+      _downloadableTracks,
+      user.tracksRevision,
+      user.downloadsRevision,
+      user.availabilityRevision,
+    );
+    if (_downloadCountKey != key) {
+      _downloadCountKey = key;
+      _downloadedCount = _downloadableTracks
+          .where((track) => user.downloadedPathForDisplay(track) != null)
+          .length;
+    }
+    return _downloadedCount;
+  }
+
   String _title(List<Track> tracks) => widget.useLoadedAlbumTitle
       ? tracks.firstOrNull?.album ?? widget.title
       : widget.title;
@@ -235,36 +298,31 @@ class _CollectionPageState extends State<CollectionPage> {
     final player = context.read<PlayerService>();
     final user = context.read<UserLibrary>();
     context.select(
-      (UserLibrary library) =>
-          (library.tracksRevision, library.availabilityRevision),
+      (UserLibrary library) => (
+        library.tracksRevision,
+        library.availabilityRevision,
+        library.downloadsRevision,
+      ),
     );
     final scheme = Theme.of(context).colorScheme;
     final offline = context.select<SettingsService?, bool>(
       (s) => s?.offlineMode ?? false,
     );
-    final sourceTracks = list.where((t) => t.isPlayable).toList();
-    final visible = _view.apply(
-      list,
-      onDevice: (track) => user.playableFileForDisplay(track) != null,
-    );
-    final playable = offline
-        ? visible
-              .where((track) => user.playableFileForDisplay(track) != null)
-              .toList()
-        : visible.where((track) => track.isPlayable).toList();
+    _updateSummary(list);
+    _updateFilter(list, user, offline);
+    final sourceTracks = _sourceTracks;
+    final visible = _visible;
+    final playable = _playable;
     final title = _title(list);
     final albumTrack = widget.useLoadedAlbumTitle ? list.firstOrNull : null;
     final downloadable = offline || widget.isLikedSongs
         ? const <Track>[]
-        : sourceTracks
-              .where(
-                (track) =>
-                    track.isDownloadable &&
-                    user.downloadedPathForDisplay(track) == null,
-              )
+        : _downloadableTracks
+              .where((track) => user.downloadedPathForDisplay(track) == null)
               .toList();
     final allSaved =
-        sourceTracks.isNotEmpty && sourceTracks.every(user.isLiked);
+        sourceTracks.isNotEmpty &&
+        (widget.isLikedSongs || sourceTracks.every(user.isLiked));
     final fullAlbumRef = !offline && widget.isAlbum && _future == null
         ? list
               .where(
@@ -276,10 +334,7 @@ class _CollectionPageState extends State<CollectionPage> {
         : null;
     final saveKey = _saveKey(list);
     final saved = saveKey == null ? null : _saved(user, saveKey);
-    final totalDuration = list.fold<Duration>(
-      Duration.zero,
-      (a, t) => a + (t.duration ?? Duration.zero),
-    );
+    final totalDuration = _totalDuration;
 
     return CustomScrollView(
       slivers: [
@@ -430,7 +485,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         ),
                       if (!offline &&
                           saveKey != null &&
-                          sourceTracks.any((t) => t.isDownloadable))
+                          _downloadableTracks.isNotEmpty)
                         Builder(
                           builder: (context) {
                             final (done, total) = saved == null
@@ -447,25 +502,16 @@ class _CollectionPageState extends State<CollectionPage> {
                         )
                       else if (!offline &&
                           widget.isLikedSongs &&
-                          sourceTracks.any((t) => t.isDownloadable))
+                          _downloadableTracks.isNotEmpty)
                         Builder(
                           builder: (context) {
                             final on = context.select(
                               (SettingsService s) => s.downloadLiked,
                             );
-                            final all = sourceTracks
-                                .where((t) => t.isDownloadable)
-                                .toList();
                             return DownloadButton(
                               on: on,
-                              done: all
-                                  .where(
-                                    (t) =>
-                                        user.downloadedPathForDisplay(t) !=
-                                        null,
-                                  )
-                                  .length,
-                              total: all.length,
+                              done: _countDownloaded(user),
+                              total: _downloadableTracks.length,
                               offTooltip: tr('Download Liked Songs'),
                               onPressed: () => setLikedDownloads(context, !on),
                             );

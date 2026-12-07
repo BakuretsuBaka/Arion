@@ -52,7 +52,7 @@ class _ForYouTabState extends State<ForYouTab> {
 
   Widget _buildPage(BuildContext context) {
     final revision = context.select(
-      (LibraryService library) => library.contentRevision,
+      (LibraryService library) => library.metadataRevision,
     );
     final lib = context.read<LibraryService>();
     final player = context.read<PlayerService>();

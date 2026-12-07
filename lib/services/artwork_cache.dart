@@ -23,13 +23,17 @@ class ArtworkCache extends ChangeNotifier {
   final _paths = <String, (String?, DateTime)>{};
   final _covers = TaskSlots(3);
   final _embedded = TaskSlots(2);
-  final _lookups = <String>{};
+  final _lookups = <String, bool>{};
+  final _fetchAttempts = <String, DateTime>{};
   bool _offline = false;
   bool get offline => _offline;
   set offline(bool value) {
     if (_offline == value) return;
     _offline = value;
-    if (!value) _paths.removeWhere((_, entry) => entry.$1 == null);
+    if (!value) {
+      _paths.removeWhere((_, entry) => entry.$1 == null);
+      _fetchAttempts.clear();
+    }
   }
 
   File _file(String url) =>
@@ -59,35 +63,48 @@ class ArtworkCache extends ChangeNotifier {
 
   String? pathForDisplay(String url, {bool fetch = false}) {
     final known = _paths[url];
+    final now = DateTime.now();
+    fetch = fetch && !offline;
+    final attempted = _fetchAttempts[url];
     if (known != null &&
-        DateTime.now().difference(known.$2) < const Duration(seconds: 30)) {
+        now.difference(known.$2) < const Duration(seconds: 30) &&
+        (known.$1 != null ||
+            !fetch ||
+            (attempted != null &&
+                now.difference(attempted) < const Duration(seconds: 30)))) {
       return known.$1;
     }
-    if (_lookups.add(url)) {
-      scheduleMicrotask(() async {
-        try {
-          if (fetch && !offline) {
-            await cache(url, forDisplay: true);
-          } else {
-            final file = _file(url);
-            final cached = url.startsWith('embedded:')
-                ? null
-                : _browserFile(url);
-            final path = await file.exists()
-                ? file.path
-                : cached != null && await cached.exists()
-                ? cached.path
-                : null;
+    if (_lookups.containsKey(url)) {
+      if (fetch) _lookups[url] = true;
+      return known?.$1;
+    }
+    _lookups[url] = fetch;
+    scheduleMicrotask(() async {
+      try {
+        if (_lookups[url] != true || offline) {
+          final file = _file(url);
+          final cached = url.startsWith('embedded:') ? null : _browserFile(url);
+          final path = await file.exists()
+              ? file.path
+              : cached != null && await cached.exists()
+              ? cached.path
+              : null;
+          // A concurrent download or cover extraction may have resolved it already.
+          if (!(_paths[url]?.$2.isAfter(now) ?? false)) {
             _rememberPath(url, path);
             if (path != known?.$1) notifyListeners();
           }
-        } on FileSystemException {
-          _rememberPath(url, null);
-        } finally {
-          _lookups.remove(url);
+          if (_paths[url]?.$1 != null) return;
         }
-      });
-    }
+        if (_lookups[url] == true && !offline) {
+          await cache(url, forDisplay: true);
+        }
+      } on FileSystemException {
+        _rememberPath(url, null);
+      } finally {
+        _lookups.remove(url);
+      }
+    });
     return known?.$1;
   }
 
@@ -229,6 +246,11 @@ class ArtworkCache extends ChangeNotifier {
       return Future.value();
     }
     if (!forDisplay) _persist.add(url);
+    _fetchAttempts.remove(url);
+    _fetchAttempts[url] = DateTime.now();
+    if (_fetchAttempts.length > 1024) {
+      _fetchAttempts.remove(_fetchAttempts.keys.first);
+    }
     return _pending.putIfAbsent(url, () async {
       final file = _file(url);
       final cached = _browserFile(url);
@@ -259,6 +281,9 @@ class ArtworkCache extends ChangeNotifier {
       } on FileSystemException {
         _rememberPath(url, null);
       } finally {
+        if (_fetchAttempts.containsKey(url)) {
+          _fetchAttempts[url] = DateTime.now();
+        }
         _persist.remove(url);
         _pending.remove(url);
         if (_paths[url]?.$1 != oldPath) notifyListeners();

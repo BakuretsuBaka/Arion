@@ -84,18 +84,22 @@ class TrackTile extends StatelessWidget {
             (UserLibrary user) => user.playableFileForDisplay(original) != null,
           )
         : false;
-    final progress = context.select<DownloadService, double?>((downloads) {
-      final job = downloads.jobFor(track);
-      return job != null && !job.done && job.error == null
-          ? job.progress
-          : null;
-    });
+    final (progress, waiting, failed) = context
+        .select<DownloadService, (double?, bool, bool)>((downloads) {
+          final job = downloads.jobFor(track);
+          if (job == null || job.done) return (null, false, false);
+          return (
+            job.error == null ? job.progress : null,
+            job.waiting,
+            job.error != null,
+          );
+        });
     final (isCurrent, isPlaying) = context.select((PlayerService player) {
       final current = player.current?.id == original.id;
       return (current, current && player.playing);
     });
     final unavailable = offline && !onDevice;
-    final showProgress = !offline && progress != null;
+    final showProgress = !offline && !waiting && progress != null;
     final scheme = Theme.of(context).colorScheme;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
@@ -154,6 +158,24 @@ class TrackTile extends StatelessWidget {
                   Icons.download_done_rounded,
                   size: 14,
                   color: scheme.primary,
+                ),
+              ),
+            if (failed || waiting)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Tooltip(
+                  message: tr(
+                    failed
+                        ? 'Download failed. Open the song menu to retry.'
+                        : 'Download paused',
+                  ),
+                  child: Icon(
+                    failed
+                        ? Icons.error_outline_rounded
+                        : Icons.pause_circle_outline_rounded,
+                    size: 14,
+                    color: failed ? scheme.error : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             if (showProgress)

@@ -37,6 +37,7 @@ class YtDlp extends ChangeNotifier {
   bool offline = false;
 
   Future<void>? _ready;
+  HlsFlattener? _hls;
 
   /// Makes sure yt-dlp is installed (downloads it on first use).
   Future<void> ensureReady() => _ready ??= _install().catchError((Object e) {
@@ -53,7 +54,7 @@ class YtDlp extends ChangeNotifier {
     final cancellation = RequestCancellation.current;
     await ensureReady();
     if (cancellation?.isCancelled ?? false) {
-      throw YtDlpException('Search cancelled');
+      throw YtDlpException('Request cancelled');
     }
     if (offline) throw YtDlpException('Offline mode');
     if (Platform.isAndroid) {
@@ -255,7 +256,9 @@ class YtDlp extends ChangeNotifier {
       final dir = Directory(
         p.join((await getTemporaryDirectory()).path, 'arion_hls'),
       );
-      final file = await HlsFlattener(dir).flatten(link, headers: headers);
+      final file = await (_hls ??= HlsFlattener(
+        dir,
+      )).flatten(link, headers: headers);
       return YtStream(file, null, 'm4a');
     }
     return YtStream(link, headers, j['ext'] as String?);
@@ -268,7 +271,8 @@ class YtDlp extends ChangeNotifier {
       '--no-warnings',
       '--no-playlist',
       '--no-mtime',
-      '--no-part',
+      '--part',
+      '--continue',
       '-f',
       audioFormat,
       '-o',
