@@ -48,6 +48,19 @@ class YtDlp extends ChangeNotifier {
     throw e;
   });
 
+  // The method channel's native exceptions must enter the same retry and
+  // fallback paths as a nonzero exit from the desktop executable.
+  @visibleForTesting
+  static Future<T?> invokeAndroid<T>(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<T>(method, arguments);
+    } on PlatformException catch (error) {
+      throw YtDlpException(error.message ?? 'Android yt-dlp $method failed');
+    } on MissingPluginException {
+      throw YtDlpException('Android yt-dlp bridge is unavailable');
+    }
+  }
+
   /// Runs yt-dlp with [args] and returns its stdout.
   Future<String> run(List<String> args) async {
     if (offline) throw YtDlpException('Offline mode');
@@ -62,7 +75,7 @@ class YtDlp extends ChangeNotifier {
           ? null
           : '99${(_nextSearchProcess++).toString().padLeft(18, '0')}';
       var running = true;
-      final output = _channel.invokeMethod<String>('run', {
+      final output = invokeAndroid<String>('run', {
         'args': args,
         'processId': ?processId,
       });
@@ -130,7 +143,7 @@ class YtDlp extends ChangeNotifier {
       await ensureReady();
       if (Platform.isAndroid) {
         _set(busy: true, status: 'Checking for updates…');
-        final v = await _channel.invokeMethod<String>('update');
+        final v = await invokeAndroid<String>('update');
         version = v;
         _set(busy: false, status: v ?? 'Installed');
       } else {
@@ -154,7 +167,7 @@ class YtDlp extends ChangeNotifier {
   Future<void> _install() async {
     if (Platform.isAndroid) {
       _set(busy: true, status: 'Preparing yt-dlp…');
-      version = await _channel.invokeMethod<String>('init');
+      version = await invokeAndroid<String>('init');
       _set(busy: false, status: version ?? 'Installed');
       return;
     }
@@ -236,16 +249,37 @@ class YtDlp extends ChangeNotifier {
   static const audioFormat = 'ba[ext=m4a]/ba[ext=mp3]/ba[protocol^=http]/ba';
 
   /// Resolves [url] to a direct audio stream plus the headers it needs.
-  Future<YtStream> stream(String url) async {
-    final out = await run([
-      '-q',
-      '--no-warnings',
-      '--no-playlist',
-      '-f',
-      audioFormat,
-      '-j',
-      url,
-    ]);
+  Future<YtStream> stream(String url, {String? excludeFormat}) async {
+    final exclude =
+        excludeFormat != null &&
+        RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(excludeFormat);
+    final selector = exclude
+        ? 'ba[protocol^=http]/ba'
+              .split('/')
+              .map((part) => '$part[format_id!=$excludeFormat]')
+              .join('/')
+        : audioFormat;
+    final String out;
+    try {
+      out = await run([
+        '-q',
+        '--no-warnings',
+        '--no-playlist',
+        '-f',
+        selector,
+        '-j',
+        url,
+      ]);
+    } on YtDlpException catch (error) {
+      // If the source only offers one usable format, refresh its signed URL.
+      if (exclude &&
+          error.message.toLowerCase().contains(
+            'requested format is not available',
+          )) {
+        return stream(url);
+      }
+      rethrow;
+    }
     final j = jsonDecode(out.trim().split('\n').last) as Map<String, dynamic>;
     final headers = (j['http_headers'] as Map?)?.map(
       (k, v) => MapEntry('$k', '$v'),
@@ -259,9 +293,14 @@ class YtDlp extends ChangeNotifier {
       final file = await (_hls ??= HlsFlattener(
         dir,
       )).flatten(link, headers: headers);
-      return YtStream(file, null, 'm4a');
+      return YtStream(file, null, 'm4a', formatId: j['format_id'] as String?);
     }
-    return YtStream(link, headers, j['ext'] as String?);
+    return YtStream(
+      link,
+      headers,
+      j['ext'] as String?,
+      formatId: j['format_id'] as String?,
+    );
   }
 
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
@@ -327,7 +366,8 @@ class YtDlp extends ChangeNotifier {
 }
 
 class YtStream {
-  YtStream(this.url, this.headers, this.ext);
+  YtStream(this.url, this.headers, this.ext, {this.formatId});
+  final String? formatId;
   final String url;
   final Map<String, String>? headers;
   final String? ext;

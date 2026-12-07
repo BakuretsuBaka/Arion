@@ -6,7 +6,8 @@ import 'musify.dart';
 
 /// A playable link plus any HTTP headers the server expects with it.
 class ResolvedStream {
-  const ResolvedStream(this.url, [this.headers]);
+  const ResolvedStream(this.url, [this.headers, this.formatId]);
+  final String? formatId;
   final String url;
   final Map<String, String>? headers;
 }
@@ -32,10 +33,13 @@ class StreamResolver {
       (t.uri?.startsWith(KhinsiderSource.scheme) ?? false) ||
       usesYtDlp(t);
 
-  Future<ResolvedStream> resolve(Track t) async {
+  Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
     if (usesYtDlp(t)) {
-      final s = await ytdlp.stream(t.uri!.substring(ytdlpScheme.length));
-      return ResolvedStream(s.url, s.headers);
+      final s = await ytdlp.stream(
+        t.uri!.substring(ytdlpScheme.length),
+        excludeFormat: excludeFormat,
+      );
+      return ResolvedStream(s.url, s.headers, s.formatId);
     }
     if (t.uri!.startsWith(KhinsiderSource.scheme)) return khinsider.stream(t);
     if (t.origin == TrackOrigin.archive && (archive?.signedIn ?? false)) {

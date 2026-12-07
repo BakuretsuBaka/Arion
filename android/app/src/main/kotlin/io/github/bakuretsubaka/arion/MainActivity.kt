@@ -11,6 +11,9 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 /** Bridges Dart to yt-dlp (youtubedl-android) on the "arion/ytdlp" channel. */
 class MainActivity : AudioServiceActivity() {
@@ -22,6 +25,9 @@ class MainActivity : AudioServiceActivity() {
 
     companion object {
         @Volatile private var initialized = false
+        // The library removes the old yt-dlp file before installing an update.
+        // Regular requests can run together, but never during replacement.
+        private val binaryLock = ReentrantReadWriteLock(true)
 
         @Synchronized
         private fun init(activity: FlutterActivity) {
@@ -63,12 +69,14 @@ class MainActivity : AudioServiceActivity() {
                     init(this)
                     val ytdl = YoutubeDL.getInstance()
                     val value: Any? = when (call.method) {
-                        "init" -> ytdl.versionName(applicationContext) ?: ytdl.version(applicationContext)
-                        "update" -> {
+                        "init" -> binaryLock.read {
+                            ytdl.versionName(applicationContext) ?: ytdl.version(applicationContext)
+                        }
+                        "update" -> binaryLock.write {
                             ytdl.updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE)
                             ytdl.versionName(applicationContext) ?: ytdl.version(applicationContext)
                         }
-                        "run" -> {
+                        "run" -> binaryLock.read {
                             val args = call.argument<List<String>>("args") ?: emptyList()
                             val request = YoutubeDLRequest(emptyList<String>()).addCommands(args)
                             request.addOption("--cache-dir", cacheDir.resolve("yt-dlp").absolutePath)

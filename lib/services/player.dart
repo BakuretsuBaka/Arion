@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/play_context.dart';
 import '../core/track.dart';
+import '../l10n/tr.dart';
 import 'jam.dart';
 import 'snapshot_writer.dart';
 import '../sources/resolver.dart';
@@ -38,31 +39,35 @@ String audioFilterGraph({required bool normalize, List<int>? eq}) {
 /// never waits for every song's link, and tapping another song stops the old
 /// one straight away.
 class PlayerService extends ChangeNotifier implements JamPlayer {
-  PlayerService(this.user, this.resolver) {
+  PlayerService(this.user, this.resolver, {Player? player})
+    : _player =
+          player ??
+          Player(configuration: const PlayerConfiguration(title: 'Arion')) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
-        if (playing == v) return;
+        if ((_needsOpen && v) || playing == v) return;
         playing = v;
         _updateSessionTimer();
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
+        if (_needsOpen) return;
         position = v;
         if (fadeSeconds > 0 || _fade != 1) _updateFade();
       }),
       _player.stream.duration.listen((v) {
-        if (duration == v) return;
+        if (_needsOpen || duration == v) return;
         duration = v;
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
-        final next = v || _loading;
+        final next = !_needsOpen && (v || _loading);
         if (buffering == next) return;
         buffering = next;
         notifyListeners();
       }),
       _player.stream.completed.listen((done) {
-        if (done && !_loading) _onCompleted();
+        if (done && !_loading && !_needsOpen) _onCompleted();
       }),
       _player.stream.error.listen(_onError),
     ]);
@@ -86,6 +91,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     caseSensitive: false,
   ).hasMatch(e);
 
+  static final _openingFailure = RegExp(
+    r'failed to open|error opening|unable to open|http error|audio filter.*fail|failed to recognize|server returned',
+    caseSensitive: false,
+  );
+
   /// Supplies a durable album cover for system media controls.
   String? Function(Track)? cachedArtwork;
   int coverVersion = 0;
@@ -97,9 +107,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Used to play downloaded copies instead of streaming.
   final UserLibrary user;
   final StreamResolver resolver;
-  final Player _player = Player(
-    configuration: const PlayerConfiguration(title: 'Arion'),
-  );
+  final Player _player;
   final List<StreamSubscription> _subs = [];
 
   /// What the queue was started from (album, playlist, …) in its own order.
@@ -203,9 +211,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   int _generation = 0;
   bool _loading = false;
   bool _retried = false;
+  bool _openingMedia = false;
+  String? _openingError;
+  String? _playingFormat;
 
   /// Resolved links, kept for a while (Musify's expire after about an hour).
-  final Map<String, (Media, DateTime)> _links = {};
+  final _links = <String, (Media, String?, DateTime)>{};
   static const _linkTtl = Duration(minutes: 20);
 
   @override
@@ -249,9 +260,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     return n;
   }
 
-  Future<Media> _media(Track t, {bool fresh = false}) async {
+  Future<(Media, String?)> _media(
+    Track t, {
+    bool fresh = false,
+    String? excludeFormat,
+  }) async {
     final file = user.playableFile(t);
-    if (file != null) return Media(file);
+    if (file != null) return (Media(file), null);
     if (_offlineMode) throw const FileSystemException(_unavailableOffline);
     // Queue snapshots can still carry the path of a deleted download.
     if (!t.isLocal && t.path != null) {
@@ -264,17 +279,24 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final cached = _links[t.id];
     if (!fresh &&
         cached != null &&
-        DateTime.now().difference(cached.$2) < _linkTtl) {
-      return cached.$1;
+        DateTime.now().difference(cached.$3) < _linkTtl) {
+      return (cached.$1, cached.$2);
     }
-    final r = await resolver.resolve(t);
+    final r = await resolver.resolve(t, excludeFormat: excludeFormat);
     final media = Media(r.url, httpHeaders: r.headers);
-    if (resolver.needsResolve(t)) _links[t.id] = (media, DateTime.now());
-    return media;
+    if (resolver.needsResolve(t)) {
+      _links[t.id] = (media, r.formatId, DateTime.now());
+    }
+    return (media, r.formatId);
   }
 
   /// Starts the song at [i] in the queue.
-  Future<void> _playAt(int i, {bool fresh = false, bool play = true}) async {
+  Future<void> _playAt(
+    int i, {
+    bool fresh = false,
+    bool play = true,
+    String? excludeFormat,
+  }) async {
     if (i < 0 || i >= _order.length) return;
     if (!canPlay(_order[i])) {
       lastError = _unavailableOffline;
@@ -283,6 +305,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     }
     if (i != index) _resumeAt = null;
     _needsOpen = false;
+    _openingMedia = false;
+    _openingError = null;
+    _playingFormat = null;
+    _playingFile = false;
+    if (!fresh) _retried = false;
     final gen = ++_generation;
     index = i;
     lastError = null;
@@ -293,20 +320,30 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     buffering = true;
     notifyListeners();
     // Silence the old song now instead of when the new link is ready.
-    unawaited(_player.stop());
     final t = _order[i];
     try {
-      final local = user.playableFile(t) != null;
-      final media = await _media(t, fresh: fresh);
+      await _player.stop();
       if (gen != _generation) return;
-      _playingFile = local;
+      _playingFile = user.playableFile(t) != null;
+      final (media, formatId) = await _media(
+        t,
+        fresh: fresh,
+        excludeFormat: excludeFormat,
+      );
+      if (gen != _generation) return;
+      _playingFormat = formatId;
+      _openingMedia = true;
       await _player.open(media, play: play);
       if (gen != _generation) return;
+      if (_openingError case final error?) throw StateError(error);
       final resume = _resumeAt;
-      _resumeAt = null;
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
+      if (gen != _generation) return;
+      if (_openingError case final error?) throw StateError(error);
+      _resumeAt = null;
+      _openingMedia = false;
       _loading = false;
-      if (!fresh) _retried = false;
+      buffering = _player.state.buffering;
       final ctx = playingContext;
       if (t.isRadio) {
         user.addRecentStation(t);
@@ -321,14 +358,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     } catch (e) {
       if (gen != _generation) return;
       if (await _recoverAudioEffects('$e') || gen != _generation) return;
-      _loading = false;
-      buffering = false;
-      lastError = _explain(t, '$e');
-      notifyListeners();
-      // Skip songs that can't be played, like Spotify does.
-      Future.delayed(const Duration(seconds: 2), () {
-        if (autoSkip && gen == _generation && index < _order.length - 1) next();
-      });
+      if (_canRetryStream(t)) {
+        await _retryStream(t, at: _resumeAt ?? position, play: play);
+        return;
+      }
+      await _failPlayback(t);
+      return;
     }
     notifyListeners();
   }
@@ -402,62 +437,100 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     }
   }
 
-  String _explain(Track t, String e) {
-    if (t.origin == TrackOrigin.musify) {
-      return 'Couldn’t reach Musify’s audio server. A VPN or network filter can block it — try turning the VPN off. ($e)';
+  String _explain(Track track) {
+    if (track.origin == TrackOrigin.musify) {
+      return tr('Couldn’t reach Musify’s audio server.');
     }
-    if (t.origin == TrackOrigin.archive &&
+    if (track.origin == TrackOrigin.archive &&
         !(resolver.archive?.signedIn ?? false) &&
-        user.downloadedPath(t) == null) {
-      return 'Couldn’t play this song. Some archive.org items only play for signed-in members: '
-          'sign in under Settings → Sources → archive.org account. ($e)';
+        !_playingFile) {
+      return tr(
+        'Some archive.org items require signing in under Settings → Sources.',
+      );
     }
-    return 'Couldn’t play this song: $e';
+    return tr('Couldn’t play this song. Press Play to retry.');
   }
 
-  /// Links expire; on a playback error fetch a fresh one once, then give up.
-  Future<void> _onError(String e) async {
-    final t = current;
-    final generation = _generation;
-    if (t == null ||
-        await _recoverAudioEffects(e) ||
-        generation != _generation ||
-        _loading) {
-      return;
-    }
-    // Mid-song network hiccup: give the player a few seconds to recover.
-    // Only if the song really stalled, reopen it where it stopped.
-    if (!_offlineMode &&
-        !_playingFile &&
-        _isNetworkHiccup(e) &&
-        position > Duration.zero) {
-      final gen = _generation;
-      final at = position;
-      await Future.delayed(const Duration(seconds: 5));
-      if (gen != _generation || position > at + const Duration(seconds: 1)) {
-        return;
-      }
-      if (!_retried) {
-        _retried = true;
-        _links.remove(t.id);
-        await _playAt(index, fresh: true);
-        if (at > Duration.zero) await _player.seek(at);
-        return;
-      }
-    }
-    if (!_offlineMode &&
-        !_playingFile &&
-        resolver.needsResolve(t) &&
-        !_retried) {
-      _retried = true;
-      _links.remove(t.id);
-      final at = position;
-      await _playAt(index, fresh: true);
-      if (at > Duration.zero) await _player.seek(at);
-      return;
-    }
-    lastError = _explain(t, e);
+  bool _canRetryStream(Track track) =>
+      !_offlineMode &&
+      !_playingFile &&
+      !_retried &&
+      resolver.needsResolve(track);
+
+  Future<void> _retryStream(
+    Track track, {
+    required Duration at,
+    bool play = true,
+  }) async {
+    _retried = true;
+    _links.remove(track.id);
+    _resumeAt = at;
+    await _playAt(
+      index,
+      fresh: true,
+      play: play,
+      excludeFormat: _playingFormat,
+    );
+  }
+
+  Future<void> _failPlayback(Track track) async {
+    final failedGeneration = ++_generation;
+    _openingMedia = false;
+    _loading = false;
+    _needsOpen = true;
+    _resumeAt ??= position;
+    _links.remove(track.id);
+    lastError = _explain(track);
+    playing = false;
+    buffering = false;
+    _updateSessionTimer();
     notifyListeners();
+    try {
+      await _player.stop();
+    } catch (_) {
+      // The failed track can still be reopened from its saved position.
+    }
+    if (autoSkip &&
+        failedGeneration == _generation &&
+        index < _order.length - 1) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (autoSkip && failedGeneration == _generation) next();
+      });
+    }
+  }
+
+  /// Refresh a failed stream once before reporting the failure.
+  Future<void> _onError(String error) async {
+    final track = current;
+    final generation = _generation;
+    if (track == null || _needsOpen) return;
+    if (_loading) {
+      if (_openingMedia &&
+          (_openingFailure.hasMatch(error) || _isNetworkHiccup(error))) {
+        _openingError ??= error;
+      }
+      return;
+    }
+    if (await _recoverAudioEffects(error) || generation != _generation) return;
+    // Give native reconnect a short window if playback had already started.
+    final positionAtError = position;
+    final hiccup =
+        !_offlineMode &&
+        !_playingFile &&
+        _isNetworkHiccup(error) &&
+        positionAtError > Duration.zero;
+    if (hiccup) {
+      await Future.delayed(const Duration(seconds: 5));
+      if (generation != _generation ||
+          position > positionAtError + const Duration(seconds: 1)) {
+        return;
+      }
+    }
+    if (_canRetryStream(track) || (hiccup && !_retried)) {
+      await _retryStream(track, at: positionAtError);
+      return;
+    }
+    await _failPlayback(track);
   }
 
   /// Plays [tracks]. [start] is the song that was tapped (it plays first,
@@ -945,6 +1018,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   @override
   void dispose() {
+    ++_generation;
     _sleepTimer?.cancel();
     _sessionTimer?.cancel();
     _sessionSave?.cancel();
