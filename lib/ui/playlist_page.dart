@@ -37,111 +37,190 @@ class _PlaylistPageState extends State<PlaylistPage> {
         if (lib.byId(id) case final track?) (i, track),
     ];
     final tracks = [for (final entry in entries) entry.$2];
-    final visible = _view.apply(tracks, onDevice: (track) => user.playableFile(track) != null);
-    final playable = visible.where(player.canPlay).toList();
+    final visible = _view.apply(
+      tracks,
+      onDevice: (track) => user.playableFileForDisplay(track) != null,
+    );
+    final offline = context.select(
+      (PlayerService service) => service.offlineMode,
+    );
+    final playable = offline
+        ? visible
+              .where((track) => user.playableFileForDisplay(track) != null)
+              .toList()
+        : visible.where((track) => track.isPlayable).toList();
     // Deleted from elsewhere (e.g. its menu in Your Library): nothing to show.
     if (!user.playlists.contains(playlist)) {
-      return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This playlist was deleted'))));
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(child: Text(tr('This playlist was deleted'))),
+      );
     }
     void edit() => editPlaylistDetails(context, playlist);
     final playContext = PlayContext.playlist(playlist.id, playlist.name);
     Widget songTile(Track track, int index) => TrackTile(
       track: track,
       playlist: playlist,
-      onTap: !player.canPlay(track) ? null : () => player.playQueue(
-        visible, start: index, from: playlist.name, context: playContext,
-      ),
+      onTap: !offline && !track.isPlayable
+          ? null
+          : () => player.playQueue(
+              visible,
+              start: index,
+              from: playlist.name,
+              context: playContext,
+            ),
     );
 
     return Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: CustomScrollView(slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: Wrap(spacing: 24, runSpacing: 16, crossAxisAlignment: WrapCrossAlignment.end, children: [
-              Tooltip(
-                message: tr('Edit details'),
-                child: InkWell(onTap: edit, child: PlaylistCover(playlist: playlist, size: 180, radius: 6)),
-              ),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                InkWell(
-                  onTap: edit,
-                  child: Text(playlist.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                ),
-                if (playlist.description != null) ...[
-                  const SizedBox(height: 4),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Text(playlist.description!, style: TextStyle(color: scheme.onSurfaceVariant)),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Wrap(
+                spacing: 24,
+                runSpacing: 16,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  Tooltip(
+                    message: tr('Edit details'),
+                    child: InkWell(
+                      onTap: edit,
+                      child: PlaylistCover(
+                        playlist: playlist,
+                        size: 180,
+                        radius: 6,
+                      ),
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: edit,
+                        child: Text(
+                          playlist.name,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      if (playlist.description != null) ...[
+                        const SizedBox(height: 4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Text(
+                            playlist.description!,
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Text(
+                        tr('Playlist • {0}', [songCount(tracks.length)]),
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 4),
-                Text(tr('Playlist • {0}', [songCount(tracks.length)]), style: TextStyle(color: scheme.onSurfaceVariant)),
-              ]),
-            ]),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
-            child: Row(children: [
-              Expanded(
-                child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  IconButton(
-                    tooltip: tr('Add to queue'),
-                    icon: const Icon(Icons.queue_music_rounded),
-                    onPressed: playable.isEmpty
-                        ? null
-                        : () {
-                            player.addAllToQueue(playable);
-                            toast(context, tr('Added {0} to the queue', [songCount(playable.length)]));
-                          },
-                  ),
-                  _OfflineToggle(playlist: playlist),
-                  IconButton(
-                    tooltip: tr('More options for {0}', [playlist.name]),
-                    icon: const Icon(Icons.more_horiz_rounded),
-                    onPressed: () => showPlaylistMenu(context, playlist, onDeleted: () => Navigator.maybePop(context)),
-                  ),
-                ]),
               ),
-              PlayRow(
-                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: playlist.name, context: playContext),
-              ),
-            ]),
-          ),
-        ),
-        if (tracks.isNotEmpty || _view.filtered)
-          SliverToBoxAdapter(
-            child: PlaylistTrackTools(view: _view, onChanged: (value) => setState(() => _view = value)),
-          ),
-        if (visible.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: Text(tr(_view.filtered ? 'No matching songs' : 'Add songs from Search with ⋮ → Add to playlist'))),
-          )
-        else if (_view.canReorder)
-          SliverReorderableList(
-            itemCount: entries.length,
-            onReorder: (from, to) {
-              if (from == to || from + 1 == to) return;
-              final target = to == entries.length ? entries.last.$1 + 1 : entries[to].$1;
-              user.movePlaylistTrack(playlist, entries[from].$1, target);
-            },
-            itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-              key: ValueKey('${entries[i].$2.id}#${entries[i].$1}'),
-              index: i,
-              child: songTile(entries[i].$2, i),
             ),
-          )
-        else
-          SliverList.builder(
-            itemCount: visible.length,
-            itemBuilder: (context, i) => songTile(visible[i], i),
           ),
-      ]),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: tr('Add to queue'),
+                          icon: const Icon(Icons.queue_music_rounded),
+                          onPressed: playable.isEmpty
+                              ? null
+                              : () {
+                                  player.addAllToQueue(playable);
+                                  toast(
+                                    context,
+                                    tr('Added {0} to the queue', [
+                                      songCount(playable.length),
+                                    ]),
+                                  );
+                                },
+                        ),
+                        _OfflineToggle(playlist: playlist),
+                        IconButton(
+                          tooltip: tr('More options for {0}', [playlist.name]),
+                          icon: const Icon(Icons.more_horiz_rounded),
+                          onPressed: () => showPlaylistMenu(
+                            context,
+                            playlist,
+                            onDeleted: () => Navigator.maybePop(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PlayRow(
+                    onPlay: playable.isEmpty
+                        ? null
+                        : () => player.playQueue(
+                            playable,
+                            from: playlist.name,
+                            context: playContext,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (tracks.isNotEmpty || _view.filtered)
+            SliverToBoxAdapter(
+              child: PlaylistTrackTools(
+                view: _view,
+                onChanged: (value) => setState(() => _view = value),
+              ),
+            ),
+          if (visible.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Text(
+                  tr(
+                    _view.filtered
+                        ? 'No matching songs'
+                        : 'Add songs from Search with ⋮ → Add to playlist',
+                  ),
+                ),
+              ),
+            )
+          else if (_view.canReorder)
+            SliverReorderableList(
+              itemCount: entries.length,
+              onReorder: (from, to) {
+                if (from == to || from + 1 == to) return;
+                final target = to == entries.length
+                    ? entries.last.$1 + 1
+                    : entries[to].$1;
+                user.movePlaylistTrack(playlist, entries[from].$1, target);
+              },
+              itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
+                key: ValueKey('${entries[i].$2.id}#${entries[i].$1}'),
+                index: i,
+                child: songTile(entries[i].$2, i),
+              ),
+            )
+          else
+            SliverList.builder(
+              itemCount: visible.length,
+              itemBuilder: (context, i) => songTile(visible[i], i),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -155,7 +234,12 @@ class _OfflineToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
     final on = user.isOffline(playlist);
-    final (done, total) = user.offlineProgress(playlist);
-    return DownloadButton(on: on, done: done, total: total, onPressed: () => setPlaylistOffline(context, playlist, !on));
+    final (done, total) = user.offlineProgress(playlist, forDisplay: true);
+    return DownloadButton(
+      on: on,
+      done: done,
+      total: total,
+      onPressed: () => setPlaylistOffline(context, playlist, !on),
+    );
   }
 }

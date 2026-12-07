@@ -9,6 +9,7 @@ import '../../services/artist_images.dart';
 import '../../services/artwork_cache.dart';
 import '../../services/settings.dart';
 import '../../services/library.dart';
+import '../../sources/musify.dart';
 
 class Artwork extends StatelessWidget {
   const Artwork({
@@ -16,6 +17,7 @@ class Artwork extends StatelessWidget {
     this.bytes,
     this.url,
     this.track,
+    this.resolveLocalArt = true,
     this.file,
     this.size,
     this.radius = 12,
@@ -26,6 +28,7 @@ class Artwork extends StatelessWidget {
   final Uint8List? bytes;
   final String? url;
   final Track? track;
+  final bool resolveLocalArt;
 
   /// A picture on disk (takes precedence).
   final String? file;
@@ -39,6 +42,26 @@ class Artwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = track;
+    if (url == null &&
+        file == null &&
+        bytes == null &&
+        t?.artPath == null &&
+        t?.origin == TrackOrigin.musify &&
+        TickerMode.of(context) &&
+        !context.select(
+          (SettingsService? settings) => settings?.offlineMode ?? false,
+        )) {
+      return _MusifyCover(
+        key: ValueKey((t!.artist, t.title)),
+        track: t,
+        builder: _build,
+      );
+    }
+    return _build(context, url);
+  }
+
+  Widget _build(BuildContext context, String? url) {
     final scheme = Theme.of(context).colorScheme;
     Widget placeholderIcon(double side) =>
         Icon(icon, size: side * 0.42, color: scheme.onSurfaceVariant);
@@ -57,28 +80,44 @@ class Artwork extends StatelessWidget {
                   ),
           );
     final isArchive = track?.origin == TrackOrigin.archive;
-    final (embedded, cached) = !isArchive && url == null
-        ? (null, null)
-        : context.select<ArtworkCache?, (String?, String?)>(
-            (cache) => (
-              isArchive ? cache?.archivePathFor(track!, verify: false) : null,
-              cache?.pathFor(url, verify: false),
-            ),
-          );
-    final local = track == null || track!.artPath != null
-        ? track?.artPath
-        : context.select<LibraryService?, String?>(
-            (library) => library?.resolve(track!).artPath,
-          );
-    final disk = file ?? embedded ?? local;
+    final cache = context.read<ArtworkCache?>();
     final offline =
         url != null &&
         context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false);
+    final local = !resolveLocalArt || track == null || track!.artPath != null
+        ? track?.artPath
+        : context.select<LibraryService?, String?>(
+            (library) => library?.resolveForDisplay(track!).artPath,
+          );
+    final fetch =
+        url != null &&
+        !offline &&
+        file == null &&
+        bytes == null &&
+        local == null &&
+        TickerMode.of(context);
+    final (embedded, cached) = !isArchive && url == null
+        ? (null, null)
+        : context.select<ArtworkCache?, (String?, String?)>((cache) {
+            final embedded = isArchive
+                ? cache?.archivePathFor(track!, verify: false)
+                : null;
+            return (
+              embedded,
+              url == null
+                  ? null
+                  : cache?.pathForDisplay(
+                      url,
+                      fetch: fetch && embedded == null,
+                    ),
+            );
+          });
+    final disk = file ?? embedded ?? local;
     final hasImage =
         disk != null ||
         bytes != null ||
         cached != null ||
-        (url != null && !offline);
+        (url != null && !offline && cache == null);
     Widget imageAt(double side) {
       final pixels = side.isFinite && side > 0
           ? ((side.ceil() + 31) ~/ 32) * 32
@@ -99,7 +138,7 @@ class Artwork extends StatelessWidget {
           );
       Widget onlineCover() => url == null || offline
           ? placeholder
-          : cover(NetworkImage(url!), () => placeholder);
+          : cover(NetworkImage(url), () => placeholder);
       Widget fallback() {
         if (bytes != null) return cover(MemoryImage(bytes!), () => placeholder);
         if (cached != null) return cover(FileImage(File(cached)), onlineCover);
@@ -131,6 +170,28 @@ class Artwork extends StatelessWidget {
             child: picture,
           );
   }
+}
+
+class _MusifyCover extends StatefulWidget {
+  const _MusifyCover({super.key, required this.track, required this.builder});
+  final Track track;
+  final Widget Function(BuildContext, String?) builder;
+
+  @override
+  State<_MusifyCover> createState() => _MusifyCoverState();
+}
+
+class _MusifyCoverState extends State<_MusifyCover> {
+  late final _url = MusifySource.coverFor(
+    widget.track.artist,
+    widget.track.title,
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: _url,
+    builder: (context, artwork) => widget.builder(context, artwork.data),
+  );
 }
 
 /// A round artist picture: their photo (from YouTube Music, cached on disk)

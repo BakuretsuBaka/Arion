@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
+import '../core/request_cancellation.dart';
 import 'archive.dart';
 import 'khinsider.dart';
 import 'musify.dart';
@@ -58,7 +59,8 @@ abstract class OnlineSource {
   Future<List<OnlineResult>> searchPlaylists(String query) async => const [];
 
   /// An artist's page: top songs plus albums/playlists.
-  Future<ArtistPageData> artist(OnlineResult artist) async => ArtistPageData(const [], const []);
+  Future<ArtistPageData> artist(OnlineResult artist) async =>
+      ArtistPageData(const [], const []);
 
   /// Whether results play inside Arion (vs. opening the source's website).
   bool get streamable => true;
@@ -82,6 +84,26 @@ class OnlineHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (offline) throw const SocketException('Offline mode');
+    final cancellation = RequestCancellation.current;
+    if (cancellation?.isCancelled ?? false) {
+      throw http.RequestAbortedException(request.url);
+    }
+    if (cancellation != null &&
+        request is http.Request &&
+        request is! http.AbortableRequest) {
+      final abortable =
+          http.AbortableRequest(
+              request.method,
+              request.url,
+              abortTrigger: cancellation.signal,
+            )
+            ..headers.addAll(request.headers)
+            ..bodyBytes = request.bodyBytes
+            ..followRedirects = request.followRedirects
+            ..maxRedirects = request.maxRedirects
+            ..persistentConnection = request.persistentConnection;
+      return _client.send(abortable);
+    }
     return _client.send(request);
   }
 
@@ -95,14 +117,23 @@ class OnlineHttpClient extends http.BaseClient {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     final abort = Completer<void>();
-    final request = http.AbortableRequest(method, uri, abortTrigger: abort.future)
+    final cancellation = RequestCancellation.current;
+    final signal = cancellation == null
+        ? abort.future
+        : Future.any([abort.future, cancellation.signal]);
+    final request = http.AbortableRequest(method, uri, abortTrigger: signal)
       ..headers.addAll(headers);
     if (body != null) request.body = body;
     try {
-      return await send(request).then(http.Response.fromStream).timeout(
-        timeout,
-        onTimeout: () => throw TimeoutException('${uri.host} took too long to respond', timeout),
-      );
+      return await send(request)
+          .then(http.Response.fromStream)
+          .timeout(
+            timeout,
+            onTimeout: () => throw TimeoutException(
+              '${uri.host} took too long to respond',
+              timeout,
+            ),
+          );
     } finally {
       abort.complete();
     }
@@ -113,7 +144,11 @@ class OnlineHttpClient extends http.BaseClient {
 }
 
 Future<String> getText(Uri uri) async {
-  final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent});
+  final res = await httpClient.bufferedRequest(
+    'GET',
+    uri,
+    headers: {'User-Agent': userAgent},
+  );
   if (res.statusCode != 200) {
     throw Exception('${uri.host} returned HTTP ${res.statusCode}');
   }
@@ -142,22 +177,44 @@ class ArtistPageData {
 }
 
 /// Loads the complete album a streamed track belongs to, when its source has album pages.
-Future<List<Track>> Function()? fullAlbumLoader(List<OnlineSource> sources, Track t) {
+Future<List<Track>> Function()? fullAlbumLoader(
+  List<OnlineSource> sources,
+  Track t,
+) {
   // archive.org: the "album" is the item the song is a file of.
   if (t.origin == TrackOrigin.archive) {
     final item = t.albumId ?? ArchiveSource.itemOf(t);
-    return item == null ? null : sources.whereType<ArchiveSource>().firstOrNull.let((s) => () => s.item(item, t.album));
+    return item == null
+        ? null
+        : sources.whereType<ArchiveSource>().firstOrNull.let(
+            (s) =>
+                () => s.item(item, t.album),
+          );
   }
   // Musify's search rows have no album; its song page links to the release.
   if (t.origin == TrackOrigin.musify) {
-    return sources.whereType<MusifySource>().firstOrNull.let((s) => () => s.albumOf(t));
+    return sources.whereType<MusifySource>().firstOrNull.let(
+      (s) =>
+          () => s.albumOf(t),
+    );
   }
   final id = t.albumId;
   if (id == null) return null;
   return switch (t.origin) {
-    TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let((s) => () => s.album(id)),
-    TrackOrigin.youtube => sources.whereType<YouTubeMusicSource>().firstOrNull.let((s) => () => s.album(id)),
-    TrackOrigin.khinsider => sources.whereType<KhinsiderSource>().firstOrNull.let((s) => () => s.album(id)),
+    TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let(
+      (s) =>
+          () => s.album(id),
+    ),
+    TrackOrigin.youtube =>
+      sources.whereType<YouTubeMusicSource>().firstOrNull.let(
+        (s) =>
+            () => s.album(id),
+      ),
+    TrackOrigin.khinsider =>
+      sources.whereType<KhinsiderSource>().firstOrNull.let(
+        (s) =>
+            () => s.album(id),
+      ),
     _ => null,
   };
 }

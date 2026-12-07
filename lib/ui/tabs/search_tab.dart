@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
+import '../../core/request_cancellation.dart';
+import '../../sources/musify.dart';
 import '../../core/task_slots.dart';
 import '../../services/library.dart';
 import '../../services/links.dart';
@@ -23,7 +25,18 @@ import '../../l10n/tr.dart';
 import '../../services/playlist_import.dart';
 import '../playlist_import_page.dart';
 
-enum SearchFilter { all, songs, albums, saavn, youtube, soundcloud, musify, archive, khinsider, web }
+enum SearchFilter {
+  all,
+  songs,
+  albums,
+  saavn,
+  youtube,
+  soundcloud,
+  musify,
+  archive,
+  khinsider,
+  web,
+}
 
 /// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
 /// results never bury the others'.
@@ -38,14 +51,17 @@ List<T> interleave<T>(List<List<T>> lists) {
 }
 
 final _wordSeparators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
-String _norm(String s) => s.toLowerCase().replaceAll(_wordSeparators, ' ').trim();
+String _norm(String s) =>
+    s.toLowerCase().replaceAll(_wordSeparators, ' ').trim();
 
 /// How well [title] (by [by]) matches [query]: higher is better, 0 = barely.
 int relevance(String query, String title, String by) {
   final q = _norm(query), t = _norm(title), a = _norm(by);
   if (q.isEmpty) return 0;
   if (t == q) return 100;
-  if (a == q || a.split(' ').take(q.split(' ').length).join(' ') == q) return 90;
+  if (a == q || a.split(' ').take(q.split(' ').length).join(' ') == q) {
+    return 90;
+  }
   if ('$t $a'.contains(q) || '$a $t'.contains(q)) return 80;
   if (t.startsWith(q)) return 70;
   if (t.contains(q)) return 60;
@@ -56,8 +72,15 @@ int relevance(String query, String title, String by) {
 }
 
 /// Stable sort by relevance (ties keep their interleaved order).
-List<T> rank<T>(String query, List<T> items, (String, String) Function(T) fields) {
-  final scored = [for (var i = 0; i < items.length; i++) (items[i], relevance(query, fields(items[i]).$1, fields(items[i]).$2), i)];
+List<T> rank<T>(
+  String query,
+  List<T> items,
+  (String, String) Function(T) fields,
+) {
+  final scored = [
+    for (var i = 0; i < items.length; i++)
+      (items[i], relevance(query, fields(items[i]).$1, fields(items[i]).$2), i),
+  ];
   scored.sort((x, y) => x.$2 != y.$2 ? y.$2 - x.$2 : x.$3 - y.$3);
   return [for (final x in scored) x.$1];
 }
@@ -94,7 +117,8 @@ class SearchTab extends StatefulWidget {
   State<SearchTab> createState() => _SearchTabState();
 }
 
-class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixin {
+class _SearchTabState extends State<SearchTab>
+    with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   Timer? _debounce;
@@ -118,7 +142,10 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   List<OnlineSource> get _sources {
     final settings = context.read<SettingsService>();
     if (settings.offlineMode) return const [];
-    return context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id)).toList();
+    return context
+        .read<List<OnlineSource>>()
+        .where((s) => settings.sourceEnabled(s.id))
+        .toList();
   }
 
   /// The sources the normal search asks (Settings → Sources → Searched by default).
@@ -132,79 +159,144 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   final Map<String, _CachedSearch> _extra = {};
 
   static String? _sourceOf(SearchFilter f) => switch (f) {
-        SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
-        SearchFilter.web => 'lucida',
-        _ => f.name,
-      };
+    SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
+    SearchFilter.web => 'lucida',
+    _ => f.name,
+  };
 
   void _select(SearchFilter f) {
     setState(() => _filter = f);
     final id = _sourceOf(f);
-    if (id == null || _query.isEmpty || _defaultSources.any((s) => s.id == id) || _extra.containsKey(id)) return;
+    if (id == null ||
+        _query.isEmpty ||
+        _defaultSources.any((s) => s.id == id) ||
+        _extra.containsKey(id)) {
+      return;
+    }
     final src = _sources.where((s) => s.id == id).firstOrNull;
     if (src != null) _searchExtra(src, _query, _generation);
   }
 
   // Independent source limits keep a slow provider from blocking a faster one.
   final _slots = <String, TaskSlots>{};
-  final _sourceCache = <(Object, String, String), (DateTime, List<OnlineResult>)>{};
-  static final _featuredArtist = RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false);
+  final _sourceCache =
+      <(Object, String, String), (DateTime, List<OnlineResult>)>{};
+  static final _featuredArtist = RegExp(
+    r'\s(feat\.?|ft\.)\s',
+    caseSensitive: false,
+  );
 
   static Object _sourceKey(OnlineSource source) =>
       source is SaavnSource ? (source, source.host, source.quality) : source;
 
-  Future<List<OnlineResult>> _request(OnlineSource source, String query, String kind, int generation) {
+  RequestCancellation _searchCancellation = RequestCancellation();
+  bool _resumeSearch = false;
+
+  Future<List<OnlineResult>> _request(
+    OnlineSource source,
+    String query,
+    String kind,
+    int generation,
+  ) {
     final key = (_sourceKey(source), query, kind);
     final cached = _sourceCache[key];
     if (cached != null && DateTime.now().difference(cached.$1) < _cacheTtl) {
       return Future.value(cached.$2);
     }
+    final cancellation = _searchCancellation;
     return _slots.putIfAbsent(source.id, () => TaskSlots(4)).run(() async {
-      if (!mounted || generation != _generation || context.read<SettingsService>().offlineMode) return const [];
-      final results = await switch (kind) {
-        'albums' => source.searchAlbums(query),
-        'artists' => source.searchArtists(query),
-        'playlists' => source.searchPlaylists(query),
-        _ => source.search(query),
-      }.timeout(const Duration(seconds: 25));
+      if (!mounted ||
+          cancellation.isCancelled ||
+          generation != _generation ||
+          context.read<SettingsService>().offlineMode) {
+        return const [];
+      }
+      final transport = RequestCancellation();
+      unawaited(cancellation.signal.then((_) => transport.cancel()));
+      final request = transport.run(
+        () => switch (kind) {
+          'albums' => source.searchAlbums(query),
+          'artists' => source.searchArtists(query),
+          'playlists' => source.searchPlaylists(query),
+          _ =>
+            source is MusifySource
+                ? source.search(query, withArtwork: false)
+                : source.search(query),
+        },
+      );
+      final results = await Future.any([
+        request
+            .timeout(const Duration(seconds: 25))
+            .whenComplete(transport.cancel),
+        cancellation.signal.then((_) => const <OnlineResult>[]),
+      ]);
+      if (cancellation.isCancelled) return const [];
       _sourceCache[key] = (DateTime.now(), results);
-      if (_sourceCache.length > 120) _sourceCache.remove(_sourceCache.keys.first);
+      if (_sourceCache.length > 120) {
+        _sourceCache.remove(_sourceCache.keys.first);
+      }
       return results;
     });
   }
 
   /// Searches one source that the normal search skips.
-  Future<void> _searchExtra(OnlineSource source, String query, int generation) async {
-    _extra[source.id] = (at: DateTime.now(), songs: [], albums: [], artists: [], playlists: [], web: []);
+  Future<void> _searchExtra(
+    OnlineSource source,
+    String query,
+    int generation,
+  ) async {
+    _extra[source.id] = (
+      at: DateTime.now(),
+      songs: [],
+      albums: [],
+      artists: [],
+      playlists: [],
+      web: [],
+    );
     _errors.remove(source.name);
-    final kinds = source.streamable ? ['songs', 'albums', 'artists', 'playlists'] : ['web'];
+    final kinds = source.streamable
+        ? ['songs', 'albums', 'artists', 'playlists']
+        : ['web'];
     setState(() => _outstanding[source.id] = kinds.length);
-    await Future.wait(kinds.map((kind) async {
-      List<OnlineResult> results = const [];
-      try {
-        results = await _request(source, query, kind, generation);
-      } catch (error) {
-        if (mounted && generation == _generation) {
-          _errors[source.name] = '$error'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+    await Future.wait(
+      kinds.map((kind) async {
+        List<OnlineResult> results = const [];
+        try {
+          results = await _request(source, query, kind, generation);
+        } catch (error) {
+          if (mounted && generation == _generation) {
+            _errors[source.name] = '$error'.replaceFirst(
+              RegExp(r'^(Exception|HttpException): '),
+              '',
+            );
+          }
         }
-      }
-      if (!mounted || generation != _generation) return;
-      final previous = _extra[source.id]!;
-      List<_AlbumHit> hits() => [for (final result in results) _AlbumHit(result, source)];
-      setState(() {
-        _extra[source.id] = (
-          at: previous.at,
-          songs: kind == 'songs'
-              ? [for (final item in results) if (item.kind == ResultKind.track && item.track != null) item.track!]
-              : previous.songs,
-          albums: kind == 'albums' ? hits() : previous.albums,
-          artists: kind == 'artists' ? hits() : previous.artists,
-          playlists: kind == 'playlists' ? hits() : previous.playlists,
-          web: kind == 'web' ? [for (final item in results) (item, source)] : previous.web,
-        );
-        _outstanding.update(source.id, (count) => count - 1);
-      });
-    }));
+        if (!mounted || generation != _generation) return;
+        final previous = _extra[source.id]!;
+        List<_AlbumHit> hits() => [
+          for (final result in results) _AlbumHit(result, source),
+        ];
+        setState(() {
+          _extra[source.id] = (
+            at: previous.at,
+            songs: kind == 'songs'
+                ? [
+                    for (final item in results)
+                      if (item.kind == ResultKind.track && item.track != null)
+                        item.track!,
+                  ]
+                : previous.songs,
+            albums: kind == 'albums' ? hits() : previous.albums,
+            artists: kind == 'artists' ? hits() : previous.artists,
+            playlists: kind == 'playlists' ? hits() : previous.playlists,
+            web: kind == 'web'
+                ? [for (final item in results) (item, source)]
+                : previous.web,
+          );
+          _outstanding.update(source.id, (count) => count - 1);
+        });
+      }),
+    );
   }
 
   @override
@@ -216,7 +308,9 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     SearchTab.focusRequest.addListener(_focusSearch);
     SearchTab.queryRequest.addListener(_onQueryRequest);
     final q = widget.initialQuery;
-    if (q != null) WidgetsBinding.instance.addPostFrameCallback((_) => _searchFor(q));
+    if (q != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _searchFor(q));
+    }
   }
 
   void _onQueryRequest() {
@@ -234,11 +328,37 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   void _focusSearch() {
     _focus.requestFocus();
-    _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.of(context)) {
+      if (_loading ||
+          _outstanding.values.any((count) => count > 0) ||
+          _debounce?.isActive == true) {
+        _resumeSearch = true;
+        _debounce?.cancel();
+        _searchCancellation.cancel();
+        _generation++;
+        _loading = false;
+        _outstanding.clear();
+      }
+    } else if (_resumeSearch) {
+      _resumeSearch = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_resumeSearch) _run(_controller.text, force: true);
+      });
+    }
   }
 
   @override
   void dispose() {
+    _searchCancellation.cancel();
     SearchTab.focusRequest.removeListener(_focusSearch);
     SearchTab.queryRequest.removeListener(_onQueryRequest);
     _debounce?.cancel();
@@ -253,15 +373,23 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     _debounce = Timer(const Duration(milliseconds: 450), () => _run(v));
   }
 
-  Future<void> _run(String raw, {bool remember = false}) async {
+  Future<void> _run(
+    String raw, {
+    bool remember = false,
+    bool force = false,
+  }) async {
     final q = raw.trim();
-    if (q == _query && (!remember || _loading)) {
-      if (remember && q.isNotEmpty && !context.read<SettingsService>().offlineMode) {
+    if (!force && q == _query && (!remember || _loading)) {
+      if (remember &&
+          q.isNotEmpty &&
+          !context.read<SettingsService>().offlineMode) {
         context.read<SettingsService>().addRecentSearch(q);
       }
       return;
     }
     _query = q;
+    _searchCancellation.cancel();
+    _searchCancellation = RequestCancellation();
     final gen = ++_generation;
     _extra.clear();
     _outstanding.clear();
@@ -290,7 +418,12 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
     final sources = _defaultSources;
     final saavn = sources.whereType<SaavnSource>().firstOrNull;
-    final key = (q, sources.map((source) => source.id).join(','), saavn?.host, saavn?.quality);
+    final key = (
+      q,
+      sources.map((source) => source.id).join(','),
+      saavn?.host,
+      saavn?.quality,
+    );
     // Searching from a chip of a source the normal search skips: ask it too.
     final chipSource = _sourceOf(_filter);
     if (chipSource != null && !sources.any((s) => s.id == chipSource)) {
@@ -316,13 +449,22 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final web = sources.where((s) => !s.streamable).toList();
     _outstanding
       ..removeWhere((id, _) => !_extra.containsKey(id))
-      ..addAll({for (final s in streamable) s.id: 4, for (final s in web) s.id: 1});
+      ..addAll({
+        for (final s in streamable) s.id: 4,
+        for (final s in web) s.id: 1,
+      });
     // One slot per source and kind; null until that source answers.
     final songSlots = List<List<Track>?>.filled(streamable.length, null);
     final albumSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
     final artistSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
-    final playlistSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
-    final webSlots = List<List<(OnlineResult, OnlineSource)>?>.filled(web.length, null);
+    final playlistSlots = List<List<_AlbumHit>?>.filled(
+      streamable.length,
+      null,
+    );
+    final webSlots = List<List<(OnlineResult, OnlineSource)>?>.filled(
+      web.length,
+      null,
+    );
 
     // Show results as each source answers instead of waiting for the slowest
     // one (SoundCloud through yt-dlp and archive.org take a few seconds;
@@ -331,15 +473,25 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     void publish({bool done = false}) {
       if (!mounted || gen != _generation) return;
       List<T> got<T>(List<List<T>?> slots) => [for (final l in slots) ...?l];
-      List<List<T>> each<T>(List<List<T>?> slots) => [for (final l in slots) l ?? <T>[]];
-      final songs = rank(q, interleave(each(songSlots)), (t) => (t.title, t.artist));
-      final albums = rank(q, interleave(each(albumSlots)), (a) => (a.result.title, a.result.subtitle));
+      List<List<T>> each<T>(List<List<T>?> slots) => [
+        for (final l in slots) l ?? <T>[],
+      ];
+      final songs = rank(
+        q,
+        interleave(each(songSlots)),
+        (t) => (t.title, t.artist),
+      );
+      final albums = rank(
+        q,
+        interleave(each(albumSlots)),
+        (a) => (a.result.title, a.result.subtitle),
+      );
       final artists = rank(
         q,
         // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
-        interleave(each(artistSlots))
-            .where((a) => !_featuredArtist.hasMatch(a.result.title))
-            .toList(),
+        interleave(
+          each(artistSlots),
+        ).where((a) => !_featuredArtist.hasMatch(a.result.title)).toList(),
         (a) => (a.result.title, ''),
       );
       final playlists = interleave(each(playlistSlots));
@@ -353,7 +505,14 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         _loading = !done;
       });
       if (done && _errors.isEmpty) {
-        _cache[key] = (at: DateTime.now(), songs: songs, albums: albums, artists: artists, playlists: playlists, web: webHits);
+        _cache[key] = (
+          at: DateTime.now(),
+          songs: songs,
+          albums: albums,
+          artists: artists,
+          playlists: playlists,
+          web: webHits,
+        );
         if (_cache.length > 30) _cache.remove(_cache.keys.first);
       }
     }
@@ -366,12 +525,20 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       });
     }
 
-    Future<void> fill<T>(OnlineSource s, Future<List<T>> f, List<List<T>?> slots, int i) async {
+    Future<void> fill<T>(
+      OnlineSource s,
+      Future<List<T>> f,
+      List<List<T>?> slots,
+      int i,
+    ) async {
       try {
         slots[i] = await f;
       } catch (e) {
         if (mounted && gen == _generation) {
-          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+          _errors[s.name] = '$e'.replaceFirst(
+            RegExp(r'^(Exception|HttpException): '),
+            '',
+          );
         }
         slots[i] = <T>[];
       }
@@ -380,21 +547,68 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       schedule();
     }
 
-    List<_AlbumHit> hits(OnlineSource s, List<OnlineResult> r) => [for (final x in r) _AlbumHit(x, s)];
+    List<_AlbumHit> hits(OnlineSource s, List<OnlineResult> r) => [
+      for (final x in r) _AlbumHit(x, s),
+    ];
     await Future.wait([
       for (var i = 0; i < streamable.length; i++) ...[
         fill(
           streamable[i],
-          _request(streamable[i], q, 'songs', gen).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!]),
+          _request(streamable[i], q, 'songs', gen).then(
+            (r) => [
+              for (final x in r)
+                if (x.kind == ResultKind.track && x.track != null) x.track!,
+            ],
+          ),
           songSlots,
           i,
         ),
-        fill(streamable[i], _request(streamable[i], q, 'albums', gen).then((r) => hits(streamable[i], r)), albumSlots, i),
-        fill(streamable[i], _request(streamable[i], q, 'artists', gen).then((r) => hits(streamable[i], r)), artistSlots, i),
-        fill(streamable[i], _request(streamable[i], q, 'playlists', gen).then((r) => hits(streamable[i], r)), playlistSlots, i),
+        fill(
+          streamable[i],
+          _request(
+            streamable[i],
+            q,
+            'albums',
+            gen,
+          ).then((r) => hits(streamable[i], r)),
+          albumSlots,
+          i,
+        ),
+        fill(
+          streamable[i],
+          _request(
+            streamable[i],
+            q,
+            'artists',
+            gen,
+          ).then((r) => hits(streamable[i], r)),
+          artistSlots,
+          i,
+        ),
+        fill(
+          streamable[i],
+          _request(
+            streamable[i],
+            q,
+            'playlists',
+            gen,
+          ).then((r) => hits(streamable[i], r)),
+          playlistSlots,
+          i,
+        ),
       ],
       for (var i = 0; i < web.length; i++)
-        fill(web[i], _request(web[i], q, 'web', gen).then((r) => [for (final x in r) (x, web[i])]), webSlots, i),
+        fill(
+          web[i],
+          _request(
+            web[i],
+            q,
+            'web',
+            gen,
+          ).then((r) => [for (final x in r) (x, web[i])]),
+          webSlots,
+          i,
+        ),
     ]);
     pendingPublish?.cancel();
     publish(done: true);
@@ -419,92 +633,127 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     }
     _wasOffline = offline;
     final local = offline ? _libraryMatches(context) : const <Track>[];
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-        child: SearchBar(
-          controller: _controller,
-          focusNode: _focus,
-          hintText: tr(offline ? 'Search your library' : 'What do you want to listen to?'),
-          leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search_rounded)),
-          trailing: [
-            if (_controller.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () {
-                  _controller.clear();
-                  _run('');
-                  _focus.requestFocus();
-                },
-              ),
-          ],
-          onChanged: _onChanged,
-          onSubmitted: (v) async {
-            if (offline) {
-              await _run(v, remember: true);
-              return;
-            }
-            // A pasted music or playlist link opens directly, like Spotify.
-            if (PlaylistCode.decode(v) != null) {
-              await openPlaylistCode(context, v);
-              return;
-            }
-            if (MusicLink.parse(v) != null) {
-              await openMusicLink(context, v);
-              return;
-            }
-            // A Spotify / Deezer / Apple Music playlist link: offer to import it.
-            if (PlaylistImport.isImportLink(v)) {
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistImportPage(link: v.trim())));
-              return;
-            }
-            _run(v, remember: true);
-          },
-          elevation: const WidgetStatePropertyAll(0),
-          backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
-        ),
-      ),
-      if (!offline && _query.isNotEmpty)
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: [
-              for (final (f, label) in [
-                (SearchFilter.all, 'All'),
-                (SearchFilter.songs, 'Songs'),
-                (SearchFilter.albums, 'Albums'),
-                (SearchFilter.saavn, 'Saavn'),
-                (SearchFilter.youtube, 'YouTube Music'),
-                (SearchFilter.soundcloud, 'SoundCloud'),
-                (SearchFilter.musify, 'Musify'),
-                (SearchFilter.archive, 'Archive'),
-                (SearchFilter.khinsider, 'KHInsider'),
-                (SearchFilter.web, 'Lucida'),
-              ])
-                if (_filterEnabled(f))
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(label: Text(label), selected: filter == f, onSelected: (_) => _select(f)),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+          child: SearchBar(
+            controller: _controller,
+            focusNode: _focus,
+            hintText: tr(
+              offline
+                  ? 'Search your library'
+                  : 'What do you want to listen to?',
+            ),
+            leading: const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Icon(Icons.search_rounded),
+            ),
+            trailing: [
+              if (_controller.text.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    _controller.clear();
+                    _run('');
+                    _focus.requestFocus();
+                  },
                 ),
             ],
+            onChanged: _onChanged,
+            onSubmitted: (v) async {
+              if (offline) {
+                await _run(v, remember: true);
+                return;
+              }
+              // A pasted music or playlist link opens directly, like Spotify.
+              if (PlaylistCode.decode(v) != null) {
+                await openPlaylistCode(context, v);
+                return;
+              }
+              if (MusicLink.parse(v) != null) {
+                await openMusicLink(context, v);
+                return;
+              }
+              // A Spotify / Deezer / Apple Music playlist link: offer to import it.
+              if (PlaylistImport.isImportLink(v)) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => PlaylistImportPage(link: v.trim()),
+                  ),
+                );
+                return;
+              }
+              _run(v, remember: true);
+            },
+            elevation: const WidgetStatePropertyAll(0),
+            backgroundColor: WidgetStatePropertyAll(
+              scheme.surfaceContainerHigh,
+            ),
           ),
         ),
-      if (!offline && _loading) const LinearProgressIndicator(minHeight: 2),
-      // Keyed by filter so each view starts at the top.
-      Expanded(
-        child: offline
-            ? (local.isEmpty ? Center(child: Text(tr(_query.isEmpty ? 'Search your library' : 'No songs found'))) : _songList(local))
-            : KeyedSubtree(key: ValueKey(filter), child: _query.isEmpty ? _browse(context) : _results(context, filter)),
-      ),
-    ]);
+        if (!offline && _query.isNotEmpty)
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final (f, label) in [
+                  (SearchFilter.all, 'All'),
+                  (SearchFilter.songs, 'Songs'),
+                  (SearchFilter.albums, 'Albums'),
+                  (SearchFilter.saavn, 'Saavn'),
+                  (SearchFilter.youtube, 'YouTube Music'),
+                  (SearchFilter.soundcloud, 'SoundCloud'),
+                  (SearchFilter.musify, 'Musify'),
+                  (SearchFilter.archive, 'Archive'),
+                  (SearchFilter.khinsider, 'KHInsider'),
+                  (SearchFilter.web, 'Lucida'),
+                ])
+                  if (_filterEnabled(f))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: filter == f,
+                        onSelected: (_) => _select(f),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        if (!offline && _loading) const LinearProgressIndicator(minHeight: 2),
+        // Keyed by filter so each view starts at the top.
+        Expanded(
+          child: offline
+              ? (local.isEmpty
+                    ? Center(
+                        child: Text(
+                          tr(
+                            _query.isEmpty
+                                ? 'Search your library'
+                                : 'No songs found',
+                          ),
+                        ),
+                      )
+                    : _songList(local))
+              : KeyedSubtree(
+                  key: ValueKey(filter),
+                  child: _query.isEmpty
+                      ? _browse(context)
+                      : _results(context, filter),
+                ),
+        ),
+      ],
+    );
   }
 
   /// Source chips only for sources that are switched on.
   bool _filterEnabled(SearchFilter f) {
     final id = _sourceOf(f);
-    return id == null || context.select<SettingsService, bool>((s) => s.sourceEnabled(id));
+    return id == null ||
+        context.select<SettingsService, bool>((s) => s.sourceEnabled(id));
   }
 
   // ---------- empty state ----------
@@ -516,58 +765,114 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.search_rounded, size: 64, color: scheme.onSurfaceVariant),
-            const SizedBox(height: 12),
-            Text(tr('Search songs, albums and artists'), style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(tr('Saavn, YouTube Music, SoundCloud, Musify, Internet Archive and KHInsider, plus your library'),
-                style: TextStyle(color: scheme.onSurfaceVariant)),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.search_rounded,
+                size: 64,
+                color: scheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                tr('Search songs, albums and artists'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                tr(
+                  'Saavn, YouTube Music, SoundCloud, Musify, Internet Archive and KHInsider, plus your library',
+                ),
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       );
     }
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
-        child: Row(children: [
-          Text(tr('Recent searches'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const Spacer(),
-          TextButton(onPressed: settings.clearRecentSearches, child: Text(tr('Clear'))),
-        ]),
-      ),
-      for (final r in recent)
-        ListTile(
-          leading: const Icon(Icons.history_rounded),
-          title: Text(r),
-          onTap: () {
-            _controller.text = r;
-            _run(r, remember: true);
-          },
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
+          child: Row(
+            children: [
+              Text(
+                tr('Recent searches'),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: settings.clearRecentSearches,
+                child: Text(tr('Clear')),
+              ),
+            ],
+          ),
         ),
-    ]);
+        for (final r in recent)
+          ListTile(
+            leading: const Icon(Icons.history_rounded),
+            title: Text(r),
+            onTap: () {
+              _controller.text = r;
+              _run(r, remember: true);
+            },
+          ),
+      ],
+    );
   }
 
   // ---------- results ----------
   /// Shown instead of an empty-results message while sources are still answering.
   Widget _searching([String text = 'Searching…']) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-          const SizedBox(height: 12),
-          Text(text, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 3),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _results(BuildContext context, SearchFilter filter) {
-    final nothing = _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty;
+    final nothing =
+        _songs.isEmpty &&
+        _albums.isEmpty &&
+        _artists.isEmpty &&
+        _playlists.isEmpty &&
+        _web.isEmpty;
     final combined = _sourceOf(filter) == null;
     if (combined && _loading && nothing) return _searching();
-    if (combined && !_loading && _songs.isEmpty && _albums.isEmpty && _artists.isEmpty && _playlists.isEmpty && _web.isEmpty) {
+    if (combined &&
+        !_loading &&
+        _songs.isEmpty &&
+        _albums.isEmpty &&
+        _artists.isEmpty &&
+        _playlists.isEmpty &&
+        _web.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            _errors.isEmpty ? tr('No results for “{0}”', [_query]) : tr('Search failed: {0}', [_errors.entries.map((e) => '${e.key}: ${e.value}').join('\n')]),
+            _errors.isEmpty
+                ? tr('No results for “{0}”', [_query])
+                : tr('Search failed: {0}', [
+                    _errors.entries
+                        .map((e) => '${e.key}: ${e.value}')
+                        .join('\n'),
+                  ]),
             textAlign: TextAlign.center,
           ),
         ),
@@ -575,16 +880,18 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     }
     return switch (filter) {
       SearchFilter.all => _all(context),
-      SearchFilter.songs => _songs.isNotEmpty
-          ? _songList(_songs)
-          : _loading
-              ? _searching()
-              : Center(child: Text(tr('No songs found'))),
-      SearchFilter.albums => _albums.isNotEmpty
-          ? _albumGrid(context)
-          : _loading
-              ? _searching()
-              : Center(child: Text(tr('No albums found'))),
+      SearchFilter.songs =>
+        _songs.isNotEmpty
+            ? _songList(_songs)
+            : _loading
+            ? _searching()
+            : Center(child: Text(tr('No songs found'))),
+      SearchFilter.albums =>
+        _albums.isNotEmpty
+            ? _albumGrid(context)
+            : _loading
+            ? _searching()
+            : Center(child: Text(tr('No albums found'))),
       SearchFilter.web => _webList(context),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
@@ -596,22 +903,33 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   void _playSong(Track t, List<Track> list) =>
-      context.read<PlayerService>().playQueue(list, start: list.indexOf(t), from: tr('Search: {0}', [_query]));
+      context.read<PlayerService>().playQueue(
+        list,
+        start: list.indexOf(t),
+        from: tr('Search: {0}', [_query]),
+      );
 
   Widget _songList(List<Track> songs) => ListView.builder(
-        padding: const EdgeInsets.only(bottom: 16),
-        itemCount: songs.length,
-        itemBuilder: (context, i) => TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
-      );
+    padding: const EdgeInsets.only(bottom: 16),
+    itemCount: songs.length,
+    itemBuilder: (context, i) =>
+        TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
+  );
 
   Widget _heading(String s, {VoidCallback? onMore}) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
-        child: Row(children: [
-          Text(s, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          if (onMore != null) TextButton(onPressed: onMore, child: Text(tr('See all'))),
-        ]),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+    child: Row(
+      children: [
+        Text(
+          s,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const Spacer(),
+        if (onMore != null)
+          TextButton(onPressed: onMore, child: Text(tr('See all'))),
+      ],
+    ),
+  );
 
   List<Track> _libraryMatches(BuildContext context) {
     context.select((LibraryService library) => library.contentRevision);
@@ -621,157 +939,277 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   Widget _all(BuildContext context) {
     final inLibrary = _libraryMatches(context).take(4).toList();
     // An artist whose name is exactly the query beats any song (like Spotify).
-    final topArtist = _artists.where((a) => relevance(_query, a.result.title, '') == 100).firstOrNull;
+    final topArtist = _artists
+        .where((a) => relevance(_query, a.result.title, '') == 100)
+        .firstOrNull;
     final top = topArtist == null ? _songs.firstOrNull : null;
     final scheme = Theme.of(context).colorScheme;
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-      _errorBanner(context),
-      if (topArtist != null) ...[
-        _heading('Top result'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            elevation: 0,
-            color: scheme.surfaceContainerHigh,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => ArtistPage(artist: topArtist.result, source: topArtist.source))),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  ClipOval(child: Artwork(url: topArtist.result.artUrl, size: 64, radius: 0, icon: Icons.person_rounded)),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(topArtist.result.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text(tr('Artist • {0}', [topArtist.source.name]), style: TextStyle(color: scheme.onSurfaceVariant)),
-                    ]),
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        _errorBanner(context),
+        if (topArtist != null) ...[
+          _heading('Top result'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Card(
+              elevation: 0,
+              color: scheme.surfaceContainerHigh,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ArtistPage(
+                      artist: topArtist.result,
+                      source: topArtist.source,
+                    ),
                   ),
-                  const Icon(Icons.chevron_right_rounded),
-                ]),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      ClipOval(
+                        child: Artwork(
+                          url: topArtist.result.artUrl,
+                          size: 64,
+                          radius: 0,
+                          icon: Icons.person_rounded,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              topArtist.result.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr('Artist • {0}', [topArtist.source.name]),
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ],
-      if (top != null) ...[
-        _heading('Top result'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Card(
-            elevation: 0,
-            color: scheme.surfaceContainerHigh,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _playSong(top, _songs),
-              onLongPress: () => showTrackActions(context, top),
-              onSecondaryTapUp: (d) => showTrackMenuAt(context, top, d.globalPosition),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  Artwork(url: top.artUrl, size: 64, radius: 4),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(top.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 4),
-                      Text(tr('Song • {0} • {1}', [top.artist, top.origin.label]), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
-                    ]),
+        ],
+        if (top != null) ...[
+          _heading('Top result'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Card(
+              elevation: 0,
+              color: scheme.surfaceContainerHigh,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _playSong(top, _songs),
+                onLongPress: () => showTrackActions(context, top),
+                onSecondaryTapUp: (d) =>
+                    showTrackMenuAt(context, top, d.globalPosition),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Artwork(url: top.artUrl, size: 64, radius: 4),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              top.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tr('Song • {0} • {1}', [
+                                top.artist,
+                                top.origin.label,
+                              ]),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      LikeButton(track: top),
+                      IconButton.filled(
+                        iconSize: 24,
+                        onPressed: () => _playSong(top, _songs),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                      ),
+                    ],
                   ),
-                  LikeButton(track: top),
-                  IconButton.filled(
-                    iconSize: 24,
-                    onPressed: () => _playSong(top, _songs),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                  ),
-                ]),
+                ),
               ),
             ),
           ),
-        ),
+        ],
+        if (_songs.length > (top == null ? 0 : 1)) ...[
+          _heading(
+            'Songs',
+            onMore: () => setState(() => _filter = SearchFilter.songs),
+          ),
+          for (final t in _songs.skip(top == null ? 0 : 1).take(8))
+            TrackTile(track: t, onTap: () => _playSong(t, _songs)),
+        ],
+        if (_artists.isNotEmpty) ...[
+          _heading('Artists'),
+          CardRow(
+            height: 200,
+            width: 140,
+            children: [
+              for (final a in _artists.take(12))
+                ArtistCard(result: a.result, source: a.source),
+            ],
+          ),
+        ],
+        if (_albums.isNotEmpty) ...[
+          _heading(
+            'Albums',
+            onMore: () => setState(() => _filter = SearchFilter.albums),
+          ),
+          CardRow(
+            children: [
+              for (final a in _albums.take(24))
+                CollectionCard(result: a.result, source: a.source),
+            ],
+          ),
+        ],
+        if (_playlists.isNotEmpty) ...[
+          _heading('Playlists'),
+          CardRow(
+            children: [
+              for (final a in _playlists.take(24))
+                CollectionCard(result: a.result, source: a.source),
+            ],
+          ),
+        ],
+        if (inLibrary.isNotEmpty) ...[
+          _heading('In your library'),
+          for (final t in inLibrary)
+            TrackTile(track: t, onTap: () => _playSong(t, inLibrary)),
+        ],
+        if (_web.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.public_rounded),
+            title: Text(tr('Search on Lucida (Qobuz, Tidal, Deezer…)')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => setState(() => _filter = SearchFilter.web),
+          ),
       ],
-      if (_songs.length > (top == null ? 0 : 1)) ...[
-        _heading('Songs', onMore: () => setState(() => _filter = SearchFilter.songs)),
-        for (final t in _songs.skip(top == null ? 0 : 1).take(8)) TrackTile(track: t, onTap: () => _playSong(t, _songs)),
-      ],
-      if (_artists.isNotEmpty) ...[
-        _heading('Artists'),
-        CardRow(height: 200, width: 140, children: [
-          for (final a in _artists.take(12)) ArtistCard(result: a.result, source: a.source),
-        ]),
-      ],
-      if (_albums.isNotEmpty) ...[
-        _heading('Albums', onMore: () => setState(() => _filter = SearchFilter.albums)),
-        CardRow(children: [
-          for (final a in _albums.take(24)) CollectionCard(result: a.result, source: a.source),
-        ]),
-      ],
-      if (_playlists.isNotEmpty) ...[
-        _heading('Playlists'),
-        CardRow(children: [
-          for (final a in _playlists.take(24)) CollectionCard(result: a.result, source: a.source),
-        ]),
-      ],
-      if (inLibrary.isNotEmpty) ...[
-        _heading('In your library'),
-        for (final t in inLibrary) TrackTile(track: t, onTap: () => _playSong(t, inLibrary)),
-      ],
-      if (_web.isNotEmpty)
-        ListTile(
-          leading: const Icon(Icons.public_rounded),
-          title: Text(tr('Search on Lucida (Qobuz, Tidal, Deezer…)')),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => setState(() => _filter = SearchFilter.web),
-        ),
-    ]);
+    );
   }
 
   Widget _sourceView(BuildContext context, String sourceId) {
     final extra = _extra[sourceId];
-    final songs = [..._songs, ...?extra?.songs].where((t) => t.origin.name == sourceId).toList();
+    final songs = [
+      ..._songs,
+      ...?extra?.songs,
+    ].where((t) => t.origin.name == sourceId).toList();
     bool mine(_AlbumHit a) => a.source.id == sourceId;
     final albums = [..._albums, ...?extra?.albums].where(mine).toList();
     final artists = [..._artists, ...?extra?.artists].where(mine).toList();
-    final playlists = [..._playlists, ...?extra?.playlists].where(mine).toList();
+    final playlists = [
+      ..._playlists,
+      ...?extra?.playlists,
+    ].where(mine).toList();
     final source = _sources.where((s) => s.id == sourceId).firstOrNull;
     if (source == null) return _all(context);
     final error = _errors[source.name];
-    if (songs.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty) {
-      if ((_outstanding[sourceId] ?? 0) > 0) return _searching('Searching ${source.name}…');
-      return Center(child: Text(error == null ? tr('No results on this source') : tr('Search failed: {0}', [error]), textAlign: TextAlign.center));
+    if (songs.isEmpty &&
+        albums.isEmpty &&
+        artists.isEmpty &&
+        playlists.isEmpty) {
+      if ((_outstanding[sourceId] ?? 0) > 0) {
+        return _searching('Searching ${source.name}…');
+      }
+      return Center(
+        child: Text(
+          error == null
+              ? tr('No results on this source')
+              : tr('Search failed: {0}', [error]),
+          textAlign: TextAlign.center,
+        ),
+      );
     }
-    return CustomScrollView(slivers: [
-      SliverList.list(children: [
-        if (artists.isNotEmpty) ...[
-          _heading('Artists'),
-          CardRow(height: 200, width: 140, children: [
-            for (final a in artists) ArtistCard(result: a.result, source: a.source),
-          ]),
-        ],
-        if (albums.isNotEmpty) ...[
-          _heading(sourceId == 'archive' ? tr('Collections') : tr('Albums')),
-          CardRow(children: [for (final a in albums) CollectionCard(result: a.result, source: a.source, showSource: false)]),
-        ],
-        if (playlists.isNotEmpty) ...[
-          _heading('Playlists'),
-          CardRow(children: [for (final a in playlists) CollectionCard(result: a.result, source: a.source, showSource: false)]),
-        ],
-        if (songs.isNotEmpty) _heading('Songs'),
-      ]),
-      SliverList.builder(
-        itemCount: songs.length,
-        itemBuilder: (_, i) => TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
-      ),
-      const SliverToBoxAdapter(child: SizedBox(height: 24)),
-    ]);
+    return CustomScrollView(
+      slivers: [
+        SliverList.list(
+          children: [
+            if (artists.isNotEmpty) ...[
+              _heading('Artists'),
+              CardRow(
+                height: 200,
+                width: 140,
+                children: [
+                  for (final a in artists)
+                    ArtistCard(result: a.result, source: a.source),
+                ],
+              ),
+            ],
+            if (albums.isNotEmpty) ...[
+              _heading(
+                sourceId == 'archive' ? tr('Collections') : tr('Albums'),
+              ),
+              CardRow(
+                children: [
+                  for (final a in albums)
+                    CollectionCard(
+                      result: a.result,
+                      source: a.source,
+                      showSource: false,
+                    ),
+                ],
+              ),
+            ],
+            if (playlists.isNotEmpty) ...[
+              _heading('Playlists'),
+              CardRow(
+                children: [
+                  for (final a in playlists)
+                    CollectionCard(
+                      result: a.result,
+                      source: a.source,
+                      showSource: false,
+                    ),
+                ],
+              ),
+            ],
+            if (songs.isNotEmpty) _heading('Songs'),
+          ],
+        ),
+        SliverList.builder(
+          itemCount: songs.length,
+          itemBuilder: (_, i) => TrackTile(
+            track: songs[i],
+            onTap: () => _playSong(songs[i], songs),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
   }
 
   Widget _errorBanner(BuildContext context) {
@@ -780,35 +1218,58 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
   }
 
   Widget _albumGrid(BuildContext context) => GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 200, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.72),
-        itemCount: _albums.length,
-        itemBuilder: (context, i) => CollectionCard(result: _albums[i].result, source: _albums[i].source),
-      );
+    padding: const EdgeInsets.all(16),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 200,
+      mainAxisSpacing: 16,
+      crossAxisSpacing: 16,
+      childAspectRatio: 0.72,
+    ),
+    itemCount: _albums.length,
+    itemBuilder: (context, i) =>
+        CollectionCard(result: _albums[i].result, source: _albums[i].source),
+  );
 
   Widget _webList(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ListView(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-        child: Text(tr('These open on the source website.'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-      ),
-      if (_web.isEmpty && (_extra['lucida']?.web.isEmpty ?? true))
+    return ListView(
+      children: [
         Padding(
-          padding: const EdgeInsets.all(32),
-          child: Center(child: (_outstanding['lucida'] ?? 0) > 0 ? _searching('Searching Lucida…') : Text(tr('No results on this source'))),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+          child: Text(
+            tr('These open on the source website.'),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+          ),
         ),
-      for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
-        ListTile(
-          leading: r.artUrl == null
-              ? CircleAvatar(radius: 25, child: Icon(s.icon))
-              : Artwork(url: r.artUrl, size: 50, radius: 10),
-          title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text([s.name, r.subtitle].where((x) => x.isNotEmpty).join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: const Icon(Icons.open_in_new_rounded),
-          onTap: r.pageUrl == null ? null : () => launchUrl(Uri.parse(r.pageUrl!), mode: LaunchMode.externalApplication),
-        ),
-    ]);
+        if (_web.isEmpty && (_extra['lucida']?.web.isEmpty ?? true))
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Center(
+              child: (_outstanding['lucida'] ?? 0) > 0
+                  ? _searching('Searching Lucida…')
+                  : Text(tr('No results on this source')),
+            ),
+          ),
+        for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
+          ListTile(
+            leading: r.artUrl == null
+                ? CircleAvatar(radius: 25, child: Icon(s.icon))
+                : Artwork(url: r.artUrl, size: 50, radius: 10),
+            title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              [s.name, r.subtitle].where((x) => x.isNotEmpty).join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.open_in_new_rounded),
+            onTap: r.pageUrl == null
+                ? null
+                : () => launchUrl(
+                    Uri.parse(r.pageUrl!),
+                    mode: LaunchMode.externalApplication,
+                  ),
+          ),
+      ],
+    );
   }
 }

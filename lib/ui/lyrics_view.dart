@@ -31,7 +31,8 @@ Color lyricColor(ColorScheme scheme, int line, int now, {Color? background}) {
     // Exactly your accent colour. Only one that would all but vanish on the
     // background (e.g. a near-black accent in dark mode) is lightened.
     final a = scheme.primary;
-    final l1 = a.computeLuminance(), l2 = (background ?? scheme.surface).computeLuminance();
+    final l1 = a.computeLuminance(),
+        l2 = (background ?? scheme.surface).computeLuminance();
     final contrast = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05);
     return contrast < 1.5 ? Color.lerp(a, scheme.onSurface, 0.45)! : a;
   }
@@ -39,8 +40,9 @@ Color lyricColor(ColorScheme scheme, int line, int now, {Color? background}) {
   return scheme.onSurface.withValues(alpha: 0.35);
 }
 
-void openLyrics(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const LyricsPage()));
+void openLyrics(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute(fullscreenDialog: true, builder: (_) => const LyricsPage()),
+);
 
 /// Spotify's lyrics card under the player: a few lines around the current
 /// one; tap to open the full lyrics.
@@ -59,37 +61,58 @@ class LyricsCard extends StatelessWidget {
     final fg = scheme.onSurface;
 
     Widget body;
-    if (lyrics.instrumental && lyrics.synced == null && (lyrics.plain ?? '').trim().isEmpty) {
+    if (lyrics.instrumental &&
+        lyrics.synced == null &&
+        (lyrics.plain ?? '').trim().isEmpty) {
       body = Text(
         tr('♪ Instrumental'),
         style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w700),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
-      body = PlaybackPosition<int>(project: lyrics.lineAt, builder: (context, cur) {
-      final start = (cur - 1).clamp(0, (lines.length - maxLines).clamp(0, lines.length));
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = start; i < (start + maxLines).clamp(0, lines.length); i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text(
-                lines[i].text.isEmpty ? '♪' : lines[i].text,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: lyricColor(scheme, i, cur, background: bg)),
-              ),
-            ),
-        ],
+      body = PlaybackPosition<int>(
+        project: lyrics.lineAt,
+        builder: (context, cur) {
+          final start = (cur - 1).clamp(
+            0,
+            (lines.length - maxLines).clamp(0, lines.length),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (
+                var i = start;
+                i < (start + maxLines).clamp(0, lines.length);
+                i++
+              )
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    lines[i].text.isEmpty ? '♪' : lines[i].text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: lyricColor(scheme, i, cur, background: bg),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       );
-      });
     } else {
       body = Text(
         lyrics.plain!.trim(),
         maxLines: maxLines,
         overflow: TextOverflow.fade,
-        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: fg, height: 1.5),
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: fg,
+          height: 1.5,
+        ),
       );
     }
 
@@ -108,7 +131,11 @@ class LyricsCard extends StatelessWidget {
                 children: [
                   Text(
                     tr('Lyrics'),
-                    style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 15),
+                    style: TextStyle(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                   const Spacer(),
                   Icon(Icons.open_in_full_rounded, size: 18, color: fg),
@@ -135,6 +162,7 @@ class LyricsPage extends StatefulWidget {
 class _LyricsPageState extends State<LyricsPage> {
   final _scroll = ScrollController();
   final _keys = <int, GlobalKey>{};
+  final _activeLine = ValueNotifier(-1);
   int _shown = -2;
   String? _trackId;
   DateTime _userScrolledAt = DateTime(2000);
@@ -142,6 +170,7 @@ class _LyricsPageState extends State<LyricsPage> {
   @override
   void dispose() {
     _scroll.dispose();
+    _activeLine.dispose();
     super.dispose();
   }
 
@@ -151,7 +180,9 @@ class _LyricsPageState extends State<LyricsPage> {
     final first = _shown == -2;
     _shown = line;
     // Let the user read ahead / back for a few seconds before following again.
-    if (DateTime.now().difference(_userScrolledAt) < const Duration(seconds: 4)) return;
+    if (DateTime.now().difference(_userScrolledAt) < const Duration(seconds: 4)) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _keys[line < 0 ? 0 : line]?.currentContext;
       if (ctx != null && ctx.mounted) {
@@ -171,7 +202,8 @@ class _LyricsPageState extends State<LyricsPage> {
     context.select((PlayerService p) => identityHashCode(p.current));
     final t = player.current;
     final lyrics = currentLyrics(context);
-    final loading = t != null && context.select((LyricsService s) => s.isLoading(t));
+    final loading =
+        t != null && context.select((LyricsService s) => s.isLoading(t));
     final scheme = Theme.of(context).colorScheme;
     final bg = scheme.surface;
     final fg = scheme.onSurface;
@@ -189,55 +221,63 @@ class _LyricsPageState extends State<LyricsPage> {
       content = Center(
         child: loading
             ? const CircularProgressIndicator()
-            : Text(tr('No lyrics found for this song'), style: TextStyle(color: fg)),
+            : Text(
+                tr('No lyrics found for this song'),
+                style: TextStyle(color: fg),
+              ),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
-      content = PlaybackPosition<int>(project: lyrics.lineAt, builder: (context, cur) {
-      _follow(cur);
-      return NotificationListener<UserScrollNotification>(
-        onNotification: (_) {
-          _userScrolledAt = DateTime.now();
-          return false;
-        },
-        // Every line is built (lyrics are short) so the current one can be
-        // scrolled to even when it's far down.
-        child: SingleChildScrollView(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 240),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < lines.length; i++)
-                () {
-                  final key = _keys.putIfAbsent(i, GlobalKey.new);
-                  return InkWell(
-                    key: key,
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      _userScrolledAt = DateTime(2000);
-                      player.seek(lines[i].time);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 200),
-                        style: TextStyle(
-                          fontSize: 26,
-                          height: 1.25,
-                          fontWeight: FontWeight.w800,
-                          color: lyricColor(scheme, i, cur),
+      content = Stack(
+        fit: StackFit.expand,
+        children: [
+          ChangeNotifierProvider<ValueNotifier<int>>.value(
+            value: _activeLine,
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (_) {
+                _userScrolledAt = DateTime.now();
+                return false;
+              },
+              child: SingleChildScrollView(
+                controller: _scroll,
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 240),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, line) in lines.indexed)
+                      InkWell(
+                        key: _keys.putIfAbsent(i, GlobalKey.new),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          _userScrolledAt = DateTime(2000);
+                          player.seek(line.time);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: _LyricText(index: i, text: line.text),
                         ),
-                        child: Text(lines[i].text.isEmpty ? '♪' : lines[i].text),
                       ),
-                    ),
-                  );
-                }(),
-            ],
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
+          Align(
+            child: PlaybackPosition<int>(
+              project: lyrics.lineAt,
+              builder: (_, line) {
+                _follow(line);
+                if (_activeLine.value != line) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _activeLine.value = line;
+                  });
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ],
       );
-      });
     } else {
       content = SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
@@ -247,7 +287,11 @@ class _LyricsPageState extends State<LyricsPage> {
             if ((lyrics.plain ?? '').trim().isEmpty)
               Text(
                 tr('♪ Instrumental'),
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: fg),
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: fg,
+                ),
               )
             else
               Text(
@@ -289,9 +333,17 @@ class _LyricsPageState extends State<LyricsPage> {
                     t.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                  Text(
+                    t.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ],
               ),
       ),
@@ -320,7 +372,11 @@ class _LyricsPageState extends State<LyricsPage> {
                         foregroundColor: bg,
                       ),
                       onPressed: player.toggle,
-                      icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                      icon: Icon(
+                        player.playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
                     ),
                   ],
                 ),
@@ -328,6 +384,29 @@ class _LyricsPageState extends State<LyricsPage> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _LyricText extends StatelessWidget {
+  const _LyricText({required this.index, required this.text});
+  final int index;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final relative = context.select(
+      (ValueNotifier<int> active) => index.compareTo(active.value),
+    );
+    return AnimatedDefaultTextStyle(
+      duration: const Duration(milliseconds: 200),
+      style: TextStyle(
+        fontSize: 26,
+        height: 1.25,
+        fontWeight: FontWeight.w800,
+        color: lyricColor(Theme.of(context).colorScheme, relative, 0),
+      ),
+      child: Text(text.isEmpty ? '♪' : text),
     );
   }
 }

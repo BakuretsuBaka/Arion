@@ -23,23 +23,72 @@ class ArtworkCache extends ChangeNotifier {
   final _paths = <String, (String?, DateTime)>{};
   final _covers = TaskSlots(3);
   final _embedded = TaskSlots(2);
-  bool offline = false;
+  final _lookups = <String>{};
+  bool _offline = false;
+  bool get offline => _offline;
+  set offline(bool value) {
+    if (_offline == value) return;
+    _offline = value;
+    if (!value) _paths.removeWhere((_, entry) => entry.$1 == null);
+  }
 
   File _file(String url) =>
       File(p.join(directory.path, sha256.convert(utf8.encode(url)).toString()));
 
+  Directory get _browserDirectory =>
+      Directory(p.join(directory.path, 'browse'));
+  File _browserFile(String url) =>
+      File(p.join(_browserDirectory.path, p.basename(_file(url).path)));
+  final _persist = <String>{};
+  bool _trimming = false;
+  int _browseWrites = 0;
+
   String? pathFor(String? url, {bool verify = true}) {
     if (url == null) return null;
-    final now = DateTime.now();
-    final known = _paths[url];
-    if (!verify && known != null && now.difference(known.$2) < const Duration(seconds: 30)) {
-      return known.$1;
-    }
-    final knownPath = known?.$1;
-    final file = knownPath == null ? _file(url) : File(knownPath);
-    final path = file.existsSync() ? file.path : null;
+    if (!verify) return pathForDisplay(url);
+    final file = _file(url);
+    final cached = _browserFile(url);
+    final path = file.existsSync()
+        ? file.path
+        : cached.existsSync()
+        ? cached.path
+        : null;
     _rememberPath(url, path);
     return path;
+  }
+
+  String? pathForDisplay(String url, {bool fetch = false}) {
+    final known = _paths[url];
+    if (known != null &&
+        DateTime.now().difference(known.$2) < const Duration(seconds: 30)) {
+      return known.$1;
+    }
+    if (_lookups.add(url)) {
+      scheduleMicrotask(() async {
+        try {
+          if (fetch && !offline) {
+            await cache(url, forDisplay: true);
+          } else {
+            final file = _file(url);
+            final cached = url.startsWith('embedded:')
+                ? null
+                : _browserFile(url);
+            final path = await file.exists()
+                ? file.path
+                : cached != null && await cached.exists()
+                ? cached.path
+                : null;
+            _rememberPath(url, path);
+            if (path != known?.$1) notifyListeners();
+          }
+        } on FileSystemException {
+          _rememberPath(url, null);
+        } finally {
+          _lookups.remove(url);
+        }
+      });
+    }
+    return known?.$1;
   }
 
   void _rememberPath(String key, String? path) {
@@ -51,7 +100,9 @@ class ArtworkCache extends ChangeNotifier {
   static String _archiveKey(Track track) => 'embedded:${track.id}';
 
   String? archivePathFor(Track track, {bool verify = true}) =>
-      track.origin == TrackOrigin.archive ? pathFor(_archiveKey(track), verify: verify) : null;
+      track.origin == TrackOrigin.archive
+      ? pathFor(_archiveKey(track), verify: verify)
+      : null;
 
   final _withoutEmbeddedArt = <String>{};
 
@@ -70,9 +121,11 @@ class ArtworkCache extends ChangeNotifier {
     }
     return _pending.putIfAbsent(
       key,
-      () => _embedded.run(() => _saveArchiveCover(track, key, localPath, headers)).whenComplete(() {
-        _pending.remove(key);
-      }),
+      () => _embedded
+          .run(() => _saveArchiveCover(track, key, localPath, headers))
+          .whenComplete(() {
+            _pending.remove(key);
+          }),
     );
   }
 
@@ -161,24 +214,88 @@ class ArtworkCache extends ChangeNotifier {
   }
 
   void _markWithoutEmbeddedArt(String key) {
-    if (_withoutEmbeddedArt.length >= 512) _withoutEmbeddedArt.remove(_withoutEmbeddedArt.first);
+    if (_withoutEmbeddedArt.length >= 512) {
+      _withoutEmbeddedArt.remove(_withoutEmbeddedArt.first);
+    }
     _withoutEmbeddedArt.add(key);
   }
 
-  Future<void> cache(String? url) {
-    if (offline || url == null || pathFor(url) != null) return Future.value();
+  Future<void> cache(String? url, {bool forDisplay = false}) {
+    if (offline || url == null) return Future.value();
     final uri = Uri.tryParse(url);
     if (uri == null ||
         !{'https', 'http'}.contains(uri.scheme) ||
         uri.host.isEmpty) {
       return Future.value();
     }
-    return _pending.putIfAbsent(
-      url,
-      () => _covers.run(() => _fetch(uri, url, _file(url))).whenComplete(() {
+    if (!forDisplay) _persist.add(url);
+    return _pending.putIfAbsent(url, () async {
+      final file = _file(url);
+      final cached = _browserFile(url);
+      final oldPath = _paths[url]?.$1;
+      try {
+        if (await file.exists()) {
+          _rememberPath(url, file.path);
+          return;
+        }
+        if (!await cached.exists()) {
+          final destination = _persist.contains(url) ? file : cached;
+          await _covers.run(() => _fetch(uri, destination));
+          if (destination.path == cached.path) _browseWrites++;
+        }
+        var path = await file.exists()
+            ? file.path
+            : await cached.exists()
+            ? cached.path
+            : null;
+        if (path == cached.path && _persist.contains(url)) {
+          await directory.create(recursive: true);
+          final staged = File('${file.path}.promote');
+          await cached.copy(staged.path);
+          await staged.rename(file.path);
+          path = file.path;
+        }
+        _rememberPath(url, path);
+      } on FileSystemException {
+        _rememberPath(url, null);
+      } finally {
+        _persist.remove(url);
         _pending.remove(url);
-      }),
-    );
+        if (_paths[url]?.$1 != oldPath) notifyListeners();
+        if (_browseWrites >= 8 && !_trimming) unawaited(_trimBrowserCache());
+      }
+    });
+  }
+
+  Future<void> _trimBrowserCache() async {
+    _trimming = true;
+    _browseWrites = 0;
+    try {
+      final files = <(File, FileStat)>[];
+      await for (final entity in _browserDirectory.list()) {
+        if (entity is File && !entity.path.endsWith('.part')) {
+          files.add((entity, await entity.stat()));
+        }
+      }
+      var size = files.fold<int>(0, (total, entry) => total + entry.$2.size);
+      const maximumBytes = 128 * 1024 * 1024;
+      if (size <= maximumBytes) return;
+      files.sort((a, b) => a.$2.modified.compareTo(b.$2.modified));
+      for (final (file, stat) in files) {
+        if (size <= maximumBytes) break;
+        try {
+          await file.delete();
+          _paths.removeWhere((_, entry) => entry.$1 == file.path);
+          size -= stat.size;
+        } on FileSystemException {
+          // A simultaneously used image can be removed on a later pass.
+        }
+      }
+    } on FileSystemException {
+      // The cache directory may have been cleared.
+    } finally {
+      _trimming = false;
+    }
   }
 
   Future<void> backfill(Iterable<Track> tracks) async {
@@ -188,7 +305,7 @@ class ArtworkCache extends ChangeNotifier {
     }
   }
 
-  Future<void> _fetch(Uri uri, String key, File file) async {
+  Future<void> _fetch(Uri uri, File file) async {
     if (offline) return;
     final client = http.Client();
     final tmp = File('${file.path}.part');
@@ -213,18 +330,16 @@ class ArtworkCache extends ChangeNotifier {
         bytes.add(chunk);
       }
       if (bytes.isEmpty) return;
-      await directory.create(recursive: true);
+      await file.parent.create(recursive: true);
       await tmp.writeAsBytes(bytes.takeBytes());
       await tmp.rename(file.path);
-      _rememberPath(key, file.path);
-      notifyListeners();
     } catch (_) {
       // A missing cover should never prevent an audio download.
     } finally {
       client.close();
-      if (tmp.existsSync()) {
+      if (await tmp.exists()) {
         try {
-          tmp.deleteSync();
+          await tmp.delete();
         } on FileSystemException {
           // A failed cleanup can be retried on the next download.
         }

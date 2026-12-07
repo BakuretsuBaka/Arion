@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:arion/core/request_cancellation.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
@@ -24,13 +25,16 @@ class _CollectionsSource extends OnlineSource {
   IconData get icon => Icons.album;
 
   final pending = <String, Completer<List<OnlineResult>>>{};
+  final cancellations = <String, RequestCancellation?>{};
 
   @override
   Future<List<OnlineResult>> search(String query) async => const [];
 
   @override
-  Future<List<OnlineResult>> searchAlbums(String query) =>
-      pending.putIfAbsent(query, Completer<List<OnlineResult>>.new).future;
+  Future<List<OnlineResult>> searchAlbums(String query) {
+    cancellations[query] = RequestCancellation.current;
+    return pending.putIfAbsent(query, Completer<List<OnlineResult>>.new).future;
+  }
 
   void answer(String query, String title) {
     pending[query]!.complete([
@@ -85,6 +89,7 @@ void main() {
 
       await tester.enterText(find.byType(EditableText), 'second-query-fixture');
       await tester.pump(const Duration(milliseconds: 500));
+      expect(slow.cancellations['first-query-fixture']?.isCancelled, isTrue);
       slow.answer('first-query-fixture', 'Obsolete album');
       fast.answer('second-query-fixture', 'New album');
       slow.answer('second-query-fixture', 'Slow new album');

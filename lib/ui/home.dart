@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -60,7 +61,9 @@ class _HomePageState extends State<HomePage> {
         () async {
           final link = uri.toString();
           if (await openPlaylistCode(context, link) || !mounted) return;
-          if (!await openMusicLink(context, link) && mounted) toast(context, tr('Arion can’t open this kind of link'));
+          if (!await openMusicLink(context, link) && mounted) {
+            toast(context, tr('Arion can’t open this kind of link'));
+          }
         }();
       });
     }
@@ -81,7 +84,9 @@ class _HomePageState extends State<HomePage> {
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
     final focus = FocusManager.instance.primaryFocus?.context;
-    if (focus != null && (focus.widget is EditableText || focus.findAncestorWidgetOfExactType<EditableText>() != null)) {
+    if (focus != null &&
+        (focus.widget is EditableText ||
+            focus.findAncestorWidgetOfExactType<EditableText>() != null)) {
       return false;
     }
     final player = context.read<PlayerService>();
@@ -140,9 +145,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  List<String> _bar() => context
-      .read<SettingsService>()
-      .barPages(wide: MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint);
+  List<String> _bar() => context.read<SettingsService>().barPages(
+    wide: MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint,
+  );
 
   /// Shows a page: in place when it's in the bar, else on its own screen
   /// (pages left out of the bar live in the ⋯ menu).
@@ -154,27 +159,38 @@ class _HomePageState extends State<HomePage> {
     }
     final label = tr(pageInfo[id]!.$3);
     if (query != null) Navigator.of(context).popUntil((r) => r.isFirst);
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (routeContext) => Scaffold(
-        appBar: AppBar(title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
-        body: query != null && id == 'search' ? SearchTab(initialQuery: query) : _pageBody(id, screenContext: routeContext),
-        bottomNavigationBar: const MiniPlayer(),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (routeContext) => Scaffold(
+          appBar: AppBar(
+            title: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          body: query != null && id == 'search'
+              ? SearchTab(initialQuery: query)
+              : _pageBody(id, screenContext: routeContext),
+          bottomNavigationBar: const MiniPlayer(),
+        ),
       ),
-    ));
+    );
   }
 
   Widget _pageBody(String id, {BuildContext? screenContext}) {
-    final offline = (screenContext ?? context).select<SettingsService, bool>((s) => s.offlineMode);
+    final offline = (screenContext ?? context).select<SettingsService, bool>(
+      (s) => s.offlineMode,
+    );
     if (offline && (id == 'discover' || id == 'radio')) {
       return Center(child: Text(tr('Available when Offline mode is off')));
     }
     return switch (id) {
-        'discover' => const DiscoverTab(),
-        'search' => const SearchTab(),
-        'radio' => const RadioTab(),
-        'library' => LibraryTab(onGoSearch: _goOnline),
-        _ => ForYouTab(onGoOnline: _goOnline),
-      };
+      'discover' => const DiscoverTab(),
+      'search' => const SearchTab(),
+      'radio' => const RadioTab(),
+      'library' => LibraryTab(onGoSearch: _goOnline),
+      _ => ForYouTab(onGoOnline: _goOnline),
+    };
   }
 
   @override
@@ -182,8 +198,12 @@ class _HomePageState extends State<HomePage> {
     final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
-    final bar = context.select<SettingsService, List<String>>((s) => s.barPages(wide: wide));
-    final pageOrder = context.select<SettingsService, List<String>>((s) => s.pageOrder);
+    final bar = context.select<SettingsService, List<String>>(
+      (s) => s.barPages(wide: wide),
+    );
+    final pageOrder = context.select<SettingsService, List<String>>(
+      (s) => s.pageOrder,
+    );
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     // The page you opened stays if it was taken out of the bar; it's then
     // reached from the menu. A start page that's only in the menu opens on
@@ -198,21 +218,32 @@ class _HomePageState extends State<HomePage> {
         });
       }
     }
-    final menuPages = [for (final p in pageOrder) if (!bar.contains(p)) p];
+    final menuPages = [
+      for (final p in pageOrder)
+        if (!bar.contains(p)) p,
+    ];
 
     _visited.add(page);
-    final body = IndexedStack(key: _bodyKey, index: bar.indexOf(page), children: [
-      for (final id in bar)
-        TickerMode(
-          key: ValueKey(id),
-          enabled: id == page,
-          child: _visited.contains(id) ? _pageBody(id) : const SizedBox.shrink(),
-        ),
-    ]);
+    final body = Stack(
+      key: _bodyKey,
+      fit: StackFit.expand,
+      children: [
+        for (final id in bar)
+          if (_visited.contains(id))
+            _TabPanel(
+              key: ValueKey(id),
+              active: id == page,
+              child: TickerMode(enabled: id == page, child: _pageBody(id)),
+            ),
+      ],
+    );
 
     final appBar = AppBar(
       centerTitle: false,
-      title: Text(tr(pageInfo[page]!.$3), style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: Text(
+        tr(pageInfo[page]!.$3),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
       actions: [
         if (page == 'library')
           IconButton(
@@ -221,7 +252,9 @@ class _HomePageState extends State<HomePage> {
             onPressed: () async {
               final user = context.read<UserLibrary>();
               final name = await askName(context);
-              if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
+              if (name != null && name.trim().isNotEmpty) {
+                user.createPlaylist(name);
+              }
             },
           ),
         // Only the Library tab gets a library search; Search covers everything else.
@@ -229,13 +262,21 @@ class _HomePageState extends State<HomePage> {
           IconButton(
             tooltip: tr('Search your library'),
             icon: const Icon(Icons.search_rounded),
-            onPressed: () => showSearch(context: context, delegate: _LibrarySearch()),
+            onPressed: () =>
+                showSearch(context: context, delegate: _LibrarySearch()),
           ),
         PopupMenuButton<String>(
           onSelected: (v) {
-            if (v == 'rescan') lib.scan([...settings.libraryFolders, settings.downloadFolder]);
+            if (v == 'rescan') {
+              lib.scan([...settings.libraryFolders, settings.downloadFolder]);
+            }
             if (v == 'offline') settings.offlineMode = !settings.offlineMode;
-            if (v == 'settings') Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
+            if (v == 'settings') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsPage()),
+              );
+            }
             if (v.startsWith('page:')) _openPage(v.substring(5));
           },
           itemBuilder: (_) => [
@@ -243,14 +284,20 @@ class _HomePageState extends State<HomePage> {
             for (final id in menuPages)
               PopupMenuItem(
                 value: 'page:$id',
-                child: Row(children: [
-                  Icon(pageInfo[id]!.$1, size: 20),
-                  const SizedBox(width: 12),
-                  Text(tr(pageInfo[id]!.$3)),
-                ]),
+                child: Row(
+                  children: [
+                    Icon(pageInfo[id]!.$1, size: 20),
+                    const SizedBox(width: 12),
+                    Text(tr(pageInfo[id]!.$3)),
+                  ],
+                ),
               ),
             if (menuPages.isNotEmpty) const PopupMenuDivider(),
-            CheckedPopupMenuItem(value: 'offline', checked: offline, child: Text(tr('Offline mode'))),
+            CheckedPopupMenuItem(
+              value: 'offline',
+              checked: offline,
+              child: Text(tr('Offline mode')),
+            ),
             PopupMenuItem(value: 'rescan', child: Text(tr('Rescan library'))),
             PopupMenuItem(value: 'settings', child: Text(tr('Settings'))),
           ],
@@ -262,41 +309,54 @@ class _HomePageState extends State<HomePage> {
       // Spotify desktop: the player bar spans the whole window under the sidebar and content.
       return Scaffold(
         bottomNavigationBar: const MiniPlayer(),
-        body: Row(children: [
-          NavigationRail(
-            selectedIndex: bar.indexOf(page),
-            onDestinationSelected: (i) => setState(() => _page = bar[i]),
-            labelType: NavigationRailLabelType.all,
-            leading: const SizedBox(height: 8),
-            destinations: [
-              for (final id in bar)
-                NavigationRailDestination(
-                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: Text(tr(pageInfo[id]!.$3))),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: Scaffold(appBar: appBar, body: body)),
-        ]),
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: bar.indexOf(page),
+              onDestinationSelected: (i) => setState(() => _page = bar[i]),
+              labelType: NavigationRailLabelType.all,
+              leading: const SizedBox(height: 8),
+              destinations: [
+                for (final id in bar)
+                  NavigationRailDestination(
+                    icon: Icon(pageInfo[id]!.$1),
+                    selectedIcon: Icon(pageInfo[id]!.$2),
+                    label: Text(tr(pageInfo[id]!.$3)),
+                  ),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Scaffold(appBar: appBar, body: body),
+            ),
+          ],
+        ),
       );
     }
 
     return Scaffold(
       appBar: appBar,
       body: body,
-      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        const MiniPlayer(aboveNavBar: true),
-        // NavigationBar needs two or more destinations.
-        if (bar.length > 1)
-          NavigationBar(
-            selectedIndex: bar.indexOf(page),
-            onDestinationSelected: (i) => setState(() => _page = bar[i]),
-            destinations: [
-              for (final id in bar)
-                NavigationDestination(
-                    icon: Icon(pageInfo[id]!.$1), selectedIcon: Icon(pageInfo[id]!.$2), label: tr(pageInfo[id]!.$3)),
-            ],
-          ),
-      ]),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const MiniPlayer(aboveNavBar: true),
+          // NavigationBar needs two or more destinations.
+          if (bar.length > 1)
+            NavigationBar(
+              selectedIndex: bar.indexOf(page),
+              onDestinationSelected: (i) => setState(() => _page = bar[i]),
+              destinations: [
+                for (final id in bar)
+                  NavigationDestination(
+                    icon: Icon(pageInfo[id]!.$1),
+                    selectedIcon: Icon(pageInfo[id]!.$2),
+                    label: tr(pageInfo[id]!.$3),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -306,11 +366,18 @@ class _LibrarySearch extends SearchDelegate<void> {
   String get searchFieldLabel => 'Search your library';
 
   @override
-  List<Widget> buildActions(BuildContext context) => [IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => query = '')];
+  List<Widget> buildActions(BuildContext context) => [
+    IconButton(
+      icon: const Icon(Icons.close_rounded),
+      onPressed: () => query = '',
+    ),
+  ];
 
   @override
-  Widget buildLeading(BuildContext context) =>
-      IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: () => close(context, null));
+  Widget buildLeading(BuildContext context) => IconButton(
+    icon: const Icon(Icons.arrow_back_rounded),
+    onPressed: () => close(context, null),
+  );
 
   @override
   Widget buildResults(BuildContext context) => buildSuggestions(context);
@@ -321,7 +388,57 @@ class _LibrarySearch extends SearchDelegate<void> {
     final player = context.read<PlayerService>();
     return ListView.builder(
       itemCount: results.length,
-      itemBuilder: (context, i) => TrackTile(track: results[i], onTap: () => player.playQueue(results, start: i)),
+      itemBuilder: (context, i) => TrackTile(
+        track: results[i],
+        onTap: () => player.playQueue(results, start: i),
+      ),
     );
+  }
+}
+
+/// Retains tab state while keeping inactive tabs out of layout and painting.
+class _TabPanel extends SingleChildRenderObjectWidget {
+  const _TabPanel({super.key, required this.active, required super.child});
+  final bool active;
+
+  @override
+  _RenderTabPanel createRenderObject(BuildContext context) =>
+      _RenderTabPanel(active);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTabPanel renderObject) {
+    renderObject.active = active;
+  }
+}
+
+class _RenderTabPanel extends RenderProxyBox {
+  _RenderTabPanel(this._active);
+  bool _active;
+
+  set active(bool value) {
+    if (_active == value) return;
+    _active = value;
+    markNeedsLayout();
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    if (_active) child?.layout(BoxConstraints.tight(size));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_active) super.paint(context, offset);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      _active && super.hitTest(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_active) super.visitChildrenForSemantics(visitor);
   }
 }

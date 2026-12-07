@@ -73,8 +73,9 @@ class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
   PlaylistTrackView _view = const PlaylistTrackView();
 
-  String _title(List<Track> tracks) =>
-      widget.useLoadedAlbumTitle ? tracks.firstOrNull?.album ?? widget.title : widget.title;
+  String _title(List<Track> tracks) => widget.useLoadedAlbumTitle
+      ? tracks.firstOrNull?.album ?? widget.title
+      : widget.title;
 
   /// For Recently played: Liked Songs, an album or an online playlist.
   PlayContext? _playContext(List<Track> tracks) {
@@ -94,15 +95,27 @@ class _CollectionPageState extends State<CollectionPage> {
   /// What the heart saves on this page: an online playlist (as one of your
   /// playlists) or an album. Null elsewhere (Liked Songs, artists, mixes).
   String? _saveKey(List<Track> list) =>
-      widget.playlistKey ?? (widget.isAlbum && list.isNotEmpty ? UserLibrary.albumSaveKey(list.first) : null);
+      widget.playlistKey ??
+      (widget.isAlbum && list.isNotEmpty
+          ? UserLibrary.albumSaveKey(list.first)
+          : null);
 
-  Playlist? _saved(UserLibrary user, String key) =>
-      widget.playlistKey != null ? user.savedPlaylist(key) : user.savedAlbum(key);
+  Playlist? _saved(UserLibrary user, String key) => widget.playlistKey != null
+      ? user.savedPlaylist(key)
+      : user.savedAlbum(key);
 
   Playlist _save(UserLibrary user, List<Track> tracks) {
-    if (widget.playlistKey == null) return user.saveAlbum(_title(tracks), tracks);
-    final pl = user.createPlaylist(widget.title, tracks: tracks, savedFrom: widget.playlistKey);
-    if (widget.subtitle.isNotEmpty) user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
+    if (widget.playlistKey == null) {
+      return user.saveAlbum(_title(tracks), tracks);
+    }
+    final pl = user.createPlaylist(
+      widget.title,
+      tracks: tracks,
+      savedFrom: widget.playlistKey,
+    );
+    if (widget.subtitle.isNotEmpty) {
+      user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
+    }
     return pl;
   }
 
@@ -113,7 +126,12 @@ class _CollectionPageState extends State<CollectionPage> {
     final saved = _saved(user, key);
     if (saved == null) {
       _save(user, tracks);
-      toast(context, widget.playlistKey != null ? tr('Saved to your playlists') : tr('Saved to your library'));
+      toast(
+        context,
+        widget.playlistKey != null
+            ? tr('Saved to your playlists')
+            : tr('Saved to your library'),
+      );
       return;
     }
     if (widget.playlistKey != null) {
@@ -125,10 +143,20 @@ class _CollectionPageState extends State<CollectionPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(tr('Remove from your library?')),
-          content: Text(tr('Its downloaded songs that aren’t liked or in an offline playlist will be deleted from this device.')),
+          content: Text(
+            tr(
+              'Its downloaded songs that aren’t liked or in an offline playlist will be deleted from this device.',
+            ),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'))),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tr('Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Remove')),
+            ),
           ],
         ),
       );
@@ -148,7 +176,8 @@ class _CollectionPageState extends State<CollectionPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.loader != null && !(context.read<SettingsService?>()?.offlineMode ?? false)) {
+    if (widget.loader != null &&
+        !(context.read<SettingsService?>()?.offlineMode ?? false)) {
       _future = widget.loader!();
     }
   }
@@ -172,35 +201,85 @@ class _CollectionPageState extends State<CollectionPage> {
               builder: (context, snap) {
                 if (snap.hasError) {
                   final fallback = widget.tracks;
-                  if (fallback != null && fallback.isNotEmpty) return _body(context, fallback, partial: true);
-                  return Center(child: Text(tr('Could not load: {0}', [snap.error])));
+                  if (fallback != null && fallback.isNotEmpty) {
+                    return _body(context, fallback, partial: true);
+                  }
+                  return Center(
+                    child: Text(tr('Could not load: {0}', [snap.error])),
+                  );
                 }
-                if (!snap.hasData) return _body(context, widget.tracks ?? const [], loading: true);
+                if (!snap.hasData) {
+                  return _body(
+                    context,
+                    widget.tracks ?? const [],
+                    loading: true,
+                  );
+                }
                 final tracks = snap.data!;
-                return _body(context, tracks.isEmpty ? widget.tracks ?? const [] : tracks, partial: tracks.isEmpty);
+                return _body(
+                  context,
+                  tracks.isEmpty ? widget.tracks ?? const [] : tracks,
+                  partial: tracks.isEmpty,
+                );
               },
             ),
     );
   }
 
-  Widget _body(BuildContext context, List<Track> list, {bool loading = false, bool partial = false}) {
+  Widget _body(
+    BuildContext context,
+    List<Track> list, {
+    bool loading = false,
+    bool partial = false,
+  }) {
     final player = context.read<PlayerService>();
-    final user = context.watch<UserLibrary>();
+    final user = context.read<UserLibrary>();
+    context.select(
+      (UserLibrary library) =>
+          (library.tracksRevision, library.availabilityRevision),
+    );
     final scheme = Theme.of(context).colorScheme;
-    final offline = context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false);
+    final offline = context.select<SettingsService?, bool>(
+      (s) => s?.offlineMode ?? false,
+    );
     final sourceTracks = list.where((t) => t.isPlayable).toList();
-    final visible = _view.apply(list, onDevice: (track) => user.playableFile(track) != null);
-    final playable = visible.where(player.canPlay).toList();
+    final visible = _view.apply(
+      list,
+      onDevice: (track) => user.playableFileForDisplay(track) != null,
+    );
+    final playable = offline
+        ? visible
+              .where((track) => user.playableFileForDisplay(track) != null)
+              .toList()
+        : visible.where((track) => track.isPlayable).toList();
     final title = _title(list);
     final albumTrack = widget.useLoadedAlbumTitle ? list.firstOrNull : null;
-    final downloadable = sourceTracks.where((t) => t.isDownloadable && user.downloadedPath(t) == null).toList();
-    final allSaved = sourceTracks.isNotEmpty && sourceTracks.every(user.isLiked);
+    final downloadable = offline || widget.isLikedSongs
+        ? const <Track>[]
+        : sourceTracks
+              .where(
+                (track) =>
+                    track.isDownloadable &&
+                    user.downloadedPathForDisplay(track) == null,
+              )
+              .toList();
+    final allSaved =
+        sourceTracks.isNotEmpty && sourceTracks.every(user.isLiked);
     final fullAlbumRef = !offline && widget.isAlbum && _future == null
-        ? list.where((t) => fullAlbumLoader(context.read<List<OnlineSource>>(), t) != null).firstOrNull
+        ? list
+              .where(
+                (t) =>
+                    fullAlbumLoader(context.read<List<OnlineSource>>(), t) !=
+                    null,
+              )
+              .firstOrNull
         : null;
     final saveKey = _saveKey(list);
     final saved = saveKey == null ? null : _saved(user, saveKey);
-    final totalDuration = list.fold<Duration>(Duration.zero, (a, t) => a + (t.duration ?? Duration.zero));
+    final totalDuration = list.fold<Duration>(
+      Duration.zero,
+      (a, t) => a + (t.duration ?? Duration.zero),
+    );
 
     return CustomScrollView(
       slivers: [
@@ -216,24 +295,47 @@ class _CollectionPageState extends State<CollectionPage> {
                     ? Container(
                         width: 180,
                         height: 180,
-                        decoration: BoxDecoration(gradient: widget.gradient, borderRadius: BorderRadius.circular(20)),
+                        decoration: BoxDecoration(
+                          gradient: widget.gradient,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
                         child: Icon(widget.icon, size: 72, color: Colors.white),
                       )
                     : widget.artistName != null
-                        ? ArtistArtwork(name: widget.artistName!, file: widget.artPath, bytes: widget.artBytes, url: widget.artUrl, size: 180)
-                        : Artwork(track: albumTrack, file: albumTrack?.artPath ?? widget.artPath, bytes: albumTrack?.artBytes ?? widget.artBytes, url: albumTrack?.artUrl ?? widget.artUrl, size: 180, radius: 20, icon: widget.icon),
+                    ? ArtistArtwork(
+                        name: widget.artistName!,
+                        file: widget.artPath,
+                        bytes: widget.artBytes,
+                        url: widget.artUrl,
+                        size: 180,
+                      )
+                    : Artwork(
+                        track: albumTrack,
+                        file: albumTrack?.artPath ?? widget.artPath,
+                        bytes: albumTrack?.artBytes ?? widget.artBytes,
+                        url: albumTrack?.artUrl ?? widget.artUrl,
+                        size: 180,
+                        radius: 20,
+                        icon: widget.icon,
+                      ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title,
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 4),
                       Text(
-                        [widget.subtitle, if (!loading) songCount(list.length), if (totalDuration > Duration.zero) formatDuration(totalDuration)]
-                            .where((s) => s.isNotEmpty)
-                            .join(' • '),
+                        [
+                          widget.subtitle,
+                          if (!loading) songCount(list.length),
+                          if (totalDuration > Duration.zero)
+                            formatDuration(totalDuration),
+                        ].where((s) => s.isNotEmpty).join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ],
@@ -244,111 +346,186 @@ class _CollectionPageState extends State<CollectionPage> {
           ),
         ),
         if (partial)
-          SliverToBoxAdapter(child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(tr('Couldn’t load the full album')),
-          )),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(tr('Couldn’t load the full album')),
+            ),
+          ),
         // Spotify's action row: actions on the left, shuffle + big round play on the right.
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
-            child: Row(children: [
-              Expanded(
-                child: Wrap(spacing: 0, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (saveKey != null && sourceTracks.isNotEmpty)
-                    IconButton(
-                      tooltip: saved != null
-                          ? (widget.playlistKey != null ? tr('Remove from your playlists') : tr('Remove from your library'))
-                          : (widget.playlistKey != null ? tr('Save to your playlists') : tr('Save to your library')),
-                      icon: Icon(saved != null ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          color: saved != null ? scheme.primary : null),
-                      onPressed: () => _toggleSaved(saveKey, sourceTracks),
-                    )
-                  else if (sourceTracks.isNotEmpty && !widget.isLikedSongs)
-                    IconButton(
-                      tooltip: allSaved ? tr('Saved to your library') : tr('Save all to your library'),
-                      icon: Icon(allSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                          color: allSaved ? scheme.primary : null),
-                      onPressed: () {
-                        if (allSaved) {
-                          user.unlikeAll(sourceTracks);
-                          toast(context, tr('Removed from your library'));
-                        } else {
-                          user.likeAll(sourceTracks);
-                          toast(context, tr('Saved {0} songs to your library', [sourceTracks.length]));
-                        }
-                      },
-                    ),
-                  if (playable.isNotEmpty)
-                    IconButton(
-                      tooltip: tr('Add to queue'),
-                      icon: const Icon(Icons.queue_music_rounded),
-                      onPressed: () {
-                        player.addAllToQueue(playable);
-                        toast(context, tr('Added {0} to the queue', [songCount(playable.length)]));
-                      },
-                    ),
-                  if (sourceTracks.isNotEmpty)
-                    IconButton(
-                      tooltip: tr('Add all to playlist'),
-                      icon: const Icon(Icons.playlist_add_rounded),
-                      onPressed: () => showAddToPlaylist(context, sourceTracks),
-                    ),
-                  if (!offline && saveKey != null && sourceTracks.any((t) => t.isDownloadable))
-                    Builder(builder: (context) {
-                      final (done, total) = saved == null ? (0, 0) : user.offlineProgress(saved);
-                      return DownloadButton(
-                        on: saved != null && user.isOffline(saved),
-                        done: done,
-                        total: total,
-                        onPressed: () => _toggleDownload(saveKey, sourceTracks),
-                      );
-                    })
-                  else if (!offline && widget.isLikedSongs && sourceTracks.any((t) => t.isDownloadable))
-                    Builder(builder: (context) {
-                      final on = context.select((SettingsService s) => s.downloadLiked);
-                      final all = sourceTracks.where((t) => t.isDownloadable).toList();
-                      return DownloadButton(
-                        on: on,
-                        done: all.where((t) => user.downloadedPath(t) != null).length,
-                        total: all.length,
-                        offTooltip: tr('Download Liked Songs'),
-                        onPressed: () => setLikedDownloads(context, !on),
-                      );
-                    })
-                  else if (!offline && downloadable.isNotEmpty)
-                    IconButton(
-                      tooltip: tr('Download all'),
-                      icon: const Icon(Icons.download_rounded),
-                      onPressed: () {
-                        final folder = context.read<SettingsService>().downloadFolder;
-                        final dl = context.read<DownloadService>();
-                        user.likeAll(downloadable);
-                        for (final t in downloadable) {
-                          dl.download(t, folder);
-                        }
-                        toast(context, tr('Downloading {0} songs to Liked Songs', [downloadable.length]));
-                      },
-                    ),
-                  if (widget.pageUrl != null)
-                    IconButton(
-                      tooltip: isPhone ? tr('Share') : tr('Copy link'),
-                      icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
-                      onPressed: () => shareText(context, widget.pageUrl!,
-                          copied: widget.isAlbum ? tr('Album link copied') : tr('Link copied')),
-                    ),
-                  if (fullAlbumRef != null)
-                    TextButton.icon(
-                      onPressed: () => _loadFullAlbum(fullAlbumRef),
-                      icon: const Icon(Icons.library_add_rounded),
-                      label: Text(tr('Show full album')),
-                    ),
-                ]),
-              ),
-              PlayRow(
-                onPlay: playable.isEmpty ? null : () => player.playQueue(playable, from: title, context: _playContext(playable)),
-              ),
-            ]),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 0,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (saveKey != null && sourceTracks.isNotEmpty)
+                        IconButton(
+                          tooltip: saved != null
+                              ? (widget.playlistKey != null
+                                    ? tr('Remove from your playlists')
+                                    : tr('Remove from your library'))
+                              : (widget.playlistKey != null
+                                    ? tr('Save to your playlists')
+                                    : tr('Save to your library')),
+                          icon: Icon(
+                            saved != null
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: saved != null ? scheme.primary : null,
+                          ),
+                          onPressed: () => _toggleSaved(saveKey, sourceTracks),
+                        )
+                      else if (sourceTracks.isNotEmpty && !widget.isLikedSongs)
+                        IconButton(
+                          tooltip: allSaved
+                              ? tr('Saved to your library')
+                              : tr('Save all to your library'),
+                          icon: Icon(
+                            allSaved
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: allSaved ? scheme.primary : null,
+                          ),
+                          onPressed: () {
+                            if (allSaved) {
+                              user.unlikeAll(sourceTracks);
+                              toast(context, tr('Removed from your library'));
+                            } else {
+                              user.likeAll(sourceTracks);
+                              toast(
+                                context,
+                                tr('Saved {0} songs to your library', [
+                                  sourceTracks.length,
+                                ]),
+                              );
+                            }
+                          },
+                        ),
+                      if (playable.isNotEmpty)
+                        IconButton(
+                          tooltip: tr('Add to queue'),
+                          icon: const Icon(Icons.queue_music_rounded),
+                          onPressed: () {
+                            player.addAllToQueue(playable);
+                            toast(
+                              context,
+                              tr('Added {0} to the queue', [
+                                songCount(playable.length),
+                              ]),
+                            );
+                          },
+                        ),
+                      if (sourceTracks.isNotEmpty)
+                        IconButton(
+                          tooltip: tr('Add all to playlist'),
+                          icon: const Icon(Icons.playlist_add_rounded),
+                          onPressed: () =>
+                              showAddToPlaylist(context, sourceTracks),
+                        ),
+                      if (!offline &&
+                          saveKey != null &&
+                          sourceTracks.any((t) => t.isDownloadable))
+                        Builder(
+                          builder: (context) {
+                            final (done, total) = saved == null
+                                ? (0, 0)
+                                : user.offlineProgress(saved, forDisplay: true);
+                            return DownloadButton(
+                              on: saved != null && user.isOffline(saved),
+                              done: done,
+                              total: total,
+                              onPressed: () =>
+                                  _toggleDownload(saveKey, sourceTracks),
+                            );
+                          },
+                        )
+                      else if (!offline &&
+                          widget.isLikedSongs &&
+                          sourceTracks.any((t) => t.isDownloadable))
+                        Builder(
+                          builder: (context) {
+                            final on = context.select(
+                              (SettingsService s) => s.downloadLiked,
+                            );
+                            final all = sourceTracks
+                                .where((t) => t.isDownloadable)
+                                .toList();
+                            return DownloadButton(
+                              on: on,
+                              done: all
+                                  .where(
+                                    (t) =>
+                                        user.downloadedPathForDisplay(t) !=
+                                        null,
+                                  )
+                                  .length,
+                              total: all.length,
+                              offTooltip: tr('Download Liked Songs'),
+                              onPressed: () => setLikedDownloads(context, !on),
+                            );
+                          },
+                        )
+                      else if (!offline && downloadable.isNotEmpty)
+                        IconButton(
+                          tooltip: tr('Download all'),
+                          icon: const Icon(Icons.download_rounded),
+                          onPressed: () {
+                            final folder = context
+                                .read<SettingsService>()
+                                .downloadFolder;
+                            final dl = context.read<DownloadService>();
+                            user.likeAll(downloadable);
+                            for (final t in downloadable) {
+                              dl.download(t, folder);
+                            }
+                            toast(
+                              context,
+                              tr('Downloading {0} songs to Liked Songs', [
+                                downloadable.length,
+                              ]),
+                            );
+                          },
+                        ),
+                      if (widget.pageUrl != null)
+                        IconButton(
+                          tooltip: isPhone ? tr('Share') : tr('Copy link'),
+                          icon: Icon(
+                            isPhone ? Icons.share_rounded : Icons.link_rounded,
+                          ),
+                          onPressed: () => shareText(
+                            context,
+                            widget.pageUrl!,
+                            copied: widget.isAlbum
+                                ? tr('Album link copied')
+                                : tr('Link copied'),
+                          ),
+                        ),
+                      if (fullAlbumRef != null)
+                        TextButton.icon(
+                          onPressed: () => _loadFullAlbum(fullAlbumRef),
+                          icon: const Icon(Icons.library_add_rounded),
+                          label: Text(tr('Show full album')),
+                        ),
+                    ],
+                  ),
+                ),
+                PlayRow(
+                  onPlay: playable.isEmpty
+                      ? null
+                      : () => player.playQueue(
+                          playable,
+                          from: title,
+                          context: _playContext(playable),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
         if (widget.isLikedSongs && (list.isNotEmpty || _view.filtered))
@@ -362,7 +539,11 @@ class _CollectionPageState extends State<CollectionPage> {
         if (visible.isEmpty && !loading)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: Text(tr(_view.filtered ? 'No matching songs' : 'Nothing here yet'))),
+            child: Center(
+              child: Text(
+                tr(_view.filtered ? 'No matching songs' : 'Nothing here yet'),
+              ),
+            ),
           ),
         SliverList.builder(
           itemCount: visible.length,
@@ -371,9 +552,14 @@ class _CollectionPageState extends State<CollectionPage> {
             return TrackTile(
               track: track,
               showAlbum: !widget.isAlbum,
-              onTap: !player.canPlay(track) ? null : () => player.playQueue(
-                playable, start: playable.indexOf(track), from: title, context: _playContext(playable),
-              ),
+              onTap: !offline && !track.isPlayable
+                  ? null
+                  : () => player.playQueue(
+                      visible,
+                      start: i,
+                      from: title,
+                      context: _playContext(playable),
+                    ),
             );
           },
         ),
@@ -381,12 +567,19 @@ class _CollectionPageState extends State<CollectionPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(32),
-              child: Column(children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 12),
-                // Some sources (the KHInsider mirror) fetch an album on demand the first time.
-                Text(tr('Loading songs…'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              ]),
+              child: Column(
+                children: [
+                  const CircularProgressIndicator(),
+                  const SizedBox(height: 12),
+                  // Some sources (the KHInsider mirror) fetch an album on demand the first time.
+                  Text(
+                    tr('Loading songs…'),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),

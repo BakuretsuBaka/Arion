@@ -32,8 +32,14 @@ class MusifySource extends OnlineSource {
 
   /// Collects the session cookies a browser gets when it opens a page.
   Future<void> _session(String referer) async {
-    if (_cookies != null && DateTime.now().difference(_cookiesAt) < const Duration(minutes: 20)) return;
-    final res = await httpClient.get(Uri.parse(referer), headers: {'User-Agent': userAgent});
+    if (_cookies != null &&
+        DateTime.now().difference(_cookiesAt) < const Duration(minutes: 20)) {
+      return;
+    }
+    final res = await httpClient.get(
+      Uri.parse(referer),
+      headers: {'User-Agent': userAgent},
+    );
     final raw = res.headers['set-cookie'];
     if (raw != null) {
       // Multiple cookies arrive comma-joined; keep only the name=value parts.
@@ -48,11 +54,11 @@ class MusifySource extends OnlineSource {
 
   /// Headers the media server expects (same session as the page that asked).
   Map<String, String> _mediaHeaders(String referer) => {
-        'User-Agent': userAgent,
-        'Referer': referer,
-        'Origin': base,
-        if (_cookies != null && _cookies!.isNotEmpty) 'Cookie': _cookies!,
-      };
+    'User-Agent': userAgent,
+    'Referer': referer,
+    'Origin': base,
+    if (_cookies != null && _cookies!.isNotEmpty) 'Cookie': _cookies!,
+  };
 
   /// Resolves a `musify:<id>` track to a playable MP3 URL with its headers.
   Future<ResolvedStream> stream(Track t) async {
@@ -60,13 +66,16 @@ class MusifySource extends OnlineSource {
     final referer = t.pageUrl ?? '$base/track/$songId';
     for (var attempt = 0; attempt < 2; attempt++) {
       await _session(referer);
-      final res = await httpClient.get(Uri.parse('$base/api/track/$songId/stream-url'), headers: {
-        'User-Agent': userAgent,
-        'Accept': 'application/json',
-        'Referer': referer,
-        'X-Requested-With': 'XMLHttpRequest',
-        if (_cookies != null && _cookies!.isNotEmpty) 'Cookie': _cookies!,
-      });
+      final res = await httpClient.get(
+        Uri.parse('$base/api/track/$songId/stream-url'),
+        headers: {
+          'User-Agent': userAgent,
+          'Accept': 'application/json',
+          'Referer': referer,
+          'X-Requested-With': 'XMLHttpRequest',
+          if (_cookies != null && _cookies!.isNotEmpty) 'Cookie': _cookies!,
+        },
+      );
       if (res.statusCode == 200) {
         final url = parseStreamUrl(res.body);
         if (url != null) return ResolvedStream(url, _mediaHeaders(referer));
@@ -74,7 +83,9 @@ class MusifySource extends OnlineSource {
       lastStatus = res.statusCode;
       _cookies = null; // session may have expired: refresh once and retry
     }
-    throw Exception('Musify did not return a stream for “${t.title}” (HTTP $lastStatus)');
+    throw Exception(
+      'Musify did not return a stream for “${t.title}” (HTTP $lastStatus)',
+    );
   }
 
   static String? parseStreamUrl(String body) {
@@ -86,34 +97,56 @@ class MusifySource extends OnlineSource {
   }
 
   /// The songs listed on a Musify page (search results, artist or release page).
-  static List<Track> parseTracks(dom.Document doc, {bool firstListOnly = false}) {
+  static List<Track> parseTracks(
+    dom.Document doc, {
+    bool firstListOnly = false,
+  }) {
     final tracks = <Track>[];
     final seen = <String>{};
     final rows = doc.querySelectorAll('.playlist__item[data-song-id]');
     // An album page also lists other songs further down; keep the album's own list.
-    final list = firstListOnly && rows.isNotEmpty ? rows.where((r) => r.parent == rows.first.parent) : rows;
+    final list = firstListOnly && rows.isNotEmpty
+        ? rows.where((r) => r.parent == rows.first.parent)
+        : rows;
     for (final row in list) {
       final id = row.attributes['data-song-id']!;
       if (!seen.add(id)) continue;
-      final title = (row.attributes['data-name'] ?? row.querySelector('.tracklist__title a')?.text ?? '').trim();
-      final artist = (row.attributes['data-artist'] ?? row.querySelector('.tracklist__artist a')?.text ?? '').trim();
+      final title =
+          (row.attributes['data-name'] ??
+                  row.querySelector('.tracklist__title a')?.text ??
+                  '')
+              .trim();
+      final artist =
+          (row.attributes['data-artist'] ??
+                  row.querySelector('.tracklist__artist a')?.text ??
+                  '')
+              .trim();
       final href = row.querySelector('.tracklist__title a')?.attributes['href'];
-      final art = _art(row.querySelector('[data-art]')?.attributes['data-art'] ?? row.querySelector('img')?.attributes['src']);
-      final duration = _parse(row.querySelector('[data-duration]')?.attributes['data-duration']);
-      final page = href == null ? '$base/track/$id' : (href.startsWith('http') ? href : '$base$href');
-      tracks.add(Track(
-        id: 'musify:$id',
-        title: title.isEmpty ? 'Unknown' : title,
-        artist: artist.isEmpty ? 'Unknown artist' : artist,
-        // Search rows carry no album name; file each song as its own single.
-        album: title.isEmpty ? 'Unknown album' : title,
-        origin: TrackOrigin.musify,
-        artUrl: art,
-        duration: duration,
-        uri: '$scheme$id',
-        pageUrl: page,
-        downloadExtension: 'mp3',
-      ));
+      final art = _art(
+        row.querySelector('[data-art]')?.attributes['data-art'] ??
+            row.querySelector('img')?.attributes['src'],
+      );
+      final duration = _parse(
+        row.querySelector('[data-duration]')?.attributes['data-duration'],
+      );
+      final page = href == null
+          ? '$base/track/$id'
+          : (href.startsWith('http') ? href : '$base$href');
+      tracks.add(
+        Track(
+          id: 'musify:$id',
+          title: title.isEmpty ? 'Unknown' : title,
+          artist: artist.isEmpty ? 'Unknown artist' : artist,
+          // Search rows carry no album name; file each song as its own single.
+          album: title.isEmpty ? 'Unknown album' : title,
+          origin: TrackOrigin.musify,
+          artUrl: art,
+          duration: duration,
+          uri: '$scheme$id',
+          pageUrl: page,
+          downloadExtension: 'mp3',
+        ),
+      );
     }
     return tracks;
   }
@@ -126,22 +159,33 @@ class MusifySource extends OnlineSource {
     final seen = <String>{};
     void add(String? href, String name, String? img) {
       if (href == null || name.isEmpty || !seen.add(href)) return;
-      out.add(OnlineResult(
-        title: name,
-        subtitle: 'Artist',
-        kind: ResultKind.artist,
-        artUrl: _art(img),
-        collectionId: href,
-        pageUrl: _abs(href),
-      ));
+      out.add(
+        OnlineResult(
+          title: name,
+          subtitle: 'Artist',
+          kind: ResultKind.artist,
+          artUrl: _art(img),
+          collectionId: href,
+          pageUrl: _abs(href),
+        ),
+      );
     }
 
     for (final a in doc.querySelectorAll('a[data-entity-type="artist"]')) {
-      add(a.attributes['href'], a.attributes['title'] ?? '', a.querySelector('img')?.attributes['src']);
+      add(
+        a.attributes['href'],
+        a.attributes['title'] ?? '',
+        a.querySelector('img')?.attributes['src'],
+      );
     }
-    for (final a in doc.querySelectorAll('.contacts__item a[href^="/artist/"]')) {
-      add(a.attributes['href'], a.attributes['title'] ?? a.querySelector('strong')?.text.trim() ?? '',
-          a.querySelector('img')?.attributes['src']);
+    for (final a in doc.querySelectorAll(
+      '.contacts__item a[href^="/artist/"]',
+    )) {
+      add(
+        a.attributes['href'],
+        a.attributes['title'] ?? a.querySelector('strong')?.text.trim() ?? '',
+        a.querySelector('img')?.attributes['src'],
+      );
     }
     return out;
   }
@@ -154,32 +198,48 @@ class MusifySource extends OnlineSource {
       final a = r.querySelector('.release-thumbnail__title a');
       final href = a?.attributes['href'];
       if (a == null || href == null || !seen.add(href)) continue;
-      out.add(OnlineResult(
-        title: a.text.trim(),
-        subtitle: r.querySelector('.release-thumbnail__year')?.text.trim() ?? '',
-        kind: ResultKind.collection,
-        collectionType: 'album',
-        artUrl: _art(r.querySelector('img')?.attributes['src']),
-        collectionId: href,
-        pageUrl: _abs(href),
-      ));
+      out.add(
+        OnlineResult(
+          title: a.text.trim(),
+          subtitle:
+              r.querySelector('.release-thumbnail__year')?.text.trim() ?? '',
+          kind: ResultKind.collection,
+          collectionType: 'album',
+          artUrl: _art(r.querySelector('img')?.attributes['src']),
+          collectionId: href,
+          pageUrl: _abs(href),
+        ),
+      );
     }
     return out;
   }
 
   @override
-  Future<List<OnlineResult>> searchArtists(String query) async =>
-      parseArtists(html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}&type=artist'))))
-          .take(12)
-          .toList();
+  Future<List<OnlineResult>> searchArtists(String query) async => parseArtists(
+    html.parse(
+      await getText(
+        Uri.parse(
+          '$base/search?searchText=${Uri.encodeQueryComponent(query)}&type=artist',
+        ),
+      ),
+    ),
+  ).take(12).toList();
 
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
-    final doc = html.parse(await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))));
+    final doc = html.parse(
+      await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))),
+    );
     return ArtistPageData(
       parseTracks(doc).take(20).toList(),
       parseReleases(doc),
-      image: _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']) ?? artist.artUrl,
+      image:
+          _art(
+            doc
+                .querySelector('meta[property="og:image"]')
+                ?.attributes['content'],
+          ) ??
+          artist.artUrl,
     );
   }
 
@@ -187,7 +247,9 @@ class MusifySource extends OnlineSource {
   static ({String href, String title})? releaseOn(dom.Document doc) {
     for (final a in doc.querySelectorAll('a[href^="/release/"]')) {
       final href = a.attributes['href']!.split('#').first;
-      final title = a.text.trim().isNotEmpty ? a.text.trim() : (a.attributes['title'] ?? '').trim();
+      final title = a.text.trim().isNotEmpty
+          ? a.text.trim()
+          : (a.attributes['title'] ?? '').trim();
       if (title.isNotEmpty) return (href: href, title: title);
     }
     return null;
@@ -199,18 +261,31 @@ class MusifySource extends OnlineSource {
     if (page == null) return const [];
     final r = releaseOn(html.parse(await getText(Uri.parse(page))));
     if (r == null) return const [];
-    return expand(OnlineResult(title: r.title, subtitle: '', kind: ResultKind.collection, collectionId: r.href));
+    return expand(
+      OnlineResult(
+        title: r.title,
+        subtitle: '',
+        kind: ResultKind.collection,
+        collectionId: r.href,
+      ),
+    );
   }
 
   /// The songs of a release (album page).
   @override
   Future<List<Track>> expand(OnlineResult result) async {
-    final doc = html.parse(await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!))));
+    final doc = html.parse(
+      await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!))),
+    );
     return parseReleaseTracks(doc, result);
   }
 
   static List<Track> parseReleaseTracks(dom.Document doc, OnlineResult result) {
-    final cover = result.artUrl ?? _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
+    final cover =
+        result.artUrl ??
+        _art(
+          doc.querySelector('meta[property="og:image"]')?.attributes['content'],
+        );
     final heading = doc.querySelector('h1')?.text.trim();
     final title = heading == null || heading.isEmpty ? result.title : heading;
     final tracks = parseTracks(doc, firstListOnly: true);
@@ -237,36 +312,54 @@ class MusifySource extends OnlineSource {
       Isolate.run(() => parseTracks(html.parse(body)));
 
   @override
-  Future<List<OnlineResult>> search(String query) async {
-    final body = await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}'));
+  Future<List<OnlineResult>> search(
+    String query, {
+    bool withArtwork = true,
+  }) async {
+    final body = await getText(
+      Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}'),
+    );
     final out = <OnlineResult>[];
     final tracks = await _parseSearchTracks(body);
     // Musify hides some covers behind a "censored" placeholder; look those up elsewhere.
-    final missing = tracks.where((t) => t.artUrl == null).take(15).toList();
-    final found = await Future.wait(missing.map((t) => _coverFor(t.artist, t.title)));
-    final covers = {for (var i = 0; i < missing.length; i++) missing[i].id: found[i]};
+    final missing = withArtwork
+        ? tracks.where((t) => t.artUrl == null).take(15).toList()
+        : const <Track>[];
+    final found = await Future.wait(
+      missing.map((t) => coverFor(t.artist, t.title)),
+    );
+    final covers = {
+      for (var i = 0; i < missing.length; i++) missing[i].id: found[i],
+    };
     for (var track in tracks) {
       final cover = covers[track.id];
       if (cover != null) track = track.withArt(cover);
       final page = track.pageUrl;
       final duration = track.duration;
       final art = track.artUrl;
-      out.add(OnlineResult(
-        title: track.title,
-        subtitle: track.artist,
-        kind: ResultKind.track,
-        artUrl: art,
-        duration: duration,
-        pageUrl: page,
-        track: track,
-      ));
+      out.add(
+        OnlineResult(
+          title: track.title,
+          subtitle: track.artist,
+          kind: ResultKind.track,
+          artUrl: art,
+          duration: duration,
+          pageUrl: page,
+          track: track,
+        ),
+      );
     }
     return out;
   }
 
   /// Musify's cover URL, or null for its "censored" placeholder / missing art.
   static String? _art(String? raw) {
-    if (raw == null || raw.isEmpty || raw.contains('censored') || raw.contains('/images/')) return null;
+    if (raw == null ||
+        raw.isEmpty ||
+        raw.contains('censored') ||
+        raw.contains('/images/')) {
+      return null;
+    }
     return raw.startsWith('http') ? raw : '$base$raw';
   }
 
@@ -278,7 +371,10 @@ class MusifySource extends OnlineSource {
       .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
       .trim();
 
-  static bool _same(String a, String b) => a.isNotEmpty && b.isNotEmpty && (a == b || a.contains(b) || b.contains(a));
+  static bool _same(String a, String b) =>
+      a.isNotEmpty &&
+      b.isNotEmpty &&
+      (a == b || a.contains(b) || b.contains(a));
 
   /// Musify's covers are only about 250 px, which looks soft on the Now
   /// Playing screen. iTunes has the same cover large; used only when its
@@ -287,16 +383,29 @@ class MusifySource extends OnlineSource {
     final key = '${_plain(artist)}|${_plain(title)}';
     if (_sharp.containsKey(key)) return _sharp[key];
     try {
-      final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '5'});
+      final uri = Uri.https('itunes.apple.com', '/search', {
+        'term': '$artist $title',
+        'entity': 'song',
+        'limit': '5',
+      });
       if (_sharp.length >= 150) _sharp.remove(_sharp.keys.first);
-      final res = await httpClient.bufferedRequest('GET', uri, timeout: const Duration(seconds: 5));
-      final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
-      final firstArtist = _plain(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first);
+      final res = await httpClient.bufferedRequest(
+        'GET',
+        uri,
+        timeout: const Duration(seconds: 5),
+      );
+      final results =
+          (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ??
+          const [];
+      final firstArtist = _plain(
+        artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first,
+      );
       for (final r in results) {
         if (r is! Map) continue;
         final url = r['artworkUrl100'];
         if (url is! String) continue;
-        if (_same(_plain('${r['artistName']}'), firstArtist) && _same(_plain('${r['trackName']}'), _plain(title))) {
+        if (_same(_plain('${r['artistName']}'), firstArtist) &&
+            _same(_plain('${r['trackName']}'), _plain(title))) {
           return _sharp[key] = url.replaceFirst('100x100bb', '1000x1000bb');
         }
       }
@@ -311,23 +420,41 @@ class MusifySource extends OnlineSource {
   static final _pendingCovers = <String, Future<String?>>{};
 
   /// Album art from the public iTunes Search API, cached per song.
-  static Future<String?> _coverFor(String artist, String title) {
+  static Future<String?> coverFor(String artist, String title) {
     final key = '${artist.toLowerCase()}|${title.toLowerCase()}';
     if (_covers.containsKey(key)) return Future.value(_covers[key]);
     return _pendingCovers.putIfAbsent(key, () {
-      return _coverSlots.run(() => _fetchCover(key, artist, title)).whenComplete(() {
-        _pendingCovers.remove(key);
-      });
+      return _coverSlots
+          .run(() => _fetchCover(key, artist, title))
+          .whenComplete(() {
+            _pendingCovers.remove(key);
+          });
     });
   }
 
-  static Future<String?> _fetchCover(String key, String artist, String title) async {
+  static Future<String?> _fetchCover(
+    String key,
+    String artist,
+    String title,
+  ) async {
     if (httpClient.offline) return null;
     try {
-      final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '1'});
-      final res = await httpClient.bufferedRequest('GET', uri, timeout: const Duration(seconds: 4));
-      final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
-      final url = results.isEmpty ? null : results.first['artworkUrl100'] as String?;
+      final uri = Uri.https('itunes.apple.com', '/search', {
+        'term': '$artist $title',
+        'entity': 'song',
+        'limit': '1',
+      });
+      final res = await httpClient.bufferedRequest(
+        'GET',
+        uri,
+        timeout: const Duration(seconds: 4),
+      );
+      final results =
+          (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ??
+          const [];
+      final url = results.isEmpty
+          ? null
+          : results.first['artworkUrl100'] as String?;
       if (_covers.length >= 500) _covers.remove(_covers.keys.first);
       return _covers[key] = url?.replaceFirst('100x100bb', '600x600bb');
     } catch (_) {

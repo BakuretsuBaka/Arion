@@ -8,11 +8,16 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Bridges Dart to yt-dlp (youtubedl-android) on the "arion/ytdlp" channel. */
 class MainActivity : AudioServiceActivity() {
     private val pool = Executors.newFixedThreadPool(4)
+    private val cancellations = Executors.newSingleThreadExecutor()
+    private val searches = ConcurrentHashMap<String, AtomicBoolean>()
+    private val searchProcessId = Regex("99[0-9]{18}")
     private val main = Handler(Looper.getMainLooper())
 
     companion object {
@@ -30,8 +35,31 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/ytdlp").setMethodCallHandler { call, result ->
+            val processId = call.argument<String>("processId")
+            if (processId != null && !searchProcessId.matches(processId)) {
+                result.error("ytdlp", "Invalid search process ID", null)
+                return@setMethodCallHandler
+            }
+            if (call.method == "cancel") {
+                val cancelled = processId?.let { searches[it] }
+                if (processId != null && cancelled?.compareAndSet(false, true) == true) {
+                    cancellations.execute {
+                        // Cancellation may arrive just before the library registers its process.
+                        for (attempt in 0 until 40) {
+                            if (searches[processId] !== cancelled) break
+                            if (runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }.getOrDefault(false)) break
+                            Thread.sleep(25)
+                        }
+                    }
+                }
+                result.success(null)
+                return@setMethodCallHandler
+            }
+            val cancelled = if (call.method == "run" && processId != null) AtomicBoolean(false) else null
+            if (processId != null && cancelled != null) searches[processId] = cancelled
             pool.execute {
                 try {
+                    if (cancelled?.get() == true) throw YoutubeDL.CanceledException()
                     init(this)
                     val ytdl = YoutubeDL.getInstance()
                     val value: Any? = when (call.method) {
@@ -44,7 +72,8 @@ class MainActivity : AudioServiceActivity() {
                             val args = call.argument<List<String>>("args") ?: emptyList()
                             val request = YoutubeDLRequest(emptyList<String>()).addCommands(args)
                             request.addOption("--cache-dir", cacheDir.resolve("yt-dlp").absolutePath)
-                            ytdl.execute(request).out
+                            if (cancelled?.get() == true) throw YoutubeDL.CanceledException()
+                            ytdl.execute(request, processId = processId, redirectErrorStream = false).out
                         }
                         else -> null
                     }
@@ -53,6 +82,8 @@ class MainActivity : AudioServiceActivity() {
                     }
                 } catch (e: Throwable) {
                     main.post { result.error("ytdlp", "${e.javaClass.simpleName}: ${e.message ?: ""}".trim(), null) }
+                } finally {
+                    if (processId != null && cancelled != null) searches.remove(processId, cancelled)
                 }
             }
         }

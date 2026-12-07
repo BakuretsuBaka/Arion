@@ -52,20 +52,23 @@ class PlaylistTrackView {
       for (final pair in tracks.indexed)
         if (matches(pair.$2)) pair,
     ];
-    if (order != PlaylistTrackOrder.original) {
-      String field(Track t) => switch (order) {
-        PlaylistTrackOrder.artist => t.artist,
-        PlaylistTrackOrder.album => t.album,
-        _ => t.title,
-      };
-      hits.sort((a, b) {
-        final comparison = field(
-          a.$2,
-        ).toLowerCase().compareTo(field(b.$2).toLowerCase());
-        return comparison == 0 ? a.$1.compareTo(b.$1) : comparison;
-      });
+    if (order == PlaylistTrackOrder.original) {
+      return [for (final (_, track) in hits) track];
     }
-    return [for (final (_, track) in hits) track];
+    String field(Track t) => switch (order) {
+      PlaylistTrackOrder.artist => t.artist,
+      PlaylistTrackOrder.album => t.album,
+      _ => t.title,
+    };
+    final keyed = [
+      for (final (index, track) in hits)
+        (index, track, field(track).toLowerCase()),
+    ];
+    keyed.sort((a, b) {
+      final comparison = a.$3.compareTo(b.$3);
+      return comparison == 0 ? a.$1.compareTo(b.$1) : comparison;
+    });
+    return [for (final (_, track, _) in keyed) track];
   }
 }
 

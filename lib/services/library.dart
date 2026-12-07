@@ -58,7 +58,8 @@ enum SongSort { title, artist, album, recentlyAdded, duration }
 /// Your library: local files merged with songs you saved from online sources.
 class LibraryService extends ChangeNotifier {
   LibraryService(this.user, {this.artworkDirectory})
-    : _tracksRevision = user.tracksRevision {
+    : _tracksRevision = user.tracksRevision,
+      _availabilityRevision = user.availabilityRevision {
     user.addListener(_userChanged);
   }
 
@@ -73,6 +74,7 @@ class LibraryService extends ChangeNotifier {
   final _sorted = <(SongSort, bool), List<Track>>{};
   List<(Track, String, String, String)>? _searchIndex;
   int _tracksRevision;
+  int _availabilityRevision;
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
   Map<String, _FileStamp> _stamps = {};
@@ -86,8 +88,12 @@ class LibraryService extends ChangeNotifier {
     _invalidate();
   }
 
-  Track resolve(Track track) {
-    final resolved = user.resolve(track);
+  Track resolve(Track track) => _withLocalArtwork(user.resolve(track));
+
+  Track resolveForDisplay(Track track) =>
+      _withLocalArtwork(user.resolveForDisplay(track));
+
+  Track _withLocalArtwork(Track resolved) {
     final local = _localByPath[resolved.path];
     return local == null
         ? resolved
@@ -104,7 +110,11 @@ class LibraryService extends ChangeNotifier {
 
   void _userChanged() {
     final revision = user.tracksRevision;
-    if (_tracksRevision == revision) return;
+    final availability = user.availabilityRevision;
+    if (_tracksRevision == revision && _availabilityRevision == availability) {
+      return;
+    }
+    _availabilityRevision = availability;
     _tracksRevision = revision;
     _invalidate();
   }
@@ -136,10 +146,10 @@ class LibraryService extends ChangeNotifier {
       for (final t in _local)
         if (!downloaded.contains(t.path)) t,
       for (final t in saved)
-        if (!_offlineMode || user.playableFile(t) != null)
-          resolve(t).withAddedAt(user.likedAt(t)),
-      for (final t in user.downloadedTracks)
-        if (!savedIds.contains(t.id)) resolve(t),
+        if (!_offlineMode || user.playableFileForDisplay(t) != null)
+          resolveForDisplay(t).withAddedAt(user.likedAt(t)),
+      for (final t in user.downloadedTracksForDisplay)
+        if (!savedIds.contains(t.id)) resolveForDisplay(t),
     ];
   }();
 
@@ -148,7 +158,7 @@ class LibraryService extends ChangeNotifier {
     final local = _localById[id];
     if (local != null) return local;
     final s = user.stored(id);
-    return s == null ? null : resolve(s);
+    return s == null ? null : resolveForDisplay(s);
   }
 
   List<Track> get liked =>

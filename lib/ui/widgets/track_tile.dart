@@ -38,42 +38,69 @@ class TrackTile extends StatelessWidget {
   /// it's just the song's title (singles).
   static String subtitleFor(Track t, {bool showAlbum = true}) {
     final album = t.album.trim();
-    final useful = showAlbum &&
+    final useful =
+        showAlbum &&
         album.isNotEmpty &&
         album != 'Unknown album' &&
         album.toLowerCase() != t.title.trim().toLowerCase();
-    return [t.artist, if (useful) album, if (!t.isLocal) t.origin.label].join(' • ');
+    return [
+      t.artist,
+      if (useful) album,
+      if (!t.isLocal) t.origin.label,
+    ].join(' • ');
   }
+
+  static (Track, Object) _snapshot(Track track) => (
+    track,
+    (
+      track.title,
+      track.artist,
+      track.album,
+      track.uri,
+      track.path,
+      track.artUrl,
+      track.artPath,
+      track.artBytes,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    final downloaded = context.select<UserLibrary, bool>((user) => user.playableFile(this.track) != null);
     final original = this.track;
     final library = context.read<LibraryService?>();
-    if (library != null) {
-      context.select<LibraryService, Object>((library) {
-        final t = library.resolve(original);
-        return (t.title, t.artist, t.album, t.artBytes, t.artUrl, t.path, t.artPath);
-      });
-    }
-    final track = library?.resolve(original) ?? context.read<UserLibrary>().resolve(original);
+    final (track, _) = library == null
+        ? context.select(
+            (UserLibrary user) => _snapshot(user.resolveForDisplay(original)),
+          )
+        : context.select(
+            (LibraryService library) =>
+                _snapshot(library.resolveForDisplay(original)),
+          );
+    final offline = context.select(
+      (PlayerService player) => player.offlineMode,
+    );
+    final onDevice = !track.isLocal || offline
+        ? context.select(
+            (UserLibrary user) => user.playableFileForDisplay(original) != null,
+          )
+        : false;
     final progress = context.select<DownloadService, double?>((downloads) {
       final job = downloads.jobFor(track);
-      return job != null && !job.done && job.error == null ? job.progress : null;
+      return job != null && !job.done && job.error == null
+          ? job.progress
+          : null;
     });
-    final (isCurrent, isPlaying, unavailable, showProgress) = context.select((PlayerService player) {
+    final (isCurrent, isPlaying) = context.select((PlayerService player) {
       final current = player.current?.id == original.id;
-      return (
-        current,
-        current && player.playing,
-        player.offlineMode && !downloaded,
-        !player.offlineMode && progress != null,
-      );
+      return (current, current && player.playing);
     });
+    final unavailable = offline && !onDevice;
+    final showProgress = !offline && progress != null;
     final scheme = Theme.of(context).colorScheme;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
-      onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
+      onSecondaryTapUp: (d) =>
+          showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 0),
         horizontalTitleGap: 12,
@@ -82,18 +109,28 @@ class TrackTile extends StatelessWidget {
         leading: Stack(
           children: [
             Artwork(
-                track: track,
-                bytes: track.artBytes,
-                url: track.artUrl,
-                size: 48,
-                radius: 4,
-                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                name: track.isRadio ? track.title : null),
+              track: track,
+              resolveLocalArt: false,
+              bytes: track.artBytes,
+              url: track.artUrl,
+              size: 48,
+              radius: 4,
+              icon: track.isRadio
+                  ? Icons.radio_rounded
+                  : Icons.music_note_rounded,
+              name: track.isRadio ? track.title : null,
+            ),
             if (isCurrent)
               Positioned.fill(
                 child: Container(
-                  decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(4)),
-                  child: Icon(isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
+                  decoration: BoxDecoration(
+                    color: Colors.black45,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Icon(
+                    isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded,
+                    color: Colors.white,
+                  ),
                 ),
               ),
           ],
@@ -102,14 +139,22 @@ class TrackTile extends StatelessWidget {
           track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: isCurrent ? scheme.primary : null, fontWeight: FontWeight.w500, fontSize: 15),
+          style: TextStyle(
+            color: isCurrent ? scheme.primary : null,
+            fontWeight: FontWeight.w500,
+            fontSize: 15,
+          ),
         ),
         subtitle: Row(
           children: [
-            if (downloaded && !track.isLocal)
+            if (onDevice && !track.isLocal)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
-                child: Icon(Icons.download_done_rounded, size: 14, color: scheme.primary),
+                child: Icon(
+                  Icons.download_done_rounded,
+                  size: 14,
+                  color: scheme.primary,
+                ),
               ),
             if (showProgress)
               Padding(
@@ -117,12 +162,17 @@ class TrackTile extends StatelessWidget {
                 child: SizedBox(
                   width: 12,
                   height: 12,
-                  child: CircularProgressIndicator(strokeWidth: 2, value: progress == 0 ? null : progress),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: progress == 0 ? null : progress,
+                  ),
                 ),
               ),
             Expanded(
               child: Text(
-                unavailable ? tr('Unavailable offline') : subtitleFor(track, showAlbum: showAlbum),
+                unavailable
+                    ? tr('Unavailable offline')
+                    : subtitleFor(track, showAlbum: showAlbum),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -134,12 +184,14 @@ class TrackTile extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (showLike && track.isPlayable) LikeButton(track: track, size: 20),
+                if (showLike && track.isPlayable)
+                  LikeButton(track: track, size: 20),
                 IconButton(
                   tooltip: tr('More'),
                   iconSize: 20,
                   icon: const Icon(Icons.more_horiz_rounded),
-                  onPressed: () => showTrackActions(context, track, playlist: playlist),
+                  onPressed: () =>
+                      showTrackActions(context, track, playlist: playlist),
                 ),
               ],
             ),
@@ -147,18 +199,26 @@ class TrackTile extends StatelessWidget {
     );
     if (!swipeToQueue || !track.isPlayable) return tile;
     return Dismissible(
-      key: ObjectKey(track),
+      key: ValueKey(track.id),
       direction: DismissDirection.startToEnd,
       dismissThresholds: const {DismissDirection.startToEnd: 0.25},
       background: Container(
         color: scheme.primaryContainer,
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.only(left: 24),
-        child: Row(children: [
-          Icon(Icons.queue_music_rounded, color: scheme.onPrimaryContainer),
-          const SizedBox(width: 12),
-          Text(tr('Add to queue'), style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
-        ]),
+        child: Row(
+          children: [
+            Icon(Icons.queue_music_rounded, color: scheme.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Text(
+              tr('Add to queue'),
+              style: TextStyle(
+                color: scheme.onPrimaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
       confirmDismiss: (_) async {
         context.read<PlayerService>().addToQueue(track);

@@ -23,6 +23,33 @@ class SnapshotWriter {
     await _write(file, contents);
   });
 
+  final _latest = <String, _PendingSnapshot>{};
+
+  /// Coalesces updates waiting behind an in-flight write.
+  Future<void> saveLatestJson(
+    File file,
+    Object snapshot, {
+    bool background = false,
+  }) {
+    final existing = _latest[file.path];
+    if (existing != null) {
+      existing.value = snapshot;
+      existing.background = background;
+      return existing.completion;
+    }
+    final pending = _PendingSnapshot(snapshot, background);
+    _latest[file.path] = pending;
+    pending.completion = _enqueue(() async {
+      if (identical(_latest[file.path], pending)) _latest.remove(file.path);
+      final value = pending.value;
+      final contents = pending.background
+          ? await _encodeInBackground(value)
+          : jsonEncode(value);
+      await _write(file, contents);
+    });
+    return pending.completion;
+  }
+
   Future<void> _write(File file, String contents) async {
     await file.parent.create(recursive: true);
     final temporary = File('${file.path}.tmp');
@@ -30,9 +57,12 @@ class SnapshotWriter {
     await temporary.rename(file.path);
   }
 
-  Future<void> remove(File file) => _enqueue(() async {
-    if (await file.exists()) await file.delete();
-  });
+  Future<void> remove(File file) {
+    _latest.remove(file.path);
+    return _enqueue(() async {
+      if (await file.exists()) await file.delete();
+    });
+  }
 
   Future<void> _enqueue(Future<void> Function() operation) {
     _pending = _pending.then((_) async {
@@ -46,6 +76,13 @@ class SnapshotWriter {
     });
     return _pending;
   }
+}
+
+class _PendingSnapshot {
+  _PendingSnapshot(this.value, this.background);
+  Object value;
+  bool background;
+  late Future<void> completion;
 }
 
 Future<Map<String, dynamic>> readJsonMap(File file) async {

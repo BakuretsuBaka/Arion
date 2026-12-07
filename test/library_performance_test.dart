@@ -1,12 +1,81 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/core/play_context.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test(
+    'history persists independently and restores recent album tracks',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'arion-history-save',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final user = await UserLibrary.load(directory: directory);
+      addTearDown(user.dispose);
+      final track = Track(
+        id: 'song',
+        title: 'Recent song',
+        origin: TrackOrigin.saavn,
+        uri: 'https://example.com/song.m4a',
+      );
+      final recent = PlayContext.collection(
+        title: 'Recent album',
+        subtitle: '',
+        isAlbum: true,
+        tracks: [track],
+      );
+      user.addRecentContext(recent, [track]);
+      final saved = File(p.join(directory.path, 'library-history.json'));
+      for (var i = 0; i < 50 && !await saved.exists(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await saved.exists(), isTrue);
+      expect(
+        await File(p.join(directory.path, 'library.json')).exists(),
+        isFalse,
+      );
+      final reopened = await UserLibrary.load(directory: directory);
+      addTearDown(reopened.dispose);
+      expect(reopened.recent.single.context?.title, recent.title);
+      expect(reopened.stored(track.id)?.uri, track.uri);
+    },
+  );
+
+  test(
+    'file checks update the library display after a file disappears',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'arion-display-files',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final user = await UserLibrary.load(directory: directory);
+      addTearDown(user.dispose);
+      final path = p.join(directory.path, 'removed.wav');
+      final track = Track(
+        id: 'local:$path',
+        title: 'Removed',
+        origin: TrackOrigin.local,
+        path: path,
+        uri: path,
+      );
+      final invalidated = Completer<void>();
+      user.addListener(() => invalidated.complete());
+
+      // The row can use its indexed path while the check is pending.
+      expect(user.playableFileForDisplay(track), path);
+      // Playback still checks the file at the point of use.
+      expect(user.playableFile(track), isNull);
+      await invalidated.future.timeout(const Duration(seconds: 5));
+      expect(user.playableFileForDisplay(track), isNull);
+    },
+  );
+
   test(
     'recent history keeps derived collections until library membership changes',
     () async {

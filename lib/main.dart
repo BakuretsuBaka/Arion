@@ -51,25 +51,42 @@ Future<void> main() async {
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
-  final artwork = ArtworkCache(Directory(p.join(support.path, 'download_covers')))..offline = settings.offlineMode;
+  final artwork = ArtworkCache(
+    Directory(p.join(support.path, 'download_covers')),
+  )..offline = settings.offlineMode;
   httpClient.offline = settings.offlineMode;
   final user = await UserLibrary.load(directory: support);
-  final library = LibraryService(user, artworkDirectory: Directory(p.join(support.path, 'local_covers')))
-    ..offlineMode = settings.offlineMode;
+  final library = LibraryService(
+    user,
+    artworkDirectory: Directory(p.join(support.path, 'local_covers')),
+  )..offlineMode = settings.offlineMode;
   final musify = MusifySource();
   final ytdlp = YtDlp()..offline = settings.offlineMode;
   final khinsider = KhinsiderSource();
   final youtube = YouTubeMusicSource();
-  final artistImages = ArtistImageService(youtube)..offline = settings.offlineMode;
+  final artistImages = ArtistImageService(youtube)
+    ..offline = settings.offlineMode;
   final archiveAccount = ArchiveAccount(prefs, client: httpClient);
-  final resolver = StreamResolver(musify, ytdlp, khinsider, archive: archiveAccount);
-  final downloads = DownloadService(resolver, artwork: artwork, downloadedPath: user.downloadedPath)..offline = settings.offlineMode;
+  final resolver = StreamResolver(
+    musify,
+    ytdlp,
+    khinsider,
+    archive: archiveAccount,
+  );
+  final downloads = DownloadService(
+    resolver,
+    artwork: artwork,
+    downloadedPath: user.downloadedPath,
+  )..offline = settings.offlineMode;
   final updater = UpdateService()..offline = settings.offlineMode;
-  String saavnHost() => settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
+  String saavnHost() =>
+      settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
   final saavn = SaavnSource(quality: settings.saavnQuality, host: saavnHost());
-  settings.addListener(() => saavn
-    ..quality = settings.saavnQuality
-    ..host = saavnHost());
+  settings.addListener(
+    () => saavn
+      ..quality = settings.saavnQuality
+      ..host = saavnHost(),
+  );
   downloads.onDownloaded = user.markDownloaded;
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
@@ -91,13 +108,20 @@ Future<void> main() async {
     rescan = Timer(const Duration(seconds: 3), () {
       final folders = settings.libraryFolders;
       final dl = settings.downloadFolder;
-      library.scan(folders.any((f) => p.equals(f, dl) || p.isWithin(f, dl)) ? folders : [...folders, dl]);
+      library.scan(
+        folders.any((f) => p.equals(f, dl) || p.isWithin(f, dl))
+            ? folders
+            : [...folders, dl],
+      );
     });
   };
 
   final radio = RadioBrowser(client: httpClient);
   final player = PlayerService(user, resolver)
-    ..cachedArtwork = ((track) => artwork.archivePathFor(track) ?? library.resolve(track).artPath ?? (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
+    ..cachedArtwork = ((track) =>
+        artwork.archivePathFor(track) ??
+        library.resolve(track).artPath ??
+        (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
     ..autoSkip = settings.skipUnplayable
     ..onStationStarted = radio.countClick
     ..setOfflineMode(settings.offlineMode);
@@ -122,7 +146,10 @@ Future<void> main() async {
   var resumeWas = settings.resumeSession;
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
-    player.setAudioEffects(normalize: settings.normalizeVolume, eq: settings.eqOn ? settings.eqGains : null);
+    player.setAudioEffects(
+      normalize: settings.normalizeVolume,
+      eq: settings.eqOn ? settings.eqGains : null,
+    );
   }
 
   applyAudio();
@@ -141,7 +168,7 @@ Future<void> main() async {
       library.offlineMode = offline;
       player.setOfflineMode(offline);
       if (!offline) {
-        unawaited(artwork.backfill(user.downloadedTracks.toList()));
+        unawaited(artwork.backfill(user.downloadedTracksForDisplay));
         unawaited(ytdlp.update());
       }
     }
@@ -162,46 +189,60 @@ Future<void> main() async {
     lyricsFor = t.id;
     if (t.origin == TrackOrigin.archive) {
       final original = user.stored(t.id);
-      unawaited(artwork.cacheArchiveCover(
-        original != null && original.path == null ? original : t,
-        localPath: user.playableFile(t),
-        headers: archiveAccount.signedIn ? archiveAccount.headers : null,
-      ));
+      unawaited(
+        artwork.cacheArchiveCover(
+          original != null && original.path == null ? original : t,
+          localPath: user.playableFile(t),
+          headers: archiveAccount.signedIn ? archiveAccount.headers : null,
+        ),
+      );
     }
     if (settings.lyricsEnabled) lyrics.get(t);
   });
 
-  final onlineSources = <OnlineSource>[saavn, youtube, SoundCloudSource(ytdlp), ArchiveSource(), musify, khinsider, LucidaSource()];
+  final onlineSources = <OnlineSource>[
+    saavn,
+    youtube,
+    SoundCloudSource(ytdlp),
+    ArchiveSource(),
+    musify,
+    khinsider,
+    LucidaSource(),
+  ];
   final jam = JamService(player, onlineSources);
   final fileSync = FileSyncService();
 
   await windowReady;
-  runApp(MultiProvider(
-    providers: [
-      ChangeNotifierProvider.value(value: settings),
-      ChangeNotifierProvider.value(value: archiveAccount),
-      ChangeNotifierProvider.value(value: user),
-      ChangeNotifierProvider.value(value: library),
-      Provider<List<OnlineSource>>.value(value: onlineSources),
-      ChangeNotifierProvider.value(value: jam),
-      ChangeNotifierProvider.value(value: fileSync),
-      ChangeNotifierProvider.value(value: downloads),
-      ChangeNotifierProvider.value(value: ytdlp),
-      ChangeNotifierProvider.value(value: artistImages),
-      ChangeNotifierProvider.value(value: artwork),
-      ChangeNotifierProvider.value(value: updater),
-      ChangeNotifierProvider.value(value: player),
-      ChangeNotifierProvider.value(value: lyrics),
-      Provider.value(value: radio),
-    ],
-    child: const ArionApp(),
-  ));
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: archiveAccount),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider.value(value: library),
+        Provider<List<OnlineSource>>.value(value: onlineSources),
+        ChangeNotifierProvider.value(value: jam),
+        ChangeNotifierProvider.value(value: fileSync),
+        ChangeNotifierProvider.value(value: downloads),
+        ChangeNotifierProvider.value(value: ytdlp),
+        ChangeNotifierProvider.value(value: artistImages),
+        ChangeNotifierProvider.value(value: artwork),
+        ChangeNotifierProvider.value(value: updater),
+        ChangeNotifierProvider.value(value: player),
+        ChangeNotifierProvider.value(value: lyrics),
+        Provider.value(value: radio),
+      ],
+      child: const ArionApp(),
+    ),
+  );
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(artistImages.load());
     unawaited(ytdlp.update());
     unawaited(registerWindowsUrlScheme(prefs));
-    unawaited(artwork.backfill(user.downloadedTracks.toList()));
-    unawaited(library.scan([...settings.libraryFolders, settings.downloadFolder]));
+    unawaited(artwork.backfill(user.downloadedTracksForDisplay));
+    unawaited(
+      library.scan([...settings.libraryFolders, settings.downloadFolder]),
+    );
     if (settings.autoUpdate) unawaited(updater.check());
     unawaited(startMediaSession(player));
     unawaited(DesktopWindow.startTray(player));
@@ -226,10 +267,14 @@ class _ArionAppState extends State<ArionApp> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onStateChange: (state) {
-      final visible = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
-      if (_visible != visible) setState(() => _visible = visible);
-    });
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        final visible =
+            state == AppLifecycleState.resumed ||
+            state == AppLifecycleState.inactive;
+        if (_visible != visible) setState(() => _visible = visible);
+      },
+    );
   }
 
   @override
@@ -241,36 +286,59 @@ class _ArionAppState extends State<ArionApp> {
   ThemeData _theme(Color seed, Brightness b, bool pureBlack) {
     // Fidelity keeps the picked accent itself as the main colour; the
     // default (tonal spot) turns every pick into a soft pastel.
-    var scheme = ColorScheme.fromSeed(seedColor: seed, brightness: b, dynamicSchemeVariant: DynamicSchemeVariant.fidelity);
+    var scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: b,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+    );
     // Material still lightens the main colour in dark mode (a pure red
     // becomes pink), so use the exact pick, like Spotify's green — unless it
     // would barely show against the background.
     final lum = seed.computeLuminance();
     final visible = b == Brightness.dark ? lum > 0.04 : lum < 0.6;
     if (visible) {
-      scheme = scheme.copyWith(primary: seed, onPrimary: lum > 0.3 ? Colors.black : Colors.white);
+      scheme = scheme.copyWith(
+        primary: seed,
+        onPrimary: lum > 0.3 ? Colors.black : Colors.white,
+      );
     }
     // Like Spotify, everything else is neutral grey: no accent tint in the
     // backgrounds, secondary text or tonal buttons.
     final dark = b == Brightness.dark;
     scheme = scheme.copyWith(
-      surface: dark ? (pureBlack ? Colors.black : const Color(0xFF121212)) : Colors.white,
+      surface: dark
+          ? (pureBlack ? Colors.black : const Color(0xFF121212))
+          : Colors.white,
       onSurface: dark ? Colors.white : const Color(0xFF121212),
-      onSurfaceVariant: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
+      onSurfaceVariant: dark
+          ? const Color(0xFFB3B3B3)
+          : const Color(0xFF6A6A6A),
       surfaceContainerLowest: dark ? Colors.black : Colors.white,
-      surfaceContainerLow: dark ? (pureBlack ? const Color(0xFF0A0A0A) : const Color(0xFF181818)) : const Color(0xFFF7F7F7),
-      surfaceContainer: dark ? (pureBlack ? const Color(0xFF0E0E0E) : const Color(0xFF181818)) : const Color(0xFFF2F2F2),
-      surfaceContainerHigh: dark ? const Color(0xFF242424) : const Color(0xFFEAEAEA),
-      surfaceContainerHighest: dark ? const Color(0xFF2E2E2E) : const Color(0xFFDEDEDE),
+      surfaceContainerLow: dark
+          ? (pureBlack ? const Color(0xFF0A0A0A) : const Color(0xFF181818))
+          : const Color(0xFFF7F7F7),
+      surfaceContainer: dark
+          ? (pureBlack ? const Color(0xFF0E0E0E) : const Color(0xFF181818))
+          : const Color(0xFFF2F2F2),
+      surfaceContainerHigh: dark
+          ? const Color(0xFF242424)
+          : const Color(0xFFEAEAEA),
+      surfaceContainerHighest: dark
+          ? const Color(0xFF2E2E2E)
+          : const Color(0xFFDEDEDE),
       surfaceTint: Colors.transparent,
       outline: dark ? const Color(0xFF727272) : const Color(0xFF8F8F8F),
       outlineVariant: dark ? const Color(0xFF3E3E3E) : const Color(0xFFD6D6D6),
       secondary: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
       onSecondary: dark ? Colors.black : Colors.white,
-      secondaryContainer: dark ? const Color(0xFF2E2E2E) : const Color(0xFFE4E4E4),
+      secondaryContainer: dark
+          ? const Color(0xFF2E2E2E)
+          : const Color(0xFFE4E4E4),
       onSecondaryContainer: dark ? Colors.white : const Color(0xFF121212),
       tertiary: dark ? const Color(0xFFB3B3B3) : const Color(0xFF6A6A6A),
-      tertiaryContainer: dark ? const Color(0xFF2E2E2E) : const Color(0xFFE4E4E4),
+      tertiaryContainer: dark
+          ? const Color(0xFF2E2E2E)
+          : const Color(0xFFE4E4E4),
       onTertiaryContainer: dark ? Colors.white : const Color(0xFF121212),
       inverseSurface: dark ? Colors.white : const Color(0xFF121212),
       onInverseSurface: dark ? Colors.black : Colors.white,
@@ -286,47 +354,88 @@ class _ArionAppState extends State<ArionApp> {
         scrolledUnderElevation: 0,
         toolbarHeight: 52,
         centerTitle: false,
-        titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: scheme.onSurface),
+        titleTextStyle: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surfaceContainer,
         height: 60,
         // Spotify marks the current tab with a filled, brighter icon, no pill.
         indicatorColor: Colors.transparent,
-        iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-              size: 24,
-              color: s.contains(WidgetState.selected) ? scheme.onSurface : scheme.onSurfaceVariant,
-            )),
-        labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-              fontSize: 11,
-              fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400,
-              color: s.contains(WidgetState.selected) ? scheme.onSurface : scheme.onSurfaceVariant,
-            )),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            size: 24,
+            color: s.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(
+            fontSize: 11,
+            fontWeight: s.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w400,
+            color: s.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          ),
+        ),
       ),
       listTileTheme: ListTileThemeData(
         minVerticalPadding: 6,
-        titleTextStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.onSurface),
-        subtitleTextStyle: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+        titleTextStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: scheme.onSurface,
+        ),
+        subtitleTextStyle: TextStyle(
+          fontSize: 13,
+          color: scheme.onSurfaceVariant,
+        ),
       ),
       searchBarTheme: const SearchBarThemeData(
         constraints: BoxConstraints(minHeight: 44, maxHeight: 44),
         textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
         hintStyle: WidgetStatePropertyAll(TextStyle(fontSize: 15)),
-        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10)))),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(10)),
+          ),
+        ),
       ),
       // Accent only where Spotify uses green: switches/checkboxes that are
       // on, the selected chip, the big Play button, the playing song.
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : scheme.onSurfaceVariant),
-        trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : scheme.surfaceContainerHighest),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? Colors.white
+              : scheme.onSurfaceVariant,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.surfaceContainerHighest,
+        ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       chipTheme: ChipThemeData(
-        labelStyle: WidgetStateTextStyle.resolveWith((s) => TextStyle(
-              fontSize: 13,
-              color: s.contains(WidgetState.selected) ? scheme.onPrimary : scheme.onSurface,
-            )),
-        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : scheme.surfaceContainerHigh),
+        labelStyle: WidgetStateTextStyle.resolveWith(
+          (s) => TextStyle(
+            fontSize: 13,
+            color: s.contains(WidgetState.selected)
+                ? scheme.onPrimary
+                : scheme.onSurface,
+          ),
+        ),
+        color: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.surfaceContainerHigh,
+        ),
         side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         shape: const StadiumBorder(),
@@ -339,27 +448,40 @@ class _ArionAppState extends State<ArionApp> {
         thumbColor: scheme.onSurface,
         overlayColor: scheme.onSurface.withValues(alpha: 0.1),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.onSurface, linearTrackColor: scheme.surfaceContainerHighest),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.onSurface,
+        linearTrackColor: scheme.surfaceContainerHighest,
+      ),
       // Plain buttons are white/black pills; text buttons are bold grey.
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(backgroundColor: scheme.onSurface, foregroundColor: scheme.surface),
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.onSurface,
+          foregroundColor: scheme.surface,
+        ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: scheme.onSurface, textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.onSurface,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
-      inputDecorationTheme: InputDecorationTheme(floatingLabelStyle: TextStyle(color: scheme.onSurface)),
+      inputDecorationTheme: InputDecorationTheme(
+        floatingLabelStyle: TextStyle(color: scheme.onSurface),
+      ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: scheme.onSurface,
         selectionColor: scheme.onSurface.withValues(alpha: 0.25),
         selectionHandleColor: scheme.onSurface,
       ),
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-      }),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
@@ -370,11 +492,16 @@ class _ArionAppState extends State<ArionApp> {
     );
     final key = (accent, pureBlack);
     if (_themeKey != key) {
-      if (_themeKey?.$1 != accent) _light = _theme(accent, Brightness.light, false);
+      if (_themeKey?.$1 != accent) {
+        _light = _theme(accent, Brightness.light, false);
+      }
       _dark = _theme(accent, Brightness.dark, pureBlack);
       _themeKey = key;
     }
-    Lang.set(language, WidgetsBinding.instance.platformDispatcher.locale.languageCode);
+    Lang.set(
+      language,
+      WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+    );
     return MaterialApp(
       title: 'Arion',
       debugShowCheckedModeBanner: false,

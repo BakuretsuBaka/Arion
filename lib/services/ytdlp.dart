@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hls.dart';
+import '../core/request_cancellation.dart';
 
 /// Runs yt-dlp (https://github.com/yt-dlp/yt-dlp), used for YouTube Music and
 /// SoundCloud streams and downloads.
@@ -20,11 +21,14 @@ import 'hls.dart';
 /// * Android: the youtubedl-android library bundles Python + yt-dlp; we talk to
 ///   it over a method channel (see MainActivity.kt).
 class YtDlp extends ChangeNotifier {
-  YtDlp({Future<Directory> Function()? supportDir}) : _supportDir = supportDir ?? getApplicationSupportDirectory;
+  YtDlp({Future<Directory> Function()? supportDir})
+    : _supportDir = supportDir ?? getApplicationSupportDirectory;
   final Future<Directory> Function() _supportDir;
 
+  static int _nextSearchProcess = DateTime.now().microsecondsSinceEpoch;
   static const _channel = MethodChannel('arion/ytdlp');
-  static const _releaseApi = 'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
+  static const _releaseApi =
+      'https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest';
 
   /// Human-readable state for Settings ("Downloading yt-dlp…", "2026.11.23").
   String status = 'Not installed yet';
@@ -36,25 +40,76 @@ class YtDlp extends ChangeNotifier {
 
   /// Makes sure yt-dlp is installed (downloads it on first use).
   Future<void> ensureReady() => _ready ??= _install().catchError((Object e) {
-        _ready = null;
-        status = 'Setup failed: $e';
-        busy = false;
-        notifyListeners();
-        throw e;
-      });
+    _ready = null;
+    status = 'Setup failed: $e';
+    busy = false;
+    notifyListeners();
+    throw e;
+  });
 
   /// Runs yt-dlp with [args] and returns its stdout.
   Future<String> run(List<String> args) async {
     if (offline) throw YtDlpException('Offline mode');
+    final cancellation = RequestCancellation.current;
     await ensureReady();
+    if (cancellation?.isCancelled ?? false) {
+      throw YtDlpException('Search cancelled');
+    }
     if (offline) throw YtDlpException('Offline mode');
     if (Platform.isAndroid) {
-      final out = await _channel.invokeMethod<String>('run', {'args': args});
-      return out ?? '';
+      final processId = cancellation == null
+          ? null
+          : '99${(_nextSearchProcess++).toString().padLeft(18, '0')}';
+      var running = true;
+      final output = _channel.invokeMethod<String>('run', {
+        'args': args,
+        'processId': ?processId,
+      });
+      if (cancellation != null && processId != null) {
+        unawaited(
+          cancellation.signal.then((_) async {
+            if (!running) return;
+            try {
+              await _channel.invokeMethod<void>('cancel', {
+                'processId': processId,
+              });
+            } on PlatformException {
+              // Search already ignores this request's result.
+            }
+          }),
+        );
+      }
+      try {
+        return await output ?? '';
+      } finally {
+        running = false;
+      }
     }
-    final res = await Process.run(await _binary(), args, stdoutEncoding: utf8, stderrEncoding: utf8);
+    final executable = await _binary();
+    final process = await Process.start(executable, args);
+    var running = true;
+    if (cancellation != null) {
+      unawaited(
+        cancellation.signal.then((_) {
+          if (running) process.kill();
+        }),
+      );
+    }
+    final (out, err, exitCode) = await (
+      process.stdout.transform(utf8.decoder).join(),
+      process.stderr.transform(utf8.decoder).join(),
+      process.exitCode.then((code) {
+        running = false;
+        return code;
+      }),
+    ).wait;
+    final res = ProcessResult(process.pid, exitCode, out, err);
     if (res.exitCode != 0) {
-      final err = (res.stderr as String).trim().split('\n').where((l) => l.startsWith('ERROR')).join('\n');
+      final err = (res.stderr as String)
+          .trim()
+          .split('\n')
+          .where((l) => l.startsWith('ERROR'))
+          .join('\n');
       throw YtDlpException(err.isEmpty ? (res.stderr as String).trim() : err);
     }
     return res.stdout as String;
@@ -65,7 +120,11 @@ class YtDlp extends ChangeNotifier {
     if (offline) return;
     final prefs = await SharedPreferences.getInstance();
     final last = DateTime.tryParse(prefs.getString('ytdlp.checked') ?? '');
-    if (!force && last != null && DateTime.now().difference(last) < const Duration(days: 1)) return;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(days: 1)) {
+      return;
+    }
     try {
       await ensureReady();
       if (Platform.isAndroid) {
@@ -107,12 +166,15 @@ class YtDlp extends ChangeNotifier {
     await _download(await _latestTag());
   }
 
-  Future<Directory> _dir() async => Directory(p.join((await _supportDir()).path, 'yt-dlp'));
+  Future<Directory> _dir() async =>
+      Directory(p.join((await _supportDir()).path, 'yt-dlp'));
 
   static String get _asset {
     if (Platform.isMacOS) return 'yt-dlp_macos.zip';
     if (Platform.isWindows) return 'yt-dlp_win.zip';
-    final arm = (Platform.version.contains('arm64') || Platform.version.contains('aarch64'));
+    final arm =
+        (Platform.version.contains('arm64') ||
+        Platform.version.contains('aarch64'));
     return arm ? 'yt-dlp_linux_aarch64.zip' : 'yt-dlp_linux.zip';
   }
 
@@ -126,9 +188,14 @@ class YtDlp extends ChangeNotifier {
 
   Future<String> _latestTag() async {
     final res = await http
-        .get(Uri.parse(_releaseApi), headers: {'Accept': 'application/vnd.github+json'})
+        .get(
+          Uri.parse(_releaseApi),
+          headers: {'Accept': 'application/vnd.github+json'},
+        )
         .timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) throw YtDlpException('GitHub returned HTTP ${res.statusCode}');
+    if (res.statusCode != 200) {
+      throw YtDlpException('GitHub returned HTTP ${res.statusCode}');
+    }
     return (jsonDecode(res.body) as Map<String, dynamic>)['tag_name'] as String;
   }
 
@@ -139,9 +206,12 @@ class YtDlp extends ChangeNotifier {
     final zip = File('${dir.path}.zip');
     final client = http.Client();
     try {
-      final url = 'https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$_asset';
+      final url =
+          'https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$_asset';
       final res = await client.send(http.Request('GET', Uri.parse(url)));
-      if (res.statusCode != 200) throw YtDlpException('download returned HTTP ${res.statusCode}');
+      if (res.statusCode != 200) {
+        throw YtDlpException('download returned HTTP ${res.statusCode}');
+      }
       await res.stream.pipe(zip.openWrite());
       if (tmp.existsSync()) await tmp.delete(recursive: true);
       await extractFileToDisk(zip.path, tmp.path);
@@ -166,13 +236,25 @@ class YtDlp extends ChangeNotifier {
 
   /// Resolves [url] to a direct audio stream plus the headers it needs.
   Future<YtStream> stream(String url) async {
-    final out = await run(['-q', '--no-warnings', '--no-playlist', '-f', audioFormat, '-j', url]);
+    final out = await run([
+      '-q',
+      '--no-warnings',
+      '--no-playlist',
+      '-f',
+      audioFormat,
+      '-j',
+      url,
+    ]);
     final j = jsonDecode(out.trim().split('\n').last) as Map<String, dynamic>;
-    final headers = (j['http_headers'] as Map?)?.map((k, v) => MapEntry('$k', '$v'));
+    final headers = (j['http_headers'] as Map?)?.map(
+      (k, v) => MapEntry('$k', '$v'),
+    );
     final link = j['url'] as String;
     // SoundCloud only offers HLS now, which the bundled audio-only libmpv can't open.
     if (HlsFlattener.isHls(link, protocol: j['protocol'] as String?)) {
-      final dir = Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+      final dir = Directory(
+        p.join((await getTemporaryDirectory()).path, 'arion_hls'),
+      );
       final file = await HlsFlattener(dir).flatten(link, headers: headers);
       return YtStream(file, null, 'm4a');
     }
@@ -182,28 +264,61 @@ class YtDlp extends ChangeNotifier {
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
   Future<String> download(String url, String folder, String name) async {
     final out = await run([
-      '-q', '--no-warnings', '--no-playlist', '--no-mtime', '--no-part',
-      '-f', audioFormat,
-      '-o', p.join(folder, '$name.%(ext)s'),
-      '--print', 'after_move:filepath',
+      '-q',
+      '--no-warnings',
+      '--no-playlist',
+      '--no-mtime',
+      '--no-part',
+      '-f',
+      audioFormat,
+      '-o',
+      p.join(folder, '$name.%(ext)s'),
+      '--print',
+      'after_move:filepath',
       url,
     ]);
-    final path = out.trim().split('\n').lastWhere((l) => l.trim().isNotEmpty, orElse: () => '').trim();
-    if (path.isEmpty || !File(path).existsSync()) throw YtDlpException('yt-dlp did not produce a file');
+    final path = out
+        .trim()
+        .split('\n')
+        .lastWhere((l) => l.trim().isNotEmpty, orElse: () => '')
+        .trim();
+    if (path.isEmpty || !File(path).existsSync()) {
+      throw YtDlpException('yt-dlp did not produce a file');
+    }
     return path;
   }
 
   /// Title, uploader, duration… of one page (no download).
   Future<Map<String, dynamic>> info(String url) async {
-    final out = await run(['-q', '--no-warnings', '--no-playlist', '--skip-download', '-J', url]);
+    final out = await run([
+      '-q',
+      '--no-warnings',
+      '--no-playlist',
+      '--skip-download',
+      '-J',
+      url,
+    ]);
     return jsonDecode(out) as Map<String, dynamic>;
   }
 
   /// Runs a flat search such as `scsearch20:query` and returns the entries.
-  Future<List<Map<String, dynamic>>> flatSearch(String query, {int? limit}) async {
-    final out = await run(['-q', '--no-warnings', '--flat-playlist', if (limit != null) ...['--playlist-end', '$limit'], '-J', query]);
+  Future<List<Map<String, dynamic>>> flatSearch(
+    String query, {
+    int? limit,
+  }) async {
+    final out = await run([
+      '-q',
+      '--no-warnings',
+      '--flat-playlist',
+      if (limit != null) ...['--playlist-end', '$limit'],
+      '-J',
+      query,
+    ]);
     final j = jsonDecode(out) as Map<String, dynamic>;
-    return [for (final e in (j['entries'] as List? ?? const [])) e as Map<String, dynamic>];
+    return [
+      for (final e in (j['entries'] as List? ?? const []))
+        e as Map<String, dynamic>,
+    ];
   }
 }
 

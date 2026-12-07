@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -10,8 +12,16 @@ import '../core/track.dart';
 import 'snapshot_writer.dart';
 
 class Playlist {
-  Playlist({required this.id, required this.name, required this.created, List<String>? trackIds, this.cover, this.description, this.savedFrom, this.pinned = false})
-      : trackIds = trackIds ?? [];
+  Playlist({
+    required this.id,
+    required this.name,
+    required this.created,
+    List<String>? trackIds,
+    this.cover,
+    this.description,
+    this.savedFrom,
+    this.pinned = false,
+  }) : trackIds = trackIds ?? [];
   final String id;
   String name;
   bool pinned;
@@ -27,19 +37,27 @@ class Playlist {
   final DateTime created;
   final List<String> trackIds;
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'created': created.millisecondsSinceEpoch, 'tracks': trackIds, 'cover': ?cover, 'description': ?description, 'savedFrom': ?savedFrom, if (pinned) 'pinned': true};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'created': created.millisecondsSinceEpoch,
+    'tracks': trackIds,
+    'cover': ?cover,
+    'description': ?description,
+    'savedFrom': ?savedFrom,
+    if (pinned) 'pinned': true,
+  };
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        created: DateTime.fromMillisecondsSinceEpoch(j['created'] as int),
-        trackIds: (j['tracks'] as List).cast<String>(),
-        cover: j['cover'] as String?,
-        description: j['description'] as String?,
-        savedFrom: j['savedFrom'] as String?,
-        pinned: j['pinned'] == true,
-      );
+    id: j['id'] as String,
+    name: j['name'] as String,
+    created: DateTime.fromMillisecondsSinceEpoch(j['created'] as int),
+    trackIds: (j['tracks'] as List).cast<String>(),
+    cover: j['cover'] as String?,
+    description: j['description'] as String?,
+    savedFrom: j['savedFrom'] as String?,
+    pinned: j['pinned'] == true,
+  );
 }
 
 /// Liked songs, playlists and downloads — persisted as JSON.
@@ -78,6 +96,32 @@ class UserLibrary extends ChangeNotifier {
 
   /// Recently played, newest first: songs played on their own, and the
   /// albums and playlists you played from (like Spotify).
+  final _historyTracks = <String, Track>{};
+  File get _historyFile =>
+      File(p.join(_file.parent.path, 'library-history.json'));
+  Future<void>? _pendingHistorySave;
+
+  void _saveHistory() {
+    notifyListeners();
+    _pendingHistorySave ??= Future.delayed(
+      const Duration(milliseconds: 300),
+      () {
+        _pendingHistorySave = null;
+        final referenced = {
+          for (final item in _recent) ...?item.context?.trackIds,
+        };
+        _historyTracks.removeWhere((id, _) => !referenced.contains(id));
+        _writer.saveLatestJson(_historyFile, {
+          'tracks': Map.of(_historyTracks),
+          'recent': [for (final item in _recent) item.toJson()],
+          'recentStations': [
+            for (final station in recentStations) station.toJson(),
+          ],
+        }, background: _historyTracks.length > 200);
+      },
+    );
+  }
+
   final List<RecentItem> _recent = [];
   List<RecentItem> get recent => List.unmodifiable(_recent);
 
@@ -85,7 +129,7 @@ class UserLibrary extends ChangeNotifier {
     _recent.removeWhere((x) => x.key == item.key);
     _recent.insert(0, item);
     if (_recent.length > 30) _recent.removeRange(30, _recent.length);
-    _changed(tracksChanged: false);
+    _saveHistory();
   }
 
   void addRecent(Track t) => _addRecentItem(RecentItem.song(t));
@@ -95,7 +139,9 @@ class UserLibrary extends ChangeNotifier {
     if (_recent.firstOrNull?.key == c.key) return; // still playing from it
     final ids = c.trackIds.toSet();
     for (final t in tracks) {
-      if (ids.contains(t.id)) _tracks.putIfAbsent(t.id, () => t);
+      if (ids.contains(t.id) && !_tracks.containsKey(t.id)) {
+        _historyTracks.putIfAbsent(t.id, () => t);
+      }
     }
     _addRecentItem(RecentItem.from(c));
   }
@@ -123,18 +169,20 @@ class UserLibrary extends ChangeNotifier {
     recentStations
       ..removeWhere((s) => s.id == t.id)
       ..insert(0, t);
-    if (recentStations.length > 20) recentStations.removeRange(20, recentStations.length);
-    _changed(tracksChanged: false);
+    if (recentStations.length > 20) {
+      recentStations.removeRange(20, recentStations.length);
+    }
+    _saveHistory();
   }
 
   void clearRecentStations() {
     recentStations.clear();
-    _changed(tracksChanged: false);
+    _saveHistory();
   }
 
   void clearRecent() {
     _recent.clear();
-    _changed(tracksChanged: false);
+    _saveHistory();
   }
 
   static Future<UserLibrary> load({Directory? directory}) async {
@@ -147,7 +195,10 @@ class UserLibrary extends ChangeNotifier {
           final track = Track.fromJson((t as Map).cast());
           lib._tracks[track.id] = track;
         }
-        ((j['liked'] as Map?) ?? {}).forEach((k, v) => lib._liked[k as String] = DateTime.fromMillisecondsSinceEpoch(v as int));
+        ((j['liked'] as Map?) ?? {}).forEach(
+          (k, v) => lib._liked[k as String] =
+              DateTime.fromMillisecondsSinceEpoch(v as int),
+        );
         for (final pl in (j['playlists'] as List?) ?? const []) {
           lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
         }
@@ -163,14 +214,52 @@ class UserLibrary extends ChangeNotifier {
         for (final t in (j['recentStations'] as List?) ?? const []) {
           lib.recentStations.add(Track.fromJson((t as Map).cast()));
         }
-        lib._editedTags.addAll(((j['editedTags'] as List?) ?? const []).cast<String>());
-        lib._offline.addAll(((j['offline'] as List?) ?? const []).cast<String>());
-        ((j['downloads'] as Map?) ?? {}).forEach((k, v) {
-          if (File(v as String).existsSync()) lib._downloads[k as String] = v;
-        });
+        lib._editedTags.addAll(
+          ((j['editedTags'] as List?) ?? const []).cast<String>(),
+        );
+        lib._offline.addAll(
+          ((j['offline'] as List?) ?? const []).cast<String>(),
+        );
+        final downloads = ((j['downloads'] as Map?) ?? {})
+            .cast<String, String>();
+        final existing = await _existingDisplayFiles(
+          downloads.values.toSet().toList(),
+        );
+        final now = DateTime.now();
+        for (final entry in downloads.entries) {
+          if (!existing.contains(entry.value)) continue;
+          lib._downloads[entry.key] = entry.value;
+          lib._displayFiles[entry.value] = (true, now);
+        }
       }
     } catch (e) {
       debugPrint('Could not read library: $e');
+    }
+    try {
+      if (await lib._historyFile.exists()) {
+        final history = await readJsonMap(lib._historyFile);
+        final recent = [
+          for (final item in history['recent'] as List)
+            RecentItem.fromJson((item as Map).cast()),
+        ];
+        final stations = [
+          for (final item in history['recentStations'] as List)
+            Track.fromJson((item as Map).cast()),
+        ];
+        final tracks = (history['tracks'] as Map).cast<String, dynamic>();
+        final recentTracks = tracks.map(
+          (id, raw) => MapEntry(id, Track.fromJson((raw as Map).cast())),
+        );
+        lib._recent
+          ..clear()
+          ..addAll(recent);
+        lib.recentStations
+          ..clear()
+          ..addAll(stations);
+        lib._historyTracks.addAll(recentTracks);
+      }
+    } catch (e) {
+      debugPrint('Could not read recent history: $e');
     }
     return lib;
   }
@@ -180,16 +269,24 @@ class UserLibrary extends ChangeNotifier {
 
   int _tracksRevision = 0;
   int get tracksRevision => _tracksRevision;
+  int _availabilityRevision = 0;
+  int get availabilityRevision => _availabilityRevision;
+  Map<String, Track>? _trackSnapshot;
 
   void _changed({bool tracksChanged = true}) {
-    if (tracksChanged) _tracksRevision++;
+    if (tracksChanged) {
+      _tracksRevision++;
+      _trackSnapshot = null;
+    }
     notifyListeners();
     _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () {
       _pendingSave = null;
       final j = {
         'version': 1,
-        'tracks': {for (final e in _tracks.entries) e.key: e.value.toJson()},
-        'liked': {for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch},
+        'tracks': _trackSnapshot ??= Map.of(_tracks),
+        'liked': {
+          for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch,
+        },
         'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
         'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
         'downloads': Map.of(_downloads),
@@ -199,23 +296,36 @@ class UserLibrary extends ChangeNotifier {
         'stations': [for (final t in stations) t.toJson()],
         'recentStations': [for (final t in recentStations) t.toJson()],
       };
-      _writer.saveJson(_file, j, background: _tracks.length > 200);
+      _writer.saveLatestJson(_file, j, background: _tracks.length > 200);
     });
   }
 
-  static Map<String, dynamic> _playlistSnapshot(Playlist playlist) =>
-      {...playlist.toJson(), 'tracks': List.of(playlist.trackIds)};
+  static Map<String, dynamic> _playlistSnapshot(Playlist playlist) => {
+    ...playlist.toJson(),
+    'tracks': List.of(playlist.trackIds),
+  };
 
   Track _withEditedTags(Track track) {
     final stored = _editedTags.contains(track.id) ? _tracks[track.id] : null;
-    return stored == null ? track : track.copyWith(title: stored.title, artist: stored.artist, album: stored.album);
+    return stored == null
+        ? track
+        : track.copyWith(
+            title: stored.title,
+            artist: stored.artist,
+            album: stored.album,
+          );
   }
 
   void _remember(Track t) {
     // A playable snapshot may point at a download. Retain the source URI so
     // removing that download still leaves the track available to stream.
     final previous = _tracks[t.id];
-    if (!t.isLocal && t.path != null && previous != null && previous.path == null) return;
+    if (!t.isLocal &&
+        t.path != null &&
+        previous != null &&
+        previous.path == null) {
+      return;
+    }
     _tracks[t.id] = _withEditedTags(t);
   }
 
@@ -227,17 +337,22 @@ class UserLibrary extends ChangeNotifier {
     return {
       'tracks': {
         for (final id in ids)
-          if (_tracks[id] case final t? when !t.isLocal) id: t.toJson()..remove('path'),
+          if (_tracks[id] case final t? when !t.isLocal)
+            id: t.toJson()..remove('path'),
       },
       'liked': {
         for (final e in _liked.entries)
-          if (_tracks[e.key]?.isLocal == false) e.key: e.value.millisecondsSinceEpoch,
+          if (_tracks[e.key]?.isLocal == false)
+            e.key: e.value.millisecondsSinceEpoch,
       },
       'playlists': [
         for (final pl in playlists)
           {
             ...pl.toJson(),
-            'tracks': [for (final id in pl.trackIds) if (_tracks[id]?.isLocal == false) id],
+            'tracks': [
+              for (final id in pl.trackIds)
+                if (_tracks[id]?.isLocal == false) id,
+            ],
             'cover': null,
             if (pl.cover case final c? when File(c).existsSync()) ...{
               'coverData': base64Encode(File(c).readAsBytesSync()),
@@ -247,7 +362,13 @@ class UserLibrary extends ChangeNotifier {
       ],
       'albums': [
         for (final a in savedAlbums)
-          {...a.toJson(), 'tracks': [for (final id in a.trackIds) if (_tracks[id]?.isLocal == false) id]},
+          {
+            ...a.toJson(),
+            'tracks': [
+              for (final id in a.trackIds)
+                if (_tracks[id]?.isLocal == false) id,
+            ],
+          },
       ],
       'stations': [for (final t in stations) t.toJson()],
     };
@@ -291,7 +412,11 @@ class UserLibrary extends ChangeNotifier {
       added++;
       if (m['coverData'] case final String data) {
         try {
-          await setPlaylistCover(pl, base64Decode(data), ext: '${m['coverExt'] ?? 'jpg'}');
+          await setPlaylistCover(
+            pl,
+            base64Decode(data),
+            ext: '${m['coverExt'] ?? 'jpg'}',
+          );
         } catch (_) {}
       }
     }
@@ -302,9 +427,15 @@ class UserLibrary extends ChangeNotifier {
     for (final raw in (j['albums'] as List?) ?? const []) {
       final a = Playlist.fromJson((raw as Map).cast());
       if (a.savedFrom == null || savedAlbum(a.savedFrom!) != null) continue;
-      savedAlbums.add(Playlist(
-          id: a.id, name: a.name, created: a.created, savedFrom: a.savedFrom,
-          trackIds: a.trackIds.where(_tracks.containsKey).toList()));
+      savedAlbums.add(
+        Playlist(
+          id: a.id,
+          name: a.name,
+          created: a.created,
+          savedFrom: a.savedFrom,
+          trackIds: a.trackIds.where(_tracks.containsKey).toList(),
+        ),
+      );
     }
     _changed();
     if (newlyLiked.isNotEmpty) onLiked?.call(newlyLiked);
@@ -312,9 +443,15 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// Adds a playlist someone shared (see share_codes.dart).
-  Playlist addSharedPlaylist(String name, List<Track> tracks, {String? description}) {
+  Playlist addSharedPlaylist(
+    String name,
+    List<Track> tracks, {
+    String? description,
+  }) {
     final pl = createPlaylist(name, tracks: tracks);
-    if (description != null && description.trim().isNotEmpty) pl.description = description.trim();
+    if (description != null && description.trim().isNotEmpty) {
+      pl.description = description.trim();
+    }
     _changed();
     return pl;
   }
@@ -341,7 +478,10 @@ class UserLibrary extends ChangeNotifier {
 
   /// A download is kept while the song is liked or in an offline playlist.
   bool _wanted(String id) =>
-      _liked.containsKey(id) || _collections.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
+      _liked.containsKey(id) ||
+      _collections.any(
+        (pl) => _offline.contains(pl.id) && pl.trackIds.contains(id),
+      );
 
   void _prune() {
     for (final id in _downloads.keys.toList()) {
@@ -353,12 +493,16 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- downloaded Liked Songs ----
-  bool _inOfflineCollection(String id) => _collections.any((pl) => _offline.contains(pl.id) && pl.trackIds.contains(id));
+  bool _inOfflineCollection(String id) => _collections.any(
+    (pl) => _offline.contains(pl.id) && pl.trackIds.contains(id),
+  );
 
   /// Liked songs downloaded only because they're liked (not also kept by an
   /// offline playlist or album).
-  List<String> get likedOnlyDownloads =>
-      [for (final id in _liked.keys) if (_existingDownload(id) != null && !_inOfflineCollection(id)) id];
+  List<String> get likedOnlyDownloads => [
+    for (final id in _liked.keys)
+      if (_existingDownload(id) != null && !_inOfflineCollection(id)) id,
+  ];
 
   /// Deletes [likedOnlyDownloads]; the songs stay liked and stream again.
   int deleteLikedDownloads() {
@@ -373,9 +517,11 @@ class UserLibrary extends ChangeNotifier {
 
   /// Liked songs that can be downloaded but aren't yet.
   List<Track> get likedNotDownloaded => [
-        for (final id in _liked.keys)
-          if (_tracks[id] case final t? when t.isDownloadable && downloadedPath(t) == null) t,
-      ];
+    for (final id in _liked.keys)
+      if (_tracks[id] case final t?
+          when t.isDownloadable && downloadedPath(t) == null)
+        t,
+  ];
 
   // ---- offline playlists ----
   bool isOffline(Playlist pl) => _offline.contains(pl.id);
@@ -393,9 +539,15 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// How many of the playlist's downloadable songs are on disk.
-  (int done, int total) offlineProgress(Playlist pl) {
-    final ts = [for (final id in pl.trackIds) ?_tracks[id]].where((t) => t.isDownloadable).toList();
-    return (ts.where((t) => downloadedPath(t) != null).length, ts.length);
+  (int done, int total) offlineProgress(
+    Playlist pl, {
+    bool forDisplay = false,
+  }) {
+    final ts = [
+      for (final id in pl.trackIds) ?_tracks[id],
+    ].where((t) => t.isDownloadable).toList();
+    final downloaded = forDisplay ? downloadedPathForDisplay : downloadedPath;
+    return (ts.where((t) => downloaded(t) != null).length, ts.length);
   }
 
   void _deleteDownload(String id) {
@@ -440,15 +592,19 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
-  /// Saved online songs (liked, in a playlist or a saved album), with downloads resolved.
+  /// Saved online songs before resolving their on-device copies.
   List<Track> get savedOnlineTracks => [
-        for (final id in {..._liked.keys, for (final pl in _collections) ...pl.trackIds})
-          if (_tracks[id] case final t? when !t.isLocal) resolve(t),
-      ];
+    for (final id in {
+      ..._liked.keys,
+      for (final pl in _collections) ...pl.trackIds,
+    })
+      if (_tracks[id] case final t? when !t.isLocal) t,
+  ];
 
-  List<String> get likedIds => _liked.keys.toList()..sort((a, b) => _liked[b]!.compareTo(_liked[a]!));
+  List<String> get likedIds =>
+      _liked.keys.toList()..sort((a, b) => _liked[b]!.compareTo(_liked[a]!));
 
-  Track? stored(String id) => _tracks[id];
+  Track? stored(String id) => _tracks[id] ?? _historyTracks[id];
 
   /// Plays downloaded copies from disk instead of streaming.
   Track resolve(Track t) {
@@ -472,9 +628,88 @@ class UserLibrary extends ChangeNotifier {
     return path != null && File(path).existsSync() ? path : null;
   }
 
+  // Widget builds and selectors can ask about many files at once. Verify
+  // those paths in batches and update the view only when the answer changes.
+  final _displayFiles = <String, (bool, DateTime)>{};
+  final _displayChecks = <String>{};
+  bool _checkingDisplayFiles = false;
+  bool _disposed = false;
+
+  String? downloadedPathForDisplay(Track track) =>
+      _pathForDisplay(_downloads[track.id]);
+
+  String? playableFileForDisplay(Track track) =>
+      downloadedPathForDisplay(track) ??
+      (track.isLocal ? _pathForDisplay(track.path ?? track.uri) : null);
+
+  Track resolveForDisplay(Track t) {
+    final track = _withEditedTags(t);
+    final path = downloadedPathForDisplay(track);
+    if (path == null || (track.uri == path && track.path == path)) return track;
+    return track.copyWith(uri: path, path: path);
+  }
+
+  String? _pathForDisplay(String? path) {
+    if (path == null) return null;
+    final cached = _displayFiles[path];
+    if (!_disposed &&
+        (cached == null ||
+            DateTime.now().difference(cached.$2) >=
+                const Duration(seconds: 15))) {
+      _displayChecks.add(path);
+      if (!_checkingDisplayFiles) {
+        _checkingDisplayFiles = true;
+        scheduleMicrotask(_checkDisplayFiles);
+      }
+    }
+    return cached?.$1 == false ? null : path;
+  }
+
+  Future<void> _checkDisplayFiles() async {
+    while (!_disposed && _displayChecks.isNotEmpty) {
+      final paths = _displayChecks.toList(growable: false);
+      final started = DateTime.now();
+      final existing = await _existingDisplayFiles(paths);
+      _displayChecks.removeAll(paths);
+      if (_disposed) return;
+      final now = DateTime.now();
+      var changed = false;
+      for (final path in paths) {
+        final previous = _displayFiles[path];
+        if (previous != null && previous.$2.isAfter(started)) continue;
+        final exists = existing.contains(path);
+        if ((_displayFiles[path]?.$1 ?? true) != exists) changed = true;
+        _displayFiles[path] = (exists, now);
+      }
+      if (changed) {
+        _availabilityRevision++;
+        notifyListeners();
+      }
+    }
+    _checkingDisplayFiles = false;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _displayChecks.clear();
+    super.dispose();
+  }
+
+  Iterable<Track> get downloadedTracksForDisplay sync* {
+    for (final id in _downloads.keys) {
+      if (_tracks[id] case final track?
+          when downloadedPathForDisplay(track) != null) {
+        yield track;
+      }
+    }
+  }
+
   Iterable<Track> get downloadedTracks sync* {
     for (final id in _downloads.keys) {
-      if (_tracks[id] case final track? when downloadedPath(track) != null) yield track;
+      if (_tracks[id] case final track? when downloadedPath(track) != null) {
+        yield track;
+      }
     }
   }
 
@@ -498,6 +733,7 @@ class UserLibrary extends ChangeNotifier {
     }
     _remember(t);
     _downloads[t.id] = path;
+    _displayFiles[path] = (true, DateTime.now());
     _changed();
   }
 
@@ -515,11 +751,20 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// Your saved copy of the online playlist [key], if any.
-  Playlist? savedPlaylist(String key) => playlists.where((p) => p.savedFrom == key).firstOrNull;
+  Playlist? savedPlaylist(String key) =>
+      playlists.where((p) => p.savedFrom == key).firstOrNull;
 
-  Playlist createPlaylist(String name, {Iterable<Track> tracks = const [], String? savedFrom}) {
+  Playlist createPlaylist(
+    String name, {
+    Iterable<Track> tracks = const [],
+    String? savedFrom,
+  }) {
     final pl = Playlist(
-        id: 'pl_${DateTime.now().microsecondsSinceEpoch}', name: name.trim(), created: DateTime.now(), savedFrom: savedFrom);
+      id: 'pl_${DateTime.now().microsecondsSinceEpoch}',
+      name: name.trim(),
+      created: DateTime.now(),
+      savedFrom: savedFrom,
+    );
     playlists.add(pl);
     for (final t in tracks) {
       _remember(t);
@@ -534,7 +779,11 @@ class UserLibrary extends ChangeNotifier {
     _changed(tracksChanged: false);
   }
 
-  void setPlaylistDetails(Playlist pl, {required String name, String? description}) {
+  void setPlaylistDetails(
+    Playlist pl, {
+    required String name,
+    String? description,
+  }) {
     if (name.trim().isNotEmpty) pl.name = name.trim();
     final d = description?.trim();
     pl.description = (d == null || d.isEmpty) ? null : d;
@@ -542,13 +791,27 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// Sets (or with null [bytes], removes) a playlist's own cover picture.
-  Future<void> setPlaylistCover(Playlist pl, Uint8List? bytes, {String ext = 'jpg'}) async {
+  Future<void> setPlaylistCover(
+    Playlist pl,
+    Uint8List? bytes, {
+    String ext = 'jpg',
+  }) async {
     _deleteCover(pl);
     if (bytes != null) {
-      final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'playlist_covers'));
+      final dir = Directory(
+        p.join(
+          (await getApplicationSupportDirectory()).path,
+          'playlist_covers',
+        ),
+      );
       await dir.create(recursive: true);
       // New name each time so the old picture isn't shown from the image cache.
-      final file = File(p.join(dir.path, '${pl.id}-${DateTime.now().millisecondsSinceEpoch}.$ext'));
+      final file = File(
+        p.join(
+          dir.path,
+          '${pl.id}-${DateTime.now().millisecondsSinceEpoch}.$ext',
+        ),
+      );
       await file.writeAsBytes(bytes);
       pl.cover = file.path;
     }
@@ -566,7 +829,8 @@ class UserLibrary extends ChangeNotifier {
 
   // ---- saved albums ----
   /// The saved album for [key] (see [albumSaveKey]), if any.
-  Playlist? savedAlbum(String key) => savedAlbums.where((a) => a.savedFrom == key).firstOrNull;
+  Playlist? savedAlbum(String key) =>
+      savedAlbums.where((a) => a.savedFrom == key).firstOrNull;
 
   static String albumSaveKey(Track t) => 'album:${t.albumKey}';
 
@@ -620,4 +884,25 @@ class UserLibrary extends ChangeNotifier {
     pl.trackIds.insert(to > from ? to - 1 : to, id);
     _changed();
   }
+}
+
+Future<Set<String>> _existingDisplayFiles(List<String> paths) async {
+  if (paths.length > 64) {
+    return Isolate.run(
+      () => {
+        for (final path in paths)
+          if (File(path).existsSync()) path,
+      },
+    );
+  }
+  final exists = await Future.wait(
+    paths.map(
+      (path) =>
+          File(path).exists().onError<FileSystemException>((_, _) => false),
+    ),
+  );
+  return {
+    for (final (i, path) in paths.indexed)
+      if (exists[i]) path,
+  };
 }
