@@ -16,6 +16,7 @@ import '../sources/resolver.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'track_metadata.dart';
+import 'ytdlp.dart' show YtDlpException;
 
 export '../core/task_slots.dart' show TaskSlots;
 
@@ -29,7 +30,8 @@ class DownloadJob {
   String? path;
   String? error;
   bool get done => path != null;
-  bool _retryOnConnection = false;
+  int _deferredAttempts = 0;
+  bool retryScheduled = false;
 }
 
 class DownloadService extends ChangeNotifier {
@@ -38,11 +40,16 @@ class DownloadService extends ChangeNotifier {
     this.artwork,
     this.downloadedPath,
     this.journal,
+    this.retryDelay = const Duration(seconds: 30),
   });
   final StreamResolver resolver;
   final ArtworkCache? artwork;
   final String? Function(Track)? downloadedPath;
   final Directory? journal;
+  final Duration retryDelay;
+  final _retryAt = <String, DateTime>{};
+  Timer? _retryTimer;
+  DateTime? _retryWakeAt;
   final _pending = <String, (Track, String)>{};
   final _recoveryQueue = <String, (Track, String)>{};
   int _recoveryWorkers = 0;
@@ -51,6 +58,7 @@ class DownloadService extends ChangeNotifier {
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   bool _disposed = false;
   bool _connected = true;
+  static const _maxDeferredAttempts = 4;
   static const stagingFolder = '.arion-downloads';
 
   final Map<String, DownloadJob> jobs = {};
@@ -70,6 +78,7 @@ class DownloadService extends ChangeNotifier {
       _resumeWaiting();
       _pumpMissingDownloads();
     }
+    _scheduleRetries();
   }
 
   bool _unmetered(List<ConnectivityResult> results) =>
@@ -121,8 +130,12 @@ class DownloadService extends ChangeNotifier {
     final job = jobs[t.id];
     // Keep an active job registered so liking the song again reuses it.
     if (job != null && (job.done || job.error != null)) {
+      if (!job.done && shouldRestore?.call(t) == true) return;
       jobs.remove(t.id);
-      notifyListeners();
+      _pending.remove(t.id);
+      _retryAt.remove(t.id);
+      _scheduleRetries();
+      _notify();
     }
   }
 
@@ -189,6 +202,9 @@ class DownloadService extends ChangeNotifier {
     Track track,
     String folder, {
     String? completedPath,
+    int retryCount = 0,
+    DateTime? retryAt,
+    bool stopped = false,
   }) async {
     if (file == null) return;
     await file.parent.create(recursive: true);
@@ -198,6 +214,9 @@ class DownloadService extends ChangeNotifier {
         'track': track.toJson(),
         'folder': folder,
         'completedPath': ?completedPath,
+        if (retryCount > 0) 'retryCount': retryCount,
+        if (retryAt != null) 'retryAtMs': retryAt.millisecondsSinceEpoch,
+        if (stopped) 'stopped': true,
       }),
       flush: true,
     );
@@ -211,8 +230,13 @@ class DownloadService extends ChangeNotifier {
       final connected = results.any(
         (value) => value != ConnectivityResult.none,
       );
-      if (connected && !_connected) _resumeWaiting(networkRecovered: true);
+      final recovered = connected && !_connected;
       _connected = connected;
+      if (recovered) {
+        final now = DateTime.now();
+        _retryAt.updateAll((_, _) => now);
+      }
+      _scheduleRetries();
     }, onError: (Object _) {});
     final directory = journal;
     if (directory == null || !await directory.exists()) return;
@@ -242,15 +266,34 @@ class DownloadService extends ChangeNotifier {
           await _finish(job, path, entry);
           continue;
         }
-        final job = jobs[track.id] = DownloadJob(track)..waiting = offline;
+        final job = jobs[track.id] = DownloadJob(track);
         _pending[track.id] = (track, folder);
-        if (!offline) unawaited(_run(job, folder));
+        final retryCount = data['retryCount'];
+        if (retryCount is int &&
+            retryCount > 0 &&
+            retryCount <= _maxDeferredAttempts) {
+          job._deferredAttempts = retryCount;
+        }
+        final retryAt = data['retryAtMs'];
+        if (retryAt is int) {
+          _retryAt[track.id] = DateTime.fromMillisecondsSinceEpoch(retryAt);
+          job
+            ..error = 'Download interrupted'
+            ..retryScheduled = true;
+        } else if (data['stopped'] == true) {
+          job.error = 'Download failed';
+        } else if (offline) {
+          job.waiting = true;
+        } else {
+          unawaited(_run(job, folder));
+        }
       } on Exception catch (error) {
         debugPrint('Could not restore a download: ${error.runtimeType}');
       } on TypeError {
         // Ignore an invalid journal record.
       }
     }
+    _scheduleRetries();
     _notify();
   }
 
@@ -286,14 +329,53 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  void _resumeWaiting({bool networkRecovered = false}) {
+  void _resumeWaiting() {
     if (offline || _disposed) return;
     for (final (track, folder) in _pending.values.toList()) {
-      final job = jobs[track.id]!;
-      if (job.waiting || (networkRecovered && job._retryOnConnection)) {
+      final job = jobs[track.id];
+      if (job != null && job.waiting) {
         unawaited(_run(job, folder));
       }
     }
+  }
+
+  void _scheduleRetries() {
+    if (_disposed ||
+        offline ||
+        !_connected ||
+        _retryAt.isEmpty ||
+        _active.length >= 4) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _retryWakeAt = null;
+      return;
+    }
+    final earliest = _retryAt.values.reduce((a, b) => a.isBefore(b) ? a : b);
+    if (_retryTimer != null && _retryWakeAt == earliest) return;
+    _retryTimer?.cancel();
+    _retryWakeAt = earliest;
+    final delay = earliest.difference(DateTime.now());
+    _retryTimer = Timer(delay.isNegative ? Duration.zero : delay, () {
+      _retryTimer = null;
+      _retryWakeAt = null;
+      final now = DateTime.now();
+      for (final entry in _retryAt.entries.toList()) {
+        final id = entry.key;
+        if (_active.length >= 4) break;
+        if (entry.value.isAfter(now)) continue;
+        final job = jobs[id];
+        final pending = _pending[id];
+        if (job == null ||
+            pending == null ||
+            shouldRestore?.call(job.track) == false) {
+          _retryAt.remove(id);
+          if (job != null) job.retryScheduled = false;
+          continue;
+        }
+        unawaited(_run(job, pending.$2));
+      }
+      _scheduleRetries();
+    });
   }
 
   Future<void> download(Track track, String folder) async {
@@ -317,15 +399,21 @@ class DownloadService extends ChangeNotifier {
     if (offline || _disposed || _active.containsKey(track.id)) return;
     final cancellation = _active[track.id] = RequestCancellation();
     _pending[track.id] = (track, folder);
+    _retryAt.remove(track.id);
     job
       ..error = null
       ..waiting = false
-      .._retryOnConnection = false;
+      ..retryScheduled = false;
     _notify();
     final record = _record(track);
     var paused = false;
     try {
-      await _writeRecord(record, track, folder);
+      await _writeRecord(
+        record,
+        track,
+        folder,
+        retryCount: job._deferredAttempts,
+      );
       if (Platform.isAndroid && await Permission.storage.isDenied) {
         await Permission.storage.request();
       }
@@ -380,13 +468,37 @@ class DownloadService extends ChangeNotifier {
       paused = cancellation.isCancelled;
       if (!paused) {
         job.error = '$error';
-        job._retryOnConnection = _retryable(error);
+        if (!job.done) {
+          DateTime? retryAt;
+          if (_retryable(error, delayed: true) &&
+              job._deferredAttempts < _maxDeferredAttempts) {
+            final delay = retryDelay * (1 << (2 * job._deferredAttempts++));
+            retryAt = DateTime.now().add(delay);
+          }
+          try {
+            await _writeRecord(
+              record,
+              track,
+              folder,
+              retryCount: job._deferredAttempts,
+              retryAt: retryAt,
+              stopped: retryAt == null,
+            );
+          } on FileSystemException {
+            // Keep the in-memory retry usable if the journal is unwritable.
+          }
+          if (retryAt != null) {
+            _retryAt[track.id] = retryAt;
+            job.retryScheduled = true;
+          }
+        }
       }
     } finally {
       _active.remove(track.id);
       job.waiting = paused;
       _notify();
       if (paused && !offline && !_disposed) unawaited(_run(job, folder));
+      _scheduleRetries();
     }
   }
 
@@ -406,14 +518,23 @@ class DownloadService extends ChangeNotifier {
   Future<void> Function(String path)? indexArtwork;
   bool Function(Track track)? shouldRestore;
 
-  static bool _retryable(Object error) => switch (error) {
-    DownloadHttpException error => error.retryable,
-    SocketException() ||
-    TimeoutException() ||
-    http.ClientException() ||
-    HttpException() => true,
-    _ => false,
-  };
+  static final _temporaryYtDlpError = RegExp(
+    r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',
+    caseSensitive: false,
+  );
+
+  static bool _retryable(Object error, {bool delayed = false}) =>
+      switch (error) {
+        DownloadHttpException error =>
+          error.retryable &&
+              (!delayed || (error.status != 401 && error.status != 403)),
+        YtDlpException error => _temporaryYtDlpError.hasMatch(error.message),
+        SocketException() ||
+        TimeoutException() ||
+        http.ClientException() ||
+        HttpException() => true,
+        _ => false,
+      };
 
   Future<File> _fetchYtDlp(Track track, Directory staging) async => File(
     await resolver.ytdlp.download(
@@ -465,6 +586,7 @@ class DownloadService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _connectivity?.cancel();
+    _retryTimer?.cancel();
     for (final cancellation in _active.values) {
       cancellation.cancel();
     }

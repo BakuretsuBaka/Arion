@@ -6,6 +6,15 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+typedef CoverTags = ({
+  String? title,
+  String? artist,
+  String? album,
+  Duration? duration,
+  int? trackNumber,
+  int? discNumber,
+});
+
 /// Writes common tags using a temporary copy in the same directory. The
 /// original remains available until the edited copy can be read back.
 class TrackMetadata {
@@ -20,30 +29,61 @@ class TrackMetadata {
     required String title,
     required String artist,
     required String album,
-  }) => _edit(path, (copy) {
-    updateMetadata(copy, (tags) {
-      tags.setTitle(title);
-      tags.setArtist(artist);
-      tags.setAlbum(album);
+  }) async {
+    await _edit(path, (copy) {
+      updateMetadata(copy, (tags) {
+        tags.setTitle(title);
+        tags.setArtist(artist);
+        tags.setAlbum(album);
+      });
+      final verified = readMetadata(copy, getImage: false);
+      if (verified.title != title ||
+          verified.artist != artist ||
+          verified.album != album) {
+        throw const FileSystemException(
+          'Could not write these tags to this file.',
+        );
+      }
+      return true;
     });
-    final verified = readMetadata(copy, getImage: false);
-    if (verified.title != title ||
-        verified.artist != artist ||
-        verified.album != album) {
-      throw const FileSystemException(
-        'Could not write these tags to this file.',
-      );
-    }
-    return true;
-  });
+  }
+
+  static CoverTags _coverTags(AudioMetadata metadata) => (
+    title: metadata.title,
+    artist: metadata.artist,
+    album: metadata.album,
+    duration: metadata.duration,
+    trackNumber: metadata.trackNumber,
+    discNumber: metadata.discNumber,
+  );
+
+  /// Returns actual file tags only when the file contains no embedded picture.
+  static Future<CoverTags?> missingCoverTags(String path) async {
+    if (!supports(path)) return null;
+    return Isolate.run(() {
+      if (FileSystemEntity.typeSync(path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      final metadata = readMetadata(File(path), getImage: true);
+      return metadata.pictures.isEmpty ? _coverTags(metadata) : null;
+    });
+  }
 
   /// Adds a JPEG or PNG front cover, keeping any existing embedded artwork.
-  static Future<void> embedCover(String path, Uint8List bytes) async {
+  static Future<bool> embedCover(
+    String path,
+    Uint8List bytes, {
+    CoverTags? expected,
+  }) async {
     final mime = _imageMime(bytes);
-    if (!supports(path) || mime == null) return;
-    await _edit(path, (copy) {
+    if (!supports(path) || mime == null) return false;
+    return _edit(path, (copy) {
       final original = readMetadata(copy, getImage: true);
-      if (original.pictures.isNotEmpty) return false;
+      if (original.pictures.isNotEmpty ||
+          (expected != null && _coverTags(original) != expected)) {
+        return false;
+      }
 
       final tags = readAllMetadata(copy, getImage: false);
       tags.setPictures([Picture(bytes, mime, PictureType.coverFront)]);
@@ -60,9 +100,7 @@ class TrackMetadata {
       if (!verified.pictures.any(
             (picture) => sha256.convert(picture.bytes) == fingerprint,
           ) ||
-          verified.title != original.title ||
-          verified.artist != original.artist ||
-          verified.album != original.album) {
+          _coverTags(verified) != _coverTags(original)) {
         throw const FileSystemException(
           'Could not embed artwork in this file.',
         );
@@ -85,7 +123,7 @@ class TrackMetadata {
     return null;
   }
 
-  static Future<void> _edit(String path, bool Function(File) edit) async {
+  static Future<bool> _edit(String path, bool Function(File) edit) async {
     final absolute = p.normalize(p.absolute(path));
     if (!supports(absolute)) {
       throw const FileSystemException('This audio format cannot be edited.');
@@ -94,13 +132,13 @@ class TrackMetadata {
       throw const FileSystemException('This file is already being edited.');
     }
     try {
-      await Isolate.run(() => _rewrite(absolute, edit));
+      return await Isolate.run(() => _rewrite(absolute, edit));
     } finally {
       _writing.remove(absolute);
     }
   }
 
-  static void _rewrite(String path, bool Function(File) edit) {
+  static bool _rewrite(String path, bool Function(File) edit) {
     final original = File(path);
     if (FileSystemEntity.typeSync(path, followLinks: false) !=
         FileSystemEntityType.file) {
@@ -112,11 +150,12 @@ class TrackMetadata {
     final work = original.parent.createTempSync('.arion-tags-');
     try {
       final copy = original.copySync(p.join(work.path, p.basename(path)));
-      if (!edit(copy)) return;
+      if (!edit(copy)) return false;
       final after = original.statSync();
       if (after.type != before.type ||
           after.size != before.size ||
           after.modified != before.modified ||
+          after.changed != before.changed ||
           FileSystemEntity.typeSync(path, followLinks: false) !=
               FileSystemEntityType.file) {
         throw const FileSystemException(
@@ -125,6 +164,7 @@ class TrackMetadata {
       }
       copy.setLastModifiedSync(before.modified);
       copy.renameSync(path);
+      return true;
     } finally {
       work.deleteSync(recursive: true);
     }

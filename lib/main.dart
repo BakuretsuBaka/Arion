@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +14,7 @@ import 'core/track.dart';
 import 'services/archive_account.dart';
 import 'services/artist_images.dart';
 import 'services/artwork_cache.dart';
+import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/lyrics.dart';
@@ -60,6 +63,13 @@ Future<void> main() async {
     user,
     artworkDirectory: Directory(p.join(support.path, 'local_covers')),
   )..offlineMode = settings.offlineMode;
+  final coverBackfill = AutomaticCoverBackfill(
+    library,
+    user,
+    settings,
+    artwork,
+    File(p.join(support.path, 'cover_checks.json')),
+  );
   final musify = MusifySource();
   final ytdlp = YtDlp()..offline = settings.offlineMode;
   final khinsider = KhinsiderSource();
@@ -223,6 +233,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: ytdlp),
         ChangeNotifierProvider.value(value: artistImages),
         ChangeNotifierProvider.value(value: artwork),
+        Provider.value(value: coverBackfill),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: lyrics),
@@ -244,6 +255,7 @@ Future<void> main() async {
   }
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    coverBackfill.start();
     unawaited(artistImages.load());
     unawaited(restoreDownloads());
     unawaited(ytdlp.update());
@@ -273,14 +285,41 @@ class _ArionAppState extends State<ArionApp> {
   late final AppLifecycleListener _lifecycle;
   bool _visible = true;
 
+  late final _coverBackfill = context.read<AutomaticCoverBackfill?>();
+
+  void _artworkPointerActivity(PointerEvent event) {
+    if (event is PointerDownEvent ||
+        event is PointerMoveEvent ||
+        event is PointerSignalEvent ||
+        event is PointerPanZoomUpdateEvent) {
+      _coverBackfill?.markInput();
+    }
+  }
+
+  bool _artworkKeyActivity(KeyEvent event) {
+    _coverBackfill?.markInput();
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (_coverBackfill != null) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null) {
+        _coverBackfill.setForeground(state == AppLifecycleState.resumed);
+      }
+      GestureBinding.instance.pointerRouter.addGlobalRoute(
+        _artworkPointerActivity,
+      );
+      HardwareKeyboard.instance.addHandler(_artworkKeyActivity);
+    }
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         final visible =
             state == AppLifecycleState.resumed ||
             state == AppLifecycleState.inactive;
+        _coverBackfill?.setForeground(state == AppLifecycleState.resumed);
         if (_visible != visible) setState(() => _visible = visible);
       },
     );
@@ -288,6 +327,13 @@ class _ArionAppState extends State<ArionApp> {
 
   @override
   void dispose() {
+    if (_coverBackfill != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(
+        _artworkPointerActivity,
+      );
+      HardwareKeyboard.instance.removeHandler(_artworkKeyActivity);
+      _coverBackfill.dispose();
+    }
     _lifecycle.dispose();
     super.dispose();
   }

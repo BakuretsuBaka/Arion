@@ -69,6 +69,10 @@ class LibraryService extends ChangeNotifier {
   final Directory? artworkDirectory;
   bool _disposed = false;
   List<Track> _local = [];
+  Iterable<Track> get localTracks sync* {
+    yield* _local;
+  }
+
   List<Track>? _merged;
   List<Track>? _liked;
   List<Album>? _albums;
@@ -105,7 +109,7 @@ class LibraryService extends ChangeNotifier {
 
   Track _withLocalArtwork(Track resolved) {
     final downloaded = _downloadArt[resolved.path];
-    if (downloaded != null && !resolved.isLocal) {
+    if (downloaded != null) {
       return resolved.copyWith(artPath: downloaded.$1, artBytes: downloaded.$2);
     }
     final local = _localByPath[resolved.path];
@@ -179,7 +183,7 @@ class LibraryService extends ChangeNotifier {
   /// Looks up a track by id, preferring the live local copy (with artwork).
   Track? byId(String id) {
     final local = _localById[id];
-    if (local != null) return local;
+    if (local != null) return _withLocalArtwork(local);
     final s = user.stored(id);
     return s == null ? null : resolveForDisplay(s);
   }
@@ -317,6 +321,12 @@ class LibraryService extends ChangeNotifier {
     }
   }
 
+  /// Publish a newly added cover without walking or regrouping the library.
+  Future<void> refreshEmbeddedArtwork(String path) async {
+    await indexDownloadArtwork(path);
+    if (!_disposed && _downloadArt.containsKey(path)) notifyListeners();
+  }
+
   /// Folders to scan again once the scan that's running ends.
   List<String>? _rescan;
 
@@ -366,6 +376,9 @@ class LibraryService extends ChangeNotifier {
       ];
       _localByPath = {for (final t in _local) t.path!: t};
       _localById = {for (final t in _local) t.id: t};
+      for (final entry in raw.entries) {
+        if (entry.value.$2 != null) _downloadArt.remove(entry.key);
+      }
       _stamps = {for (final entry in raw.entries) entry.key: entry.value.$1};
       _invalidate(notify: false);
     } catch (e) {

@@ -262,6 +262,14 @@ class SettingsPage extends StatelessWidget {
           onChanged: (v) => setLikedDownloads(context, v),
         ),
 
+        SwitchListTile(
+          secondary: const Icon(Icons.image_search_rounded),
+          title: Text(tr('Automatically embed missing album covers')),
+          subtitle: Text(tr('Runs when Arion is idle. Catalog lookup uses tagged artist and song title.')),
+          value: s.autoEmbedCovers,
+          onChanged: (value) => s.autoEmbedCovers = value,
+        ),
+
         header(tr('Sources')),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),

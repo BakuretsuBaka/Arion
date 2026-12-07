@@ -272,6 +272,124 @@ void main() {
       expect(await oldFile.readAsBytes(), [1, 2, 3]);
     },
   );
+  for (final pause in [false, true]) {
+    test(
+      pause
+          ? 'scheduled retry waits while Offline Mode is on'
+          : 'a temporary failure retries later without a connectivity change',
+      () async {
+        var requests = 0;
+        server.listen((request) async {
+          final response = request.response;
+          if (++requests <= 3) {
+            response.statusCode = HttpStatus.serviceUnavailable;
+          } else {
+            response.add([1, 2, 3]);
+          }
+          await response.close();
+        });
+        final finished = Completer<String>();
+        final service = DownloadService(
+          resolver,
+          retryDelay: const Duration(milliseconds: 100),
+        )..onDownloaded = (_, path) => finished.complete(path);
+        addTearDown(service.dispose);
+        await service.download(track, root.path);
+        expect(requests, 3);
+        expect(service.jobFor(track)!.retryScheduled, isTrue);
+        if (pause) {
+          service.offline = true;
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          expect(requests, 3);
+          service.offline = false;
+        }
+        final path = await finished.future.timeout(const Duration(seconds: 5));
+        expect(await File(path).readAsBytes(), [1, 2, 3]);
+        expect(requests, 4);
+        expect(service.jobFor(track)!.retryScheduled, isFalse);
+      },
+    );
+  }
+
+  test(
+    'restarting keeps the retry deadline and holds overdue retries offline',
+    () async {
+      var requests = 0;
+      server.listen((request) async {
+        final response = request.response;
+        if (++requests <= 3) {
+          response.statusCode = HttpStatus.serviceUnavailable;
+        } else {
+          response.add([5, 6, 7]);
+        }
+        await response.close();
+      });
+      final journal = Directory('${root.path}/jobs');
+      final original = DownloadService(
+        resolver,
+        journal: journal,
+        retryDelay: const Duration(minutes: 1),
+      );
+      await original.download(track, root.path);
+      expect(requests, 3);
+      original.dispose();
+
+      final record = (await journal.list().toList()).whereType<File>().single;
+      final data = jsonDecode(await record.readAsString()) as Map;
+      expect(data['retryCount'], 1);
+      expect(
+        data['retryAtMs'],
+        greaterThan(DateTime.now().millisecondsSinceEpoch),
+      );
+
+      final reopened = DownloadService(resolver, journal: journal);
+      await reopened.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(reopened.jobFor(track)!.retryScheduled, isTrue);
+      expect(requests, 3);
+      reopened.dispose();
+
+      // Simulate enough time passing while Arion is closed for the retry to be due.
+      data['retryAtMs'] = DateTime.now().millisecondsSinceEpoch - 1000;
+      await record.writeAsString(jsonEncode(data));
+      final finished = Completer<String>();
+      final offline = DownloadService(resolver, journal: journal)
+        ..offline = true
+        ..onDownloaded = (_, path) => finished.complete(path);
+      addTearDown(offline.dispose);
+      await offline.restore();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(requests, 3);
+      expect(offline.jobFor(track)!.retryScheduled, isTrue);
+      offline.offline = false;
+      expect(
+        await File(
+          await finished.future.timeout(const Duration(seconds: 5)),
+        ).readAsBytes(),
+        [5, 6, 7],
+      );
+      expect(requests, 4);
+    },
+  );
+
+  test('a permanent response stays failed without repeated requests', () async {
+    var requests = 0;
+    server.listen((request) async {
+      requests++;
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+    });
+    final service = DownloadService(
+      resolver,
+      retryDelay: const Duration(milliseconds: 10),
+    );
+    addTearDown(service.dispose);
+    await service.download(track, root.path);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(requests, 1);
+    expect(service.jobFor(track)!.error, 'HTTP 404');
+    expect(service.jobFor(track)!.retryScheduled, isFalse);
+  });
 }
 
 extension on Random {

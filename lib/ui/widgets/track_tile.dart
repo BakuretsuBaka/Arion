@@ -84,14 +84,15 @@ class TrackTile extends StatelessWidget {
             (UserLibrary user) => user.playableFileForDisplay(original) != null,
           )
         : false;
-    final (progress, waiting, failed) = context
-        .select<DownloadService, (double?, bool, bool)>((downloads) {
+    final (progress, waiting, failed, retryScheduled) = context
+        .select<DownloadService, (double?, bool, bool, bool)>((downloads) {
           final job = downloads.jobFor(track);
-          if (job == null || job.done) return (null, false, false);
+          if (job == null || job.done) return (null, false, false, false);
           return (
             job.error == null ? job.progress : null,
             job.waiting,
             job.error != null,
+            job.retryScheduled,
           );
         });
     final (isCurrent, isPlaying) = context.select((PlayerService player) {
@@ -165,7 +166,9 @@ class TrackTile extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 6),
                 child: Tooltip(
                   message: tr(
-                    failed
+                    retryScheduled
+                        ? 'Download interrupted. Will retry automatically.'
+                        : failed
                         ? 'Download failed. Open the song menu to retry.'
                         : 'Download paused',
                   ),

@@ -63,6 +63,9 @@ class SettingsService extends ChangeNotifier {
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
+  bool get autoEmbedCovers => _prefs.getBool('autoEmbedCovers') ?? true;
+  set autoEmbedCovers(bool v) => _set(() => _prefs.setBool('autoEmbedCovers', v));
+
   bool get offlineMode => _prefs.getBool('offlineMode') ?? false;
   set offlineMode(bool v) => _set(() => _prefs.setBool('offlineMode', v));
 
@@ -190,7 +193,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'lyricsEnabled',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'themeMode',
   };

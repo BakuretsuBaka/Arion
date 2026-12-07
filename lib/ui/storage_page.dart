@@ -5,8 +5,13 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
+import '../services/artwork_cache.dart';
+import '../services/automatic_cover_backfill.dart';
+import '../services/cover_backfill.dart';
+import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/settings.dart';
+import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
 import '../l10n/tr.dart';
 
@@ -29,6 +34,43 @@ class _Part {
 
 class _StoragePageState extends State<StoragePage> {
   late Future<List<_Part>> _parts = _measure();
+  CoverBackfill? _backfill;
+  CoverBackfillProgress? _coverProgress;
+
+  @override
+  void dispose() {
+    _backfill?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _addAlbumCovers() async {
+    final library = context.read<LibraryService>();
+    final user = context.read<UserLibrary>();
+    final settings = context.read<SettingsService>();
+    final operation = CoverBackfill(context.read<ArtworkCache>());
+    final automatic = context.read<AutomaticCoverBackfill?>();
+    final files = coverBackfillFiles(library, user).toList(growable: false);
+    setState(() {
+      _backfill = operation;
+      _coverProgress = null;
+    });
+    Future<CoverBackfillProgress> run() => operation.run(
+      files,
+      onProgress: (progress) {
+        if (mounted) setState(() => _coverProgress = progress);
+      },
+    );
+    final result = await (automatic == null ? run() : automatic.duringManual(run));
+    if (result.added > 0) {
+      await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+    }
+    if (!mounted) return;
+    setState(() {
+      _coverProgress = result;
+      _backfill = null;
+      if (result.added > 0) _parts = _measure();
+    });
+  }
 
   static Future<int> _dirSize(Directory d) async {
     if (!await d.exists()) return 0;
@@ -76,6 +118,10 @@ class _StoragePageState extends State<StoragePage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final scanning = context.select<LibraryService, bool>(
+      (library) => library.scanning,
+    );
+    final progress = _coverProgress;
     final colors = [scheme.primary, scheme.tertiary, scheme.secondary, scheme.outline];
     return Scaffold(
       appBar: AppBar(title: Text(tr('Storage'))),
@@ -108,6 +154,46 @@ class _StoragePageState extends State<StoragePage> {
                 subtitle: Text(part.note),
                 trailing: Text(_fmt(part.bytes), style: const TextStyle(fontWeight: FontWeight.w600)),
               ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Embed missing album covers')),
+              subtitle: Text(
+                tr(
+                  'Adds artwork to downloaded and local audio files with no embedded image. Online lookup uses tagged artist and song title.',
+                ),
+              ),
+            ),
+            if (progress != null) ...[
+              if (_backfill != null && progress.total > 0)
+                LinearProgressIndicator(
+                  value: progress.checked / progress.total,
+                ),
+              Text(
+                tr('Checked {0}/{1} · Added {2} · Errors {3}', [
+                  progress.checked,
+                  progress.total,
+                  progress.added,
+                  progress.failed,
+                ]),
+              ),
+            ],
+            FilledButton.tonalIcon(
+              onPressed:
+                  _backfill?.cancel ?? (scanning ? null : _addAlbumCovers),
+              icon: Icon(
+                _backfill == null
+                    ? Icons.image_search_rounded
+                    : Icons.stop_rounded,
+              ),
+              label: Text(
+                tr(
+                  _backfill == null
+                      ? 'Find and embed covers'
+                      : 'Stop adding covers',
+                ),
+              ),
+            ),
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
               onPressed: _clearCache,
