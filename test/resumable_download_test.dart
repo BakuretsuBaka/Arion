@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/downloads.dart';
+import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
@@ -146,6 +148,128 @@ void main() {
       final path = await finished.future.timeout(const Duration(seconds: 5));
       expect(ranges, [null, 'bytes=$halfway-']);
       expect(await File(path).readAsBytes(), audio);
+    },
+  );
+  test(
+    'legacy offline batches recover missing songs without replacing finished files',
+    () async {
+      Track fixture(String id) => Track(
+        id: id,
+        title: id,
+        origin: TrackOrigin.saavn,
+        uri: 'http://127.0.0.1:${server.port}/$id.mp3',
+      );
+      final installed = fixture('installed');
+      final liked = fixture('liked');
+      final shared = fixture('shared');
+      final playlist = fixture('playlist');
+      final album = fixture('album');
+      final online = fixture('online');
+      final oldFile = await File(
+        '${root.path}/original.mp3',
+      ).writeAsBytes([1, 2, 3]);
+      await File('${root.path}/library.json').writeAsString(
+        jsonEncode({
+          'tracks': {
+            for (final item in [
+              installed,
+              liked,
+              shared,
+              playlist,
+              album,
+              online,
+            ])
+              item.id: item.toJson(),
+          },
+          'liked': {'installed': 4, 'liked': 3, 'shared': 2},
+          'downloads': {installed.id: oldFile.path},
+          'playlists': [
+            {
+              'id': 'offline',
+              'name': 'Offline playlist',
+              'created': 0,
+              'tracks': ['shared', 'playlist'],
+            },
+            {
+              'id': 'online',
+              'name': 'Online playlist',
+              'created': 0,
+              'tracks': ['online'],
+            },
+          ],
+          'albums': [
+            {
+              'id': 'album',
+              'name': 'Offline album',
+              'created': 0,
+              'tracks': ['album'],
+            },
+          ],
+          'offline': ['offline', 'album'],
+        }),
+      );
+      final user = await UserLibrary.load(directory: root);
+      addTearDown(user.dispose);
+      final requests = <String>[];
+      server.listen((request) {
+        requests.add(request.uri.path);
+        request.response.add([4, 5, 6]);
+        request.response.close();
+      });
+      final journal = Directory('${root.path}/jobs');
+      expect(await journal.exists(), isFalse);
+      final downloaded = <String>{};
+      final saved = Completer<void>();
+      final service =
+          DownloadService(
+              resolver,
+              journal: journal,
+              downloadedPath: user.downloadedPath,
+            )
+            ..offline = true
+            ..onDownloaded = (track, path) {
+              user.markDownloaded(track, path);
+              downloaded.add(track.id);
+            }
+            ..onRecorded = () async {
+              await user.flush();
+              if (downloaded.length == 4 && !saved.isCompleted) {
+                saved.complete();
+              }
+            }
+            ..shouldRecoverMissing = (track) =>
+                user.requestsOfflineDownload(track, includeLiked: true);
+      addTearDown(service.dispose);
+      await service.restore();
+      final pending = user.missingOfflineDownloads(includeLiked: true);
+      expect(pending.map((item) => item.id), [
+        'liked',
+        'shared',
+        'playlist',
+        'album',
+      ]);
+      expect(
+        user
+            .missingOfflineDownloads(includeLiked: false)
+            .map((item) => item.id),
+        ['shared', 'playlist', 'album'],
+      );
+      service.recoverMissing(pending, root.path);
+      service.recoverMissing(pending, root.path);
+      expect(requests, isEmpty);
+      service.offline = false;
+      await saved.future.timeout(const Duration(seconds: 5));
+      expect(
+        requests,
+        unorderedEquals([
+          '/liked.mp3',
+          '/shared.mp3',
+          '/playlist.mp3',
+          '/album.mp3',
+        ]),
+      );
+      expect(user.missingOfflineDownloads(includeLiked: true), isEmpty);
+      expect(await oldFile.readAsBytes(), [1, 2, 3]);
     },
   );
 }

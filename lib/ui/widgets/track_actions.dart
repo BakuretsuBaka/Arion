@@ -477,7 +477,7 @@ class DownloadButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final busy = on && done < total;
     return IconButton(
-      tooltip: on ? (busy ? tr('Downloading {0}/{1}', [done, total]) : tr('Downloaded')) : offTooltip,
+      tooltip: on ? (busy ? '${tr('Downloaded')} $done/$total' : tr('Downloaded')) : offTooltip,
       icon: Icon(
           on ? (busy ? Icons.downloading_rounded : Icons.download_done_rounded) : Icons.download_for_offline_outlined,
           color: on ? scheme.primary : null),

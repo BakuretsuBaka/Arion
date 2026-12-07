@@ -92,7 +92,11 @@ Future<void> main() async {
     ..onDownloaded = user.markDownloaded
     ..onRecorded = user.flush
     ..shouldRestore = user.wantsDownload
-    ..indexArtwork = library.indexDownloadArtwork;
+    ..indexArtwork = library.indexDownloadArtwork
+    ..shouldRecoverMissing = (track) => user.requestsOfflineDownload(
+      track,
+      includeLiked: settings.downloadLiked,
+    );
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
     if (!settings.downloadLiked) return;
@@ -227,9 +231,21 @@ Future<void> main() async {
       child: const ArionApp(),
     ),
   );
+  Future<void> restoreDownloads() async {
+    try {
+      await downloads.restore();
+    } on FileSystemException catch (error) {
+      debugPrint('Could not read the download journal: ${error.runtimeType}');
+    }
+    downloads.recoverMissing(
+      user.missingOfflineDownloads(includeLiked: settings.downloadLiked),
+      settings.downloadFolder,
+    );
+  }
+
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(artistImages.load());
-    unawaited(downloads.restore());
+    unawaited(restoreDownloads());
     unawaited(ytdlp.update());
     unawaited(registerWindowsUrlScheme(prefs));
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));

@@ -568,6 +568,24 @@ class UserLibrary extends ChangeNotifier {
         t,
   ];
 
+  /// Build a startup queue from the library's saved download preferences.
+  /// The loader has already verified the recorded files on disk.
+  List<Track> missingOfflineDownloads({required bool includeLiked}) {
+    final ids = {
+      if (includeLiked) ..._liked.keys,
+      for (final playlist in _collections)
+        if (_offline.contains(playlist.id)) ...playlist.trackIds,
+    };
+    return [
+      for (final id in ids)
+        if (!_downloads.containsKey(id))
+          if (_tracks[id] case final track? when track.isDownloadable) track,
+    ];
+  }
+
+  bool requestsOfflineDownload(Track track, {required bool includeLiked}) =>
+      (includeLiked && isLiked(track)) || _inOfflineCollection(track.id);
+
   // ---- offline playlists ----
   bool isOffline(Playlist pl) => _offline.contains(pl.id);
 

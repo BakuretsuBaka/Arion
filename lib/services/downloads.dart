@@ -44,6 +44,9 @@ class DownloadService extends ChangeNotifier {
   final String? Function(Track)? downloadedPath;
   final Directory? journal;
   final _pending = <String, (Track, String)>{};
+  final _recoveryQueue = <String, (Track, String)>{};
+  int _recoveryWorkers = 0;
+  bool Function(Track)? shouldRecoverMissing;
   final _active = <String, RequestCancellation>{};
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
   bool _disposed = false;
@@ -65,6 +68,7 @@ class DownloadService extends ChangeNotifier {
       }
     } else {
       _resumeWaiting();
+      _pumpMissingDownloads();
     }
   }
 
@@ -250,6 +254,38 @@ class DownloadService extends ChangeNotifier {
     _notify();
   }
 
+  /// Rebuild jobs missing from the journal, including batches created by
+  /// versions that only saved completed downloads.
+  void recoverMissing(Iterable<Track> tracks, String folder) {
+    if (_disposed) return;
+    for (final track in tracks) {
+      if (!jobs.containsKey(track.id)) {
+        _recoveryQueue[track.id] = (track, folder);
+      }
+    }
+    _pumpMissingDownloads();
+  }
+
+  void _pumpMissingDownloads() {
+    while (!offline &&
+        !_disposed &&
+        _recoveryWorkers < 4 &&
+        _recoveryQueue.isNotEmpty) {
+      final id = _recoveryQueue.keys.first;
+      final (track, folder) = _recoveryQueue.remove(id)!;
+      if (jobs.containsKey(id) || shouldRecoverMissing?.call(track) == false) {
+        continue;
+      }
+      _recoveryWorkers++;
+      unawaited(
+        download(track, folder).whenComplete(() {
+          _recoveryWorkers--;
+          _pumpMissingDownloads();
+        }),
+      );
+    }
+  }
+
   void _resumeWaiting({bool networkRecovered = false}) {
     if (offline || _disposed) return;
     for (final (track, folder) in _pending.values.toList()) {
@@ -310,7 +346,9 @@ class DownloadService extends ChangeNotifier {
                   : _fetch(track, staging, job, cancellation),
             );
           } catch (error) {
-            if (cancellation.isCancelled || attempt >= 2 || !_retryable(error)) {
+            if (cancellation.isCancelled ||
+                attempt >= 2 ||
+                !_retryable(error)) {
               rethrow;
             }
             await Future.any([
