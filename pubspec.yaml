@@ -49,12 +49,12 @@ flutter:
 flutter_launcher_icons:
   image_path: assets/icon.png
   android: true
-  adaptive_icon_background: "#282C31"
+  adaptive_icon_background: "#1B1D25"
   adaptive_icon_foreground: assets/icon_foreground.png
   macos:
     generate: true
     # macOS icons sit in an 824px square with transparent margin (Apple's template).
     image_path: assets/icon_macos.png
+  # Keep the checked-in multi-size ICO for the Windows launcher and installer.
   windows:
-    generate: true
-    icon_size: 256
+    generate: false
