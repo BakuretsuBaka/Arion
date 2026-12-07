@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/play_context.dart';
+import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'jam.dart';
@@ -39,10 +40,15 @@ String audioFilterGraph({required bool normalize, List<int>? eq}) {
 /// never waits for every song's link, and tapping another song stops the old
 /// one straight away.
 class PlayerService extends ChangeNotifier implements JamPlayer {
-  PlayerService(this.user, this.resolver, {Player? player})
-    : _player =
-          player ??
-          Player(configuration: const PlayerConfiguration(title: 'Arion')) {
+  PlayerService(
+    this.user,
+    this.resolver, {
+    Player? player,
+    Duration resolveTimeout = const Duration(seconds: 25),
+  }) : _resolveTimeout = resolveTimeout,
+       _player =
+           player ??
+           Player(configuration: const PlayerConfiguration(title: 'Arion')) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
         if ((_needsOpen && v) || playing == v) return;
@@ -108,6 +114,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   final UserLibrary user;
   final StreamResolver resolver;
   final Player _player;
+  final Duration _resolveTimeout;
   final List<StreamSubscription> _subs = [];
 
   /// What the queue was started from (album, playlist, …) in its own order.
@@ -151,6 +158,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   void setOfflineMode(bool value) {
     if (_offlineMode == value) return;
     _offlineMode = value;
+    if (value) _cancelStreamRequests();
     if (!value && lastError == _unavailableOffline) lastError = null;
     final track = current;
     if (value && track != null && !_needsOpen && (_loading || !_playingFile)) {
@@ -214,6 +222,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   bool _openingMedia = false;
   String? _openingError;
   String? _playingFormat;
+  RequestCancellation? _activeResolution;
+  (String, RequestCancellation)? _backgroundResolution;
+
+  void _cancelStreamRequests() {
+    _activeResolution?.cancel();
+    _backgroundResolution?.$2.cancel();
+    _backgroundResolution = null;
+  }
 
   /// Resolved links, kept for a while (Musify's expire after about an hour).
   final _links = <String, (Media, String?, DateTime)>{};
@@ -262,6 +278,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   Future<(Media, String?)> _media(
     Track t, {
+    required RequestCancellation cancellation,
     bool fresh = false,
     String? excludeFormat,
   }) async {
@@ -277,15 +294,35 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       t = original;
     }
     final cached = _links[t.id];
-    if (!fresh &&
-        cached != null &&
-        DateTime.now().difference(cached.$3) < _linkTtl) {
+    if (!fresh && cached != null && DateTime.now().isBefore(cached.$3)) {
       return (cached.$1, cached.$2);
     }
-    final r = await resolver.resolve(t, excludeFormat: excludeFormat);
+    final r = await Future.any([
+      cancellation
+          .run(() => resolver.resolve(t, excludeFormat: excludeFormat))
+          .timeout(_resolveTimeout),
+      cancellation.signal.then<ResolvedStream>(
+        (_) => throw const _CancelledPlaybackLookup(),
+      ),
+    ]);
+    if (cancellation.isCancelled) throw const _CancelledPlaybackLookup();
     final media = Media(r.url, httpHeaders: r.headers);
     if (resolver.needsResolve(t)) {
-      _links[t.id] = (media, r.formatId, DateTime.now());
+      final now = DateTime.now();
+      var expires = now.add(_linkTtl);
+      final uri = Uri.tryParse(r.url);
+      if (uri?.host.endsWith('.googlevideo.com') ?? false) {
+        final seconds = int.tryParse(uri!.queryParameters['expire'] ?? '');
+        if (seconds != null && seconds > 0 && seconds < 8640000000000) {
+          final signedExpiry = DateTime.fromMillisecondsSinceEpoch(
+            seconds * 1000,
+          ).subtract(const Duration(minutes: 1));
+          if (signedExpiry.isBefore(expires)) expires = signedExpiry;
+        }
+      }
+      _links.remove(t.id);
+      if (_links.length >= 64) _links.remove(_links.keys.first);
+      _links[t.id] = (media, r.formatId, expires);
     }
     return (media, r.formatId);
   }
@@ -311,6 +348,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _playingFile = false;
     if (!fresh) _retried = false;
     final gen = ++_generation;
+    _cancelStreamRequests();
     index = i;
     lastError = null;
     liveTitle = null;
@@ -325,11 +363,22 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       await _player.stop();
       if (gen != _generation) return;
       _playingFile = user.playableFile(t) != null;
-      final (media, formatId) = await _media(
-        t,
-        fresh: fresh,
-        excludeFormat: excludeFormat,
-      );
+      final cancellation = _activeResolution = RequestCancellation();
+      final (Media, String?) resolved;
+      try {
+        resolved = await _media(
+          t,
+          cancellation: cancellation,
+          fresh: fresh,
+          excludeFormat: excludeFormat,
+        );
+      } finally {
+        cancellation.cancel();
+        if (identical(_activeResolution, cancellation)) {
+          _activeResolution = null;
+        }
+      }
+      final (media, formatId) = resolved;
       if (gen != _generation) return;
       _playingFormat = formatId;
       _openingMedia = true;
@@ -397,11 +446,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Fetch the next song's link in the background so it starts instantly.
   void _prefetch() {
     final n = index + 1;
-    if (!_offlineMode &&
-        n < _order.length &&
-        resolver.needsResolve(_order[n])) {
-      _media(_order[n]).ignore();
-    }
+    final track = n < _order.length ? _order[n] : null;
+    if (track != null && track.id == _backgroundResolution?.$1) return;
+    _backgroundResolution?.$2.cancel();
+    _backgroundResolution = null;
+    if (_offlineMode || track == null || !resolver.needsResolve(track)) return;
+    final cancellation = RequestCancellation();
+    _backgroundResolution = (track.id, cancellation);
+    _media(track, cancellation: cancellation).whenComplete(() {
+      cancellation.cancel();
+      if (identical(_backgroundResolution?.$2, cancellation)) {
+        _backgroundResolution = null;
+      }
+    }).ignore();
   }
 
   // Sleep timer: stops after a set time, or when the current song ends.
@@ -1019,6 +1076,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   @override
   void dispose() {
     ++_generation;
+    _cancelStreamRequests();
     _sleepTimer?.cancel();
     _sessionTimer?.cancel();
     _sessionSave?.cancel();
@@ -1030,4 +1088,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _player.dispose();
     super.dispose();
   }
+}
+
+class _CancelledPlaybackLookup implements Exception {
+  const _CancelledPlaybackLookup();
 }

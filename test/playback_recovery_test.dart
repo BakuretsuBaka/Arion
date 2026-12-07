@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/core/request_cancellation.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
@@ -29,6 +31,22 @@ class FixtureExtractor extends YtDlp {
       'url': alternate ? secondUrl : firstUrl,
       'ext': alternate ? 'webm' : 'm4a',
     });
+  }
+}
+
+class FixtureSlowExtractor extends YtDlp {
+  final started = Completer<void>();
+  int cancelled = 0;
+
+  @override
+  Future<String> run(List<String> args) async {
+    if (args.last.endsWith('fixture-fast')) {
+      return jsonEncode({'format_id': '140', 'url': firstUrl, 'ext': 'm4a'});
+    }
+    if (!started.isCompleted) started.complete();
+    await RequestCancellation.current!.signal;
+    cancelled++;
+    throw YtDlpException('Fixture cancelled');
   }
 }
 
@@ -195,4 +213,59 @@ void main() {
       expect(stream.url, firstUrl);
     },
   );
+  for (final skip in [true, false]) {
+    test(
+      skip
+          ? 'leaving a song cancels its pending extraction'
+          : 'a hung extraction times out and releases the player',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'arion-delayed-stream',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final user = await UserLibrary.load(directory: directory);
+        final platform = FixturePlayer(false, failDuringOpen: false);
+        final extractor = FixtureSlowExtractor();
+        final resolver = StreamResolver(
+          MusifySource(),
+          extractor,
+          KhinsiderSource(),
+        );
+        final player = PlayerService(
+          user,
+          resolver,
+          player: Player(platformPlayer: platform),
+          resolveTimeout: skip
+              ? const Duration(seconds: 5)
+              : const Duration(milliseconds: 50),
+        );
+        addTearDown(() {
+          player.dispose();
+          extractor.dispose();
+          user.dispose();
+        });
+        Track song(String id) => Track(
+          id: id,
+          title: 'Fixture $id',
+          origin: TrackOrigin.youtube,
+          uri: 'ytdlp:https://www.youtube.com/watch?v=fixture-$id',
+        );
+        final opening = player.playOne(song('slow'));
+        await extractor.started.future.timeout(const Duration(seconds: 3));
+        if (skip) await player.playOne(song('fast'));
+        await opening.timeout(const Duration(seconds: 3));
+        expect(extractor.cancelled, skip ? 1 : 2);
+        expect(player.buffering, isFalse);
+        expect(player.playing, skip);
+        if (skip) {
+          expect(player.current?.id, 'fast');
+          expect(platform.urls, [firstUrl]);
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+        } else {
+          expect(platform.urls, isEmpty);
+          expect(player.lastError, isNotNull);
+        }
+      },
+    );
+  }
 }
