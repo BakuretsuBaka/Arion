@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/task_slots.dart';
 import '../core/track.dart';
 import '../sources/resolver.dart';
 import '../sources/source.dart' show userAgent;
 import 'artwork_cache.dart';
 import 'track_metadata.dart';
+
+export '../core/task_slots.dart' show TaskSlots;
 
 class DownloadJob {
   DownloadJob(this.track);
@@ -80,22 +83,23 @@ class DownloadService extends ChangeNotifier {
   /// queues every song at once).
   final _httpSlots = TaskSlots(4, gap: const Duration(milliseconds: 400));
 
-  /// A file name (without extension) not yet used in [folder].
-  static String _unique(String folder, Track t) {
-    final name = _safe('${t.artist} - ${t.title}');
-    bool taken(String n) =>
-        _reserved.contains(p.join(folder, n)) ||
-        Directory(folder).listSync().any((e) => p.basenameWithoutExtension(e.path) == n);
+  /// Serialize name allocation while downloads themselves run in parallel.
+  static final _nameSlots = TaskSlots(1);
+  static final _reserved = <String>{};
+
+  static Future<String> _reserveName(String folder, Track track) => _nameSlots.run(() async {
+    final name = _safe('${track.artist} - ${track.title}');
+    final taken = {for (final path in _reserved) if (p.dirname(path) == folder) p.basename(path)};
+    await for (final entity in Directory(folder).list()) {
+      taken.add(p.basenameWithoutExtension(entity.path));
+    }
     var candidate = name;
-    for (var n = 2; taken(candidate); n++) {
+    for (var n = 2; taken.contains(candidate); n++) {
       candidate = '$name ($n)';
     }
+    _reserved.add(p.join(folder, candidate));
     return candidate;
-  }
-
-  /// Names being downloaded right now, so two songs with the same name
-  /// don't write to the same file.
-  static final Set<String> _reserved = {};
+  });
 
   static String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
@@ -131,9 +135,8 @@ class DownloadService extends ChangeNotifier {
   }
 
   Future<String> _fetchYtDlp(Track track, String folder) async {
-    final name = _unique(folder, track);
+    final name = await _reserveName(folder, track);
     final key = p.join(folder, name);
-    _reserved.add(key);
     try {
       return await resolver.ytdlp.download(track.uri!.substring(StreamResolver.ytdlpScheme.length), folder, name);
     } finally {
@@ -164,31 +167,31 @@ class DownloadService extends ChangeNotifier {
     final resolved = await resolver.resolve(track);
     final url = resolved.url;
     final ext = track.downloadExtension ?? p.extension(Uri.parse(url).path).replaceFirst('.', '');
-    final file = File(p.join(folder, '${_unique(folder, track)}.$ext'));
-    final key = p.join(folder, p.basenameWithoutExtension(file.path));
-    _reserved.add(key);
+    final name = await _reserveName(folder, track);
+    final file = File(p.join(folder, '$name.$ext'));
+    final key = p.join(folder, name);
     final part = File('${file.path}.part');
     final client = http.Client();
     try {
       final req = http.Request('GET', Uri.parse(url))
         ..headers['User-Agent'] = userAgent
         ..headers.addAll(resolved.headers ?? const {});
-      final res = await client.send(req);
+      final res = await client.send(req).timeout(const Duration(seconds: 25));
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       final sink = part.openWrite();
       var received = 0;
       var lastNotify = DateTime.now();
       try {
-        await for (final chunk in res.stream) {
-          sink.add(chunk);
+        await sink.addStream(res.stream.timeout(const Duration(seconds: 45)).map((chunk) {
           received += chunk.length;
           if (total > 0 && DateTime.now().difference(lastNotify).inMilliseconds > 150) {
             job.progress = received / total;
             lastNotify = DateTime.now();
             notifyListeners();
           }
-        }
+          return chunk;
+        }));
       } finally {
         await sink.close();
       }
@@ -200,44 +203,6 @@ class DownloadService extends ChangeNotifier {
     } finally {
       client.close();
       _reserved.remove(key);
-    }
-  }
-}
-
-class TaskSlots {
-  TaskSlots(this.max, {this.gap = Duration.zero});
-  final int max;
-
-  /// How long a slot stays taken after its task ends.
-  final Duration gap;
-  int _running = 0;
-  final _waiting = <Completer<void>>[];
-
-  Future<T> run<T>(Future<T> Function() task) async {
-    if (_running >= max) {
-      // The slot is handed over by _release, already counted.
-      final c = Completer<void>();
-      _waiting.add(c);
-      await c.future;
-    } else {
-      _running++;
-    }
-    try {
-      return await task();
-    } finally {
-      if (gap == Duration.zero) {
-        _release();
-      } else {
-        Timer(gap, _release);
-      }
-    }
-  }
-
-  void _release() {
-    if (_waiting.isNotEmpty) {
-      _waiting.removeAt(0).complete();
-    } else {
-      _running--;
     }
   }
 }

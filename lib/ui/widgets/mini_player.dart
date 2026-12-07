@@ -9,6 +9,7 @@ import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
+import 'playback_position.dart';
 import 'live_badge.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
@@ -28,10 +29,19 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerService>();
+    final player = context.read<PlayerService>();
+    final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
+    context.select((PlayerService p) {
+      final current = p.current;
+      if (current == null) return null;
+      return (
+        identityHashCode(current), p.playing, p.buffering, p.liveTitle,
+        wide ? (p.volume, p.shuffle, p.repeat) : null,
+      );
+    });
     final t = player.current;
     if (t == null) return const SizedBox.shrink();
-    if (MediaQuery.sizeOf(context).width >= wideBreakpoint) return _PlayerBar(player: player, track: t);
+    if (wide) return _PlayerBar(player: player, track: t);
     return SafeArea(top: false, bottom: !aboveNavBar, child: _PhoneMiniPlayer(player: player, track: t));
   }
 }
@@ -53,8 +63,6 @@ class _PhoneMiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = track;
     final scheme = Theme.of(context).colorScheme;
-    final total = player.duration.inMilliseconds;
-    final progress = total == 0 ? 0.0 : (player.position.inMilliseconds / total).clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       child: Material(
@@ -118,11 +126,10 @@ class _PhoneMiniPlayer extends StatelessWidget {
                   ),
                 ]),
               ),
-              LinearProgressIndicator(
-                value: t.isRadio ? 0 : progress,
-                minHeight: 2,
-                backgroundColor: scheme.onSurface.withValues(alpha: 0.12),
-              ),
+              if (t.isRadio)
+                LinearProgressIndicator(value: 0, minHeight: 2, backgroundColor: scheme.onSurface.withValues(alpha: 0.12))
+              else
+                PlaybackProgressBar(height: 2, backgroundColor: scheme.onSurface.withValues(alpha: 0.12)),
             ]),
           ),
         ),
@@ -133,26 +140,15 @@ class _PhoneMiniPlayer extends StatelessWidget {
 
 /// Wide windows: song on the left, controls + seek bar in the middle,
 /// queue and volume on the right — the layout Spotify uses on desktop.
-class _PlayerBar extends StatefulWidget {
+class _PlayerBar extends StatelessWidget {
   const _PlayerBar({required this.player, required this.track});
   final PlayerService player;
   final Track track;
 
   @override
-  State<_PlayerBar> createState() => _PlayerBarState();
-}
-
-class _PlayerBarState extends State<_PlayerBar> {
-  double? _drag;
-
-  @override
   Widget build(BuildContext context) {
-    final player = widget.player;
-    final t = widget.track;
+    final t = track;
     final scheme = Theme.of(context).colorScheme;
-    final total = player.duration.inMilliseconds.toDouble();
-    final pos = _drag ?? player.position.inMilliseconds.toDouble().clamp(0.0, total == 0 ? 1.0 : total);
-    final small = TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontFeatures: const [FontFeature.tabularFigures()]);
 
     // Right-click the song for the same menu as ⋯ on song rows.
     final song = GestureDetector(
@@ -234,28 +230,7 @@ class _PlayerBarState extends State<_PlayerBar> {
       if (t.isRadio)
         Padding(padding: const EdgeInsets.only(top: 6), child: LiveStatus(title: player.liveTitle, small: true))
       else
-      Row(children: [
-        SizedBox(width: 40, child: Text(formatDuration(Duration(milliseconds: pos.round())), style: small, textAlign: TextAlign.right)),
-        Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: SliderComponentShape.noOverlay,
-            ),
-            child: Slider(
-              value: pos,
-              max: total == 0 ? 1 : total,
-              onChanged: total == 0 ? null : (v) => setState(() => _drag = v),
-              onChangeEnd: (v) {
-                player.seek(Duration(milliseconds: v.round()));
-                setState(() => _drag = null);
-              },
-            ),
-          ),
-        ),
-        SizedBox(width: 40, child: Text(formatDuration(player.duration), style: small)),
-      ]),
+        PlaybackSeekBar(key: ValueKey(t.id), compact: true),
     ]);
 
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [

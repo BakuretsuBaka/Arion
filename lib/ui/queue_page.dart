@@ -13,7 +13,7 @@ class QueuePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
     final current = player.current;
-    final upNext = player.upNext;
+    final upNextCount = player.upNextCount;
     final start = player.index + 1;
     final queued = player.queuedCount;
     final text = Theme.of(context).textTheme;
@@ -26,7 +26,7 @@ class QueuePage extends StatelessWidget {
             player.move(first + from, first + to);
           },
           itemBuilder: (context, i) {
-            final t = player.queue[first + i];
+            final t = player.trackAt(first + i);
             return ReorderableDelayedDragStartListener(
               key: ValueKey('${t.id}#${first + i}'),
               index: i,
@@ -68,7 +68,7 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(child: heading('Now playing')),
           SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle, swipeToQueue: false)),
         ],
-        if (upNext.isEmpty) SliverToBoxAdapter(child: heading('Nothing up next')),
+        if (upNextCount == 0) SliverToBoxAdapter(child: heading('Nothing up next')),
         // Spotify: what you added to the queue plays first, then the rest of
         // the album/playlist.
         if (queued > 0) ...[
@@ -78,14 +78,14 @@ class QueuePage extends StatelessWidget {
           ),
           section(start, queued),
         ],
-        if (upNext.length > queued) ...[
+        if (upNextCount > queued) ...[
           SliverToBoxAdapter(
             child: heading(
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
               trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),
-          section(start + queued, upNext.length - queued),
+          section(start + queued, upNextCount - queued),
         ],
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ]),

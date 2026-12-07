@@ -23,4 +23,20 @@ void main() {
     ]);
     expect(await file.exists(), isFalse);
   });
+  test('large JSON snapshots round trip and retain write order', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-json-snapshot');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/snapshot.json');
+    final writer = SnapshotWriter();
+    final content = List.filled(
+      2000,
+      'synthetic music library entry for persistence',
+    );
+
+    await Future.wait([
+      writer.saveJson(file, {'list': <String>[]}),
+      writer.saveJson(file, {'list': content}, background: true),
+    ]);
+    expect((await readJsonMap(file))['list'], content);
+  });
 }

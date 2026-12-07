@@ -29,6 +29,7 @@ class CollectionPage extends StatefulWidget {
     this.loader,
     this.useLoadedAlbumTitle = false,
     this.artBytes,
+    this.artPath,
     this.artUrl,
     this.isAlbum = false,
     this.icon = Icons.album_rounded,
@@ -57,6 +58,7 @@ class CollectionPage extends StatefulWidget {
   final List<Track>? tracks;
   final Future<List<Track>> Function()? loader;
   final Uint8List? artBytes;
+  final String? artPath;
   final String? artUrl;
   final bool isAlbum;
   final bool useLoadedAlbumTitle;
@@ -218,8 +220,8 @@ class _CollectionPageState extends State<CollectionPage> {
                         child: Icon(widget.icon, size: 72, color: Colors.white),
                       )
                     : widget.artistName != null
-                        ? ArtistArtwork(name: widget.artistName!, bytes: widget.artBytes, url: widget.artUrl, size: 180)
-                        : Artwork(bytes: albumTrack?.artBytes ?? widget.artBytes, url: albumTrack?.artUrl ?? widget.artUrl, size: 180, radius: 20, icon: widget.icon),
+                        ? ArtistArtwork(name: widget.artistName!, file: widget.artPath, bytes: widget.artBytes, url: widget.artUrl, size: 180)
+                        : Artwork(track: albumTrack, file: albumTrack?.artPath ?? widget.artPath, bytes: albumTrack?.artBytes ?? widget.artBytes, url: albumTrack?.artUrl ?? widget.artUrl, size: 180, radius: 20, icon: widget.icon),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: Column(
@@ -304,7 +306,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     })
                   else if (!offline && widget.isLikedSongs && sourceTracks.any((t) => t.isDownloadable))
                     Builder(builder: (context) {
-                      final on = context.watch<SettingsService>().downloadLiked;
+                      final on = context.select((SettingsService s) => s.downloadLiked);
                       final all = sourceTracks.where((t) => t.isDownloadable).toList();
                       return DownloadButton(
                         on: on,

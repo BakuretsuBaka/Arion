@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
@@ -15,8 +17,18 @@ class Album {
   final String name;
   final String artist;
   final List<Track> tracks;
-  Uint8List? get artBytes => tracks.map((t) => t.artBytes).whereType<Uint8List>().firstOrNull;
-  String? get artUrl => tracks.map((t) => t.artUrl).whereType<String>().firstOrNull;
+  late final String? artPath = tracks
+      .map((t) => t.artPath)
+      .whereType<String>()
+      .firstOrNull;
+  late final Uint8List? artBytes = tracks
+      .map((t) => t.artBytes)
+      .whereType<Uint8List>()
+      .firstOrNull;
+  late final String? artUrl = tracks
+      .map((t) => t.artUrl)
+      .whereType<String>()
+      .firstOrNull;
 
   /// An online track carrying a source album id, used to fetch the full album.
   Track? get onlineRef => tracks.where((t) => t.albumId != null).firstOrNull;
@@ -26,22 +38,44 @@ class Artist {
   Artist(this.name, this.tracks);
   final String name;
   final List<Track> tracks;
-  int get albumCount => tracks.map((t) => t.albumKey).toSet().length;
-  Uint8List? get artBytes => tracks.map((t) => t.artBytes).whereType<Uint8List>().firstOrNull;
-  String? get artUrl => tracks.map((t) => t.artUrl).whereType<String>().firstOrNull;
+  late final int albumCount = tracks.map((t) => t.albumKey).toSet().length;
+  late final String? artPath = tracks
+      .map((t) => t.artPath)
+      .whereType<String>()
+      .firstOrNull;
+  late final Uint8List? artBytes = tracks
+      .map((t) => t.artBytes)
+      .whereType<Uint8List>()
+      .firstOrNull;
+  late final String? artUrl = tracks
+      .map((t) => t.artUrl)
+      .whereType<String>()
+      .firstOrNull;
 }
 
 enum SongSort { title, artist, album, recentlyAdded, duration }
 
 /// Your library: local files merged with songs you saved from online sources.
 class LibraryService extends ChangeNotifier {
-  LibraryService(this.user) {
-    user.addListener(_invalidate);
+  LibraryService(this.user, {this.artworkDirectory})
+    : _tracksRevision = user.tracksRevision {
+    user.addListener(_userChanged);
   }
 
   final UserLibrary user;
+  final Directory? artworkDirectory;
+  bool _disposed = false;
   List<Track> _local = [];
   List<Track>? _merged;
+  List<Track>? _liked;
+  List<Album>? _albums;
+  List<Artist>? _artists;
+  final _sorted = <(SongSort, bool), List<Track>>{};
+  List<(Track, String, String, String)>? _searchIndex;
+  int _tracksRevision;
+  int _contentRevision = 0;
+  int get contentRevision => _contentRevision;
+  Map<String, _FileStamp> _stamps = {};
   Map<String, Track> _localByPath = {};
   Map<String, Track> _localById = {};
   bool _offlineMode = false;
@@ -55,29 +89,59 @@ class LibraryService extends ChangeNotifier {
   Track resolve(Track track) {
     final resolved = user.resolve(track);
     final local = _localByPath[resolved.path];
-    return local == null ? resolved : (resolved.isLocal ? local : resolved.copyWith(artBytes: local.artBytes));
+    return local == null
+        ? resolved
+        : (resolved.isLocal
+              ? local
+              : resolved.copyWith(
+                  artBytes: local.artBytes,
+                  artPath: local.artPath,
+                ));
   }
+
   bool scanning = false;
   String? error;
 
-  void _invalidate() {
+  void _userChanged() {
+    final revision = user.tracksRevision;
+    if (_tracksRevision == revision) return;
+    _tracksRevision = revision;
+    _invalidate();
+  }
+
+  void _invalidate({bool notify = true}) {
+    _contentRevision++;
     _merged = null;
-    notifyListeners();
+    _liked = null;
+    _albums = null;
+    _artists = null;
+    _sorted.clear();
+    _searchIndex = null;
+    if (notify) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _rescan = null;
+    user.removeListener(_userChanged);
+    super.dispose();
   }
 
   List<Track> get tracks => _merged ??= () {
-        final downloaded = user.downloadedPaths;
-        final saved = user.savedOnlineTracks;
-        final savedIds = saved.map((t) => t.id).toSet();
-        return [
-          for (final t in _local)
-            if (!downloaded.contains(t.path)) t,
-          for (final t in saved)
-            if (!_offlineMode || user.playableFile(t) != null) resolve(t).withAddedAt(user.likedAt(t)),
-          for (final t in user.downloadedTracks)
-            if (!savedIds.contains(t.id)) resolve(t),
-        ];
-      }();
+    final downloaded = user.downloadedPaths;
+    final saved = user.savedOnlineTracks;
+    final savedIds = saved.map((t) => t.id).toSet();
+    return [
+      for (final t in _local)
+        if (!downloaded.contains(t.path)) t,
+      for (final t in saved)
+        if (!_offlineMode || user.playableFile(t) != null)
+          resolve(t).withAddedAt(user.likedAt(t)),
+      for (final t in user.downloadedTracks)
+        if (!savedIds.contains(t.id)) resolve(t),
+    ];
+  }();
 
   /// Looks up a track by id, preferring the live local copy (with artwork).
   Track? byId(String id) {
@@ -87,23 +151,38 @@ class LibraryService extends ChangeNotifier {
     return s == null ? null : resolve(s);
   }
 
-  List<Track> get liked => [for (final id in user.likedIds) ?byId(id)];
+  List<Track> get liked =>
+      _liked ??= List.unmodifiable([for (final id in user.likedIds) ?byId(id)]);
 
-  List<Album> get albums {
+  List<Album> get albums => _albums ??= _groupAlbums();
+
+  List<Album> _groupAlbums() {
     final map = <String, List<Track>>{};
     for (final t in tracks) {
       map.putIfAbsent(t.albumKey, () => []).add(t);
     }
     final list = [
       for (final e in map.values)
-        Album(e.first.origin != TrackOrigin.local && e.first.album == 'Unknown album' ? e.first.title : e.first.album, e.first.artist.split(',').first.trim(),
-            e..sort((a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0))),
+        Album(
+          e.first.origin != TrackOrigin.local &&
+                  e.first.album == 'Unknown album'
+              ? e.first.title
+              : e.first.album,
+          e.first.artist.split(',').first.trim(),
+          List.unmodifiable(
+            e..sort(
+              (a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0),
+            ),
+          ),
+        ),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return list;
+    return List.unmodifiable(list);
   }
 
-  List<Artist> get artists {
+  List<Artist> get artists => _artists ??= _groupArtists();
+
+  List<Artist> _groupArtists() {
     // Group case-insensitively ("ZillaKami" == "Zillakami"); show the most common spelling.
     final map = <String, List<Track>>{};
     final spellings = <String, Map<String, int>>{};
@@ -117,13 +196,30 @@ class LibraryService extends ChangeNotifier {
         counts[a] = (counts[a] ?? 0) + 1;
       }
     }
-    String name(String key) => spellings[key]!.entries.reduce((x, y) => y.value > x.value ? y : x).key;
-    return [for (final e in map.entries) Artist(name(e.key), e.value)]
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    String name(String key) =>
+        spellings[key]!.entries.reduce((x, y) => y.value > x.value ? y : x).key;
+    final list = [
+      for (final e in map.entries)
+        Artist(name(e.key), List.unmodifiable(e.value)),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return List.unmodifiable(list);
   }
 
-  List<Track> sorted(SongSort sort, {bool reverse = false}) {
-    int cmp(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+  List<Track> sorted(SongSort sort, {bool reverse = false}) =>
+      _sorted.putIfAbsent(
+        (sort, reverse),
+        () => reverse
+            ? List.unmodifiable(
+                (_sorted[(sort, false)] ??= _sortTracks(sort)).reversed,
+              )
+            : _sortTracks(sort),
+      );
+
+  List<Track> _sortTracks(SongSort sort) {
+    final lower = <String, String>{};
+    int cmp(String a, String b) => lower
+        .putIfAbsent(a, a.toLowerCase)
+        .compareTo(lower.putIfAbsent(b, b.toLowerCase));
     final list = [...tracks];
     switch (sort) {
       case SongSort.title:
@@ -133,20 +229,36 @@ class LibraryService extends ChangeNotifier {
       case SongSort.album:
         list.sort((a, b) => cmp(a.album, b.album));
       case SongSort.recentlyAdded:
-        list.sort((a, b) => (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)));
+        list.sort(
+          (a, b) =>
+              (b.addedAt ?? DateTime(0)).compareTo(a.addedAt ?? DateTime(0)),
+        );
       case SongSort.duration:
-        list.sort((a, b) => (a.duration ?? Duration.zero).compareTo(b.duration ?? Duration.zero));
+        list.sort(
+          (a, b) => (a.duration ?? Duration.zero).compareTo(
+            b.duration ?? Duration.zero,
+          ),
+        );
     }
-    return reverse ? list.reversed.toList() : list;
+    return List.unmodifiable(list);
   }
 
   List<Track> search(String q) {
     final s = q.toLowerCase().trim();
     if (s.isEmpty) return const [];
-    return tracks
-        .where((t) =>
-            t.title.toLowerCase().contains(s) || t.artist.toLowerCase().contains(s) || t.album.toLowerCase().contains(s))
-        .toList();
+    final index = _searchIndex ??= [
+      for (final t in tracks)
+        (
+          t,
+          t.title.toLowerCase(),
+          t.artist.toLowerCase(),
+          t.album.toLowerCase(),
+        ),
+    ];
+    return [
+      for (final (track, title, artist, album) in index)
+        if (title.contains(s) || artist.contains(s) || album.contains(s)) track,
+    ];
   }
 
   Future<bool> ensurePermission() async {
@@ -161,6 +273,7 @@ class LibraryService extends ChangeNotifier {
   List<String>? _rescan;
 
   Future<void> scan(List<String> folders) async {
+    if (_disposed) return;
     if (scanning) {
       _rescan = folders; // e.g. a download finished meanwhile
       return;
@@ -170,32 +283,48 @@ class LibraryService extends ChangeNotifier {
     notifyListeners();
     try {
       await ensurePermission();
-      final raw = await Isolate.run(() => _scanFolders(folders));
+      final stamps = _stamps;
+      final covers = artworkDirectory?.path;
+      final raw = await Isolate.run(
+        () => _scanFolders(folders, stamps, covers),
+      );
+      if (_disposed) return;
+      final unchanged =
+          raw.length == stamps.length &&
+          raw.values.every((entry) => entry.$2 == null);
+      if (unchanged) return;
       _local = [
-        for (final r in raw)
-          Track(
-            id: 'local:${r.path}',
-            title: r.title,
-            artist: r.artist,
-            album: r.album,
-            origin: TrackOrigin.local,
-            artBytes: r.art,
-            duration: r.durationMs == null ? null : Duration(milliseconds: r.durationMs!),
-            uri: r.path,
-            path: r.path,
-            year: r.year,
-            trackNumber: r.trackNumber,
-            addedAt: DateTime.fromMillisecondsSinceEpoch(r.modifiedMs),
-          ),
+        for (final MapEntry(key: path, value: (_, data)) in raw.entries)
+          if (data case final r?)
+            Track(
+              id: 'local:${r.path}',
+              title: r.title,
+              artist: r.artist,
+              album: r.album,
+              origin: TrackOrigin.local,
+              artBytes: r.art,
+              artPath: r.artPath,
+              duration: r.durationMs == null
+                  ? null
+                  : Duration(milliseconds: r.durationMs!),
+              uri: r.path,
+              path: r.path,
+              year: r.year,
+              trackNumber: r.trackNumber,
+              addedAt: DateTime.fromMillisecondsSinceEpoch(r.modifiedMs),
+            )
+          else
+            _localByPath[path]!,
       ];
       _localByPath = {for (final t in _local) t.path!: t};
       _localById = {for (final t in _local) t.id: t};
+      _stamps = {for (final entry in raw.entries) entry.key: entry.value.$1};
+      _invalidate(notify: false);
     } catch (e) {
       error = '$e';
     } finally {
       scanning = false;
-      _merged = null;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
       final again = _rescan;
       _rescan = null;
       if (again != null) unawaited(scan(again));
@@ -204,19 +333,88 @@ class LibraryService extends ChangeNotifier {
 }
 
 class _RawTrack {
-  _RawTrack(this.path, this.title, this.artist, this.album, this.art, this.durationMs, this.year, this.trackNumber,
-      this.modifiedMs);
+  _RawTrack(
+    this.path,
+    this.title,
+    this.artist,
+    this.album,
+    this.art,
+    this.artPath,
+    this.durationMs,
+    this.year,
+    this.trackNumber,
+    this.modifiedMs,
+  );
   final String path, title, artist, album;
   final Uint8List? art;
+  final String? artPath;
   final int? durationMs, year, trackNumber;
   final int modifiedMs;
+
+  Map<String, Object?> toCache() => {
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'art': artPath,
+    'durationMs': durationMs,
+    'year': year,
+    'trackNumber': trackNumber,
+    'modifiedMs': modifiedMs,
+  };
+
+  factory _RawTrack.fromCache(String path, Map<dynamic, dynamic> data) =>
+      _RawTrack(
+        path,
+        data['title'] as String,
+        data['artist'] as String,
+        data['album'] as String,
+        null,
+        data['art'] as String?,
+        data['durationMs'] as int?,
+        data['year'] as int?,
+        data['trackNumber'] as int?,
+        data['modifiedMs'] as int,
+      );
 }
 
-const audioExtensions = {'.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wav', '.wma', '.alac', '.aiff', '.mp4', '.webm'};
+const audioExtensions = {
+  '.mp3',
+  '.m4a',
+  '.aac',
+  '.flac',
+  '.ogg',
+  '.opus',
+  '.wav',
+  '.wma',
+  '.alac',
+  '.aiff',
+  '.mp4',
+  '.webm',
+};
 
-List<_RawTrack> _scanFolders(List<String> folders) {
-  final out = <_RawTrack>[];
+typedef _FileStamp = (int size, int modified, int changed);
+
+Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
+  List<String> folders,
+  Map<String, _FileStamp> stamps,
+  String? covers,
+) {
+  final out = <String, (_FileStamp, _RawTrack?)>{};
   final seen = <String>{};
+  if (covers != null) {
+    try {
+      Directory(covers).createSync(recursive: true);
+    } on FileSystemException {
+      covers = null;
+    }
+  }
+  final indexFile = covers == null
+      ? null
+      : File(p.join(covers, 'metadata-v1.json'));
+  final cached = stamps.isEmpty
+      ? _readScanCache(indexFile)
+      : const <String, dynamic>{};
+  var readNewMetadata = false;
   for (final folder in folders) {
     final dir = Directory(folder);
     if (!dir.existsSync()) continue;
@@ -230,9 +428,44 @@ List<_RawTrack> _scanFolders(List<String> folders) {
       if (e is! File) continue;
       final ext = p.extension(e.path).toLowerCase();
       if (!audioExtensions.contains(ext) || !seen.add(e.path)) continue;
+      final FileStat stat;
+      try {
+        stat = e.statSync();
+      } on FileSystemException {
+        continue;
+      }
+      if (stat.type != FileSystemEntityType.file) continue;
+      final stamp = (
+        stat.size,
+        stat.modified.microsecondsSinceEpoch,
+        stat.changed.microsecondsSinceEpoch,
+      );
+      if (stamps[e.path] == stamp) {
+        out[e.path] = (stamp, null);
+        continue;
+      }
+      final entry = cached[e.path];
+      if (entry case {
+        'stamp': [final int size, final int modified, final int changed],
+        'track': final Map data,
+      } when stamp == (size, modified, changed)) {
+        try {
+          final track = _RawTrack.fromCache(e.path, data);
+          if (track.artPath == null || File(track.artPath!).existsSync()) {
+            out[e.path] = (stamp, track);
+            continue;
+          }
+        } catch (_) {
+          // A stale or incomplete cache entry can always be read from audio again.
+        }
+      }
+      readNewMetadata = true;
       final base = p.basenameWithoutExtension(e.path);
-      String title = base, artist = 'Unknown artist', album = p.basename(p.dirname(e.path));
+      String title = base,
+          artist = 'Unknown artist',
+          album = p.basename(p.dirname(e.path));
       Uint8List? art;
+      String? artPath;
       int? durationMs, year, trackNumber;
       try {
         final m = readMetadata(e, getImage: true);
@@ -251,12 +484,67 @@ List<_RawTrack> _scanFolders(List<String> folders) {
           title = parts.sublist(1).join(' - ').trim();
         }
       }
-      int modified = 0;
-      try {
-        modified = e.lastModifiedSync().millisecondsSinceEpoch;
-      } catch (_) {}
-      out.add(_RawTrack(e.path, title, artist, album, art, durationMs, year, trackNumber, modified));
+      if (art != null && covers != null) {
+        try {
+          final stored = File(p.join(covers, sha256.convert(art).toString()));
+          if (!stored.existsSync()) {
+            final temporary = File('${stored.path}.part');
+            temporary.writeAsBytesSync(art);
+            temporary.renameSync(stored.path);
+          }
+          artPath = stored.path;
+          art = null;
+        } on FileSystemException {
+          // Keep the embedded cover in memory when the cache is unwritable.
+        }
+      }
+      out[e.path] = (
+        stamp,
+        _RawTrack(
+          e.path,
+          title,
+          artist,
+          album,
+          art,
+          artPath,
+          durationMs,
+          year,
+          trackNumber,
+          stat.modified.millisecondsSinceEpoch,
+        ),
+      );
+    }
+  }
+  final previousCount = stamps.isEmpty ? cached.length : stamps.length;
+  if (indexFile != null && (out.length != previousCount || readNewMetadata)) {
+    final previous = stamps.isEmpty ? cached : _readScanCache(indexFile);
+    final next = <String, dynamic>{};
+    for (final MapEntry(key: path, value: (stamp, track)) in out.entries) {
+      if (track == null) {
+        if (previous.containsKey(path)) next[path] = previous[path];
+      } else if (track.art == null) {
+        next[path] = {
+          'stamp': [stamp.$1, stamp.$2, stamp.$3],
+          'track': track.toCache(),
+        };
+      }
+    }
+    try {
+      final temporary = File('${indexFile.path}.part');
+      temporary.writeAsStringSync(jsonEncode(next));
+      temporary.renameSync(indexFile.path);
+    } on FileSystemException {
+      // The current scan is still usable if the index cannot be persisted.
     }
   }
   return out;
+}
+
+Map<String, dynamic> _readScanCache(File? file) {
+  if (file == null) return const {};
+  try {
+    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  } catch (_) {
+    return const {};
+  }
 }

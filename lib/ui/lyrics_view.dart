@@ -8,16 +8,18 @@ import '../services/lyrics.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../l10n/tr.dart';
+import 'widgets/playback_position.dart';
 
 /// The lyrics of the song that's playing, or null while unknown / missing /
 /// switched off. Starts the fetch if needed.
 Lyrics? currentLyrics(BuildContext context) {
   final t = context.select<PlayerService, Track?>((p) => p.current);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
-  final service = context.watch<LyricsService>();
   if (t == null || !enabled || t.isRadio) return null;
-  final l = service.cached(t);
-  if (l == null && !service.knownMissing(t) && !service.isLoading(t)) service.get(t);
+  final (l, missing, loading) = context.select(
+    (LyricsService s) => (s.cached(t), s.knownMissing(t), s.isLoading(t)),
+  );
+  if (l == null && !missing && !loading) context.read<LyricsService>().get(t);
   return l;
 }
 
@@ -55,7 +57,6 @@ class LyricsCard extends StatelessWidget {
     // little from the player's background.
     final bg = scheme.surfaceContainerHigh;
     final fg = scheme.onSurface;
-    final position = context.select<PlayerService, Duration>((p) => p.position);
 
     Widget body;
     if (lyrics.instrumental && lyrics.synced == null && (lyrics.plain ?? '').trim().isEmpty) {
@@ -65,9 +66,9 @@ class LyricsCard extends StatelessWidget {
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
-      final cur = lyrics.lineAt(position);
+      body = PlaybackPosition<int>(project: lyrics.lineAt, builder: (context, cur) {
       final start = (cur - 1).clamp(0, (lines.length - maxLines).clamp(0, lines.length));
-      body = Column(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = start; i < (start + maxLines).clamp(0, lines.length); i++)
@@ -82,6 +83,7 @@ class LyricsCard extends StatelessWidget {
             ),
         ],
       );
+      });
     } else {
       body = Text(
         lyrics.plain!.trim(),
@@ -165,10 +167,11 @@ class _LyricsPageState extends State<LyricsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerService>();
+    final player = context.read<PlayerService>();
+    context.select((PlayerService p) => identityHashCode(p.current));
     final t = player.current;
     final lyrics = currentLyrics(context);
-    final loading = t != null && context.watch<LyricsService>().isLoading(t);
+    final loading = t != null && context.select((LyricsService s) => s.isLoading(t));
     final scheme = Theme.of(context).colorScheme;
     final bg = scheme.surface;
     final fg = scheme.onSurface;
@@ -190,9 +193,9 @@ class _LyricsPageState extends State<LyricsPage> {
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
-      final cur = lyrics.lineAt(player.position);
+      content = PlaybackPosition<int>(project: lyrics.lineAt, builder: (context, cur) {
       _follow(cur);
-      content = NotificationListener<UserScrollNotification>(
+      return NotificationListener<UserScrollNotification>(
         onNotification: (_) {
           _userScrolledAt = DateTime.now();
           return false;
@@ -234,6 +237,7 @@ class _LyricsPageState extends State<LyricsPage> {
           ),
         ),
       );
+      });
     } else {
       content = SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 120),
@@ -265,7 +269,6 @@ class _LyricsPageState extends State<LyricsPage> {
       );
     }
 
-    final total = player.duration.inMilliseconds;
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
@@ -303,9 +306,8 @@ class _LyricsPageState extends State<LyricsPage> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: LinearProgressIndicator(
-                        value: total == 0 ? 0 : (player.position.inMilliseconds / total).clamp(0.0, 1.0),
-                        minHeight: 3,
+                      child: PlaybackProgressBar(
+                        height: 3,
                         color: fg,
                         backgroundColor: fg.withValues(alpha: 0.2),
                       ),

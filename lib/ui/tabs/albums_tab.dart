@@ -21,33 +21,39 @@ class AlbumsTab extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
-    final items = artists
-        ? [for (final a in lib.artists) (a.name, songCount(a.tracks.length), a.tracks, a.artBytes, a.artUrl)]
-        : [for (final a in lib.albums) (a.name, a.artist, a.tracks, a.artBytes, a.artUrl)];
+    final artistItems = artists ? lib.artists : const <Artist>[];
+    final albumItems = artists ? const <Album>[] : lib.albums;
 
     return GridView.builder(
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 210, mainAxisSpacing: 16, crossAxisSpacing: 16, childAspectRatio: 0.78),
-      itemCount: items.length,
+      itemCount: artists ? artistItems.length : albumItems.length,
       itemBuilder: (context, i) {
-        final (name, sub, tracks, art, url) = items[i];
+        final artist = artists ? artistItems[i] : null;
+        final album = artists ? null : albumItems[i];
+        final name = artist?.name ?? album!.name;
+        final tracks = artist?.tracks ?? album!.tracks;
+        final sub = artists ? songCount(tracks.length) : album!.artist;
+        final art = artist?.artBytes ?? album?.artBytes;
+        final url = artist?.artUrl ?? album?.artUrl;
+        final file = artist?.artPath ?? album?.artPath;
         return InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
                 builder: (_) => CollectionPage(
-                    title: name, subtitle: sub, tracks: tracks, artBytes: art, artUrl: url, isAlbum: !artists,
+                    title: name, subtitle: sub, tracks: tracks, artBytes: art, artUrl: url, artPath: file, isAlbum: !artists,
                     artistName: artists ? name : null,
                     icon: artists ? Icons.person_rounded : Icons.album_rounded)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(children: [
               if (artists)
-                ArtistArtwork(name: name, bytes: art, url: url)
+                ArtistArtwork(name: name, file: file, bytes: art, url: url)
               else
-                Artwork(bytes: art, url: url, radius: 20, icon: Icons.album_rounded),
+                Artwork(file: file, bytes: art, url: url, radius: 20, icon: Icons.album_rounded),
               Positioned(
                 left: 8,
                 bottom: 8,

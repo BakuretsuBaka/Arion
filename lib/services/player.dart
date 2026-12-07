@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -39,20 +38,24 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   PlayerService(this.user, this.resolver) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
+        if (playing == v) return;
         playing = v;
+        _updateSessionTimer();
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
         position = v;
-        _updateFade();
-        notifyListeners();
+        if (fadeSeconds > 0 || _fade != 1) _updateFade();
       }),
       _player.stream.duration.listen((v) {
+        if (duration == v) return;
         duration = v;
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
-        buffering = v || _loading;
+        final next = v || _loading;
+        if (buffering == next) return;
+        buffering = next;
         notifyListeners();
       }),
       _player.stream.completed.listen((done) {
@@ -106,7 +109,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   bool buffering = false;
   bool shuffle = false;
   LoopMode repeat = LoopMode.off;
-  Duration position = Duration.zero;
+  final _position = ValueNotifier(Duration.zero);
+  ValueListenable<Duration> get positionListenable => _position;
+  Duration get position => _position.value;
+  set position(Duration value) => _position.value = value;
   Duration duration = Duration.zero;
   double volume = 100;
   String? lastError;
@@ -150,6 +156,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   void refreshTrack(Track track) {
     if (!_order.any((t) => t.id == track.id)) return;
     _order = [for (final t in _order) t.id == track.id ? track : t];
+    _savedQueue = null;
     _original = [for (final t in _original) t.id == track.id ? track : t];
     _saveSession();
     notifyListeners();
@@ -165,6 +172,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   File? sessionFile;
   Timer? _sessionTimer;
   final _sessionWriter = SnapshotWriter();
+  Map<String, Object>? _savedQueue;
 
   /// Restored from the last session but not loaded into the player yet:
   /// pressing play opens it at [_resumeAt].
@@ -207,6 +215,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }
 
   /// Songs after the current one.
+  Track trackAt(int queueIndex) => _order[queueIndex];
+
+  int get upNextCount => index < 0 ? 0 : max(0, _order.length - index - 1);
+
+  Track? get firstUpNext => upNextCount == 0 ? null : _order[index + 1];
+
   @override
   List<Track> get upNext => index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
 
@@ -439,6 +453,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _order = [...playable];
     }
     _queued = List.filled(_order.length, false, growable: true);
+    _savedQueue = null;
     await _playAt(shuffled ? 0 : max(0, _order.indexOf(first)));
   }
 
@@ -460,6 +475,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final at = index + 1 + (next ? 0 : queuedCount);
     _order.insertAll(at, add);
     _queued.insertAll(at, List.filled(add.length, true));
+    _savedQueue = null;
     if (at == index + 1) _prefetch();
     notifyListeners();
   }
@@ -469,6 +485,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (i == index || i < 0 || i >= _order.length) return;
     final t = _order.removeAt(i);
     if (!_queued.removeAt(i)) _original.remove(t);
+    _savedQueue = null;
     if (i < index) index--;
     notifyListeners();
   }
@@ -479,6 +496,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (n == 0) return;
     _order.removeRange(index + 1, index + 1 + n);
     _queued.removeRange(index + 1, index + 1 + n);
+    _savedQueue = null;
     notifyListeners();
   }
 
@@ -491,6 +509,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final at = to.clamp(0, _order.length);
     _order.insert(at, t);
     _queued.insert(at, q);
+    _savedQueue = null;
     if (from == cur) {
       index = at;
     } else {
@@ -512,6 +531,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     // Forget the cleared songs, or turning shuffle off would bring them back.
     final left = {for (var k = 0; k < _order.length; k++) if (!_queued[k]) _order[k].id};
     _original = _original.where((t) => left.contains(t.id)).toList();
+    _savedQueue = null;
     notifyListeners();
   }
 
@@ -608,15 +628,26 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     await _applyVolume();
   }
 
+  int _seekRevision = 0;
+  int get seekRevision => _seekRevision;
+
   Future<void> seek(Duration d) async {
     if (_needsOpen) {
       // Not loaded yet (restored session): remember where to start.
       _resumeAt = d;
+      _seekRevision++;
       position = d;
+      _saveSession();
       notifyListeners();
       return;
     }
+    final generation = _generation;
     await _player.seek(d);
+    if (generation != _generation) return;
+    _seekRevision++;
+    position = duration > Duration.zero && d > duration ? duration : d;
+    _saveSession();
+    notifyListeners();
   }
 
   Future<void> setVolume(double v) async {
@@ -672,6 +703,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         after = i < 0 ? [..._original] : _original.sublist(i + 1);
       }
       _order = [...before, cur, ...queued, ...after];
+      _savedQueue = null;
       _queued = [
         for (final _ in before) false,
         curQueued,
@@ -694,10 +726,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final t = current;
     if (t == null) return;
     final pos = _resumeAt ?? position;
-    final data = {
+    final queue = _savedQueue ??= {
       'order': [for (final x in _order) x.toJson()],
       'original': [for (final x in _original) x.id],
       'queued': [for (var k = 0; k < _queued.length; k++) if (_queued[k]) k],
+    };
+    final data = {
+      ...queue,
       'index': index,
       'positionMs': pos.inMilliseconds,
       'from': playingFrom,
@@ -705,22 +740,29 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       'shuffle': shuffle,
       'repeat': repeat.index,
     };
-    _sessionWriter.save(f, jsonEncode(data));
+    _sessionWriter.saveJson(f, data, background: _order.length > 200);
   }
 
   /// Turns saving on/off; [file] null = off (and forgets the saved queue).
   void setSessionFile(File? file) {
-    _sessionTimer?.cancel();
     final previous = sessionFile;
     sessionFile = file;
+    _updateSessionTimer();
     if (file == null) {
+      _savedQueue = null;
       if (previous != null) _sessionWriter.remove(previous);
       return;
     }
     _saveSession();
-    _sessionTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (playing) _saveSession();
-    });
+  }
+
+  void _updateSessionTimer() {
+    if (sessionFile != null && playing) {
+      _sessionTimer ??= Timer.periodic(const Duration(seconds: 10), (_) => _saveSession());
+    } else {
+      _sessionTimer?.cancel();
+      _sessionTimer = null;
+    }
   }
 
   /// Loads the last session's queue, paused at the saved position.
@@ -728,12 +770,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final f = sessionFile;
     if (f == null || !await f.exists() || current != null) return;
     try {
-      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      final j = await readJsonMap(f);
+      if (sessionFile != f || current != null) return;
       final order = [for (final t in (j['order'] as List)) user.resolve(Track.fromJson((t as Map).cast()))];
       final i = j['index'] as int? ?? 0;
       if (order.isEmpty || i < 0 || i >= order.length) return;
       final byId = {for (final t in order) t.id: t};
       _order = order;
+      _savedQueue = null;
       _original = [for (final id in (j['original'] as List? ?? const [])) ?byId['$id']];
       final queued = {for (final k in (j['queued'] as List? ?? const [])) k as int};
       _queued = [for (var k = 0; k < order.length; k++) queued.contains(k)];
@@ -772,6 +816,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     for (final s in _subs) {
       s.cancel();
     }
+    _position.dispose();
     _player.dispose();
     super.dispose();
   }

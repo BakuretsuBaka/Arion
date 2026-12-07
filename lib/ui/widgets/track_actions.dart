@@ -39,10 +39,10 @@ class LikeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<UserLibrary>();
+    final user = context.read<UserLibrary>();
     final radio = track.isRadio;
     // For a station, ♡ saves it to Your stations instead of Liked Songs.
-    final liked = radio ? user.isStationSaved(track) : user.isLiked(track);
+    final liked = context.select<UserLibrary, bool>((user) => radio ? user.isStationSaved(track) : user.isLiked(track));
     return IconButton(
       tooltip: radio
           ? (liked ? tr('Remove from Your stations') : tr('Save to Your stations'))
@@ -162,6 +162,7 @@ void openAlbumOf(BuildContext context, Track t) {
         title: t.album,
         subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
         artBytes: local?.artBytes ?? t.artBytes,
+        artPath: local?.artPath ?? t.artPath,
         artUrl: local?.artUrl ?? t.artUrl,
         tracks: local?.tracks ?? [t],
         useLoadedAlbumTitle: t.origin == TrackOrigin.musify && loader != null,
@@ -205,6 +206,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
       subtitle: tr('Artist'),
       tracks: local?.tracks ?? [t],
       artBytes: local?.artBytes ?? t.artBytes,
+        artPath: local?.artPath ?? t.artPath,
       artUrl: local?.artUrl ?? t.artUrl,
       artistName: name,
       icon: Icons.person_rounded,
@@ -352,6 +354,7 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: Artwork(
+                track: track,
                 bytes: track.artBytes,
                 url: track.artUrl,
                 size: 52,
@@ -416,9 +419,9 @@ class PlayRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerService>();
+    final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
-    final on = player.shuffle;
+    final on = context.select<PlayerService, bool>((player) => player.shuffle);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
         tooltip: on ? tr('Disable shuffle') : tr('Enable shuffle'),

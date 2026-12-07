@@ -5,12 +5,14 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
+import '../../core/task_slots.dart';
 import '../../services/library.dart';
 import '../../services/links.dart';
 import '../../services/sharing.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
+import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../widgets/result_cards.dart';
@@ -35,8 +37,8 @@ List<T> interleave<T>(List<List<T>> lists) {
   return out;
 }
 
-String _norm(String s) =>
-    s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+final _wordSeparators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+String _norm(String s) => s.toLowerCase().replaceAll(_wordSeparators, ' ').trim();
 
 /// How well [title] (by [by]) matches [query]: higher is better, 0 = barely.
 int relevance(String query, String title, String by) {
@@ -143,48 +145,66 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     if (src != null) _searchExtra(src, _query, _generation);
   }
 
-  /// Searches one source that the normal search skips.
-  Future<void> _searchExtra(OnlineSource s, String q, int gen) async {
-    _extra[s.id] = (at: DateTime.now(), songs: [], albums: [], artists: [], playlists: [], web: []);
-    _errors.remove(s.name);
-    setState(() => _outstanding[s.id] = 1);
-    Future<List<T>> safe<T>(Future<List<T>> f) async {
-      try {
-        return await f;
-      } catch (e) {
-        if (mounted && gen == _generation) {
-          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
-        }
-        return <T>[];
-      }
-    }
+  // Independent source limits keep a slow provider from blocking a faster one.
+  final _slots = <String, TaskSlots>{};
+  final _sourceCache = <(Object, String, String), (DateTime, List<OnlineResult>)>{};
+  static final _featuredArtist = RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false);
 
-    List<_AlbumHit> hits(List<OnlineResult> r) => [for (final x in r) _AlbumHit(x, s)];
-    final _CachedSearch result;
-    if (s.streamable) {
-      final r = await Future.wait([
-        safe(s.search(q).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!])),
-        safe(s.searchAlbums(q).then(hits)),
-        safe(s.searchArtists(q).then(hits)),
-        safe(s.searchPlaylists(q).then(hits)),
-      ]);
-      result = (
-        at: DateTime.now(),
-        songs: r[0] as List<Track>,
-        albums: r[1] as List<_AlbumHit>,
-        artists: r[2] as List<_AlbumHit>,
-        playlists: r[3] as List<_AlbumHit>,
-        web: const [],
-      );
-    } else {
-      final web = await safe(s.search(q).then((r) => [for (final x in r) (x, s)]));
-      result = (at: DateTime.now(), songs: const [], albums: const [], artists: const [], playlists: const [], web: web);
+  static Object _sourceKey(OnlineSource source) =>
+      source is SaavnSource ? (source, source.host, source.quality) : source;
+
+  Future<List<OnlineResult>> _request(OnlineSource source, String query, String kind, int generation) {
+    final key = (_sourceKey(source), query, kind);
+    final cached = _sourceCache[key];
+    if (cached != null && DateTime.now().difference(cached.$1) < _cacheTtl) {
+      return Future.value(cached.$2);
     }
-    if (!mounted || gen != _generation) return;
-    setState(() {
-      _extra[s.id] = result;
-      _outstanding[s.id] = 0;
+    return _slots.putIfAbsent(source.id, () => TaskSlots(4)).run(() async {
+      if (!mounted || generation != _generation || context.read<SettingsService>().offlineMode) return const [];
+      final results = await switch (kind) {
+        'albums' => source.searchAlbums(query),
+        'artists' => source.searchArtists(query),
+        'playlists' => source.searchPlaylists(query),
+        _ => source.search(query),
+      }.timeout(const Duration(seconds: 25));
+      _sourceCache[key] = (DateTime.now(), results);
+      if (_sourceCache.length > 120) _sourceCache.remove(_sourceCache.keys.first);
+      return results;
     });
+  }
+
+  /// Searches one source that the normal search skips.
+  Future<void> _searchExtra(OnlineSource source, String query, int generation) async {
+    _extra[source.id] = (at: DateTime.now(), songs: [], albums: [], artists: [], playlists: [], web: []);
+    _errors.remove(source.name);
+    final kinds = source.streamable ? ['songs', 'albums', 'artists', 'playlists'] : ['web'];
+    setState(() => _outstanding[source.id] = kinds.length);
+    await Future.wait(kinds.map((kind) async {
+      List<OnlineResult> results = const [];
+      try {
+        results = await _request(source, query, kind, generation);
+      } catch (error) {
+        if (mounted && generation == _generation) {
+          _errors[source.name] = '$error'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+        }
+      }
+      if (!mounted || generation != _generation) return;
+      final previous = _extra[source.id]!;
+      List<_AlbumHit> hits() => [for (final result in results) _AlbumHit(result, source)];
+      setState(() {
+        _extra[source.id] = (
+          at: previous.at,
+          songs: kind == 'songs'
+              ? [for (final item in results) if (item.kind == ResultKind.track && item.track != null) item.track!]
+              : previous.songs,
+          albums: kind == 'albums' ? hits() : previous.albums,
+          artists: kind == 'artists' ? hits() : previous.artists,
+          playlists: kind == 'playlists' ? hits() : previous.playlists,
+          web: kind == 'web' ? [for (final item in results) (item, source)] : previous.web,
+        );
+        _outstanding.update(source.id, (count) => count - 1);
+      });
+    }));
   }
 
   @override
@@ -235,10 +255,16 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
 
   Future<void> _run(String raw, {bool remember = false}) async {
     final q = raw.trim();
-    if (q == _query && !remember) return;
+    if (q == _query && (!remember || _loading)) {
+      if (remember && q.isNotEmpty && !context.read<SettingsService>().offlineMode) {
+        context.read<SettingsService>().addRecentSearch(q);
+      }
+      return;
+    }
     _query = q;
     final gen = ++_generation;
     _extra.clear();
+    _outstanding.clear();
     if (q.isEmpty || context.read<SettingsService>().offlineMode) {
       setState(() {
         _loading = false;
@@ -254,11 +280,17 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     if (remember) context.read<SettingsService>().addRecentSearch(q);
     setState(() {
       _loading = true;
+      _songs = [];
+      _albums = [];
+      _artists = [];
+      _playlists = [];
+      _web = [];
       _errors.clear();
     });
 
     final sources = _defaultSources;
-    final key = '$q|${sources.map((s) => s.id).join(',')}';
+    final saavn = sources.whereType<SaavnSource>().firstOrNull;
+    final key = (q, sources.map((source) => source.id).join(','), saavn?.host, saavn?.quality);
     // Searching from a chip of a source the normal search skips: ask it too.
     final chipSource = _sourceOf(_filter);
     if (chipSource != null && !sources.any((s) => s.id == chipSource)) {
@@ -306,7 +338,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         q,
         // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
         interleave(each(artistSlots))
-            .where((a) => !RegExp(r'\s(feat\.?|ft\.)\s', caseSensitive: false).hasMatch(a.result.title))
+            .where((a) => !_featuredArtist.hasMatch(a.result.title))
             .toList(),
         (a) => (a.result.title, ''),
       );
@@ -343,7 +375,7 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         }
         slots[i] = <T>[];
       }
-      if (gen != _generation) return;
+      if (!mounted || gen != _generation) return;
       _outstanding.update(s.id, (n) => n - 1, ifAbsent: () => 0);
       schedule();
     }
@@ -353,23 +385,23 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       for (var i = 0; i < streamable.length; i++) ...[
         fill(
           streamable[i],
-          streamable[i].search(q).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!]),
+          _request(streamable[i], q, 'songs', gen).then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track != null) x.track!]),
           songSlots,
           i,
         ),
-        fill(streamable[i], streamable[i].searchAlbums(q).then((r) => hits(streamable[i], r)), albumSlots, i),
-        fill(streamable[i], streamable[i].searchArtists(q).then((r) => hits(streamable[i], r)), artistSlots, i),
-        fill(streamable[i], streamable[i].searchPlaylists(q).then((r) => hits(streamable[i], r)), playlistSlots, i),
+        fill(streamable[i], _request(streamable[i], q, 'albums', gen).then((r) => hits(streamable[i], r)), albumSlots, i),
+        fill(streamable[i], _request(streamable[i], q, 'artists', gen).then((r) => hits(streamable[i], r)), artistSlots, i),
+        fill(streamable[i], _request(streamable[i], q, 'playlists', gen).then((r) => hits(streamable[i], r)), playlistSlots, i),
       ],
       for (var i = 0; i < web.length; i++)
-        fill(web[i], web[i].search(q).then((r) => [for (final x in r) (x, web[i])]), webSlots, i),
+        fill(web[i], _request(web[i], q, 'web', gen).then((r) => [for (final x in r) (x, web[i])]), webSlots, i),
     ]);
     pendingPublish?.cancel();
     publish(done: true);
   }
 
   /// Recent searches' results, so going back to one (or retyping it) is instant.
-  static final _cache = <String, _CachedSearch>{};
+  static final _cache = <(String, String, String?, int?), _CachedSearch>{};
   static const _cacheTtl = Duration(minutes: 10);
 
   @override
@@ -378,13 +410,15 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
     final scheme = Theme.of(context).colorScheme;
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;
-    if (_wasOffline == true && !offline && _query.isNotEmpty) {
+    if (_wasOffline != null && _wasOffline != offline && _query.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !context.read<SettingsService>().offlineMode) _run(_controller.text, remember: true);
+        if (!mounted) return;
+        _loading = false;
+        _run(_controller.text, remember: true);
       });
     }
     _wasOffline = offline;
-    final local = offline ? context.watch<LibraryService>().search(_query) : const <Track>[];
+    final local = offline ? _libraryMatches(context) : const <Track>[];
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
@@ -579,9 +613,13 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
         ]),
       );
 
+  List<Track> _libraryMatches(BuildContext context) {
+    context.select((LibraryService library) => library.contentRevision);
+    return context.read<LibraryService>().search(_query);
+  }
+
   Widget _all(BuildContext context) {
-    final lib = context.watch<LibraryService>();
-    final inLibrary = lib.search(_query).take(4).toList();
+    final inLibrary = _libraryMatches(context).take(4).toList();
     // An artist whose name is exactly the query beats any song (like Spotify).
     final topArtist = _artists.where((a) => relevance(_query, a.result.title, '') == 100).firstOrNull;
     final top = topArtist == null ? _songs.firstOrNull : null;
@@ -710,25 +748,29 @@ class _SearchTabState extends State<SearchTab> with AutomaticKeepAliveClientMixi
       if ((_outstanding[sourceId] ?? 0) > 0) return _searching('Searching ${source.name}…');
       return Center(child: Text(error == null ? tr('No results on this source') : tr('Search failed: {0}', [error]), textAlign: TextAlign.center));
     }
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-      if (artists.isNotEmpty) ...[
-        _heading('Artists'),
-        CardRow(height: 200, width: 140, children: [
-          for (final a in artists) ArtistCard(result: a.result, source: a.source),
-        ]),
-      ],
-      if (albums.isNotEmpty) ...[
-        _heading(sourceId == 'archive' ? tr('Collections') : tr('Albums')),
-        CardRow(children: [for (final a in albums) CollectionCard(result: a.result, source: a.source, showSource: false)]),
-      ],
-      if (playlists.isNotEmpty) ...[
-        _heading('Playlists'),
-        CardRow(children: [for (final a in playlists) CollectionCard(result: a.result, source: a.source, showSource: false)]),
-      ],
-      if (songs.isNotEmpty) ...[
-        _heading('Songs'),
-        for (final t in songs) TrackTile(track: t, onTap: () => _playSong(t, songs)),
-      ],
+    return CustomScrollView(slivers: [
+      SliverList.list(children: [
+        if (artists.isNotEmpty) ...[
+          _heading('Artists'),
+          CardRow(height: 200, width: 140, children: [
+            for (final a in artists) ArtistCard(result: a.result, source: a.source),
+          ]),
+        ],
+        if (albums.isNotEmpty) ...[
+          _heading(sourceId == 'archive' ? tr('Collections') : tr('Albums')),
+          CardRow(children: [for (final a in albums) CollectionCard(result: a.result, source: a.source, showSource: false)]),
+        ],
+        if (playlists.isNotEmpty) ...[
+          _heading('Playlists'),
+          CardRow(children: [for (final a in playlists) CollectionCard(result: a.result, source: a.source, showSource: false)]),
+        ],
+        if (songs.isNotEmpty) _heading('Songs'),
+      ]),
+      SliverList.builder(
+        itemCount: songs.length,
+        itemBuilder: (_, i) => TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
     ]);
   }
 

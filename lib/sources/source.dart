@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -82,16 +85,44 @@ class OnlineHttpClient extends http.BaseClient {
     return _client.send(request);
   }
 
+  /// Bounds both the connection and response body. Aborting releases the
+  /// underlying socket even when the caller has already moved to another query.
+  Future<http.Response> bufferedRequest(
+    String method,
+    Uri uri, {
+    Map<String, String> headers = const {},
+    String? body,
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(method, uri, abortTrigger: abort.future)
+      ..headers.addAll(headers);
+    if (body != null) request.body = body;
+    try {
+      return await send(request).then(http.Response.fromStream).timeout(
+        timeout,
+        onTimeout: () => throw TimeoutException('${uri.host} took too long to respond', timeout),
+      );
+    } finally {
+      abort.complete();
+    }
+  }
+
   @override
   void close() => _client.close();
 }
 
 Future<String> getText(Uri uri) async {
-  final res = await httpClient.get(uri, headers: {'User-Agent': userAgent});
+  final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent});
   if (res.statusCode != 200) {
     throw Exception('${uri.host} returned HTTP ${res.statusCode}');
   }
   return res.body;
+}
+
+Future<Map<String, dynamic>> parseJsonMap(String body) async {
+  Map<String, dynamic> parse() => jsonDecode(body) as Map<String, dynamic>;
+  return body.length < 65536 ? parse() : Isolate.run(parse);
 }
 
 /// One row on the Discover page.

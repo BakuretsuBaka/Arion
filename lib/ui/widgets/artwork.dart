@@ -8,10 +8,20 @@ import '../../core/track.dart';
 import '../../services/artist_images.dart';
 import '../../services/artwork_cache.dart';
 import '../../services/settings.dart';
+import '../../services/library.dart';
 
 class Artwork extends StatelessWidget {
-  const Artwork(
-      {super.key, this.bytes, this.url, this.track, this.file, this.size, this.radius = 12, this.icon = Icons.music_note_rounded, this.name});
+  const Artwork({
+    super.key,
+    this.bytes,
+    this.url,
+    this.track,
+    this.file,
+    this.size,
+    this.radius = 12,
+    this.icon = Icons.music_note_rounded,
+    this.name,
+  });
 
   final Uint8List? bytes;
   final String? url;
@@ -30,53 +40,136 @@ class Artwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final placeholder = name != null && name!.trim().isNotEmpty ? NameTile(name: name!) : Container(
-      color: scheme.surfaceContainerHighest,
-      alignment: Alignment.center,
-      child: LayoutBuilder(
-        builder: (context, c) => Icon(icon,
-            size: (c.biggest.shortestSide.isFinite ? c.biggest.shortestSide : 48) * 0.42, color: scheme.onSurfaceVariant),
-      ),
-    );
-    final cache = context.watch<ArtworkCache?>();
-    final offline = context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false);
-    final embedded = track == null ? null : cache?.archivePathFor(track!);
-    final cached = embedded ?? cache?.pathFor(url);
-    Widget onlineCover() => url == null || offline
-        ? placeholder
-        : Image.network(url!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
-    Widget child;
-    final disk = file ?? embedded;
-    if (disk != null) {
-      child = Image.file(File(disk), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
-    } else if (bytes != null) {
-      child = Image.memory(bytes!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => placeholder);
-    } else if (cached != null) {
-      child = Image.file(File(cached), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => onlineCover());
-    } else {
-      child = onlineCover();
+    Widget placeholderIcon(double side) =>
+        Icon(icon, size: side * 0.42, color: scheme.onSurfaceVariant);
+    final placeholder = name != null && name!.trim().isNotEmpty
+        ? NameTile(name: name!)
+        : Container(
+            color: scheme.surfaceContainerHighest,
+            alignment: Alignment.center,
+            child: size != null
+                ? placeholderIcon(size!)
+                : LayoutBuilder(
+                    builder: (_, constraints) {
+                      final side = constraints.biggest.shortestSide;
+                      return placeholderIcon(side.isFinite ? side : 48);
+                    },
+                  ),
+          );
+    final isArchive = track?.origin == TrackOrigin.archive;
+    final (embedded, cached) = !isArchive && url == null
+        ? (null, null)
+        : context.select<ArtworkCache?, (String?, String?)>(
+            (cache) => (
+              isArchive ? cache?.archivePathFor(track!, verify: false) : null,
+              cache?.pathFor(url, verify: false),
+            ),
+          );
+    final local = track == null || track!.artPath != null
+        ? track?.artPath
+        : context.select<LibraryService?, String?>(
+            (library) => library?.resolve(track!).artPath,
+          );
+    final disk = file ?? embedded ?? local;
+    final offline =
+        url != null &&
+        context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false);
+    final hasImage =
+        disk != null ||
+        bytes != null ||
+        cached != null ||
+        (url != null && !offline);
+    Widget imageAt(double side) {
+      final pixels = side.isFinite && side > 0
+          ? ((side.ceil() + 31) ~/ 32) * 32
+          : null;
+      Widget cover(ImageProvider<Object> source, Widget Function() fallback) =>
+          Image(
+            image: pixels == null
+                ? source
+                : ResizeImage(
+                    source,
+                    width: pixels,
+                    height: pixels,
+                    policy: ResizeImagePolicy.fit,
+                  ),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallback(),
+          );
+      Widget onlineCover() => url == null || offline
+          ? placeholder
+          : cover(NetworkImage(url!), () => placeholder);
+      Widget fallback() {
+        if (bytes != null) return cover(MemoryImage(bytes!), () => placeholder);
+        if (cached != null) return cover(FileImage(File(cached)), onlineCover);
+        return onlineCover();
+      }
+
+      return disk == null ? fallback() : cover(FileImage(File(disk)), fallback);
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(width: size, height: size, child: AspectRatio(aspectRatio: 1, child: child)),
-    );
+
+    final ratio = hasImage ? MediaQuery.devicePixelRatioOf(context) : 1.0;
+    final picture = size != null
+        ? SizedBox.square(
+            dimension: size!,
+            child: hasImage ? imageAt(size! * ratio) : placeholder,
+          )
+        : AspectRatio(
+            aspectRatio: 1,
+            child: hasImage
+                ? LayoutBuilder(
+                    builder: (_, constraints) =>
+                        imageAt(constraints.biggest.shortestSide * ratio),
+                  )
+                : placeholder,
+          );
+    return radius == 0
+        ? picture
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: picture,
+          );
   }
 }
 
 /// A round artist picture: their photo (from YouTube Music, cached on disk)
 /// when there is one, else the cover of one of their songs.
 class ArtistArtwork extends StatelessWidget {
-  const ArtistArtwork({super.key, required this.name, this.bytes, this.url, this.size});
+  const ArtistArtwork({
+    super.key,
+    required this.name,
+    this.bytes,
+    this.url,
+    this.file,
+    this.size,
+  });
   final String name;
   final Uint8List? bytes;
   final String? url;
+  final String? file;
   final double? size;
 
   @override
   Widget build(BuildContext context) {
-    final photo = context.watch<ArtistImageService>().pathFor(name);
+    final photo = context.select(
+      (ArtistImageService images) => images.cachedPathFor(name),
+    );
+    final offline = context.select(
+      (SettingsService? settings) => settings?.offlineMode ?? false,
+    );
+    if (photo == null && !offline && TickerMode.of(context)) {
+      context.read<ArtistImageService>().pathFor(name);
+    }
     return ClipOval(
-      child: Artwork(file: photo, bytes: photo == null ? bytes : null, url: photo == null ? url : null, size: size, radius: 0, icon: Icons.person_rounded),
+      child: Artwork(
+        file: photo ?? file,
+        bytes: bytes,
+        url: url,
+        size: size,
+        radius: 0,
+        icon: Icons.person_rounded,
+      ),
     );
   }
 }
@@ -88,8 +181,16 @@ class NameTile extends StatelessWidget {
   final String name;
 
   static const _colors = [
-    Color(0xFF8C1C13), Color(0xFF1E3A8A), Color(0xFF14532D), Color(0xFF6B21A8), Color(0xFF9A3412),
-    Color(0xFF155E75), Color(0xFF831843), Color(0xFF3F3F46), Color(0xFF854D0E), Color(0xFF312E81),
+    Color(0xFF8C1C13),
+    Color(0xFF1E3A8A),
+    Color(0xFF14532D),
+    Color(0xFF6B21A8),
+    Color(0xFF9A3412),
+    Color(0xFF155E75),
+    Color(0xFF831843),
+    Color(0xFF3F3F46),
+    Color(0xFF854D0E),
+    Color(0xFF312E81),
   ];
 
   /// Same name, same colour (String.hashCode can differ between runs).
@@ -102,7 +203,11 @@ class NameTile extends StatelessWidget {
   }
 
   static String initials(String name) {
-    final words = name.trim().split(RegExp(r'[\s\-_.]+')).where((w) => w.isNotEmpty).toList();
+    final words = name
+        .trim()
+        .split(RegExp(r'[\s\-_.]+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
     return words.take(2).map((w) => w.characters.first.toUpperCase()).join();
   }
 
@@ -111,25 +216,29 @@ class NameTile extends StatelessWidget {
     return Container(
       color: colorFor(name),
       alignment: Alignment.center,
-      child: LayoutBuilder(builder: (context, c) {
-        final side = c.biggest.shortestSide.isFinite ? c.biggest.shortestSide : 140.0;
-        final small = side < 80;
-        return Padding(
-          padding: EdgeInsets.all(side * 0.1),
-          child: Text(
-            small ? initials(name) : name.trim(),
-            textAlign: TextAlign.center,
-            maxLines: small ? 1 : 4,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-              height: 1.1,
-              fontSize: small ? side * 0.36 : side * 0.12,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final side = c.biggest.shortestSide.isFinite
+              ? c.biggest.shortestSide
+              : 140.0;
+          final small = side < 80;
+          return Padding(
+            padding: EdgeInsets.all(side * 0.1),
+            child: Text(
+              small ? initials(name) : name.trim(),
+              textAlign: TextAlign.center,
+              maxLines: small ? 1 : 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                height: 1.1,
+                fontSize: small ? side * 0.36 : side * 0.12,
+              ),
             ),
-          ),
-        );
-      }),
+          );
+        },
+      ),
     );
   }
 }

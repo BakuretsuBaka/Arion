@@ -11,6 +11,7 @@ import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/sleep_timer.dart';
 import 'widgets/artwork.dart';
+import 'widgets/playback_position.dart';
 import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
@@ -33,8 +34,8 @@ class NowPlayingPage extends StatefulWidget {
 }
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
-  double? _dragValue;
-
+  (String, String)? _coverKey;
+  Future<String?>? _sharpCover;
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
@@ -44,9 +45,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
     }
-    final total = player.duration.inMilliseconds.toDouble();
-    final pos = _dragValue ?? player.position.inMilliseconds.toDouble().clamp(0, total == 0 ? 1 : total);
-
+    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null
+        ? (t.artist, t.title)
+        : null;
+    if (coverKey != _coverKey) {
+      _coverKey = coverKey;
+      _sharpCover = coverKey == null ? null : MusifySource.sharperCover(coverKey.$1, coverKey.$2);
+    }
+    final next = player.firstUpNext;
     final art = Hero(
       tag: 'artwork',
       child: Container(
@@ -62,7 +68,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
             child: FutureBuilder<String?>(
               key: ValueKey(t.id),
-              future: !offline && t.origin == TrackOrigin.musify && t.artBytes == null ? MusifySource.sharperCover(t.artist, t.title) : null,
+              future: _sharpCover,
               builder: (context, sharp) => Artwork(
                   track: t,
                   bytes: t.artBytes,
@@ -127,28 +133,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         // A station has no length: LIVE and what's on air instead of the seek bar.
         if (t.isRadio)
           Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: LiveStatus(title: player.liveTitle))
-        else ...[
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(trackHeight: 6, overlayShape: SliderComponentShape.noOverlay),
-          child: Slider(
-            value: pos.toDouble(),
-            max: total == 0 ? 1 : total,
-            onChanged: total == 0 ? null : (v) => setState(() => _dragValue = v),
-            onChangeEnd: (v) {
-              player.seek(Duration(milliseconds: v.round()));
-              setState(() => _dragValue = null);
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(formatDuration(Duration(milliseconds: pos.round())), style: TextStyle(color: scheme.onSurfaceVariant)),
-            Text(formatDuration(player.duration), style: TextStyle(color: scheme.onSurfaceVariant)),
-          ],
-        ),
-        ],
+        else
+          PlaybackSeekBar(key: ValueKey(t.id)),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -211,7 +197,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           child: TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
             icon: const Icon(Icons.queue_music_rounded),
-            label: Text(player.upNext.isEmpty ? tr('Queue') : tr('Queue • next: {0}', [player.upNext.first.title]), maxLines: 1, overflow: TextOverflow.ellipsis),
+            label: Text(next == null ? tr('Queue') : tr('Queue • next: {0}', [next.title]), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
         if (player.lastError != null)

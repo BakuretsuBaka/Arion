@@ -135,95 +135,106 @@ class _Playlists extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
     final scheme = Theme.of(context).colorScheme;
-    return ListView(padding: const EdgeInsets.only(bottom: 16), children: [
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(gradient: likedGradient, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.favorite_rounded, color: Colors.white),
-        ),
-        title: Text(tr('Liked Songs'), style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(tr('Playlist • {0}', [songCount(user.likedIds.length)])),
-        onTap: () => openLikedSongs(context),
-      ),
-      for (final pl in user.orderedPlaylists)
-        GestureDetector(
-          onSecondaryTap: () => showPlaylistMenu(context, pl),
-          child: ListTile(
+    final playlists = user.orderedPlaylists.toList(growable: false);
+    return CustomScrollView(slivers: [
+      SliverToBoxAdapter(
+        child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            leading: PlaylistCover(playlist: pl, size: 56),
-            title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
-            trailing: pl.pinned ? Icon(Icons.push_pin_rounded, size: 18, color: scheme.primary, semanticLabel: tr('Pinned')) : null,
-            onLongPress: () => showPlaylistMenu(context, pl),
-          ),
+            leading: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(gradient: likedGradient, borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.favorite_rounded, color: Colors.white),
+            ),
+            title: Text(tr('Liked Songs'), style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(tr('Playlist • {0}', [songCount(user.likedIds.length)])),
+            onTap: () => openLikedSongs(context),
         ),
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.add_rounded),
-        ),
-        title: Text(tr('Create playlist')),
-        onTap: () async {
-          final name = await askName(context);
-          if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
+      ),
+      SliverList.builder(
+        itemCount: playlists.length,
+        itemBuilder: (context, i) {
+          final pl = playlists[i];
+          return GestureDetector(
+            onSecondaryTap: () => showPlaylistMenu(context, pl),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              leading: PlaylistCover(playlist: pl, size: 56),
+              title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
+              trailing: pl.pinned ? Icon(Icons.push_pin_rounded, size: 18, color: scheme.primary, semanticLabel: tr('Pinned')) : null,
+              onLongPress: () => showPlaylistMenu(context, pl),
+            ),
+          );
         },
       ),
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.move_to_inbox_rounded),
+      SliverList.list(children: [
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.add_rounded),
+          ),
+          title: Text(tr('Create playlist')),
+          onTap: () async {
+            final name = await askName(context);
+            if (name != null && name.trim().isNotEmpty) user.createPlaylist(name);
+          },
         ),
-        title: Text(tr('Import a playlist')),
-        subtitle: Text(tr('From Spotify, Deezer, Apple Music or a file')),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistImportPage())),
-      ),
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.wifi_tethering_rounded),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.move_to_inbox_rounded),
+          ),
+          title: Text(tr('Import a playlist')),
+          subtitle: Text(tr('From Spotify, Deezer, Apple Music or a file')),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistImportPage())),
         ),
-        title: Text(tr('Jam')),
-        subtitle: Text(switch (context.watch<JamService>().role) {
-          JamRole.host => tr('Your Jam is on'),
-          JamRole.guest => tr('You are in a Jam'),
-          JamRole.off => tr('Listen together with people nearby'),
-        }),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage())),
-      ),
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-          child: const Icon(Icons.sync_alt_rounded),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.wifi_tethering_rounded),
+          ),
+          title: Text(tr('Jam')),
+          subtitle: Text(switch (context.select((JamService j) => j.role)) {
+            JamRole.host => tr('Your Jam is on'),
+            JamRole.guest => tr('You are in a Jam'),
+            JamRole.off => tr('Listen together with people nearby'),
+          }),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage())),
         ),
-        title: Text(tr('Sync music')),
-        subtitle: Text(context.watch<FileSyncService>().sharing ? tr('Sharing your music') : tr('Copy songs between your devices over Wi-Fi')),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage())),
-      ),
-      if (user.likedIds.isEmpty && user.playlists.isEmpty)
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(children: [
-            Text(tr('Tap ♡ on any song to save it to your library.'), style: TextStyle(color: scheme.onSurfaceVariant)),
-            const SizedBox(height: 12),
-            FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: Text(tr('Find music'))),
-          ]),
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.sync_alt_rounded),
+          ),
+          title: Text(tr('Sync music')),
+          subtitle: Text(context.select((FileSyncService s) => s.sharing) ? tr('Sharing your music') : tr('Copy songs between your devices over Wi-Fi')),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncPage())),
         ),
+        if (user.likedIds.isEmpty && user.playlists.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(children: [
+              Text(tr('Tap ♡ on any song to save it to your library.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: Text(tr('Find music'))),
+            ]),
+          ),
+        const SizedBox(height: 16),
+      ]),
     ]);
   }
 }

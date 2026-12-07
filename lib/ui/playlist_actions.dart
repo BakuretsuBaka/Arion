@@ -25,26 +25,27 @@ class PlaylistCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    context.watch<UserLibrary>();
-    if (playlist.cover != null) {
-      return Artwork(file: playlist.cover, size: size, radius: radius, icon: Icons.queue_music_rounded);
+    final cover = context.select((UserLibrary _) => playlist.cover);
+    if (cover != null) {
+      return Artwork(file: cover, size: size, radius: radius, icon: Icons.queue_music_rounded);
     }
-    final lib = context.watch<LibraryService>();
+    context.select((LibraryService library) => library.contentRevision);
+    final lib = context.read<LibraryService>();
     // One picture per album, so a playlist of one album isn't four copies.
     final arts = <Track>[];
     final albums = <String>{};
     for (final id in playlist.trackIds) {
       final t = lib.byId(id);
-      if (t == null || (t.artBytes == null && t.artUrl == null)) continue;
+      if (t == null || (t.artBytes == null && t.artUrl == null && t.artPath == null)) continue;
       if (!albums.add(t.albumKey)) continue;
       arts.add(t);
       if (arts.length == 4) break;
     }
     if (arts.length < 4) {
       final t = arts.firstOrNull;
-      return Artwork(bytes: t?.artBytes, url: t?.artUrl, size: size, radius: radius, icon: Icons.queue_music_rounded);
+      return Artwork(track: t, bytes: t?.artBytes, url: t?.artUrl, size: size, radius: radius, icon: Icons.queue_music_rounded);
     }
-    Widget cell(Track t) => Artwork(bytes: t.artBytes, url: t.artUrl, radius: 0);
+    Widget cell(Track t) => Artwork(track: t, bytes: t.artBytes, url: t.artUrl, radius: 0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(

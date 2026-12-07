@@ -23,7 +23,8 @@ class YouTubeMusicSource extends OnlineSource {
   IconData get icon => Icons.smart_display_rounded;
 
   Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body) async {
-    final res = await httpClient.post(
+    final res = await httpClient.bufferedRequest(
+      'POST',
       Uri.parse('$_api/$endpoint?prettyPrint=false'),
       headers: {'Content-Type': 'application/json', 'User-Agent': userAgent, 'Origin': 'https://music.youtube.com'},
       body: jsonEncode({
@@ -34,7 +35,7 @@ class YouTubeMusicSource extends OnlineSource {
       }),
     );
     if (res.statusCode != 200) throw Exception('YouTube Music returned HTTP ${res.statusCode}');
-    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    return parseJsonMap(utf8.decode(res.bodyBytes));
   }
 
   static void _find(Object? o, String key, List<Map<String, dynamic>> out) {

@@ -1,4 +1,5 @@
-import 'dart:convert';
+import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../sources/youtube_music.dart';
+import 'snapshot_writer.dart';
 
 /// Artist photos from YouTube Music, saved to disk so they still show offline.
 ///
@@ -21,9 +23,12 @@ class ArtistImageService extends ChangeNotifier {
   final Map<String, String> _files = {}; // key -> file name ('' = no photo)
   final Map<String, DateTime> _checked = {};
   final Set<String> _pending = {};
-  final List<String> _queue = [];
+  final _queue = Queue<String>();
   int _running = 0;
-  Future<void> _saving = Future.value();
+  Timer? _saveTimer;
+  final _writer = SnapshotWriter();
+  bool _ready = false;
+  bool _disposed = false;
 
   static String _key(String name) =>
       name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
@@ -31,29 +36,46 @@ class ArtistImageService extends ChangeNotifier {
   File get _index => File(p.join(_dir!.path, 'index.json'));
 
   Future<void> load() async {
-    _dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'artist_images'));
-    await _dir!.create(recursive: true);
     try {
-      final j = jsonDecode(await _index.readAsString()) as Map<String, dynamic>;
+      final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'artist_images'));
+      await dir.create(recursive: true);
+      _dir = dir;
+    } catch (_) {
+      return;
+    }
+    try {
+      final j = await readJsonMap(_index);
       (j['files'] as Map).forEach((k, v) => _files['$k'] = '$v');
       (j['checked'] as Map).forEach((k, v) => _checked['$k'] = DateTime.fromMillisecondsSinceEpoch(v as int));
     } catch (_) {
-      // first run
+      // First run.
     }
+    if (_disposed) return;
+    _ready = true;
+    notifyListeners();
+    _pump();
   }
 
-  bool offline = false;
+  bool _offline = false;
+  bool get offline => _offline;
+  set offline(bool value) {
+    if (_offline == value) return;
+    _offline = value;
+    if (!value) _pump();
+  }
 
   /// The cached photo for [name], or null (a lookup starts if there is none yet).
 
+  String? cachedPathFor(String name) {
+    final file = _files[_key(name)];
+    return _dir == null || file == null || file.isEmpty ? null : p.join(_dir!.path, file);
+  }
+
   String? pathFor(String name) {
-    if (_dir == null || name.isEmpty || name == 'Unknown artist') return null;
+    if (_disposed || name.isEmpty || name == 'Unknown artist') return null;
     final key = _key(name);
-    final file = _files[key];
-    if (file != null && file.isNotEmpty) {
-      final path = p.join(_dir!.path, file);
-      if (File(path).existsSync()) return path;
-    }
+    final cached = cachedPathFor(name);
+    if (cached != null) return cached;
     final checked = _checked[key];
     final fresh = checked != null && DateTime.now().difference(checked) < const Duration(days: 7);
     if (!offline && !fresh && _pending.add(key)) {
@@ -64,8 +86,8 @@ class ArtistImageService extends ChangeNotifier {
   }
 
   void _pump() {
-    while (!offline && _running < 3 && _queue.isNotEmpty) {
-      final name = _queue.removeAt(0);
+    while (!_disposed && _ready && !offline && _running < 3 && _queue.isNotEmpty) {
+      final name = _queue.removeFirst();
       _running++;
       _fetch(name).whenComplete(() {
         _running--;
@@ -77,6 +99,8 @@ class ArtistImageService extends ChangeNotifier {
   Future<void> _fetch(String name) async {
     final key = _key(name);
     try {
+      final checked = _checked[key];
+      if (checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
       final url = await youtube.artistImage(name);
       var file = '';
       if (offline) return;
@@ -89,17 +113,31 @@ class ArtistImageService extends ChangeNotifier {
       }
       _files[key] = file;
       _checked[key] = DateTime.now();
-      // One write at a time.
-      _saving = _saving.then((_) => _index.writeAsString(jsonEncode({
-            'files': _files,
-            'checked': {for (final e in _checked.entries) e.key: e.value.millisecondsSinceEpoch},
-          })));
-      await _saving;
+      if (_disposed) return;
+      _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
       if (file.isNotEmpty) notifyListeners();
     } catch (_) {
       // offline or blocked: try again on a later launch
     } finally {
       _pending.remove(key);
     }
+  }
+
+  void _save() {
+    _saveTimer = null;
+    _writer.saveJson(_index, {
+      'files': Map.of(_files),
+      'checked': {for (final e in _checked.entries) e.key: e.value.millisecondsSinceEpoch},
+    }, background: _files.length > 200);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_saveTimer != null) {
+      _saveTimer!.cancel();
+      _save();
+    }
+    super.dispose();
   }
 }

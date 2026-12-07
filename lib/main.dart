@@ -43,20 +43,24 @@ import 'ui/home.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 400
+    ..maximumSizeBytes = 64 * 1024 * 1024;
+  final supportFuture = getApplicationSupportDirectory();
   final prefs = await SharedPreferences.getInstance();
-  await WindowState.restore(prefs);
+  final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
-  final support = await getApplicationSupportDirectory();
+  final support = await supportFuture;
   final artwork = ArtworkCache(Directory(p.join(support.path, 'download_covers')))..offline = settings.offlineMode;
   httpClient.offline = settings.offlineMode;
   final user = await UserLibrary.load(directory: support);
-  final library = LibraryService(user)..offlineMode = settings.offlineMode;
+  final library = LibraryService(user, artworkDirectory: Directory(p.join(support.path, 'local_covers')))
+    ..offlineMode = settings.offlineMode;
   final musify = MusifySource();
   final ytdlp = YtDlp()..offline = settings.offlineMode;
   final khinsider = KhinsiderSource();
   final youtube = YouTubeMusicSource();
   final artistImages = ArtistImageService(youtube)..offline = settings.offlineMode;
-  await artistImages.load();
   final archiveAccount = ArchiveAccount(prefs, client: httpClient);
   final resolver = StreamResolver(musify, ytdlp, khinsider, archive: archiveAccount);
   final downloads = DownloadService(resolver, artwork: artwork, downloadedPath: user.downloadedPath)..offline = settings.offlineMode;
@@ -66,11 +70,7 @@ Future<void> main() async {
   settings.addListener(() => saavn
     ..quality = settings.saavnQuality
     ..host = saavnHost());
-  // Fetch / refresh yt-dlp in the background so YouTube Music and SoundCloud are ready.
-  unawaited(ytdlp.update());
-  unawaited(registerWindowsUrlScheme(prefs));
   downloads.onDownloaded = user.markDownloaded;
-  unawaited(artwork.backfill(user.downloadedTracks.toList()));
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
     if (!settings.downloadLiked) return;
@@ -94,22 +94,27 @@ Future<void> main() async {
       library.scan(folders.any((f) => p.equals(f, dl) || p.isWithin(f, dl)) ? folders : [...folders, dl]);
     });
   };
-  library.scan([...settings.libraryFolders, settings.downloadFolder]);
-  if (settings.autoUpdate) updater.check();
 
   final radio = RadioBrowser(client: httpClient);
   final player = PlayerService(user, resolver)
-    ..cachedArtwork = ((track) => artwork.archivePathFor(track) ?? (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
+    ..cachedArtwork = ((track) => artwork.archivePathFor(track) ?? library.resolve(track).artPath ?? (track.artBytes == null ? artwork.pathFor(track.artUrl) : null))
     ..autoSkip = settings.skipUnplayable
     ..onStationStarted = radio.countClick
     ..setOfflineMode(settings.offlineMode);
-  artwork.addListener(player.refreshArtwork);
-  await startMediaSession(player);
-  await DesktopWindow.startTray(player);
+  String? lastCover;
+  void refreshCurrentCover() {
+    final track = player.current;
+    final path = track == null ? null : player.cachedArtwork?.call(track);
+    if (path == lastCover) return;
+    lastCover = path;
+    player.refreshArtwork();
+  }
+
+  artwork.addListener(refreshCurrentCover);
+  library.addListener(refreshCurrentCover);
   final sessionFile = File(p.join(support.path, 'queue.json'));
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
-    await player.restoreSession();
   }
   final lyrics = LyricsService()
     ..enabled = settings.lyricsEnabled
@@ -170,6 +175,7 @@ Future<void> main() async {
   final jam = JamService(player, onlineSources);
   final fileSync = FileSyncService();
 
+  await windowReady;
   runApp(MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: settings),
@@ -190,10 +196,47 @@ Future<void> main() async {
     ],
     child: const ArionApp(),
   ));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(artistImages.load());
+    unawaited(ytdlp.update());
+    unawaited(registerWindowsUrlScheme(prefs));
+    unawaited(artwork.backfill(user.downloadedTracks.toList()));
+    unawaited(library.scan([...settings.libraryFolders, settings.downloadFolder]));
+    if (settings.autoUpdate) unawaited(updater.check());
+    unawaited(startMediaSession(player));
+    unawaited(DesktopWindow.startTray(player));
+    if (settings.resumeSession) unawaited(player.restoreSession());
+  });
 }
 
-class ArionApp extends StatelessWidget {
+class ArionApp extends StatefulWidget {
   const ArionApp({super.key});
+
+  @override
+  State<ArionApp> createState() => _ArionAppState();
+}
+
+class _ArionAppState extends State<ArionApp> {
+  (Color, bool)? _themeKey;
+  late ThemeData _light;
+  late ThemeData _dark;
+  late final AppLifecycleListener _lifecycle;
+  bool _visible = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (state) {
+      final visible = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+      if (_visible != visible) setState(() => _visible = visible);
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   ThemeData _theme(Color seed, Brightness b, bool pureBlack) {
     // Fidelity keeps the picked accent itself as the main colour; the
@@ -322,21 +365,32 @@ class ArionApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<SettingsService>();
-    Lang.set(s.language, WidgetsBinding.instance.platformDispatcher.locale.languageCode);
+    final (mode, accent, pureBlack, language) = context.select(
+      (SettingsService s) => (s.themeMode, s.accent, s.pureBlack, s.language),
+    );
+    final key = (accent, pureBlack);
+    if (_themeKey != key) {
+      if (_themeKey?.$1 != accent) _light = _theme(accent, Brightness.light, false);
+      _dark = _theme(accent, Brightness.dark, pureBlack);
+      _themeKey = key;
+    }
+    Lang.set(language, WidgetsBinding.instance.platformDispatcher.locale.languageCode);
     return MaterialApp(
       title: 'Arion',
       debugShowCheckedModeBanner: false,
-      themeMode: s.themeMode,
-      theme: _theme(s.accent, Brightness.light, false),
-      darkTheme: _theme(s.accent, Brightness.dark, s.pureBlack),
+      themeMode: mode,
+      theme: _light,
+      darkTheme: _dark,
       // A new language rebuilds the home page (and so every text on it).
       home: HomePage(key: ValueKey(Lang.code)),
       // The small always-on-top window replaces the app while it's on (it has no
       // Navigator, so no tooltips there).
       builder: (context, child) => ValueListenableBuilder<bool>(
         valueListenable: DesktopWindow.mini,
-        builder: (_, mini, _) => mini ? const MiniWindow() : child!,
+        builder: (_, mini, _) => TickerMode(
+          enabled: _visible,
+          child: mini ? const MiniWindow() : child!,
+        ),
       ),
     );
   }

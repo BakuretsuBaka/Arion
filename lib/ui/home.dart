@@ -42,6 +42,7 @@ class _HomePageState extends State<HomePage> {
   /// Keeps the tabs (and e.g. the current search) alive when the window
   /// crosses the phone/desktop layout breakpoint, e.g. entering full screen.
   final _bodyKey = GlobalKey();
+  final _visited = <String>{};
   bool _updatePrompted = false;
 
   @override
@@ -99,7 +100,9 @@ class _HomePageState extends State<HomePage> {
       player.setVolume(player.volume - 10);
     } else if (mod && k == LogicalKeyboardKey.keyF) {
       _openPage('search');
-      SearchTab.focusRequest.value++;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) SearchTab.focusRequest.value++;
+      });
     } else {
       return false;
     }
@@ -127,8 +130,11 @@ class _HomePageState extends State<HomePage> {
     if (q == null || !mounted) return;
     if (_bar().contains('search')) {
       _openPage('search');
-      SearchTab.queryRequest.value = null;
-      SearchTab.queryRequest.value = q;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        SearchTab.queryRequest.value = null;
+        SearchTab.queryRequest.value = q;
+      });
     } else {
       _openPage('search', query: q);
     }
@@ -158,7 +164,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _pageBody(String id, {BuildContext? screenContext}) {
-    final offline = (screenContext ?? context).watch<SettingsService>().offlineMode;
+    final offline = (screenContext ?? context).select<SettingsService, bool>((s) => s.offlineMode);
     if (offline && (id == 'discover' || id == 'radio')) {
       return Center(child: Text(tr('Available when Offline mode is off')));
     }
@@ -175,8 +181,10 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
     final lib = context.read<LibraryService>();
-    final settings = context.watch<SettingsService>();
-    final bar = settings.barPages(wide: wide);
+    final settings = context.read<SettingsService>();
+    final bar = context.select<SettingsService, List<String>>((s) => s.barPages(wide: wide));
+    final pageOrder = context.select<SettingsService, List<String>>((s) => s.pageOrder);
+    final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     // The page you opened stays if it was taken out of the bar; it's then
     // reached from the menu. A start page that's only in the menu opens on
     // top of the first page.
@@ -190,10 +198,16 @@ class _HomePageState extends State<HomePage> {
         });
       }
     }
-    final menuPages = [for (final p in settings.pageOrder) if (!bar.contains(p)) p];
+    final menuPages = [for (final p in pageOrder) if (!bar.contains(p)) p];
 
+    _visited.add(page);
     final body = IndexedStack(key: _bodyKey, index: bar.indexOf(page), children: [
-      for (final id in bar) KeyedSubtree(key: ValueKey(id), child: _pageBody(id)),
+      for (final id in bar)
+        TickerMode(
+          key: ValueKey(id),
+          enabled: id == page,
+          child: _visited.contains(id) ? _pageBody(id) : const SizedBox.shrink(),
+        ),
     ]);
 
     final appBar = AppBar(
@@ -236,7 +250,7 @@ class _HomePageState extends State<HomePage> {
                 ]),
               ),
             if (menuPages.isNotEmpty) const PopupMenuDivider(),
-            CheckedPopupMenuItem(value: 'offline', checked: settings.offlineMode, child: Text(tr('Offline mode'))),
+            CheckedPopupMenuItem(value: 'offline', checked: offline, child: Text(tr('Offline mode'))),
             PopupMenuItem(value: 'rescan', child: Text(tr('Rescan library'))),
             PopupMenuItem(value: 'settings', child: Text(tr('Settings'))),
           ],

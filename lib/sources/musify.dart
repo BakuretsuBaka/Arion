@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
 import '../core/track.dart';
+import '../core/task_slots.dart';
 import 'resolver.dart';
 import 'source.dart';
 
@@ -231,11 +233,14 @@ class MusifySource extends OnlineSource {
     ];
   }
 
+  static Future<List<Track>> _parseSearchTracks(String body) =>
+      Isolate.run(() => parseTracks(html.parse(body)));
+
   @override
   Future<List<OnlineResult>> search(String query) async {
-    final doc = html.parse(await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}')));
+    final body = await getText(Uri.parse('$base/search?searchText=${Uri.encodeQueryComponent(query)}'));
     final out = <OnlineResult>[];
-    final tracks = parseTracks(doc);
+    final tracks = await _parseSearchTracks(body);
     // Musify hides some covers behind a "censored" placeholder; look those up elsewhere.
     final missing = tracks.where((t) => t.artUrl == null).take(15).toList();
     final found = await Future.wait(missing.map((t) => _coverFor(t.artist, t.title)));
@@ -283,7 +288,8 @@ class MusifySource extends OnlineSource {
     if (_sharp.containsKey(key)) return _sharp[key];
     try {
       final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '5'});
-      final res = await httpClient.get(uri).timeout(const Duration(seconds: 5));
+      if (_sharp.length >= 150) _sharp.remove(_sharp.keys.first);
+      final res = await httpClient.bufferedRequest('GET', uri, timeout: const Duration(seconds: 5));
       final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
       final firstArtist = _plain(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first);
       for (final r in results) {
@@ -301,16 +307,28 @@ class MusifySource extends OnlineSource {
   }
 
   static final _covers = <String, String?>{};
+  static final _coverSlots = TaskSlots(8);
+  static final _pendingCovers = <String, Future<String?>>{};
 
   /// Album art from the public iTunes Search API, cached per song.
-  static Future<String?> _coverFor(String artist, String title) async {
+  static Future<String?> _coverFor(String artist, String title) {
     final key = '${artist.toLowerCase()}|${title.toLowerCase()}';
-    if (_covers.containsKey(key)) return _covers[key];
+    if (_covers.containsKey(key)) return Future.value(_covers[key]);
+    return _pendingCovers.putIfAbsent(key, () {
+      return _coverSlots.run(() => _fetchCover(key, artist, title)).whenComplete(() {
+        _pendingCovers.remove(key);
+      });
+    });
+  }
+
+  static Future<String?> _fetchCover(String key, String artist, String title) async {
+    if (httpClient.offline) return null;
     try {
       final uri = Uri.https('itunes.apple.com', '/search', {'term': '$artist $title', 'entity': 'song', 'limit': '1'});
-      final res = await httpClient.get(uri).timeout(const Duration(seconds: 4));
+      final res = await httpClient.bufferedRequest('GET', uri, timeout: const Duration(seconds: 4));
       final results = (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ?? const [];
       final url = results.isEmpty ? null : results.first['artworkUrl100'] as String?;
+      if (_covers.length >= 500) _covers.remove(_covers.keys.first);
       return _covers[key] = url?.replaceFirst('100x100bb', '600x600bb');
     } catch (_) {
       return null;

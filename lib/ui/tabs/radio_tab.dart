@@ -44,6 +44,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   Future<List<Track>>? _results;
 
   String? _country;
+  bool _requestedCountries = false;
   Future<List<Track>>? _popular;
   static List<RadioCountry>? _countries;
   static Future<List<RadioCountry>>? _countriesLoad;
@@ -58,23 +59,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   }
 
   @override
-  void initState() {
-    super.initState();
-    _loadCountries().ignore();
-  }
-
-  @override
   bool get wantKeepAlive => true;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final c = context.watch<SettingsService>().radioCountry;
-    if (c != _country) {
-      _country = c;
-      _popular = context.read<RadioBrowser>().popular(c);
-    }
-  }
 
   @override
   void dispose() {
@@ -109,6 +94,17 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final selectedCountry = context.select((SettingsService s) => s.radioCountry);
+    if (TickerMode.of(context)) {
+      if (!_requestedCountries) {
+        _requestedCountries = true;
+        _loadCountries().ignore();
+      }
+      if (selectedCountry != _country) {
+        _country = selectedCountry;
+        _popular = context.read<RadioBrowser>().popular(selectedCountry);
+      }
+    }
     final scheme = Theme.of(context).colorScheme;
     final user = context.watch<UserLibrary>();
     final country = _country ?? 'US';
@@ -259,8 +255,11 @@ class StationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = stations[index];
-    final player = context.watch<PlayerService>();
-    final current = player.current?.id == t.id;
+    final player = context.read<PlayerService>();
+    final (current, playing) = context.select((PlayerService p) {
+      final current = p.current?.id == t.id;
+      return (current, current && p.playing);
+    });
     final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
@@ -272,7 +271,7 @@ class StationTile extends StatelessWidget {
             Positioned.fill(
               child: Container(
                 decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(6)),
-                child: Icon(player.playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
+                child: Icon(playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
               ),
             ),
         ]),
@@ -297,7 +296,6 @@ class _StationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
     final list = List<Track>.of(stations);
     return SizedBox(
@@ -307,9 +305,10 @@ class _StationRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: list.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, i) {
+        itemBuilder: (_, i) => Builder(builder: (context) {
           final t = list[i];
-          final current = player.current?.id == t.id;
+          final current = context.select((PlayerService p) => p.current?.id == t.id);
+          final player = context.read<PlayerService>();
           return GestureDetector(
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
             child: InkWell(
@@ -329,7 +328,7 @@ class _StationRow extends StatelessWidget {
               ),
             ),
           );
-        },
+        }),
       ),
     );
   }

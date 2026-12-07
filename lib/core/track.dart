@@ -26,6 +26,7 @@ class Track {
     this.album = 'Unknown album',
     this.artUrl,
     this.artBytes,
+    this.artPath,
     this.duration,
     this.uri,
     this.pageUrl,
@@ -44,6 +45,9 @@ class Track {
   final TrackOrigin origin;
   final String? artUrl;
   final Uint8List? artBytes;
+
+  /// An extracted local cover, rebuilt by the scanner and kept out of backups.
+  final String? artPath;
   final Duration? duration;
 
   /// Something media_kit can open: a local file path or http(s) URL.
@@ -66,17 +70,17 @@ class Track {
 
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
-  String get albumKey => '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
+  late final String albumKey = '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
 
   static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '').replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
   Track withArt(String url) => Track(
-      id: id, title: title, origin: origin, artist: artist, album: album, artUrl: url, artBytes: artBytes,
+      id: id, title: title, origin: origin, artist: artist, album: album, artUrl: url, artBytes: artBytes, artPath: artPath,
       duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
       addedAt: addedAt, downloadExtension: downloadExtension, albumId: albumId);
 
   Track copyWith({
-    String? uri, String? path, Uint8List? artBytes, String? title, String? artist, String? album,
+    String? uri, String? path, Uint8List? artBytes, String? artPath, String? title, String? artist, String? album,
     int? year, int? trackNumber,
   }) => Track(
         id: id,
@@ -86,6 +90,7 @@ class Track {
         album: album ?? this.album,
         artUrl: artUrl,
         artBytes: artBytes ?? this.artBytes,
+        artPath: artPath ?? this.artPath,
         duration: duration,
         uri: uri ?? this.uri,
         pageUrl: pageUrl,
@@ -100,7 +105,7 @@ class Track {
   Track withAddedAt(DateTime? at) => at == null
       ? this
       : Track(
-          id: id, title: title, origin: origin, artist: artist, album: album, artUrl: artUrl, artBytes: artBytes,
+          id: id, title: title, origin: origin, artist: artist, album: album, artUrl: artUrl, artBytes: artBytes, artPath: artPath,
           duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
           addedAt: at, downloadExtension: downloadExtension, albumId: albumId);
 

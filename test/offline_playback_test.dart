@@ -145,6 +145,20 @@ void main() {
       audio.sublist(audio.length - 13),
     );
 
+    final user = await UserLibrary.load(directory: dir);
+    final scanCovers = Directory(p.join(dir.path, 'local-covers'));
+    final library = LibraryService(user, artworkDirectory: scanCovers);
+    addTearDown(library.dispose);
+    await library.scan([dir.path]);
+    final indexed = library.byId('local:${moved.path}')!;
+    expect(indexed.artBytes, isNull);
+    expect(await File(indexed.artPath!).readAsBytes(), cover);
+
+    final reopened = LibraryService(user, artworkDirectory: scanCovers);
+    addTearDown(reopened.dispose);
+    await reopened.scan([dir.path]);
+    expect(reopened.byId(indexed.id)!.artPath, indexed.artPath);
+
     final anotherCover = [...cover]..[cover.length - 1] = 0;
     await TrackMetadata.embedCover(
       moved.path,

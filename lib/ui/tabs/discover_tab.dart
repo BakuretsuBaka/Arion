@@ -24,14 +24,19 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
   List<DiscoverShelf>? _shelves;
   final Map<String, String> _errors = {};
   bool _loading = false;
+  bool _started = false;
 
   @override
   bool get wantKeepAlive => true;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started || !TickerMode.of(context)) return;
+    _started = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   Future<void> _load() async {
@@ -43,16 +48,22 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
     final settings = context.read<SettingsService>();
     final sources =
         context.read<List<OnlineSource>>().where((s) => s.streamable && settings.sourceEnabled(s.id)).toList();
-    final perSource = await Future.wait([
-      for (final s in sources)
-        s.discover().catchError((Object e) {
-          _errors[s.name] = '$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
-          return <DiscoverShelf>[];
-        }),
+    final perSource = List<List<DiscoverShelf>>.filled(sources.length, const []);
+    await Future.wait([
+      for (final (index, source) in sources.indexed)
+        () async {
+          try {
+            perSource[index] = await source.discover().timeout(const Duration(seconds: 35));
+          } catch (error) {
+            _errors[source.name] = '$error'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+          }
+          if (!mounted) return;
+          final available = interleave(perSource);
+          if (available.isNotEmpty) setState(() => _shelves = available);
+        }(),
     ]);
     if (!mounted) return;
     setState(() {
-      // Alternate between sources so no single one fills the page.
       _shelves = interleave(perSource);
       _loading = false;
     });
@@ -80,38 +91,42 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
     }
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-        for (final shelf in shelves) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Flexible(
-                child: Text(shelf.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: Text(shelf.source.name, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-              ),
+      child: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 24),
+        itemCount: shelves.length + 1,
+        itemBuilder: (context, index) {
+          if (index == shelves.length) {
+            return SourceErrors(errors: Map.of(_errors), padding: const EdgeInsets.fromLTRB(20, 16, 20, 0));
+          }
+          final shelf = shelves[index];
+          final queue = [for (final item in shelf.items) ?item.track];
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Flexible(
+                  child: Text(shelf.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(shelf.source.name, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                ),
+              ]),
+            ),
+            CardRow(children: [
+              for (final r in shelf.items)
+                if (r.kind == ResultKind.track && r.track != null)
+                  _SongCard(track: r.track!, queue: queue, from: shelf.title)
+                else
+                  CollectionCard(result: r, source: shelf.source, showSource: false),
             ]),
-          ),
-          CardRow(children: [
-            for (final r in shelf.items)
-              if (r.kind == ResultKind.track && r.track != null)
-                _SongCard(
-                  track: r.track!,
-                  queue: [for (final x in shelf.items) if (x.track != null) x.track!],
-                  from: shelf.title,
-                )
-              else
-                CollectionCard(result: r, source: shelf.source, showSource: false),
-          ]),
-        ],
-        SourceErrors(errors: Map.of(_errors), padding: const EdgeInsets.fromLTRB(20, 16, 20, 0)),
-      ]),
+          ]);
+        },
+      ),
     );
   }
 }

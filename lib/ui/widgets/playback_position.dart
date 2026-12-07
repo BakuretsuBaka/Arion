@@ -1,0 +1,175 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/track.dart';
+import '../../services/player.dart';
+
+/// Projects the playhead onto the smallest value a visible UI needs.
+class PlaybackPosition<T> extends StatefulWidget {
+  const PlaybackPosition({
+    super.key,
+    required this.project,
+    required this.builder,
+  });
+
+  final T Function(Duration) project;
+  final Widget Function(BuildContext, T) builder;
+
+  @override
+  State<PlaybackPosition<T>> createState() => _PlaybackPositionState<T>();
+}
+
+class _PlaybackPositionState<T> extends State<PlaybackPosition<T>> {
+  late final _position = context.read<PlayerService>().positionListenable;
+  late T _value;
+  bool _listening = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.of(context);
+    if (visible != _listening) {
+      _listening = visible;
+      if (visible) {
+        _position.addListener(_changed);
+      } else {
+        _position.removeListener(_changed);
+      }
+    }
+    _value = widget.project(_position.value);
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaybackPosition<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _value = widget.project(_position.value);
+  }
+
+  void _changed() {
+    final value = widget.project(_position.value);
+    if (value != _value) setState(() => _value = value);
+  }
+
+  @override
+  void dispose() {
+    if (_listening) _position.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: widget.builder(context, _value));
+}
+
+class PlaybackProgressBar extends StatelessWidget {
+  const PlaybackProgressBar({
+    super.key,
+    required this.height,
+    this.color,
+    this.backgroundColor,
+  });
+
+  final double height;
+  final Color? color;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = context.select<PlayerService, int>(
+      (p) => p.duration.inMilliseconds,
+    );
+    return PlaybackPosition<double>(
+      project: (position) =>
+          duration == 0 ? 0 : (position.inMilliseconds / duration).clamp(0, 1),
+      builder: (_, progress) => LinearProgressIndicator(
+        value: progress,
+        minHeight: height,
+        color: color,
+        backgroundColor: backgroundColor,
+      ),
+    );
+  }
+}
+
+class PlaybackSeekBar extends StatefulWidget {
+  const PlaybackSeekBar({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  State<PlaybackSeekBar> createState() => _PlaybackSeekBarState();
+}
+
+class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.read<PlayerService>();
+    final duration = context.select<PlayerService, Duration>((p) => p.duration);
+    final limit = duration.inMilliseconds.toDouble();
+    final max = limit == 0 ? 1.0 : limit;
+    final compact = widget.compact;
+    final style = TextStyle(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontSize: compact ? 11 : null,
+      fontFeatures: compact ? const [FontFeature.tabularFigures()] : null,
+    );
+    return PlaybackPosition<double>(
+      project: (value) => _drag ?? value.inMilliseconds.toDouble(),
+      builder: (context, position) {
+        final value = (_drag ?? position).clamp(0.0, max);
+        final elapsed = formatDuration(Duration(milliseconds: value.round()));
+        final total = formatDuration(duration);
+        final theme = SliderTheme.of(context);
+        final slider = SliderTheme(
+          data: theme.copyWith(
+            trackHeight: compact ? 4 : 6,
+            thumbShape: compact
+                ? const RoundSliderThumbShape(enabledThumbRadius: 6)
+                : theme.thumbShape,
+            overlayShape: SliderComponentShape.noOverlay,
+          ),
+          child: Slider(
+            value: value,
+            max: max,
+            onChanged: limit == 0 ? null : (v) => setState(() => _drag = v),
+            onChangeEnd: (v) {
+              player.seek(Duration(milliseconds: v.round()));
+              setState(() => _drag = null);
+            },
+          ),
+        );
+        return compact
+            ? Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      elapsed,
+                      style: style,
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                  Expanded(child: slider),
+                  SizedBox(width: 40, child: Text(total, style: style)),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  slider,
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(elapsed, style: style),
+                      Text(total, style: style),
+                    ],
+                  ),
+                ],
+              );
+      },
+    );
+  }
+}

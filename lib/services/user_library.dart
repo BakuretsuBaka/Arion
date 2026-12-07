@@ -85,7 +85,7 @@ class UserLibrary extends ChangeNotifier {
     _recent.removeWhere((x) => x.key == item.key);
     _recent.insert(0, item);
     if (_recent.length > 30) _recent.removeRange(30, _recent.length);
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void addRecent(Track t) => _addRecentItem(RecentItem.song(t));
@@ -93,8 +93,9 @@ class UserLibrary extends ChangeNotifier {
   /// [tracks] are kept so an album or online playlist can be reopened.
   void addRecentContext(PlayContext c, List<Track> tracks) {
     if (_recent.firstOrNull?.key == c.key) return; // still playing from it
+    final ids = c.trackIds.toSet();
     for (final t in tracks) {
-      if (c.trackIds.contains(t.id)) _tracks.putIfAbsent(t.id, () => t);
+      if (ids.contains(t.id)) _tracks.putIfAbsent(t.id, () => t);
     }
     _addRecentItem(RecentItem.from(c));
   }
@@ -114,7 +115,7 @@ class UserLibrary extends ChangeNotifier {
     } else {
       stations.removeWhere((s) => s.id == t.id);
     }
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void addRecentStation(Track t) {
@@ -123,25 +124,25 @@ class UserLibrary extends ChangeNotifier {
       ..removeWhere((s) => s.id == t.id)
       ..insert(0, t);
     if (recentStations.length > 20) recentStations.removeRange(20, recentStations.length);
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void clearRecentStations() {
     recentStations.clear();
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void clearRecent() {
     _recent.clear();
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   static Future<UserLibrary> load({Directory? directory}) async {
     final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
     try {
-      if (lib._file.existsSync()) {
-        final j = jsonDecode(await lib._file.readAsString()) as Map<String, dynamic>;
+      if (await lib._file.exists()) {
+        final j = await readJsonMap(lib._file);
         for (final t in ((j['tracks'] as Map?) ?? {}).values) {
           final track = Track.fromJson((t as Map).cast());
           lib._tracks[track.id] = track;
@@ -177,7 +178,11 @@ class UserLibrary extends ChangeNotifier {
   Future<void>? _pendingSave;
   final _writer = SnapshotWriter();
 
-  void _changed() {
+  int _tracksRevision = 0;
+  int get tracksRevision => _tracksRevision;
+
+  void _changed({bool tracksChanged = true}) {
+    if (tracksChanged) _tracksRevision++;
     notifyListeners();
     _pendingSave ??= Future.delayed(const Duration(milliseconds: 300), () {
       _pendingSave = null;
@@ -185,18 +190,21 @@ class UserLibrary extends ChangeNotifier {
         'version': 1,
         'tracks': {for (final e in _tracks.entries) e.key: e.value.toJson()},
         'liked': {for (final e in _liked.entries) e.key: e.value.millisecondsSinceEpoch},
-        'playlists': [for (final pl in playlists) pl.toJson()],
-        'albums': [for (final a in savedAlbums) a.toJson()],
-        'downloads': _downloads,
+        'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
+        'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+        'downloads': Map.of(_downloads),
         if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
         'offline': _offline.toList(),
         'recent': [for (final r in _recent) r.toJson()],
         'stations': [for (final t in stations) t.toJson()],
         'recentStations': [for (final t in recentStations) t.toJson()],
       };
-      _writer.save(_file, jsonEncode(j));
+      _writer.saveJson(_file, j, background: _tracks.length > 200);
     });
   }
+
+  static Map<String, dynamic> _playlistSnapshot(Playlist playlist) =>
+      {...playlist.toJson(), 'tracks': List.of(playlist.trackIds)};
 
   Track _withEditedTags(Track track) {
     final stored = _editedTags.contains(track.id) ? _tracks[track.id] : null;
@@ -503,7 +511,7 @@ class UserLibrary extends ChangeNotifier {
   void setPlaylistPinned(Playlist playlist, bool pinned) {
     if (!playlists.contains(playlist) || playlist.pinned == pinned) return;
     playlist.pinned = pinned;
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   /// Your saved copy of the online playlist [key], if any.
@@ -523,14 +531,14 @@ class UserLibrary extends ChangeNotifier {
 
   void renamePlaylist(Playlist pl, String name) {
     pl.name = name.trim();
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void setPlaylistDetails(Playlist pl, {required String name, String? description}) {
     if (name.trim().isNotEmpty) pl.name = name.trim();
     final d = description?.trim();
     pl.description = (d == null || d.isEmpty) ? null : d;
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   /// Sets (or with null [bytes], removes) a playlist's own cover picture.
@@ -544,7 +552,7 @@ class UserLibrary extends ChangeNotifier {
       await file.writeAsBytes(bytes);
       pl.cover = file.path;
     }
-    _changed();
+    _changed(tracksChanged: false);
   }
 
   void _deleteCover(Playlist pl) {

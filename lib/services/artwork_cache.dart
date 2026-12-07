@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
 import '../sources/source.dart' show userAgent;
+import '../core/task_slots.dart';
 
 /// Durable covers for downloads, shared by tracks that use the same image.
 class ArtworkCache extends ChangeNotifier {
@@ -19,21 +20,38 @@ class ArtworkCache extends ChangeNotifier {
 
   final Directory directory;
   final _pending = <String, Future<void>>{};
+  final _paths = <String, (String?, DateTime)>{};
+  final _covers = TaskSlots(3);
+  final _embedded = TaskSlots(2);
   bool offline = false;
 
   File _file(String url) =>
       File(p.join(directory.path, sha256.convert(utf8.encode(url)).toString()));
 
-  String? pathFor(String? url) {
+  String? pathFor(String? url, {bool verify = true}) {
     if (url == null) return null;
-    final file = _file(url);
-    return file.existsSync() ? file.path : null;
+    final now = DateTime.now();
+    final known = _paths[url];
+    if (!verify && known != null && now.difference(known.$2) < const Duration(seconds: 30)) {
+      return known.$1;
+    }
+    final knownPath = known?.$1;
+    final file = knownPath == null ? _file(url) : File(knownPath);
+    final path = file.existsSync() ? file.path : null;
+    _rememberPath(url, path);
+    return path;
+  }
+
+  void _rememberPath(String key, String? path) {
+    _paths.remove(key);
+    _paths[key] = (path, DateTime.now());
+    if (_paths.length > 1024) _paths.remove(_paths.keys.first);
   }
 
   static String _archiveKey(Track track) => 'embedded:${track.id}';
 
-  String? archivePathFor(Track track) =>
-      track.origin == TrackOrigin.archive ? pathFor(_archiveKey(track)) : null;
+  String? archivePathFor(Track track, {bool verify = true}) =>
+      track.origin == TrackOrigin.archive ? pathFor(_archiveKey(track), verify: verify) : null;
 
   final _withoutEmbeddedArt = <String>{};
 
@@ -52,7 +70,7 @@ class ArtworkCache extends ChangeNotifier {
     }
     return _pending.putIfAbsent(
       key,
-      () => _saveArchiveCover(track, key, localPath, headers).whenComplete(() {
+      () => _embedded.run(() => _saveArchiveCover(track, key, localPath, headers)).whenComplete(() {
         _pending.remove(key);
       }),
     );
@@ -64,6 +82,7 @@ class ArtworkCache extends ChangeNotifier {
     String? localPath,
     Map<String, String>? headers,
   ) async {
+    if (offline && localPath == null) return;
     final client = http.Client();
     Directory? work;
     try {
@@ -96,7 +115,7 @@ class ArtworkCache extends ChangeNotifier {
           if (tagLength == null && bytes.length >= 10) {
             final head = bytes.toBytes();
             if (head[0] != 73 || head[1] != 68 || head[2] != 51) {
-              _withoutEmbeddedArt.add(key);
+              _markWithoutEmbeddedArt(key);
               return;
             }
             final size = head.sublist(6, 10);
@@ -117,7 +136,7 @@ class ArtworkCache extends ChangeNotifier {
         () => _embeddedCover(path, tagOnly: localPath == null),
       );
       if (bytes == null) {
-        if (localPath == null) _withoutEmbeddedArt.add(key);
+        if (localPath == null) _markWithoutEmbeddedArt(key);
         return;
       }
       await directory.create(recursive: true);
@@ -125,6 +144,7 @@ class ArtworkCache extends ChangeNotifier {
       final part = File('${file.path}.part');
       await part.writeAsBytes(bytes);
       await part.rename(file.path);
+      _rememberPath(key, file.path);
       notifyListeners();
     } catch (_) {
       // Keep the item thumbnail if the file or its embedded tags are unavailable.
@@ -140,6 +160,11 @@ class ArtworkCache extends ChangeNotifier {
     }
   }
 
+  void _markWithoutEmbeddedArt(String key) {
+    if (_withoutEmbeddedArt.length >= 512) _withoutEmbeddedArt.remove(_withoutEmbeddedArt.first);
+    _withoutEmbeddedArt.add(key);
+  }
+
   Future<void> cache(String? url) {
     if (offline || url == null || pathFor(url) != null) return Future.value();
     final uri = Uri.tryParse(url);
@@ -150,7 +175,7 @@ class ArtworkCache extends ChangeNotifier {
     }
     return _pending.putIfAbsent(
       url,
-      () => _fetch(uri, _file(url)).whenComplete(() {
+      () => _covers.run(() => _fetch(uri, url, _file(url))).whenComplete(() {
         _pending.remove(url);
       }),
     );
@@ -163,7 +188,8 @@ class ArtworkCache extends ChangeNotifier {
     }
   }
 
-  Future<void> _fetch(Uri uri, File file) async {
+  Future<void> _fetch(Uri uri, String key, File file) async {
+    if (offline) return;
     final client = http.Client();
     final tmp = File('${file.path}.part');
     try {
@@ -190,6 +216,7 @@ class ArtworkCache extends ChangeNotifier {
       await directory.create(recursive: true);
       await tmp.writeAsBytes(bytes.takeBytes());
       await tmp.rename(file.path);
+      _rememberPath(key, file.path);
       notifyListeners();
     } catch (_) {
       // A missing cover should never prevent an audio download.

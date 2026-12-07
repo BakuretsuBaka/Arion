@@ -47,15 +47,30 @@ class TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerService>();
-    final user = context.watch<UserLibrary>();
-    final library = context.watch<LibraryService?>();
-    final track = library?.resolve(this.track) ?? user.resolve(this.track);
-    final job = context.watch<DownloadService>().jobFor(track);
-    final isCurrent = player.current?.id == track.id;
+    final downloaded = context.select<UserLibrary, bool>((user) => user.playableFile(this.track) != null);
+    final original = this.track;
+    final library = context.read<LibraryService?>();
+    if (library != null) {
+      context.select<LibraryService, Object>((library) {
+        final t = library.resolve(original);
+        return (t.title, t.artist, t.album, t.artBytes, t.artUrl, t.path, t.artPath);
+      });
+    }
+    final track = library?.resolve(original) ?? context.read<UserLibrary>().resolve(original);
+    final progress = context.select<DownloadService, double?>((downloads) {
+      final job = downloads.jobFor(track);
+      return job != null && !job.done && job.error == null ? job.progress : null;
+    });
+    final (isCurrent, isPlaying, unavailable, showProgress) = context.select((PlayerService player) {
+      final current = player.current?.id == original.id;
+      return (
+        current,
+        current && player.playing,
+        player.offlineMode && !downloaded,
+        !player.offlineMode && progress != null,
+      );
+    });
     final scheme = Theme.of(context).colorScheme;
-    final downloaded = user.playableFile(track) != null;
-    final unavailable = player.offlineMode && !downloaded;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
       onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
@@ -78,7 +93,7 @@ class TrackTile extends StatelessWidget {
               Positioned.fill(
                 child: Container(
                   decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(4)),
-                  child: Icon(player.playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
+                  child: Icon(isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
                 ),
               ),
           ],
@@ -96,13 +111,13 @@ class TrackTile extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 4),
                 child: Icon(Icons.download_done_rounded, size: 14, color: scheme.primary),
               ),
-            if (!player.offlineMode && job != null && !job.done && job.error == null)
+            if (showProgress)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: SizedBox(
                   width: 12,
                   height: 12,
-                  child: CircularProgressIndicator(strokeWidth: 2, value: job.progress == 0 ? null : job.progress),
+                  child: CircularProgressIndicator(strokeWidth: 2, value: progress == 0 ? null : progress),
                 ),
               ),
             Expanded(

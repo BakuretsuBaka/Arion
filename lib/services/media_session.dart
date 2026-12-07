@@ -75,12 +75,13 @@ class _MediaArtwork {
 class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   ArionAudioHandler(this.player) {
     player.addListener(_sync);
+    player.positionListenable.addListener(_syncPosition);
     _sync();
     _watchAudioFocus();
   }
 
   final PlayerService player;
-  String? _key;
+  Object? _key;
   final _artwork = _MediaArtwork();
   Duration _lastPos = Duration.zero;
   DateTime _lastAt = DateTime.now();
@@ -116,22 +117,35 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   void _sync() {
     final t = player.current;
     final art = _artwork.forTrack(player, t);
-    final key = '${t?.title}/${t?.album}/${t?.artist}/$art/${t?.id}/${player.playing}/${player.buffering}/${player.duration.inSeconds}/${player.liveTitle}';
+    final key = (t?.title, t?.album, t?.artist, art, t?.id, player.duration, player.liveTitle);
     if (key != _key) {
       _key = key;
       mediaItem.add(_item(t, art));
+    }
+    final controls = (t?.id, player.playing, player.buffering, player.index, player.speed, player.seekRevision);
+    if (_controls != controls || _lastDuration != player.duration) {
+      _controls = controls;
+      _lastDuration = player.duration;
       _publish();
-      if (player.playing && !_askedNotifications) {
-        _askedNotifications = true;
-        _prepareAndroid();
-      }
+    }
+    if (player.playing && !_askedNotifications) {
+      _askedNotifications = true;
+      _prepareAndroid();
+    }
+  }
+
+  Object? _controls;
+  Duration? _lastDuration;
+
+  void _syncPosition() {
+    if (player.current == null || player.buffering) return;
+    if (!player.playing) {
+      if (_lastPos != player.position) _publish();
       return;
     }
-    // A seek (or a stall): the position moved off what the system expects.
-    if (player.playing) {
-      final expected = _lastPos + DateTime.now().difference(_lastAt);
-      if ((player.position - expected).abs() > const Duration(milliseconds: 1500)) _publish();
-    }
+    final elapsed = DateTime.now().difference(_lastAt);
+    final expected = _lastPos + elapsed * player.speed;
+    if ((player.position - expected).abs() > const Duration(milliseconds: 1500)) _publish();
   }
 
   void _publish() {
@@ -151,7 +165,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
           : (player.buffering && !player.playing ? AudioProcessingState.buffering : AudioProcessingState.ready),
       playing: player.playing,
       updatePosition: player.position,
-      speed: 1.0,
+      speed: player.speed,
       queueIndex: player.index,
     ));
   }
@@ -189,14 +203,17 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       session.becomingNoisyEventStream.listen((_) => player.pause());
       // Take audio focus when music starts.
       var active = false;
-      player.addListener(() {
+      void syncFocus() {
         if (player.playing && !active) {
           active = true;
           session.setActive(true);
         } else if (!player.playing && active && !resumeAfter) {
           active = false;
         }
-      });
+      }
+
+      player.addListener(syncFocus);
+      syncFocus();
     } catch (_) {}
   }
 }
@@ -206,7 +223,7 @@ class _WindowsMedia {
   _WindowsMedia._(this.player);
   final PlayerService player;
   late final SMTCWindows smtc;
-  String? _key;
+  Object? _key;
   final _artwork = _MediaArtwork();
 
   static Future<void> start(PlayerService player) async {
@@ -239,37 +256,60 @@ class _WindowsMedia {
       }
     });
     player.addListener(m._sync);
+    player.positionListenable.addListener(m._syncPosition);
     m._sync();
+  }
+
+  Duration _lastPosition = Duration.zero;
+  final _timelineClock = Stopwatch();
+  Object? _statusKey;
+
+  void _syncPosition() {
+    if (player.current == null || player.buffering) return;
+    final expected = player.playing ? _lastPosition + _timelineClock.elapsed * player.speed : _lastPosition;
+    if (!player.playing
+        ? player.position != expected
+        : _timelineClock.elapsed >= const Duration(seconds: 1) ||
+            (player.position - expected).abs() > const Duration(milliseconds: 1500)) {
+      _writeTimeline();
+    }
+  }
+
+  Future<void> _writeTimeline() async {
+    final t = player.current;
+    if (t == null) return;
+    final end = t.isRadio ? 0 : player.duration.inMilliseconds;
+    _lastPosition = player.position;
+    _timelineClock..reset()..start();
+    try {
+      await smtc.updateTimeline(PlaybackTimeline(
+        startTimeMs: 0,
+        endTimeMs: end,
+        positionMs: _lastPosition.inMilliseconds,
+        minSeekTimeMs: 0,
+        maxSeekTimeMs: end,
+      ));
+    } catch (_) {}
   }
 
   void _sync() {
     final t = player.current;
     final art = _artwork.forTrack(player, t);
-    final key = '${t?.title}/${t?.album}/${t?.artist}/$art/${t?.id}/${player.playing}/${player.duration.inSeconds}/${player.liveTitle}';
-    if (key == _key) return;
+    final key = (t?.id, t?.title, t?.album, t?.artist, art, player.liveTitle);
+    final state = (player.playing, t?.id, player.duration, player.speed, player.seekRevision);
+    if (_statusKey != state) {
+      _statusKey = state;
+      _writeTimeline();
+      smtc.setPlaybackStatus(t == null ? PlaybackStatus.stopped : player.playing ? PlaybackStatus.playing : PlaybackStatus.paused)
+          .catchError((Object _) {});
+    }
+    if (key == _key || t == null) return;
     _key = key;
-    () async {
-      try {
-        if (t == null) {
-          await smtc.setPlaybackStatus(PlaybackStatus.stopped);
-          return;
-        }
-        await smtc.updateMetadata(MusicMetadata(
-          title: t.title,
-          artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
-          album: t.isRadio || t.album == 'Unknown album' ? '' : t.album,
-          thumbnail: art?.toString(),
-        ));
-        final end = player.duration.inMilliseconds;
-        await smtc.updateTimeline(PlaybackTimeline(
-          startTimeMs: 0,
-          endTimeMs: t.isRadio ? 0 : end,
-          positionMs: player.position.inMilliseconds,
-          minSeekTimeMs: 0,
-          maxSeekTimeMs: t.isRadio ? 0 : end,
-        ));
-        await smtc.setPlaybackStatus(player.playing ? PlaybackStatus.playing : PlaybackStatus.paused);
-      } catch (_) {}
-    }();
+    smtc.updateMetadata(MusicMetadata(
+      title: t.title,
+      artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
+      album: t.isRadio || t.album == 'Unknown album' ? '' : t.album,
+      thumbnail: art?.toString(),
+    )).catchError((Object _) {});
   }
 }

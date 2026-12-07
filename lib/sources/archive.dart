@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../core/track.dart';
@@ -47,7 +45,7 @@ class ArchiveSource extends OnlineSource {
       'output': 'json',
       'sort[]': 'downloads desc',
     });
-    final json = jsonDecode(await getText(uri)) as Map<String, dynamic>;
+    final json = await parseJsonMap(await getText(uri));
     final docs = ((json['response'] as Map?)?['docs'] as List?) ?? const [];
     return [
       for (final d in docs.cast<Map<String, dynamic>>())
@@ -87,7 +85,7 @@ class ArchiveSource extends OnlineSource {
   @override
   Future<List<Track>> expand(OnlineResult result) async {
     final id = result.collectionId!;
-    final json = jsonDecode(await getText(Uri.https('archive.org', '/metadata/$id'))) as Map<String, dynamic>;
+    final json = await parseJsonMap(await getText(Uri.https('archive.org', '/metadata/$id')));
     final meta = (json['metadata'] as Map?)?.cast<String, dynamic>() ?? const {};
     final files = ((json['files'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final album = _str(meta['title']).isEmpty ? result.title : _str(meta['title']);

@@ -38,8 +38,8 @@ class ForYouTab extends StatelessWidget {
 
     final recent = lib.sorted(SongSort.recentlyAdded).take(12).toList();
     final rnd = Random(DateTime.now().day);
-    final albums = (lib.albums..shuffle(rnd)).take(6).toList();
-    final artists = (lib.artists..shuffle(rnd)).take(10).toList();
+    final albums = ([...lib.albums]..shuffle(rnd)).take(6).toList();
+    final artists = ([...lib.artists]..shuffle(rnd)).take(10).toList();
 
     Widget heading(String s) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
@@ -88,7 +88,7 @@ class ForYouTab extends StatelessWidget {
                     onLongPress: () => showTrackActions(context, t),
                     onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Artwork(bytes: t.artBytes, url: t.artUrl, size: 140, radius: 16),
+                      Artwork(track: t, bytes: t.artBytes, url: t.artUrl, size: 140, radius: 16),
                       const SizedBox(height: 8),
                       Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text(t.artist,
@@ -116,7 +116,7 @@ class ForYouTab extends StatelessWidget {
                 child: SizedBox(
                   width: 280,
                   child: Stack(fit: StackFit.expand, children: [
-                    Artwork(bytes: t.artBytes, url: t.artUrl, radius: 20),
+                    Artwork(track: t, bytes: t.artBytes, url: t.artUrl, radius: 20),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
@@ -160,11 +160,12 @@ class ForYouTab extends StatelessWidget {
                       subtitle: albums[i].artist,
                       tracks: albums[i].tracks,
                       artBytes: albums[i].artBytes,
+                      artPath: albums[i].artPath,
                       artUrl: albums[i].artUrl,
                       isAlbum: true),
                 ),
               ),
-              child: Artwork(bytes: albums[i].artBytes, url: albums[i].artUrl, radius: 16, icon: Icons.album_rounded),
+              child: Artwork(file: albums[i].artPath, bytes: albums[i].artBytes, url: albums[i].artUrl, radius: 16, icon: Icons.album_rounded),
             ),
           ),
         ),
@@ -186,6 +187,7 @@ class ForYouTab extends StatelessWidget {
                       subtitle: tr('{0} albums', [artists[i].albumCount]),
                       tracks: artists[i].tracks,
                       artBytes: artists[i].artBytes,
+                      artPath: artists[i].artPath,
                       artUrl: artists[i].artUrl,
                       artistName: artists[i].name,
                       icon: Icons.person_rounded),
@@ -194,7 +196,7 @@ class ForYouTab extends StatelessWidget {
               child: SizedBox(
                 width: 96,
                 child: Column(children: [
-                  ArtistArtwork(name: artists[i].name, bytes: artists[i].artBytes, url: artists[i].artUrl, size: 96),
+                  ArtistArtwork(name: artists[i].name, file: artists[i].artPath, bytes: artists[i].artBytes, url: artists[i].artUrl, size: 96),
                   const SizedBox(height: 6),
                   Text(artists[i].name,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
@@ -251,8 +253,8 @@ class _QuickTiles extends StatelessWidget {
       final t = r.track!;
       tiles.add(_QuickTile(
         title: t.title,
-        art: Artwork(bytes: t.artBytes, url: t.artUrl, size: 56, radius: 0),
-        playing: context.watch<PlayerService>().current?.id == t.id,
+        art: Artwork(track: t, bytes: t.artBytes, url: t.artUrl, size: 56, radius: 0),
+        playing: context.select((PlayerService p) => p.current?.id == t.id),
         onTap: () => player.playQueue(played, start: played.indexOf(t), from: tr('Recently played')),
         onMenu: () => showTrackActions(context, t),
         onMenuAt: (p) => showTrackMenuAt(context, t, p),
@@ -349,6 +351,7 @@ class PlayContextArt extends StatelessWidget {
     final lib = context.read<LibraryService>();
     final first = c.trackIds.isEmpty ? null : lib.byId(c.trackIds.first);
     return Artwork(
+      track: first,
       bytes: first?.artBytes,
       url: c.artUrl ?? first?.artUrl,
       size: size,

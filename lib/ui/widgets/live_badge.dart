@@ -128,7 +128,7 @@ class _SaveOnAirState extends State<_SaveOnAir> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final size = widget.small ? 16.0 : 20.0;
-    final liked = _saved != null && context.watch<UserLibrary>().isLiked(_saved!);
+    final liked = _saved != null && context.select((UserLibrary user) => user.isLiked(_saved!));
     return IconButton(
       tooltip: liked ? tr('Remove from Liked Songs') : tr('Save this song to Liked Songs'),
       visualDensity: VisualDensity.compact,
