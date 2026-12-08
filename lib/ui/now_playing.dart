@@ -20,7 +20,11 @@ import '../l10n/tr.dart';
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
+  // Quick like the other page changes (see QuickPageTransitions); closing
+  // is a touch faster than opening, as in Spotify.
   static Route<void> route() => PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 250),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
         pageBuilder: (_, _, _) => const NowPlayingPage(),
         transitionsBuilder: (_, a, _, child) => SlideTransition(
           position: Tween(begin: const Offset(0, 1), end: Offset.zero)
