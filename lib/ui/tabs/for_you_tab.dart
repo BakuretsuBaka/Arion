@@ -15,11 +15,13 @@ import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart'
     show showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
+import 'discover_shelves.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
 
 class ForYouTab extends StatefulWidget {
-  const ForYouTab({super.key, required this.onGoOnline});
+  const ForYouTab({super.key, required this.offline, required this.onGoOnline});
+  final bool offline;
   final VoidCallback onGoOnline;
 
   @override
@@ -32,6 +34,12 @@ class _ForYouTabState extends State<ForYouTab> {
   List<Track> _recentlyAdded = const [];
   List<Album> _albums = const [];
   List<Artist> _artists = const [];
+
+  @override
+  void didUpdateWidget(covariant ForYouTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.offline != oldWidget.offline) _visiblePage = null;
+  }
 
   void _updateSuggestions(LibraryService library, int revision) {
     final day = DateTime.now().day;
@@ -64,7 +72,8 @@ class _ForYouTabState extends State<ForYouTab> {
     ];
     // Songs played on their own, for playing them as a queue.
     final played = [for (final r in items) ?r.track];
-    if (lib.tracks.isEmpty && items.isEmpty) {
+    final empty = lib.tracks.isEmpty && items.isEmpty;
+    if (empty && widget.offline) {
       return EmptyLibrary(onGoOnline: widget.onGoOnline);
     }
 
@@ -87,11 +96,16 @@ class _ForYouTabState extends State<ForYouTab> {
       builder: (context, constraints) {
         return CustomScrollView(
           slivers: [
-            _QuickTiles(
-              items: items,
-              played: played,
-              columns: constraints.maxWidth >= 900 ? 4 : 2,
-            ),
+            if (empty)
+              SliverToBoxAdapter(
+                child: EmptyLibrary(onGoOnline: widget.onGoOnline),
+              )
+            else
+              _QuickTiles(
+                items: items,
+                played: played,
+                columns: constraints.maxWidth >= 900 ? 4 : 2,
+              ),
             if (items.isNotEmpty) ...[
               heading('Recently played'),
               _HomeShelf(
@@ -332,6 +346,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 ),
               ),
             ),
+            if (!widget.offline) const DiscoverShelves(key: ValueKey('discover')),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
         );

@@ -88,14 +88,17 @@ class SettingsService extends ChangeNotifier {
   set resumeSession(bool v) => _set(() => _prefs.setBool('resumeSession', v));
 
   /// The app's pages, in navigation order.
-  static const pages = ['home', 'discover', 'search', 'radio', 'library'];
-  static const _phoneBar = ['home', 'discover', 'search', 'library'];
+  static const pages = ['home', 'search', 'radio', 'library'];
+  static const _phoneBar = ['home', 'search', 'library'];
+
+  static String _currentPage(String page) => page == 'discover' ? 'home' : page;
 
   /// The page Arion opens on. Older versions stored a tab number.
   String get startPage {
-    final v = _prefs.getString('startPage');
-    if (v != null && pages.contains(v)) return v;
-    return const ['home', 'discover', 'search', 'library'][(_prefs.getInt('startTab') ?? 0).clamp(0, 3)];
+    final saved = _prefs.getString('startPage');
+    final page = saved == null ? null : _currentPage(saved);
+    if (page != null && pages.contains(page)) return page;
+    return const ['home', 'home', 'search', 'library'][(_prefs.getInt('startTab') ?? 0).clamp(0, 3)];
   }
 
   set startPage(String v) => _set(() => _prefs.setString('startPage', v));
@@ -105,7 +108,7 @@ class SettingsService extends ChangeNotifier {
   /// uncrowded; the desktop sidebar has room for all.
   List<String> barPages({required bool wide}) {
     final stored = _prefs.getStringList(wide ? 'barPagesDesktop' : 'barPagesPhone');
-    final shown = (stored ?? (wide ? pages : _phoneBar)).toSet();
+    final shown = (stored ?? (wide ? pages : _phoneBar)).map(_currentPage).toSet();
     final list = [for (final p in pageOrder) if (shown.contains(p)) p];
     return list.isEmpty ? const ['home'] : list;
   }
@@ -113,11 +116,12 @@ class SettingsService extends ChangeNotifier {
   /// All pages in the order you arranged them (Settings → Appearance).
   /// Pages missing from the saved order (added by an update) go at the end.
   List<String> get pageOrder {
-    final saved = [
-      for (final p in _prefs.getStringList('pageOrder') ?? const <String>[])
-        if (pages.contains(p)) p,
-    ];
-    final order = saved.toSet().toList();
+    final saved = _prefs.getStringList('pageOrder') ?? const <String>[];
+    final order = saved
+        .where((p) => p != 'discover' || !saved.contains('home'))
+        .map(_currentPage)
+        .where(pages.contains)
+        .toSet();
     return [...order, for (final p in pages) if (!order.contains(p)) p];
   }
 

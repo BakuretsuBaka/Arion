@@ -17,7 +17,6 @@ import '../services/user_library.dart';
 import 'app_pages.dart';
 import 'search_request.dart';
 import 'settings_page.dart';
-import 'tabs/discover_tab.dart';
 import 'tabs/for_you_tab.dart';
 import 'tabs/library_tab.dart';
 import 'tabs/radio_tab.dart';
@@ -181,15 +180,14 @@ class _HomePageState extends State<HomePage> {
     final offline = (screenContext ?? context).select<SettingsService, bool>(
       (s) => s.offlineMode,
     );
-    if (offline && (id == 'discover' || id == 'radio')) {
+    if (offline && id == 'radio') {
       return Center(child: Text(tr('Available when Offline mode is off')));
     }
     return switch (id) {
-      'discover' => const DiscoverTab(),
       'search' => const SearchTab(),
       'radio' => const RadioTab(),
       'library' => LibraryTab(onGoSearch: _goOnline),
-      _ => ForYouTab(onGoOnline: _goOnline),
+      _ => ForYouTab(offline: offline, onGoOnline: _goOnline),
     };
   }
 

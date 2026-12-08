@@ -67,6 +67,7 @@ class DesktopWindow {
       if (tray == null) return;
       DesktopWindow.tray = tray;
       tray.icon = Image.fromFile(file.path);
+      if (Platform.isMacOS) tray.isIconTemplate = true;
       tray.setTooltip('Arion');
 
       MenuItem item(String label, void Function() onTap) {

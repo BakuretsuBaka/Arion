@@ -93,10 +93,9 @@ void main() {
   test('bar pages: Radio is in the menu on phones, everything in the desktop sidebar', () async {
     SharedPreferences.setMockInitialValues({});
     final s = SettingsService(await SharedPreferences.getInstance());
-    expect(s.barPages(wide: false), ['home', 'discover', 'search', 'library']);
+    expect(s.barPages(wide: false), ['home', 'search', 'library']);
     expect(s.barPages(wide: true), SettingsService.pages);
     s.setInBar('radio', true, wide: false);
-    s.setInBar('discover', false, wide: false);
     expect(s.barPages(wide: false), ['home', 'search', 'radio', 'library']);
     expect(s.barPages(wide: true), SettingsService.pages);
     for (final p in SettingsService.pages) {
@@ -111,6 +110,26 @@ void main() {
     expect(s.startPage, 'library');
     s.startPage = 'radio';
     expect(s.startPage, 'radio');
+  });
+
+  test('old Discover navigation is folded into Home', () async {
+    SharedPreferences.setMockInitialValues({
+      'startPage': 'discover',
+      'pageOrder': ['search', 'discover', 'library'],
+      'barPagesPhone': ['discover'],
+      'barPagesDesktop': ['discover', 'home', 'library'],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final s = SettingsService(prefs);
+    expect(s.startPage, 'home');
+    expect(s.pageOrder, ['search', 'home', 'library', 'radio']);
+    expect(s.barPages(wide: false), ['home']);
+    expect(s.barPages(wide: true), ['home', 'library']);
+    await prefs.remove('startPage');
+    await prefs.setInt('startTab', 1);
+    expect(s.startPage, 'home');
+    await prefs.setInt('startTab', 2);
+    expect(s.startPage, 'search');
   });
 
   test('searching for the song on air cleans it and fires every time', () async {
@@ -138,18 +157,18 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final s = SettingsService(await SharedPreferences.getInstance());
     expect(s.pageOrder, SettingsService.pages);
-    s.movePage(4, 0); // Your Library to the top
-    expect(s.pageOrder, ['library', 'home', 'discover', 'search', 'radio']);
-    expect(s.barPages(wide: false), ['library', 'home', 'discover', 'search']);
-    s.movePage(0, 3); // dropped after the item at index 2, like ReorderableListView reports
-    expect(s.pageOrder, ['home', 'discover', 'library', 'search', 'radio']);
+    s.movePage(3, 0); // Your Library to the top
+    expect(s.pageOrder, ['library', 'home', 'search', 'radio']);
+    expect(s.barPages(wide: false), ['library', 'home', 'search']);
+    s.movePage(0, 2); // dropped after Home, like ReorderableListView reports
+    expect(s.pageOrder, ['home', 'library', 'search', 'radio']);
     s.setInBar('radio', true, wide: false);
-    expect(s.barPages(wide: false), ['home', 'discover', 'library', 'search', 'radio']);
+    expect(s.barPages(wide: false), ['home', 'library', 'search', 'radio']);
   });
 
   test('an old or partial saved order still lists every page once', () async {
     SharedPreferences.setMockInitialValues({'pageOrder': ['search', 'bogus', 'search', 'home']});
     final s = SettingsService(await SharedPreferences.getInstance());
-    expect(s.pageOrder, ['search', 'home', 'discover', 'radio', 'library']);
+    expect(s.pageOrder, ['search', 'home', 'radio', 'library']);
   });
 }
