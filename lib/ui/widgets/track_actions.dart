@@ -359,7 +359,7 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
                 track: track,
                 bytes: track.artBytes,
                 url: track.artUrl,
-                size: 52,
+                size: 48,
                 radius: 10,
                 icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
                 name: track.isRadio ? track.title : null),

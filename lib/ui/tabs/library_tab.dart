@@ -157,8 +157,8 @@ class _Playlists extends StatelessWidget {
               vertical: 4,
             ),
             leading: Container(
-              width: 56,
-              height: 56,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 gradient: likedGradient,
                 borderRadius: BorderRadius.circular(12),
@@ -186,7 +186,7 @@ class _Playlists extends StatelessWidget {
                   horizontal: 16,
                   vertical: 4,
                 ),
-                leading: PlaylistCover(playlist: pl, size: 56),
+                leading: PlaylistCover(playlist: pl, size: 48),
                 title: Text(
                   pl.name,
                   style: const TextStyle(fontWeight: FontWeight.w600),
@@ -219,8 +219,8 @@ class _Playlists extends StatelessWidget {
                 vertical: 4,
               ),
               leading: Container(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
@@ -241,8 +241,8 @@ class _Playlists extends StatelessWidget {
                 vertical: 4,
               ),
               leading: Container(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
@@ -261,8 +261,8 @@ class _Playlists extends StatelessWidget {
                 vertical: 4,
               ),
               leading: Container(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
@@ -285,8 +285,8 @@ class _Playlists extends StatelessWidget {
                 vertical: 4,
               ),
               leading: Container(
-                width: 56,
-                height: 56,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),

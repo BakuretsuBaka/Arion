@@ -1253,8 +1253,8 @@ class _SearchTabState extends State<SearchTab>
         for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
           ListTile(
             leading: r.artUrl == null
-                ? CircleAvatar(radius: 25, child: Icon(s.icon))
-                : Artwork(url: r.artUrl, size: 50, radius: 10),
+                ? CircleAvatar(radius: 24, child: Icon(s.icon))
+                : Artwork(url: r.artUrl, size: 48, radius: 10),
             title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(
               [s.name, r.subtitle].where((x) => x.isNotEmpty).join(' • '),
