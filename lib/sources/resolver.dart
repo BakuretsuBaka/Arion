@@ -42,7 +42,9 @@ class StreamResolver {
       return ResolvedStream(s.url, s.headers, s.formatId);
     }
     if (t.uri!.startsWith(KhinsiderSource.scheme)) return khinsider.stream(t);
-    if (t.origin == TrackOrigin.archive && (archive?.signedIn ?? false)) {
+    if (t.origin == TrackOrigin.archive &&
+        (archive?.signedIn ?? false) &&
+        ArchiveAccount.isArchiveUrl(t.uri!)) {
       return ResolvedStream(t.uri!, archive!.headers);
     }
     return needsResolve(t) ? musify.stream(t) : ResolvedStream(t.uri!);

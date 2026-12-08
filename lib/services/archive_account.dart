@@ -26,6 +26,16 @@ class ArchiveAccount extends ChangeNotifier {
   /// The name shown on archive.org.
   String? get screenname => _prefs.getString(_nameKey);
 
+  /// Whether [url] is an https address on archive.org (or one of its
+  /// subdomains, which downloads redirect to). Only these get [headers]:
+  /// a song's stored origin alone is not proof, since shared links set it.
+  static bool isArchiveUrl(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null || u.scheme != 'https' || u.userInfo.isNotEmpty) return false;
+    final host = u.host.toLowerCase();
+    return host == 'archive.org' || host.endsWith('.archive.org');
+  }
+
   /// Headers for archive.org requests (empty when signed out).
   Map<String, String> get headers => signedIn
       ? {

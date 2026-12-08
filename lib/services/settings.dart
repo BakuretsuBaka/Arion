@@ -19,7 +19,10 @@ class SettingsService extends ChangeNotifier {
     Color(0xFFFF3E8A), // pink
   ];
 
-  ThemeMode get themeMode => ThemeMode.values[_prefs.getInt('themeMode') ?? ThemeMode.dark.index];
+  ThemeMode get themeMode {
+    final i = _prefs.getInt('themeMode') ?? ThemeMode.dark.index;
+    return i >= 0 && i < ThemeMode.values.length ? ThemeMode.values[i] : ThemeMode.dark;
+  }
   set themeMode(ThemeMode v) => _set(() => _prefs.setInt('themeMode', v.index));
 
   Color get accent => Color(_prefs.getInt('accent') ?? accents.first.toARGB32());
@@ -203,22 +206,63 @@ class SettingsService extends ChangeNotifier {
           if (_prefs.get(k) case final Object v) k: v,
       };
 
+  /// Copies settings from a backup file. Each value is checked against what
+  /// this setting can hold; anything of the wrong type or out of range is
+  /// skipped, so a damaged or hand-edited backup can't stop Arion starting.
   void importPortable(Map<String, dynamic> m) {
     for (final e in m.entries) {
-      if (!_portable.contains(e.key)) continue;
-      final v = e.value;
-      switch (v) {
-        case bool b:
+      final check = _checks[e.key];
+      if (check == null || !_portable.contains(e.key)) continue;
+      switch (check(e.value)) {
+        case final bool b:
           _prefs.setBool(e.key, b);
-        case int i:
+        case final int i:
           _prefs.setInt(e.key, i);
-        case String s:
+        case final String s:
           _prefs.setString(e.key, s);
-        case List l:
-          _prefs.setStringList(e.key, l.map((x) => '$x').toList());
+        case final List<String> l:
+          _prefs.setStringList(e.key, l);
       }
     }
     notifyListeners();
+  }
+
+  /// What each portable setting accepts; null means "skip this value".
+  static final Map<String, Object? Function(Object?)> _checks = {
+    for (final k in const [
+      'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
+      'lyricsEnabled', 'pureBlack', 'resumeSession', 'skipUnplayable',
+    ])
+      k: (v) => v is bool ? v : null,
+    'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,
+    'fadeSeconds': (v) => v is int && v >= 0 && v <= 12 ? v : null,
+    'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,
+    'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
+    'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
+    'language': (v) => const ['system', 'en', 'de', 'es', 'fr', 'ru'].contains(v) ? v : null,
+    'startPage': (v) => v is String && pages.contains(v) ? v : null,
+    'radioCountry': (v) => v is String && RegExp(r'^[A-Za-z]{2}$').hasMatch(v) ? v.toUpperCase() : null,
+    'defaultSource': (v) => v is String && v.length <= 40 ? v : null,
+    'shareName': (v) => v is String && v.length <= 100 ? v.trim() : null,
+    // Arion sends searches to this server, so only a web address is taken.
+    'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
+    'eqGains': (v) => _strings(v, (x) => (int.tryParse(x)?.abs() ?? 99) <= 12, length: 5),
+    'disabledSources': (v) => _strings(v, (x) => x.length <= 40),
+    'notInAllSearch': (v) => _strings(v, (x) => x.length <= 40),
+    'barPagesPhone': (v) => _strings(v, pages.contains),
+    'barPagesDesktop': (v) => _strings(v, pages.contains),
+    'pageOrder': (v) => _strings(v, pages.contains),
+  };
+
+  static List<String>? _strings(Object? v, bool Function(String) ok, {int? length}) {
+    if (v is! List || v.length > 50 || (length != null && v.length != length)) return null;
+    if (!v.every((x) => x is String && ok(x))) return null;
+    return v.cast<String>().toList();
+  }
+
+  static bool _isWebAddress(String v) {
+    final u = Uri.tryParse(v);
+    return u != null && (u.scheme == 'https' || u.scheme == 'http') && u.host.isNotEmpty;
   }
 
   void _set(Future<bool> Function() f) {

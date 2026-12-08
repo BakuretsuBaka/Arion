@@ -268,6 +268,8 @@ class YtDlp extends ChangeNotifier {
         '-f',
         selector,
         '-j',
+        // Ends the options: a link starting with '-' can't become one.
+        '--',
         url,
       ]);
     } on YtDlpException catch (error) {
@@ -318,6 +320,8 @@ class YtDlp extends ChangeNotifier {
       p.join(folder, '$name.%(ext)s'),
       '--print',
       'after_move:filepath',
+      // Ends the options: a link starting with '-' can't become one.
+      '--',
       url,
     ]);
     final path = out
@@ -339,6 +343,8 @@ class YtDlp extends ChangeNotifier {
       '--no-playlist',
       '--skip-download',
       '-J',
+      // Ends the options: a link starting with '-' can't become one.
+      '--',
       url,
     ]);
     return jsonDecode(out) as Map<String, dynamic>;
@@ -355,6 +361,8 @@ class YtDlp extends ChangeNotifier {
       '--flat-playlist',
       if (limit != null) ...['--playlist-end', '$limit'],
       '-J',
+      // Ends the options: a link starting with '-' can't become one.
+      '--',
       query,
     ]);
     final j = jsonDecode(out) as Map<String, dynamic>;

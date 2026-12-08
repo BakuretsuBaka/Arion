@@ -1,0 +1,97 @@
+import 'track.dart';
+
+/// Songs that come from outside this device — shared playlist links and
+/// backup files — are checked here before Arion stores or plays them.
+///
+/// Anyone can write such a link by hand, so nothing in it is trusted:
+/// each field must have the right type, the id must belong to the source the
+/// song claims, and the stream address must be the kind that source makes
+/// (for example only archive.org addresses for Internet Archive songs, only
+/// YouTube pages for yt-dlp). Local files are never accepted.
+///
+/// Returns null for a song that fails any check; callers skip it.
+Track? trackFromExternalJson(Object? raw) {
+  if (raw is! Map) return null;
+  final j = raw.cast<Object?, Object?>();
+  final id = j['id'];
+  final origin = TrackOrigin.values.asNameMap()[j['origin']];
+  if (id is! String || origin == null) return null;
+  final prefix = _idPrefix[origin];
+  if (prefix == null || !id.startsWith(prefix) || id.length == prefix.length) {
+    return null;
+  }
+  final uri = j['uri'];
+  if (uri != null && (uri is! String || !_uriAllowed(origin, uri))) return null;
+  final ext = _string(j['ext']);
+  return Track(
+    id: id,
+    title: _string(j['title']) ?? 'Unknown',
+    origin: origin,
+    artist: _string(j['artist']) ?? 'Unknown artist',
+    album: _string(j['album']) ?? 'Unknown album',
+    artUrl: _webUrl(j['artUrl']),
+    duration: switch (j['durationMs']) {
+      final int ms when ms >= 0 => Duration(milliseconds: ms),
+      _ => null,
+    },
+    uri: uri as String?,
+    pageUrl: _webUrl(j['pageUrl']),
+    year: _int(j['year']),
+    trackNumber: _int(j['trackNumber']),
+    // Used in file names when the song is downloaded.
+    downloadExtension: ext != null && RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext)
+        ? ext
+        : null,
+    albumId: _string(j['albumId']),
+  );
+}
+
+/// The id each source gives its songs (see lib/sources). Lucida only links
+/// to searches and never makes songs; local files can't come from outside.
+const _idPrefix = {
+  TrackOrigin.saavn: 'saavn:',
+  TrackOrigin.archive: 'archive:',
+  TrackOrigin.musify: 'musify:',
+  TrackOrigin.youtube: 'yt:',
+  TrackOrigin.soundcloud: 'sc:',
+  TrackOrigin.khinsider: 'khinsider:',
+  TrackOrigin.radio: 'radio:',
+};
+
+bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
+  TrackOrigin.archive => _https(uri, const ['archive.org']),
+  TrackOrigin.musify => RegExp(r'^musify:[A-Za-z0-9_-]+$').hasMatch(uri),
+  TrackOrigin.khinsider =>
+    uri.startsWith('khinsider:') &&
+        _https(uri.substring(10), const ['khinsider.com']),
+  TrackOrigin.youtube =>
+    uri.startsWith('ytdlp:') &&
+        _https(uri.substring(6), const ['youtube.com', 'youtu.be']),
+  TrackOrigin.soundcloud =>
+    uri.startsWith('ytdlp:') &&
+        _https(uri.substring(6), const ['soundcloud.com']),
+  // Plain stream addresses fetched with no cookies or credentials.
+  TrackOrigin.saavn || TrackOrigin.radio => _webUrl(uri) != null,
+  TrackOrigin.local || TrackOrigin.lucida => false,
+};
+
+/// An https address on one of [domains] or a subdomain of one.
+bool _https(String url, List<String> domains) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.scheme != 'https' || u.userInfo.isNotEmpty) return false;
+  final host = u.host.toLowerCase();
+  return domains.any((d) => host == d || host.endsWith('.$d'));
+}
+
+String? _webUrl(Object? v) {
+  if (v is! String) return null;
+  final u = Uri.tryParse(v);
+  return u != null &&
+          (u.scheme == 'https' || u.scheme == 'http') &&
+          u.host.isNotEmpty
+      ? v
+      : null;
+}
+
+String? _string(Object? v) => v is String ? v : null;
+int? _int(Object? v) => v is int ? v : null;
