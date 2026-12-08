@@ -111,6 +111,12 @@ void main() {
       expect(t.year, isNull);
     });
 
+    test('track and disc numbers come along', () {
+      final t = trackFromExternalJson(song('yt:a', 'youtube', null, {'trackNumber': 3, 'discNumber': 2}))!;
+      expect(t.trackNumber, 3);
+      expect(t.discNumber, 2);
+    });
+
     test('a hand-made playlist link keeps only the real songs', () {
       final packed = gzip.encode(utf8.encode(jsonEncode({
         'n': 'Free music',

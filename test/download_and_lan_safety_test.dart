@@ -35,17 +35,29 @@ void main() {
     });
   });
 
-  test('wrong Jam/sync codes lock everyone out for a while', () {
+  test('wrong Jam/sync codes lock out the guessing device only', () {
     var now = DateTime(2026);
-    final guard = WrongCodeGuard(maxWrong: 3, lockout: const Duration(minutes: 1), now: () => now);
-    expect(guard.admit(correct: false), isFalse);
-    expect(guard.admit(correct: true), isTrue); // a typo or two is fine
-    expect(guard.admit(correct: false), isFalse);
-    expect(guard.admit(correct: false), isFalse); // third wrong code
-    expect(guard.locked, isTrue);
-    expect(guard.admit(correct: true), isFalse); // even the right code waits
+    final guard = WrongCodeGuard(maxWrong: 3, maxWrongTotal: 100, lockout: const Duration(minutes: 1), now: () => now);
+    expect(guard.admit(correct: false, from: 'bad'), isFalse);
+    expect(guard.admit(correct: false, from: 'bad'), isFalse);
+    expect(guard.admit(correct: false, from: 'bad'), isFalse); // third wrong code
+    expect(guard.admit(correct: true, from: 'bad'), isFalse); // even the right code waits
+    expect(guard.admit(correct: false, from: 'guest'), isFalse); // a typo is fine
+    expect(guard.admit(correct: true, from: 'guest'), isTrue); // others aren't locked out
     now = now.add(const Duration(seconds: 61));
-    expect(guard.admit(correct: true), isTrue);
+    expect(guard.admit(correct: true, from: 'bad'), isTrue);
+  });
+
+  test('wrong codes from many devices hold back new ones, not guests already in', () {
+    final now = DateTime(2026);
+    final guard = WrongCodeGuard(maxWrong: 3, maxWrongTotal: 10, now: () => now);
+    expect(guard.admit(correct: true, from: 'guest'), isTrue);
+    for (var i = 0; i < 10; i++) {
+      guard.admit(correct: false, from: 'x$i');
+    }
+    expect(guard.locked, isTrue);
+    expect(guard.admit(correct: true, from: 'new'), isFalse);
+    expect(guard.admit(correct: true, from: 'guest'), isTrue);
   });
 
   test('a playlist link that unzips to something huge is refused', () {

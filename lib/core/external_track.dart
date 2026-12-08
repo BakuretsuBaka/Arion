@@ -38,6 +38,7 @@ Track? trackFromExternalJson(Object? raw) {
     pageUrl: _webUrl(j['pageUrl']),
     year: _int(j['year']),
     trackNumber: _int(j['trackNumber']),
+    discNumber: _int(j['discNumber']),
     // Used in file names when the song is downloaded.
     downloadExtension: ext != null && RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext)
         ? ext

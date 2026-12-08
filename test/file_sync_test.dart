@@ -190,7 +190,10 @@ void digestCacheTests() {
     expect((saved[song.path] as List).last, sha256.convert([1, 2, 3]).toString());
 
     // Pretend the cached digest is stale-but-matching: it must be reused…
-    cache.writeAsStringSync(jsonEncode({song.path: [3, song.lastModifiedSync().millisecondsSinceEpoch, 'f' * 64]}));
+    final st = song.statSync();
+    cache.writeAsStringSync(jsonEncode({
+      song.path: [3, st.modified.millisecondsSinceEpoch, st.changed.millisecondsSinceEpoch, 'f' * 64],
+    }));
     final second = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
     await second.start();
     await second.stop();
@@ -202,5 +205,25 @@ void digestCacheTests() {
     await third.start();
     await third.stop();
     expect((jsonDecode(cache.readAsStringSync())[song.path] as List).last, sha256.convert([9, 9, 9, 9]).toString());
+  });
+
+  test('an edit that keeps size and modified time is still noticed', () async {
+    if (Platform.isWindows) return; // there the change time is the creation time
+    final tmp = await Directory.systemTemp.createTemp('arion_digests');
+    addTearDown(() => tmp.delete(recursive: true));
+    final music = Directory(p.join(tmp.path, 'Music'))..createSync();
+    final song = File(p.join(music.path, 'a.mp3'))..writeAsBytesSync([1, 2, 3]);
+    final cache = File(p.join(tmp.path, 'digests.json'));
+    final first = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
+    await first.start();
+    await first.stop();
+    final modified = song.lastModifiedSync();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    song.writeAsBytesSync([7, 7, 7]); // same size
+    song.setLastModifiedSync(modified); // and the old modified time
+    final second = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
+    await second.start();
+    await second.stop();
+    expect((jsonDecode(cache.readAsStringSync())[song.path] as List).last, sha256.convert([7, 7, 7]).toString());
   });
 }

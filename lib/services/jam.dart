@@ -252,7 +252,10 @@ class JamService extends ChangeNotifier {
       final full = joined >= maxGuests || _peers.length - joined >= maxWaiting;
       if (req.uri.path != '/jam' ||
           !WebSocketTransformer.isUpgradeRequest(req) ||
-          !_guard.admit(correct: req.uri.queryParameters['k'] == '$_token') ||
+          !_guard.admit(
+            correct: req.uri.queryParameters['k'] == '$_token',
+            from: req.connectionInfo?.remoteAddress.address ?? '',
+          ) ||
           full) {
         req.response.statusCode = full ? HttpStatus.serviceUnavailable : HttpStatus.forbidden;
         await req.response.close();

@@ -46,7 +46,9 @@ class _HostFile {
 Future<String> _digest(File file) async => (await sha256.bind(file.openRead()).first).toString();
 
 /// Lists the audio files to share with their SHA-256. [known] holds digests
-/// from earlier shares by path: [size, modifiedMs, digest]. Unchanged files
+/// from earlier shares by path: [size, modifiedMs, changedMs, digest].
+/// The change time (ctime) is in there because tools can put back the
+/// modified time after editing a file, but not the change time. Unchanged files
 /// reuse theirs, so only new or edited files are read again.
 Future<(List<_HostFile>, Map<String, List<Object>>)> _listFolders(
     List<String> folders, Map<String, List<Object>> known) async {
@@ -69,16 +71,17 @@ Future<(List<_HostFile>, Map<String, List<Object>>)> _listFolders(
         try {
           final st = await e.stat();
           final modified = st.modified.millisecondsSinceEpoch;
+          final changed = st.changed.millisecondsSinceEpoch;
           final String digest;
-          if (known[e.path] case [final int size, final int ms, final String d]
-              when size == st.size && ms == modified) {
+          if (known[e.path] case [final int size, final int ms, final int ch, final String d]
+              when size == st.size && ms == modified && ch == changed) {
             digest = d;
           } else {
             digest = await _digest(e);
             final after = await e.stat();
             if (st.size != after.size || st.modified != after.modified) continue;
           }
-          digests[e.path] = [st.size, modified, digest];
+          digests[e.path] = [st.size, modified, changed, digest];
           final rel = p.split(p.relative(e.path, from: folder)).join('/');
           out.add(_HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch, digest));
         } on FileSystemException {
@@ -132,7 +135,7 @@ class FileSyncServer {
       final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       return {
         for (final e in j.entries)
-          if (e.value case [final int s, final int m, final String d]) e.key: [s, m, d],
+          if (e.value case [final int s, final int m, final int c, final String d]) e.key: [s, m, c, d],
       };
     } catch (_) {
       return const {}; // none yet, or damaged: digests are made again
@@ -159,7 +162,10 @@ class FileSyncServer {
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
     try {
-      if (req.method != 'GET' || !_guard.admit(correct: req.uri.queryParameters['k'] == '$token')) {
+      if (req.method != 'GET' || !_guard.admit(
+              correct: req.uri.queryParameters['k'] == '$token',
+              from: req.connectionInfo?.remoteAddress.address ?? '',
+            )) {
         res.statusCode = HttpStatus.forbidden;
         return;
       }

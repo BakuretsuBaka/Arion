@@ -644,6 +644,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     playingContext = context;
     shuffle = shuffled;
     _queue.replace(order, playable);
+    _failuresInARow = 0; // a new queue gets its own chances
     _savedQueue = null;
     await _playAt(ready);
   }
