@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
@@ -29,7 +30,9 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
         if (rest.length >= 3) return [seed, ...rest];
       }
     }
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('Could not build song radio: $e');
+  }
   // The artist isn't on YouTube Music (or it's unreachable): same artist elsewhere.
   if (seed.artist != 'Unknown artist') {
     final lists = await Future.wait([

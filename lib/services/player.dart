@@ -427,7 +427,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       String v = '';
       try {
         v = (await native.getProperty('metadata/by-key/icy-title')).trim();
-      } catch (_) {}
+      } catch (_) {
+        // No station title right now (asked every 5 s).
+      }
       final title = v.isEmpty || v == '-' ? null : v;
       if (title != liveTitle && gen == _generation) {
         liveTitle = title;
@@ -903,7 +905,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       'from': playingFrom,
       'context': playingContext?.toJson(),
       'shuffle': shuffle,
-      'repeat': repeat.index,
+      'repeat': repeat.name,
     };
     if (queueChanged) {
       _sessionWriter.saveLatestJson(file, {
@@ -987,11 +989,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         playingContext = PlayContext.fromJson(c.cast());
       }
       shuffle = j['shuffle'] as bool? ?? false;
-      repeat =
-          LoopMode.values[(j['repeat'] as int? ?? 0).clamp(
-            0,
-            LoopMode.values.length - 1,
-          )];
+      // By name; sessions saved by older versions hold the position.
+      repeat = switch (j['repeat']) {
+        final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,
+        final int i when i >= 0 && i < LoopMode.values.length => LoopMode.values[i],
+        _ => LoopMode.off,
+      };
       _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
       position = _resumeAt!;
       duration = order[i].duration ?? Duration.zero;

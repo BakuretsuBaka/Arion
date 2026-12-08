@@ -25,6 +25,9 @@ import '../../l10n/tr.dart';
 import '../../services/playlist_import.dart';
 import '../playlist_import_page.dart';
 import '../../core/errors.dart';
+import '../search_request.dart';
+import '../../services/search_ranking.dart';
+export '../../services/search_ranking.dart';
 
 enum SearchFilter {
   all,
@@ -37,53 +40,6 @@ enum SearchFilter {
   archive,
   khinsider,
   web,
-}
-
-/// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
-/// results never bury the others'.
-List<T> interleave<T>(List<List<T>> lists) {
-  final out = <T>[];
-  for (var i = 0; lists.any((l) => i < l.length); i++) {
-    for (final l in lists) {
-      if (i < l.length) out.add(l[i]);
-    }
-  }
-  return out;
-}
-
-final _wordSeparators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
-String _norm(String s) =>
-    s.toLowerCase().replaceAll(_wordSeparators, ' ').trim();
-
-/// How well [title] (by [by]) matches [query]: higher is better, 0 = barely.
-int relevance(String query, String title, String by) {
-  final q = _norm(query), t = _norm(title), a = _norm(by);
-  if (q.isEmpty) return 0;
-  if (t == q) return 100;
-  if (a == q || a.split(' ').take(q.split(' ').length).join(' ') == q) {
-    return 90;
-  }
-  if ('$t $a'.contains(q) || '$a $t'.contains(q)) return 80;
-  if (t.startsWith(q)) return 70;
-  if (t.contains(q)) return 60;
-  if (a.contains(q)) return 50;
-  final words = q.split(' ');
-  if (words.every('$t $a'.contains)) return 40;
-  return words.any('$t $a'.contains) ? 10 : 0;
-}
-
-/// Stable sort by relevance (ties keep their interleaved order).
-List<T> rank<T>(
-  String query,
-  List<T> items,
-  (String, String) Function(T) fields,
-) {
-  final scored = [
-    for (var i = 0; i < items.length; i++)
-      (items[i], relevance(query, fields(items[i]).$1, fields(items[i]).$2), i),
-  ];
-  scored.sort((x, y) => x.$2 != y.$2 ? y.$2 - x.$2 : x.$3 - y.$3);
-  return [for (final x in scored) x.$1];
 }
 
 typedef _CachedSearch = ({
@@ -107,12 +63,6 @@ class SearchTab extends StatefulWidget {
 
   /// Searched for as soon as the page opens.
   final String? initialQuery;
-
-  /// Bump to focus the search box (⌘/Ctrl+F).
-  static final focusRequest = ValueNotifier(0);
-
-  /// Set to search for something from elsewhere (see searchFor).
-  static final queryRequest = ValueNotifier<String?>(null);
 
   @override
   State<SearchTab> createState() => _SearchTabState();
@@ -303,18 +253,19 @@ class _SearchTabState extends State<SearchTab>
   @override
   void initState() {
     super.initState();
-    SearchTab.focusRequest.addListener(_focusSearch);
-    SearchTab.queryRequest.addListener(_onQueryRequest);
+    // Optional so the page also works on its own (tests, previews).
+    final requests = context.read<SearchRequests?>();
+    _requestSubscriptions = [
+      ?requests?.focus.listen((_) => _focusSearch()),
+      ?requests?.forSearchTab.listen(_searchFor),
+    ];
     final q = widget.initialQuery;
     if (q != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _searchFor(q));
     }
   }
 
-  void _onQueryRequest() {
-    final q = SearchTab.queryRequest.value;
-    if (q != null) _searchFor(q);
-  }
+  List<StreamSubscription<void>> _requestSubscriptions = const [];
 
   /// Fills in the search box and searches everything, like typing it.
   void _searchFor(String q) {
@@ -357,8 +308,9 @@ class _SearchTabState extends State<SearchTab>
   @override
   void dispose() {
     _searchCancellation.cancel();
-    SearchTab.focusRequest.removeListener(_focusSearch);
-    SearchTab.queryRequest.removeListener(_onQueryRequest);
+    for (final s in _requestSubscriptions) {
+      s.cancel();
+    }
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();

@@ -152,7 +152,9 @@ class LyricsService extends ChangeNotifier {
         if (!none) return _keep(t.id, _fromJson(j));
         if (DateTime.now().difference(at) < _retryMissingAfter) return _keep(t.id, null);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not read saved lyrics: $e');
+    }
 
     if (offline) {
       _offlineMissing.add(t.id);

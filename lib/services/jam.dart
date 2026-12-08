@@ -149,7 +149,9 @@ Future<List<LocalAddress>> localAddresses() async {
         if (raw.length == 4 && !a.isLoopback && _isPrivate(raw)) out.add(LocalAddress(i.name, raw.toList()));
       }
     }
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('Could not list network addresses: $e');
+  }
   int rank(LocalAddress a) {
     final n = a.interfaceName.toLowerCase();
     if (n.contains('wlan') || n.contains('wi-fi') || n.contains('wifi') || n == 'en0') return 0;
@@ -270,14 +272,18 @@ class JamService extends ChangeNotifier {
         onError: (_) => _drop(peer),
         cancelOnError: true,
       );
-    } catch (_) {}
+    } catch (_) {
+      // The guest left while joining.
+    }
   }
 
   void _drop(_Peer p) {
     if (_peers.remove(p.id) != null) {
       try {
         p.socket.close();
-      } catch (_) {}
+      } catch (_) {
+        // Already closed.
+      }
       if (role == JamRole.host) {
         _lastKey = '';
         notifyListeners();
@@ -296,7 +302,9 @@ class JamService extends ChangeNotifier {
   void _send(_Peer p, Map<String, dynamic> m) {
     try {
       p.socket.add(jsonEncode(m));
-    } catch (_) {}
+    } catch (_) {
+      // The guest is gone; _drop cleans up.
+    }
   }
 
   Map<String, dynamic> _state(_Peer p) {
@@ -528,7 +536,9 @@ class JamService extends ChangeNotifier {
     _pending.clear();
     try {
       ws?.close();
-    } catch (_) {}
+    } catch (_) {
+      // Already closed.
+    }
   }
 
   void _guestEnded(String why) {
@@ -552,7 +562,9 @@ class JamService extends ChangeNotifier {
         _send(p, {'t': 'closed'});
         try {
           await p.socket.close();
-        } catch (_) {}
+        } catch (_) {
+          // Already closed.
+        }
       }
       _peers.clear();
       _found.clear();

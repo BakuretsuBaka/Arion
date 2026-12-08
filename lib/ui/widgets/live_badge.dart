@@ -55,7 +55,7 @@ class LiveStatus extends StatelessWidget {
             ? TextLink(text: tr('Live radio'), style: style)
             : Tooltip(
                 message: tr('Search for this song'),
-                child: TextLink(text: title!, style: style, onTap: () => searchFor(title!)),
+                child: TextLink(text: title!, style: style, onTap: () => context.read<SearchRequests>().searchFor(title!)),
               ),
       ),
       if (title != null) _SaveOnAir(key: ValueKey(title), title: title!, small: small),

@@ -462,4 +462,6 @@ const Map<String, String> es = {
   'Next in queue': 'Siguiente en la cola',
   'Songs you like will be downloaded to this device, and unliking a song deletes its download.': 'Las canciones que te gusten se descargarán en este dispositivo, y quitar el «me gusta» borra la descarga.',
   '{0} you already liked will be downloaded now. This uses storage and data.': 'Ahora se descargarán {0} que ya te gustaban. Esto usa almacenamiento y datos.',
+  'System default': 'Predeterminado del sistema',
+  'Arion isn’t allowed to read music on this device. Allow it in Android settings → Apps → Arion → Permissions.': 'Arion no tiene permiso para leer la música de este dispositivo. Permítelo en Ajustes de Android → Aplicaciones → Arion → Permisos.',
 };

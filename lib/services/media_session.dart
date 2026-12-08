@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -184,7 +185,9 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
     if (!Platform.isAndroid) return;
     try {
       if (await Permission.notification.isDenied) await Permission.notification.request();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not ask for notification permission: $e');
+    }
   }
 
   /// Pause for calls and other apps' audio, lower the volume for spoken
@@ -223,7 +226,9 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
 
       player.addListener(syncFocus);
       syncFocus();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not set up audio focus: $e');
+    }
   }
 }
 
@@ -298,7 +303,9 @@ class _WindowsMedia {
         minSeekTimeMs: 0,
         maxSeekTimeMs: end,
       ));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not update media controls: $e');
+    }
   }
 
   void _sync() {

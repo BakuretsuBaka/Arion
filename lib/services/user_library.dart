@@ -561,7 +561,9 @@ class UserLibrary extends ChangeNotifier {
       if (cover case final String data) {
         try {
           await setPlaylistCover(pl, base64Decode(data), ext: ext);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Could not import a playlist photo: $e');
+        }
       }
     }
     for (final t in importedStations) {

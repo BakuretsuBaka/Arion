@@ -45,8 +45,13 @@ class _HostFile {
 
 Future<String> _digest(File file) async => (await sha256.bind(file.openRead()).first).toString();
 
-Future<List<_HostFile>> _listFolders(List<String> folders) async {
+/// Lists the audio files to share with their SHA-256. [known] holds digests
+/// from earlier shares by path: [size, modifiedMs, digest]. Unchanged files
+/// reuse theirs, so only new or edited files are read again.
+Future<(List<_HostFile>, Map<String, List<Object>>)> _listFolders(
+    List<String> folders, Map<String, List<Object>> known) async {
   final out = <_HostFile>[];
+  final digests = <String, List<Object>>{};
   final labels = <String>{};
   for (final folder in folders) {
     final dir = Directory(folder);
@@ -63,9 +68,17 @@ Future<List<_HostFile>> _listFolders(List<String> folders) async {
         if (!audioExtensions.contains(p.extension(e.path).toLowerCase())) continue;
         try {
           final st = await e.stat();
-          final digest = await _digest(e);
-          final after = await e.stat();
-          if (st.size != after.size || st.modified != after.modified) continue;
+          final modified = st.modified.millisecondsSinceEpoch;
+          final String digest;
+          if (known[e.path] case [final int size, final int ms, final String d]
+              when size == st.size && ms == modified) {
+            digest = d;
+          } else {
+            digest = await _digest(e);
+            final after = await e.stat();
+            if (st.size != after.size || st.modified != after.modified) continue;
+          }
+          digests[e.path] = [st.size, modified, digest];
           final rel = p.split(p.relative(e.path, from: folder)).join('/');
           out.add(_HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch, digest));
         } on FileSystemException {
@@ -73,17 +86,22 @@ Future<List<_HostFile>> _listFolders(List<String> folders) async {
           continue;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not list a shared folder: $e');
+    }
   }
-  return out;
+  return (out, digests);
 }
 
 /// The sharing side: a small read-only HTTP server.
 class FileSyncServer {
-  FileSyncServer(this.folders, {this.bindAddress});
+  FileSyncServer(this.folders, {this.bindAddress, this.digestCache});
 
   final List<String> folders;
   final InternetAddress? bindAddress;
+
+  /// Where file digests are kept between shares (optional).
+  final File? digestCache;
   HttpServer? _server;
   List<_HostFile> _files = const [];
   int token = 0;
@@ -96,12 +114,40 @@ class FileSyncServer {
 
   Future<void> start() async {
     final roots = folders;
-    _files = await Isolate.run(() => _listFolders(roots));
+    final known = await _readDigests();
+    final (files, digests) = await Isolate.run(() => _listFolders(roots, known));
+    _files = files;
+    await _writeDigests(digests);
     token = Random.secure().nextInt(65536);
     _guard = WrongCodeGuard();
     _server = await HttpServer.bind(bindAddress ?? InternetAddress.anyIPv4, 0);
     port = _server!.port;
     _server!.listen(_handle, onError: (_) {});
+  }
+
+  Future<Map<String, List<Object>>> _readDigests() async {
+    final f = digestCache;
+    if (f == null) return const {};
+    try {
+      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      return {
+        for (final e in j.entries)
+          if (e.value case [final int s, final int m, final String d]) e.key: [s, m, d],
+      };
+    } catch (_) {
+      return const {}; // none yet, or damaged: digests are made again
+    }
+  }
+
+  Future<void> _writeDigests(Map<String, List<Object>> digests) async {
+    final f = digestCache;
+    if (f == null) return;
+    try {
+      await f.parent.create(recursive: true);
+      await f.writeAsString(jsonEncode(digests));
+    } on FileSystemException catch (e) {
+      debugPrint('Could not save file digests: $e');
+    }
   }
 
   Future<void> stop() async {
@@ -162,11 +208,15 @@ class FileSyncServer {
     } catch (_) {
       try {
         res.statusCode = HttpStatus.internalServerError;
-      } catch (_) {}
+      } catch (_) {
+        // The answer has already started.
+      }
     } finally {
       try {
         await res.close();
-      } catch (_) {}
+      } catch (_) {
+        // The other device already hung up.
+      }
     }
   }
 }
@@ -342,7 +392,9 @@ class FileSyncClient {
     part.renameSync(dest);
     try {
       if (e.modifiedMs > 0) await File(dest).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not keep the date of a file: $e');
+    }
   }
 }
 
@@ -409,9 +461,13 @@ class SyncJob extends ChangeNotifier {
 
 /// Sharing from this device (the page's state).
 class FileSyncService extends ChangeNotifier {
-  FileSyncService({Future<List<LocalAddress>> Function()? findAddresses}) : _findAddresses = findAddresses ?? localAddresses;
+  FileSyncService({Future<List<LocalAddress>> Function()? findAddresses, this.digestCache})
+      : _findAddresses = findAddresses ?? localAddresses;
 
   final Future<List<LocalAddress>> Function() _findAddresses;
+
+  /// Keeps file digests between shares so a second share starts quickly.
+  final File? digestCache;
   FileSyncServer? _server;
   List<LocalAddress> addresses = const [];
   LocalAddress? address;
@@ -427,7 +483,7 @@ class FileSyncService extends ChangeNotifier {
     if (sharing) return null;
     addresses = await _findAddresses();
     if (addresses.isEmpty) return tr('Connect to Wi-Fi, or turn on your hotspot, so others can join.');
-    final s = FileSyncServer(folders);
+    final s = FileSyncServer(folders, digestCache: digestCache);
     try {
       await s.start();
     } catch (e) {

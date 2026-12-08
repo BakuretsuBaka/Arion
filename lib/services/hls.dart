@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -155,6 +156,8 @@ class HlsFlattener {
       await for (final f in cacheDir.list()) {
         if (f is File && (await f.stat()).modified.isBefore(cutoff)) await f.delete();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not clean the stream cache: $e');
+    }
   }
 }

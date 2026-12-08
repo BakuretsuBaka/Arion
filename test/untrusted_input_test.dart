@@ -192,6 +192,18 @@ void main() {
       SharedPreferences.setMockInitialValues({'themeMode': 42});
       expect(SettingsService(await SharedPreferences.getInstance()).themeMode, ThemeMode.dark);
     });
+
+    test('the theme is saved by name; one saved by number still loads', () async {
+      SharedPreferences.setMockInitialValues({'themeMode': ThemeMode.light.index});
+      final prefs = await SharedPreferences.getInstance();
+      final s = SettingsService(prefs);
+      expect(s.themeMode, ThemeMode.light);
+      s.themeMode = ThemeMode.system;
+      await Future<void>.delayed(Duration.zero);
+      expect(prefs.get('theme'), 'system');
+      expect(prefs.containsKey('themeMode'), isFalse);
+      expect(s.themeMode, ThemeMode.system);
+    });
   });
 
   group('library.json', () {

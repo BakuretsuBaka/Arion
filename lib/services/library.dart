@@ -13,6 +13,7 @@ import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
 import 'user_library.dart';
 import '../core/errors.dart';
+import '../l10n/tr.dart';
 
 class Album {
   Album(this.name, this.artist, this.tracks);
@@ -335,7 +336,11 @@ class LibraryService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      await ensurePermission();
+      if (!await ensurePermission()) {
+        // Still scan: folders Arion owns stay readable. But say why the
+        // device's music may be missing instead of showing an empty list.
+        error = tr('Arion isn’t allowed to read music on this device. Allow it in Android settings → Apps → Arion → Permissions.');
+      }
       final stamps = _stamps;
       final covers = artworkDirectory?.path;
       final raw = await Isolate.run(

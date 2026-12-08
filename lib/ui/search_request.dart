@@ -1,14 +1,38 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 
 import '../core/track.dart' show cleanTag;
 
 /// Asks the app to open Search with a query, from anywhere (e.g. the song a
-/// radio station is playing). The home screen listens and shows Search.
-final searchRequest = ValueNotifier<String?>(null);
+/// radio station is playing). Provided once at the top of the app.
+///
+/// Streams instead of a global value, so the same query twice is two
+/// requests without any reset trick, and nothing outlives the app.
+class SearchRequests {
+  final _asked = StreamController<String>.broadcast();
+  final _forSearchTab = StreamController<String>.broadcast();
+  final _focus = StreamController<void>.broadcast();
 
-void searchFor(String query) {
-  final q = cleanTag(query.trim());
-  if (q.isEmpty) return;
-  searchRequest.value = null; // so the same query twice still notifies
-  searchRequest.value = q;
+  /// Anything in the app asked to search; the home screen shows Search.
+  Stream<String> get asked => _asked.stream;
+
+  /// The home screen hands a query to the Search page that's already open.
+  Stream<String> get forSearchTab => _forSearchTab.stream;
+
+  /// Put the cursor in the search box (⌘/Ctrl+F).
+  Stream<void> get focus => _focus.stream;
+
+  void searchFor(String query) {
+    final q = cleanTag(query.trim());
+    if (q.isNotEmpty) _asked.add(q);
+  }
+
+  void showInSearchTab(String query) => _forSearchTab.add(query);
+
+  void focusSearchBox() => _focus.add(null);
+
+  void dispose() {
+    _asked.close();
+    _forSearchTab.close();
+    _focus.close();
+  }
 }

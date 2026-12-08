@@ -142,8 +142,10 @@ int _scan(String src, int i, Set<String> out, String? closeBrace) {
   return i;
 }
 
-Iterable<File> _sources() => Directory('lib').listSync(recursive: true).whereType<File>().where(
-    (f) => f.path.endsWith('.dart') && !f.path.contains('${Platform.pathSeparator}l10n${Platform.pathSeparator}'));
+/// lib/ without the translation tables themselves (tr.dart stays: it holds
+/// texts such as "System default" that reach tr() through a variable).
+Iterable<File> _sources() => Directory('lib').listSync(recursive: true).whereType<File>().where((f) =>
+    f.path.endsWith('.dart') && !RegExp(r'[/\\]l10n[/\\](de|es|fr|ru)\.dart$').hasMatch(f.path));
 
 String _unescape(String c) => switch (c) {
       'n' => '\n',

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -58,7 +59,9 @@ class RadioBrowser {
       }.toList()
         ..shuffle();
       if (names.isNotEmpty) return _servers = names;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not list Radio Browser servers: $e');
+    }
     return _servers = [..._fallback];
   }
 

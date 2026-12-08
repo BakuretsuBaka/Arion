@@ -50,7 +50,8 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
-    searchRequest.addListener(_onSearchRequest);
+    _searchRequests = context.read<SearchRequests>();
+    _asked = _searchRequests.asked.listen(_onSearchRequest);
     // Links Arion is asked to open, including the one that launched it.
     // Android: music links it's allowed to open (App info → Open by default
     // → Supported links). macOS / Windows: arion: links from the "Open in
@@ -70,12 +71,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   StreamSubscription<Uri>? _links;
+  late final SearchRequests _searchRequests;
+  late final StreamSubscription<String> _asked;
 
   @override
   void dispose() {
     _links?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
-    searchRequest.removeListener(_onSearchRequest);
+    _asked.cancel();
     super.dispose();
   }
 
@@ -106,7 +109,7 @@ class _HomePageState extends State<HomePage> {
     } else if (mod && k == LogicalKeyboardKey.keyF) {
       _openPage('search');
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) SearchTab.focusRequest.value++;
+        if (mounted) _searchRequests.focusSearchBox();
       });
     } else {
       return false;
@@ -130,15 +133,12 @@ class _HomePageState extends State<HomePage> {
 
   /// Search for something asked for elsewhere (e.g. a radio station's song):
   /// closes what's on top and shows Search with the query.
-  void _onSearchRequest() {
-    final q = searchRequest.value;
-    if (q == null || !mounted) return;
+  void _onSearchRequest(String q) {
+    if (!mounted) return;
     if (_bar().contains('search')) {
       _openPage('search');
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        SearchTab.queryRequest.value = null;
-        SearchTab.queryRequest.value = q;
+        if (mounted) _searchRequests.showInSearchTab(q);
       });
     } else {
       _openPage('search', query: q);

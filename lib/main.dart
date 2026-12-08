@@ -44,6 +44,7 @@ import 'services/ytdlp.dart';
 import 'sources/resolver.dart';
 import 'sources/source.dart';
 import 'ui/home.dart';
+import 'ui/search_request.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -225,7 +226,7 @@ Future<void> main() async {
     LucidaSource(),
   ];
   final jam = JamService(player, onlineSources);
-  final fileSync = FileSyncService();
+  final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
   await windowReady;
   // Quitting from the tray or for an update waits for these saves first.
@@ -252,6 +253,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: lyrics),
         Provider.value(value: radio),
+        Provider(create: (_) => SearchRequests(), dispose: (_, r) => r.dispose()),
       ],
       child: const ArionApp(),
     ),
@@ -567,18 +569,30 @@ class _ArionAppState extends State<ArionApp> {
       _dark = _theme(accent, Brightness.dark, pureBlack);
       _themeKey = key;
     }
+    final languageBefore = Lang.code;
     Lang.set(
       language,
       WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
+    if (Lang.code != languageBefore) {
+      // Redraw every text in the new language, keeping open pages, search
+      // results and scroll positions (a new HomePage would drop them all).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        void redraw(Element e) {
+          e.markNeedsBuild();
+          e.visitChildren(redraw);
+        }
+
+        if (mounted) (context as Element).visitChildren(redraw);
+      });
+    }
     return MaterialApp(
       title: 'Arion',
       debugShowCheckedModeBanner: false,
       themeMode: mode,
       theme: _light,
       darkTheme: _dark,
-      // A new language rebuilds the home page (and so every text on it).
-      home: HomePage(key: ValueKey(Lang.code)),
+      home: const HomePage(),
       // The small always-on-top window replaces the app while it's on (it has no
       // Navigator, so no tooltips there).
       builder: (context, child) => ValueListenableBuilder<bool>(
