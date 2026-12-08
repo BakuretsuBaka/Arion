@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/external_track.dart';
 import '../core/track.dart';
 import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
@@ -76,7 +77,8 @@ class PlaylistCode {
       var b64 = m.group(1)!;
       b64 = b64.padRight((b64.length + 3) ~/ 4 * 4, '=');
       final j = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(b64)))) as Map<String, dynamic>;
-      final tracks = [for (final t in (j['t'] as List? ?? const [])) Track.fromJson((t as Map).cast())];
+      // Anyone can write a link: keep only songs that pass the checks.
+      final tracks = [for (final t in (j['t'] as List? ?? const [])) ?trackFromExternalJson(t)];
       final by = (j['b'] as String?)?.trim();
       return SharedPlaylist('${j['n'] ?? 'Shared playlist'}', j['d'] as String?, tracks,
           by: by == null || by.isEmpty ? null : by);

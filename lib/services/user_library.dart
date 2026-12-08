@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/external_track.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
 import 'snapshot_writer.dart';
@@ -185,55 +186,134 @@ class UserLibrary extends ChangeNotifier {
     _saveHistory();
   }
 
+  /// The library.json format this version of Arion writes.
+  static const _libraryVersion = 1;
+
+  /// Copies library.json to library-<time>.damaged.json next to it.
+  Future<void> _keepCopyOfOriginal() async {
+    try {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await _file.copy(
+        p.join(_file.parent.path, 'library-$stamp.damaged.json'),
+      );
+      debugPrint('Kept a copy of library.json before saving over it');
+    } catch (e) {
+      debugPrint('Could not keep a copy of library.json: $e');
+    }
+  }
+
   static Future<UserLibrary> load({Directory? directory}) async {
     final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
-    try {
-      if (await lib._file.exists()) {
-        final j = await readJsonMap(lib._file);
-        for (final t in ((j['tracks'] as Map?) ?? {}).values) {
-          final track = Track.fromJson((t as Map).cast());
-          lib._tracks[track.id] = track;
-        }
-        ((j['liked'] as Map?) ?? {}).forEach(
-          (k, v) => lib._liked[k as String] =
-              DateTime.fromMillisecondsSinceEpoch(v as int),
-        );
-        for (final pl in (j['playlists'] as List?) ?? const []) {
-          lib.playlists.add(Playlist.fromJson((pl as Map).cast()));
-        }
-        for (final a in (j['albums'] as List?) ?? const []) {
-          lib.savedAlbums.add(Playlist.fromJson((a as Map).cast()));
-        }
-        for (final t in (j['recent'] as List?) ?? const []) {
-          lib._recent.add(RecentItem.fromJson((t as Map).cast()));
-        }
-        for (final t in (j['stations'] as List?) ?? const []) {
-          lib.stations.add(Track.fromJson((t as Map).cast()));
-        }
-        for (final t in (j['recentStations'] as List?) ?? const []) {
-          lib.recentStations.add(Track.fromJson((t as Map).cast()));
-        }
-        lib._editedTags.addAll(
-          ((j['editedTags'] as List?) ?? const []).cast<String>(),
-        );
-        lib._offline.addAll(
-          ((j['offline'] as List?) ?? const []).cast<String>(),
-        );
-        final downloads = ((j['downloads'] as Map?) ?? {})
-            .cast<String, String>();
-        final existing = await _existingDisplayFiles(
-          downloads.values.toSet().toList(),
-        );
-        final now = DateTime.now();
-        for (final entry in downloads.entries) {
-          if (!existing.contains(entry.value)) continue;
-          lib._downloads[entry.key] = entry.value;
-          lib._displayFiles[entry.value] = (true, now);
+    // Each song, playlist and setting is read on its own: one damaged entry
+    // is skipped instead of losing everything after it. If anything was
+    // skipped, or the file is from a newer Arion, the file is copied aside
+    // before the first save replaces it, so nothing is lost for good.
+    var problems = 0;
+    void each(Object? items, void Function(Object? item) add) {
+      final list = switch (items) {
+        final Map m => m.values,
+        final List l => l,
+        null => const [],
+        _ => null,
+      };
+      if (list == null) {
+        problems++;
+        return;
+      }
+      for (final item in list) {
+        try {
+          add(item);
+        } catch (e) {
+          problems++;
+          debugPrint('Skipped a damaged library entry: $e');
         }
       }
-    } catch (e) {
-      debugPrint('Could not read library: $e');
+    }
+
+    void part(void Function() read) {
+      try {
+        read();
+      } catch (e) {
+        problems++;
+        debugPrint('Skipped part of the library: $e');
+      }
+    }
+
+    if (await lib._file.exists()) {
+      Map<String, dynamic>? j;
+      try {
+        j = await readJsonMap(lib._file);
+      } catch (e) {
+        problems++;
+        debugPrint('Could not read library: $e');
+      }
+      if (j != null) {
+        final version = j['version'];
+        if (version is int && version > _libraryVersion) problems++;
+        each(j['tracks'], (t) {
+          final track = Track.fromJson((t as Map).cast());
+          lib._tracks[track.id] = track;
+        });
+        part(
+          () => ((j!['liked'] as Map?) ?? {}).forEach((k, v) {
+            try {
+              lib._liked[k as String] = DateTime.fromMillisecondsSinceEpoch(
+                v as int,
+              );
+            } catch (_) {
+              problems++;
+            }
+          }),
+        );
+        each(
+          j['playlists'],
+          (pl) => lib.playlists.add(Playlist.fromJson((pl as Map).cast())),
+        );
+        each(
+          j['albums'],
+          (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
+        );
+        each(
+          j['recent'],
+          (t) => lib._recent.add(RecentItem.fromJson((t as Map).cast())),
+        );
+        each(
+          j['stations'],
+          (t) => lib.stations.add(Track.fromJson((t as Map).cast())),
+        );
+        each(
+          j['recentStations'],
+          (t) => lib.recentStations.add(Track.fromJson((t as Map).cast())),
+        );
+        each(j['editedTags'], (t) => lib._editedTags.add(t as String));
+        each(j['offline'], (t) => lib._offline.add(t as String));
+        final downloads = <String, String>{};
+        part(
+          () => ((j!['downloads'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is String) {
+              downloads[k] = v;
+            } else {
+              problems++;
+            }
+          }),
+        );
+        try {
+          final existing = await _existingDisplayFiles(
+            downloads.values.toSet().toList(),
+          );
+          final now = DateTime.now();
+          for (final entry in downloads.entries) {
+            if (!existing.contains(entry.value)) continue;
+            lib._downloads[entry.key] = entry.value;
+            lib._displayFiles[entry.value] = (true, now);
+          }
+        } catch (e) {
+          problems++;
+          debugPrint('Could not check downloads: $e');
+        }
+      }
+      if (problems > 0) await lib._keepCopyOfOriginal();
     }
     try {
       if (await lib._historyFile.exists()) {
@@ -299,7 +379,7 @@ class UserLibrary extends ChangeNotifier {
       const Duration(milliseconds: 300),
       () async {
         final j = {
-          'version': 1,
+          'version': _libraryVersion,
           'tracks': _trackSnapshot ??= Map.of(_tracks),
           'liked': {
             for (final e in _liked.entries)
@@ -403,10 +483,14 @@ class UserLibrary extends ChangeNotifier {
   /// already here (same id) get the missing songs added.
   /// Returns (new liked songs, new playlists).
   Future<(int, int)> importData(Map<String, dynamic> j) async {
-    final importedTracks = ((j['tracks'] as Map?) ?? const {}).map(
-      (id, value) =>
-          MapEntry(id as String, Track.fromJson((value as Map).cast())),
-    );
+    // A backup file can come from anywhere: songs that fail the checks in
+    // external_track.dart, or whose key doesn't match their id, are skipped.
+    final importedTracks = {
+      for (final MapEntry(:key, :value)
+          in ((j['tracks'] as Map?) ?? const {}).entries)
+        if (trackFromExternalJson(value) case final t? when t.id == key)
+          t.id: t,
+    };
     final importedLikes = ((j['liked'] as Map?) ?? const {}).map(
       (id, value) => MapEntry(
         id as String,
@@ -426,7 +510,7 @@ class UserLibrary extends ChangeNotifier {
     ];
     final importedStations = [
       for (final raw in (j['stations'] as List?) ?? const [])
-        Track.fromJson((raw as Map).cast()),
+        if (trackFromExternalJson(raw) case final t? when t.isRadio) t,
     ];
     final importedAlbums = [
       for (final raw in (j['albums'] as List?) ?? const [])

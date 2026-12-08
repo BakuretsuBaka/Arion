@@ -44,6 +44,31 @@ jobs:
         # Tags like v1.2.3 set the app version the in-app updater compares against.
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
+      - name: Release signing key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        # Tagged releases must be signed with the release key so updates
+        # install over each other; other builds fall back to the debug key.
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing; refusing to publish a debug-signed release."
+              exit 1
+            fi
+            echo "No release key configured; building with the debug key."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
       - name: Build APKs
         run: |
           flutter build apk --release $BUILD_ARGS

@@ -63,7 +63,15 @@ class MusifySource extends OnlineSource {
   /// Resolves a `musify:<id>` track to a playable MP3 URL with its headers.
   Future<ResolvedStream> stream(Track t) async {
     final songId = t.uri!.substring(scheme.length);
-    final referer = t.pageUrl ?? '$base/track/$songId';
+    if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(songId)) {
+      throw Exception('Not a Musify song');
+    }
+    // The referer is also fetched to start a session, so only a musify.club
+    // page may be used; a shared link can carry any pageUrl.
+    final page = t.pageUrl;
+    final referer = page != null && page.startsWith('$base/')
+        ? page
+        : '$base/track/$songId';
     for (var attempt = 0; attempt < 2; attempt++) {
       await _session(referer);
       final res = await httpClient.get(
