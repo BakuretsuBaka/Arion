@@ -1,11 +1,14 @@
 import 'package:arion/core/track.dart';
 import 'package:arion/services/song_match.dart';
+import 'package:arion/sources/source.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Track song(String title, String artist, {String album = 'Album'}) =>
     Track(id: '$title|$artist|$album', title: title, artist: artist, album: album, origin: TrackOrigin.youtube, uri: 'x');
 
 void main() {
+  importLookups();
   test('picks the song in either order and ignores remaster tags', () {
     final right = song('Paranoid (2009 Remaster)', 'Black Sabbath');
     final list = [song('Paranoid Android', 'Radiohead'), right];
@@ -41,5 +44,44 @@ void main() {
     final t = song('Hello', 'Adele');
     expect(bestMatch('Adele Hello', [t]), t);
     expect(bestMatch('Hello', [t]), isNull);
+  });
+}
+
+class _Source extends OnlineSource {
+  _Source(this.id, this.tracks, {this.fail = false});
+  @override
+  final String id;
+  final List<Track> tracks;
+  final bool fail;
+  int searches = 0;
+  @override
+  String get name => id;
+  @override
+  String get description => '';
+  @override
+  IconData get icon => Icons.circle;
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    searches++;
+    if (fail) throw Exception('down');
+    return [for (final t in tracks) OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, track: t)];
+  }
+}
+
+Track _song(String source, String title, String artist) =>
+    Track(id: '$source:$title', title: title, artist: artist, origin: TrackOrigin.saavn, uri: 'x');
+
+void importLookups() {
+  test('imports ask the next source only when the earlier ones miss', () async {
+    final down = _Source('youtube', const [], fail: true);
+    final saavn = _Source('saavn', [_song('saavn', 'Paranoid Android', 'Radiohead')]);
+    final slow = _Source('soundcloud', [_song('sc', 'Paranoid Android', 'Radiohead')]);
+    final hit = await findSong('Radiohead - Paranoid Android', [down, saavn, slow]);
+    expect(hit?.id, 'saavn:Paranoid Android');
+    expect(slow.searches, 0); // no yt-dlp process for this song
+
+    final miss = await findSong('Radiohead - Creep', [saavn, slow]);
+    expect(miss, isNull);
+    expect(slow.searches, 1);
   });
 }

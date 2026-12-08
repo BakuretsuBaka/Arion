@@ -24,6 +24,7 @@ import '../widgets/track_tile.dart';
 import '../../l10n/tr.dart';
 import '../../services/playlist_import.dart';
 import '../playlist_import_page.dart';
+import '../../core/errors.dart';
 
 enum SearchFilter {
   all,
@@ -265,10 +266,7 @@ class _SearchTabState extends State<SearchTab>
           results = await _request(source, query, kind, generation);
         } catch (error) {
           if (mounted && generation == _generation) {
-            _errors[source.name] = '$error'.replaceFirst(
-              RegExp(r'^(Exception|HttpException): '),
-              '',
-            );
+            _errors[source.name] = friendlyError(error);
           }
         }
         if (!mounted || generation != _generation) return;
@@ -535,10 +533,7 @@ class _SearchTabState extends State<SearchTab>
         slots[i] = await f;
       } catch (e) {
         if (mounted && gen == _generation) {
-          _errors[s.name] = '$e'.replaceFirst(
-            RegExp(r'^(Exception|HttpException): '),
-            '',
-          );
+          _errors[s.name] = friendlyError(e);
         }
         slots[i] = <T>[];
       }

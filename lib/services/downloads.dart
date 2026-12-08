@@ -17,6 +17,7 @@ import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'track_metadata.dart';
 import 'ytdlp.dart' show YtDlpException;
+import '../core/errors.dart';
 
 export '../core/task_slots.dart' show TaskSlots;
 
@@ -469,7 +470,7 @@ class DownloadService extends ChangeNotifier {
     } catch (error) {
       paused = cancellation.isCancelled;
       if (!paused) {
-        job.error = '$error';
+        job.error = friendlyError(error);
         if (!job.done) {
           DateTime? retryAt;
           if (_retryable(error, delayed: true) &&

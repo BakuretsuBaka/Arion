@@ -5,12 +5,13 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../sources/youtube_music.dart';
 import 'snapshot_writer.dart';
+import '../core/names.dart';
+import '../sources/source.dart' show httpClient;
 
 /// Artist photos from YouTube Music, saved to disk so they still show offline.
 ///
@@ -32,8 +33,7 @@ class ArtistImageService extends ChangeNotifier {
   bool _ready = false;
   bool _disposed = false;
 
-  static String _key(String name) =>
-      name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+  static String _key(String name) => normalizeName(name);
 
   File get _index => File(p.join(_dir!.path, 'index.json'));
 
@@ -107,7 +107,7 @@ class ArtistImageService extends ChangeNotifier {
       var file = '';
       if (offline) return;
       if (url != null) {
-        final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 20));
+        final res = await httpClient.bufferedRequest('GET', Uri.parse(url));
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
           file = '${sha256.convert(utf8.encode(key))}.jpg';
           await File(p.join(_dir!.path, file)).writeAsBytes(res.bodyBytes);

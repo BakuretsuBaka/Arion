@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../core/track.dart';
 import '../sources/source.dart';
 import 'song_match.dart';
@@ -271,8 +273,10 @@ class PlaylistImport {
       while (next < songs.length && !(cancelled?.call() ?? false)) {
         final i = next++;
         try {
-          out[i] = await findOnAirSong('${songs[i].artist} - ${songs[i].title}', sources);
-        } catch (_) {}
+          out[i] = await findSong('${songs[i].artist} - ${songs[i].title}', sources);
+        } catch (e) {
+          debugPrint('Could not look up ${songs[i].title}: $e');
+        }
         onProgress?.call(++done);
       }
     }

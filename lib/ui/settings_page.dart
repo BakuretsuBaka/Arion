@@ -26,6 +26,8 @@ import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show toast;
 import '../l10n/tr.dart';
+import '../core/errors.dart';
+import '../services/folder_size.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -493,8 +495,8 @@ class SettingsPage extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: Text(tr('Your name')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only '
-              'kept on this device and put into the links you share, not an account. Leave empty to share without a name.'),
+          Text(tr('Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only '
+              'kept on this device and put into the links you share, not an account. Leave empty to share without a name.')),
           const SizedBox(height: 12),
           TextField(
             controller: controller,
@@ -520,9 +522,12 @@ class SettingsPage extends StatelessWidget {
       builder: (context) => AlertDialog(
         title: Text(tr('JioSaavn API server')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('JioSaavn shows a smaller catalog outside India. Host your own copy of '
+          Text(tr('By default, JioSaavn searches and songs go through {0}, a server run by a third party, '
+              'which can see what you search and play.', [Uri.parse(SaavnSource.defaultHost).host])),
+          const SizedBox(height: 8),
+          Text(tr('JioSaavn shows a smaller catalog outside India. Host your own copy of '
               'github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. '
-              'Leave empty for the default.'),
+              'Leave empty for the default.')),
           const SizedBox(height: 12),
           TextField(
             controller: controller,
@@ -556,11 +561,7 @@ class _CacheTileState extends State<_CacheTile> {
 
   Future<int> _measure() async {
     var total = await context.read<LyricsService>().cacheSize();
-    final d = await _hlsDir();
-    if (await d.exists()) {
-      total += d.listSync().whereType<File>().fold<int>(0, (a, f) => a + f.lengthSync());
-    }
-    return total;
+    return total + await folderSize(await _hlsDir());
   }
 
   Future<void> _clear() async {
@@ -659,7 +660,7 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
       Navigator.pop(context);
       toast(context, tr('Signed in to archive.org'));
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

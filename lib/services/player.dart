@@ -155,8 +155,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   static const _unavailableOffline = 'This song isn’t available offline.';
   bool _offlineMode = false;
   bool get offlineMode => _offlineMode;
+  /// Uses the library's cached file check, so walking the queue (repeat
+  /// all, offline) doesn't stat every file on the UI thread. Opening a song
+  /// still checks its file for real ([_media]).
   bool canPlay(Track track) =>
-      _offlineMode ? user.playableFile(track) != null : track.isPlayable;
+      _offlineMode ? user.playableFileForDisplay(track) != null : track.isPlayable;
 
   void setOfflineMode(bool value) {
     if (_offlineMode == value) return;
@@ -644,7 +647,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       addAllToQueue([t], next: next);
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
-    final add = tracks.map(user.resolve).where(canPlay).toList();
+    // The same check as playQueue, so both agree about downloads.
+    final add = tracks.map(user.resolveForDisplay).where(canPlay).toList();
     if (add.isEmpty) return;
     if (_order.isEmpty) {
       playQueue(add);
@@ -835,7 +839,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       return;
     }
     if (position > const Duration(seconds: 3) || index <= 0) {
-      await _player.seek(Duration.zero);
+      // seek, not _player.seek: a restored session that isn't open yet
+      // must also forget where it would have resumed.
+      await seek(Duration.zero);
     } else {
       for (var i = index - 1; i >= 0; i--) {
         if (canPlay(_order[i])) return _playAt(i);

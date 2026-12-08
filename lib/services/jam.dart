@@ -9,6 +9,7 @@ import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
 import 'wrong_code_guard.dart';
+import '../core/errors.dart';
 
 /// A Jam like Spotify's: one device plays, everyone nearby (same Wi-Fi or the
 /// host's hotspot) joins it with a code, searches and adds songs to the shared
@@ -226,7 +227,7 @@ class JamService extends ChangeNotifier {
       _guard = WrongCodeGuard();
       _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     } catch (e) {
-      return tr('Could not start the Jam: {0}', ['$e']);
+      return tr('Could not start the Jam: {0}', [friendlyError(e)]);
     }
     _port = _server!.port;
     address = addresses.first;

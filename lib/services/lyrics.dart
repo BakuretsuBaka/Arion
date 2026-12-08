@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/track.dart';
+import 'folder_size.dart';
 
 class LyricLine {
   const LyricLine(this.time, this.text);
@@ -248,18 +249,12 @@ class LyricsService extends ChangeNotifier {
   Future<int> clearCache() async {
     _memory.clear();
     _offlineMissing.clear();
-    final d = await _folder();
-    var freed = 0;
-    for (final f in d.listSync().whereType<File>()) {
-      freed += f.lengthSync();
-      f.deleteSync();
-    }
+    final freed = await clearFolder(await _folder());
     notifyListeners();
     return freed;
   }
 
   Future<int> cacheSize() async {
-    final d = await _folder();
-    return d.listSync().whereType<File>().fold<int>(0, (a, f) => a + f.lengthSync());
+    return folderSize(await _folder());
   }
 }

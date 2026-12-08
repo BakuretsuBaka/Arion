@@ -14,6 +14,8 @@ import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'settings.dart';
 import 'user_library.dart';
+import '../core/errors.dart';
+import '../l10n/tr.dart';
 
 // ---------------------------------------------------------------------------
 // Sharing a link: the share sheet on Android, "copy link" on desktop (like
@@ -97,9 +99,16 @@ class PlaylistCode {
     return '$prefix${base64Url.encode(packed).replaceAll('=', '')}';
   }
 
+  static final _code = RegExp(r'(?:arion:(?://)?playlist/|github\.io/Arion/p/?#)([A-Za-z0-9_\-]+)');
+
+  /// Whether [text] has something that looks like a playlist link, even a
+  /// damaged one, so a broken link can be told apart from no link at all.
+  static bool contains(String text) => _code.hasMatch(text);
+
   /// Finds a playlist code anywhere in [text] (e.g. a forwarded message).
+  /// Null when there is none or it is damaged (see [contains]).
   static SharedPlaylist? decode(String text) {
-    final m = RegExp(r'(?:arion:(?://)?playlist/|github\.io/Arion/p/?#)([A-Za-z0-9_\-]+)').firstMatch(text);
+    final m = _code.firstMatch(text);
     if (m == null) return null;
     try {
       var b64 = m.group(1)!;
@@ -108,7 +117,7 @@ class PlaylistCode {
       // Anyone can write a link: keep only songs that pass the checks.
       final tracks = [for (final t in (j['t'] as List? ?? const [])) ?trackFromExternalJson(t)];
       final by = (j['b'] as String?)?.trim();
-      return SharedPlaylist('${j['n'] ?? 'Shared playlist'}', j['d'] as String?, tracks,
+      return SharedPlaylist('${j['n'] ?? tr('Shared playlist')}', j['d'] as String?, tracks,
           by: by == null || by.isEmpty ? null : by);
     } catch (_) {
       return null;
@@ -119,31 +128,38 @@ class PlaylistCode {
 Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks) async {
   final shareable = tracks.where((t) => !t.isLocal).toList();
   if (shareable.isEmpty) {
-    toast(context, 'Only songs from online sources can be shared');
+    toast(context, tr('Only songs from online sources can be shared'));
     return;
   }
   final code = PlaylistCode.encode(pl.name, shareable,
       description: pl.description, by: context.read<SettingsService>().shareName);
   final skipped = tracks.length - shareable.length;
-  await shareText(context, code, copied: skipped > 0 ? 'Playlist link copied ($skipped local songs left out)' : 'Playlist link copied');
+  await shareText(context, code,
+      copied: skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied'));
 }
 
 /// Asks to add a shared playlist; opens it when added. Returns false if
 /// [text] has no playlist code.
 Future<bool> openPlaylistCode(BuildContext context, String text) async {
   final shared = PlaylistCode.decode(text);
-  if (shared == null) return false;
+  if (shared == null) {
+    if (!PlaylistCode.contains(text)) return false;
+    toast(context, tr('This playlist link is damaged or incomplete. Ask for it again.'));
+    return true;
+  }
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('Add “${shared.name}”?'),
+      title: Text(tr('Add “{0}”?', [shared.name])),
       content: Text([
-        '${shared.by == null ? 'A shared playlist' : 'Shared by ${shared.by}'} with ${songCount(shared.tracks.length)}.',
+        shared.by == null
+            ? tr('A shared playlist with {0}.', [songCountText(shared.tracks.length)])
+            : tr('Shared by {0} with {1}.', [shared.by, songCountText(shared.tracks.length)]),
         if (shared.description != null) shared.description!,
       ].join('\n\n')),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add to Your Library')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Add to Your Library'))),
       ],
     ),
   );
@@ -163,7 +179,7 @@ Future<void> exportBackup(BuildContext context) async {
     'arion': 'backup',
     'version': 1,
     'exportedAt': DateTime.now().toIso8601String(),
-    'library': user.exportData(),
+    'library': await user.exportData(),
     'settings': settings.exportPortable(),
   };
   final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
@@ -171,14 +187,14 @@ Future<void> exportBackup(BuildContext context) async {
   String two(int n) => n.toString().padLeft(2, '0');
   try {
     final saved = await FilePicker.saveFile(
-      dialogTitle: 'Save Arion backup',
+      dialogTitle: tr('Save Arion backup'),
       fileName: 'arion-backup-${d.year}-${two(d.month)}-${two(d.day)}.json',
       bytes: bytes,
       mimeType: 'application/json',
     );
-    if (saved != null && context.mounted) toast(context, 'Backup saved');
+    if (saved != null && context.mounted) toast(context, tr('Backup saved'));
   } catch (e) {
-    if (context.mounted) toast(context, 'Couldn’t save the backup: $e');
+    if (context.mounted) toast(context, tr('Couldn’t save the backup: {0}', [friendlyError(e)]));
   }
 }
 
@@ -186,29 +202,29 @@ Future<void> importBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   try {
-    final f = await FilePicker.pickFile(dialogTitle: 'Choose an Arion backup', type: FileType.any);
+    final f = await FilePicker.pickFile(dialogTitle: tr('Choose an Arion backup'), type: FileType.any);
     if (f == null) return;
     final j = jsonDecode(utf8.decode(await f.readAsBytes())) as Map<String, dynamic>;
-    if (j['arion'] != 'backup') throw const FormatException('This isn’t an Arion backup');
+    if (j['arion'] != 'backup') throw FormatException(tr('This isn’t an Arion backup'));
     if (!context.mounted) return;
     final withSettings = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Import backup?'),
-        content: const Text(
-            'Liked songs and playlists from the backup are added to your library; nothing here is removed.\n\nAlso use the backup’s settings (theme, accent colour, sources, …)?'),
+        title: Text(tr('Import backup?')),
+        content: Text(tr(
+            'Liked songs and playlists from the backup are added to your library; nothing here is removed.\n\nAlso use the backup’s settings (theme, accent colour, sources, …)?')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Library only')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Library and settings')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Library only'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Library and settings'))),
         ],
       ),
     );
     if (withSettings == null) return;
     final (liked, playlists) = await user.importData(((j['library'] as Map?) ?? const {}).cast());
     if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
-    if (context.mounted) toast(context, 'Imported ${songCount(liked)} and $playlists ${playlists == 1 ? 'playlist' : 'playlists'}');
+    if (context.mounted) toast(context, tr('Imported {0} and {1}', [songCountText(liked), playlistCountText(playlists)]));
   } catch (e) {
-    if (context.mounted) toast(context, 'Couldn’t import: ${'$e'.replaceFirst(RegExp(r'^\w*(Exception|Error): '), '')}');
+    if (context.mounted) toast(context, tr('Couldn’t import: {0}', [friendlyError(e)]));
   }
 }

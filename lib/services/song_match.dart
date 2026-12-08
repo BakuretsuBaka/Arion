@@ -24,6 +24,30 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
   return bestMatch(q, [for (final l in lists) ...l]);
 }
 
+/// Looks [query] ("Artist - Title") up one source at a time, best source
+/// first, and stops at the first source with a confident match. Used for
+/// playlist imports: thousands of songs, so asking every source about every
+/// song (and starting a yt-dlp process per SoundCloud search) would be slow
+/// and get Arion rate-limited. Slower sources go last in [sources] and are
+/// only asked when the others don't have the song.
+Future<Track?> findSong(String query, List<OnlineSource> sources, {double confident = 0.9}) async {
+  final q = query.trim();
+  if (q.isEmpty) return null;
+  final seen = <Track>[];
+  for (final s in sources) {
+    try {
+      final r = await s.search(q).timeout(const Duration(seconds: 12));
+      final tracks = [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!];
+      final best = bestMatch(q, tracks);
+      if (best != null && matchScore(q, best) >= confident) return best;
+      seen.addAll(tracks);
+    } catch (_) {
+      // That source is down or slow; try the next one.
+    }
+  }
+  return bestMatch(q, seen);
+}
+
 /// The best match for [onAir] among [candidates], or null when none is
 /// close enough. Earlier candidates win ties.
 Track? bestMatch(String onAir, List<Track> candidates) {

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
-import '../l10n/tr.dart';
+
+import 'names.dart';
 
 enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider, radio }
 
@@ -33,6 +34,7 @@ class Track {
     this.path,
     this.year,
     this.trackNumber,
+    this.discNumber,
     this.addedAt,
     this.downloadExtension,
     this.albumId,
@@ -60,6 +62,9 @@ class Track {
   final String? path;
   final int? year;
   final int? trackNumber;
+
+  /// Which disc of a multi-disc album (from the file's tags).
+  final int? discNumber;
   final DateTime? addedAt;
 
   /// File extension to use when downloading (e.g. `m4a`, `mp3`).
@@ -70,48 +75,49 @@ class Track {
 
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
-  late final String albumKey = '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(_artistSeparator).first)}';
+  late final String albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${normalizeName(primaryArtist(artist))}';
 
-  static String _norm(String s) => s.toLowerCase().replaceAll(_brackets, '').replaceAll(_nonWord, ' ').trim();
+  /// The first of several credited artists: "A, B", "A & B", "A feat. B" → "A".
+  static String primaryArtist(String artist) => artist.split(_artistSeparator).first.trim();
+
   // Built once: albumKey is computed for every track when grouping.
   static final _artistSeparator = RegExp(r',|&| feat\.? | ft\.? ');
-  static final _brackets = RegExp(r'\s*[\(\[].*?[\)\]]');
-  static final _nonWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
-  Track withArt(String url) => Track(
-      id: id, title: title, origin: origin, artist: artist, album: album, artUrl: url, artBytes: artBytes, artPath: artPath,
-      duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
-      addedAt: addedAt, downloadExtension: downloadExtension, albumId: albumId);
+  /// Album order: disc, then track number.
+  static int compareAlbumOrder(Track a, Track b) {
+    final disc = (a.discNumber ?? 1).compareTo(b.discNumber ?? 1);
+    return disc != 0 ? disc : (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0);
+  }
 
+  Track withArt(String url) => copyWith(artUrl: url);
+
+  /// A copy with some fields changed. One copy of the constructor call, so
+  /// a new field can't be forgotten in one of several hand-written copies.
   Track copyWith({
-    String? uri, String? path, Uint8List? artBytes, String? artPath, String? title, String? artist, String? album,
-    int? year, int? trackNumber,
+    String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
+    String? album, int? year, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
   }) => Track(
         id: id,
         title: title ?? this.title,
         origin: origin,
         artist: artist ?? this.artist,
         album: album ?? this.album,
-        artUrl: artUrl,
+        artUrl: artUrl ?? this.artUrl,
         artBytes: artBytes ?? this.artBytes,
         artPath: artPath ?? this.artPath,
-        duration: duration,
+        duration: duration ?? this.duration,
         uri: uri ?? this.uri,
-        pageUrl: pageUrl,
+        pageUrl: pageUrl ?? this.pageUrl,
         path: path ?? this.path,
         year: year ?? this.year,
         trackNumber: trackNumber ?? this.trackNumber,
-        addedAt: addedAt,
+        discNumber: discNumber ?? this.discNumber,
+        addedAt: addedAt ?? this.addedAt,
         downloadExtension: downloadExtension,
         albumId: albumId,
       );
 
-  Track withAddedAt(DateTime? at) => at == null
-      ? this
-      : Track(
-          id: id, title: title, origin: origin, artist: artist, album: album, artUrl: artUrl, artBytes: artBytes, artPath: artPath,
-          duration: duration, uri: uri, pageUrl: pageUrl, path: path, year: year, trackNumber: trackNumber,
-          addedAt: at, downloadExtension: downloadExtension, albumId: albumId);
+  Track withAddedAt(DateTime? at) => at == null ? this : copyWith(addedAt: at);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -126,6 +132,7 @@ class Track {
         if (path != null) 'path': path,
         if (year != null) 'year': year,
         if (trackNumber != null) 'trackNumber': trackNumber,
+        if (discNumber != null) 'discNumber': discNumber,
         if (downloadExtension != null) 'ext': downloadExtension,
         if (albumId != null) 'albumId': albumId,
       };
@@ -143,6 +150,7 @@ class Track {
         path: j['path'] as String?,
         year: j['year'] as int?,
         trackNumber: j['trackNumber'] as int?,
+        discNumber: j['discNumber'] as int?,
         downloadExtension: j['ext'] as String?,
         albumId: j['albumId'] as String?,
       );
@@ -170,8 +178,6 @@ String formatDuration(Duration? d) {
   return h > 0 ? '$h:$m:$s' : '$m:$s';
 }
 
-/// "1 song", "12 songs".
-String songCount(int n) => songCountText(n);
 
 /// Removes download-site watermarks that some MP3 sites put in tags, e.g.
 /// "Zillakami [mp3xa.cc]", "Song (www.site.net)", "Album - musicsite.com".

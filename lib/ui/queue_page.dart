@@ -63,15 +63,15 @@ class QueuePage extends StatelessWidget {
       appBar: AppBar(title: Text(tr('Queue')), centerTitle: true),
       body: CustomScrollView(slivers: [
         if (current != null) ...[
-          SliverToBoxAdapter(child: heading('Now playing')),
+          SliverToBoxAdapter(child: heading(tr('Now playing'))),
           SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle, swipeToQueue: false)),
         ],
-        if (upNextCount == 0) SliverToBoxAdapter(child: heading('Nothing up next')),
+        if (upNextCount == 0) SliverToBoxAdapter(child: heading(tr('Nothing up next'))),
         // Spotify: what you added to the queue plays first, then the rest of
         // the album/playlist.
         if (queued > 0) ...[
           SliverToBoxAdapter(
-            child: heading('Next in queue',
+            child: heading(tr('Next in queue'),
                 trailing: TextButton(onPressed: player.clearQueued, child: Text(tr('Clear queue')))),
           ),
           section(start, queued),

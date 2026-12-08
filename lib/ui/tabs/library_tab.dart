@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/track.dart' show songCount;
 
 import '../../services/file_sync.dart';
 import '../../services/jam.dart';
@@ -170,7 +169,7 @@ class _Playlists extends StatelessWidget {
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
-              tr('Playlist • {0}', [songCount(user.likedIds.length)]),
+              tr('Playlist • {0}', [songCountText(user.likedIds.length)]),
             ),
             onTap: () => openLikedSongs(context),
           ),
@@ -192,7 +191,7 @@ class _Playlists extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
-                  tr('Playlist • {0}', [songCount(pl.trackIds.length)]),
+                  tr('Playlist • {0}', [songCountText(pl.trackIds.length)]),
                 ),
                 onTap: () => Navigator.push(
                   context,

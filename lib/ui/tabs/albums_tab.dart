@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/track.dart' show songCount;
 
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../collection_page.dart';
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
+import '../../l10n/tr.dart';
 
 class AlbumsTab extends StatelessWidget {
   const AlbumsTab({super.key, required this.onGoOnline, this.artists = false});
@@ -34,7 +34,7 @@ class AlbumsTab extends StatelessWidget {
         final album = artists ? null : albumItems[i];
         final name = artist?.name ?? album!.name;
         final tracks = artist?.tracks ?? album!.tracks;
-        final sub = artists ? songCount(tracks.length) : album!.artist;
+        final sub = artists ? songCountText(tracks.length) : album!.artist;
         final art = artist?.artBytes ?? album?.artBytes;
         final url = artist?.artUrl ?? album?.artUrl;
         final file = artist?.artPath ?? album?.artPath;

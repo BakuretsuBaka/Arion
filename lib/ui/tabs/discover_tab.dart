@@ -11,6 +11,7 @@ import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import 'search_tab.dart' show interleave;
 import '../../l10n/tr.dart';
+import '../../core/errors.dart';
 
 /// New releases, charts and editorial playlists from the online sources.
 class DiscoverTab extends StatefulWidget {
@@ -55,7 +56,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
           try {
             perSource[index] = await source.discover().timeout(const Duration(seconds: 35));
           } catch (error) {
-            _errors[source.name] = '$error'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '');
+            _errors[source.name] = friendlyError(error);
           }
           if (!mounted) return;
           final available = interleave(perSource);

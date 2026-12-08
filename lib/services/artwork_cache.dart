@@ -11,7 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
-import '../sources/source.dart' show userAgent;
+import '../sources/source.dart' show httpClient, userAgent;
 import '../core/task_slots.dart';
 
 /// Durable covers for downloads, shared by tracks that use the same image.
@@ -153,7 +153,7 @@ class ArtworkCache extends ChangeNotifier {
     Map<String, String>? headers,
   ) async {
     if (offline && localPath == null) return;
-    final client = http.Client();
+    final done = Completer<void>();
     Directory? work;
     try {
       final String path;
@@ -165,10 +165,11 @@ class ArtworkCache extends ChangeNotifier {
           return;
         }
         const maxTagSize = 2 * 1024 * 1024;
-        final request = http.Request('GET', uri)
+        // Only the start of the file is read; finishing aborts the rest.
+        final request = http.AbortableRequest('GET', uri, abortTrigger: done.future)
           ..headers.addAll(headers ?? const {})
           ..headers['Range'] = 'bytes=0-${maxTagSize - 1}';
-        final response = await client
+        final response = await httpClient
             .send(request)
             .timeout(const Duration(seconds: 8));
         if (response.statusCode != 206 && response.statusCode != 200) return;
@@ -219,7 +220,7 @@ class ArtworkCache extends ChangeNotifier {
     } catch (_) {
       // Keep the item thumbnail if the file or its embedded tags are unavailable.
     } finally {
-      client.close();
+      done.complete();
       if (work != null) {
         try {
           await work.delete(recursive: true);
@@ -332,11 +333,11 @@ class ArtworkCache extends ChangeNotifier {
 
   Future<void> _fetch(Uri uri, File file) async {
     if (offline) return;
-    final client = http.Client();
+    final done = Completer<void>();
     final tmp = File('${file.path}.part');
     try {
-      final req = http.Request('GET', uri)..headers['User-Agent'] = userAgent;
-      final response = await client
+      final req = http.AbortableRequest('GET', uri, abortTrigger: done.future)..headers['User-Agent'] = userAgent;
+      final response = await httpClient
           .send(req)
           .timeout(const Duration(seconds: 10));
       final contentType = response.headers['content-type'];
@@ -361,7 +362,7 @@ class ArtworkCache extends ChangeNotifier {
     } catch (_) {
       // A missing cover should never prevent an audio download.
     } finally {
-      client.close();
+      done.complete();
       if (await tmp.exists()) {
         try {
           await tmp.delete();

@@ -39,6 +39,8 @@ Future<void> startMediaSession(PlayerService player) async {
 
 /// A cover picture for the system: its link, or for local files a small file
 /// written once from the embedded picture.
+final _writtenCovers = <String>{};
+
 Uri? _artUri(PlayerService player, Track t) {
   final saved = player.cachedArtwork?.call(t);
   if (saved != null) return File(saved).uri;
@@ -51,7 +53,11 @@ Uri? _artUri(PlayerService player, Track t) {
     // Named after the picture itself, so an edited cover gets a new file
     // and two songs never share one by accident.
     final f = File(p.join(Directory.systemTemp.path, 'arion_cover_${sha256.convert(bytes)}.img'));
-    if (!f.existsSync()) f.writeAsBytesSync(bytes);
+    // Written once per picture per run; no disk check on every track change.
+    if (!_writtenCovers.contains(f.path)) {
+      f.writeAsBytesSync(bytes);
+      _writtenCovers.add(f.path);
+    }
     return f.uri;
   } catch (_) {
     return null;

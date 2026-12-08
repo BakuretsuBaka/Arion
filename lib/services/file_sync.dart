@@ -12,6 +12,7 @@ import '../l10n/tr.dart';
 import 'jam.dart' show LocalAddress, decodeJamCode, encodeJamCode, localAddresses;
 import 'library.dart' show audioExtensions;
 import 'wrong_code_guard.dart';
+import '../core/errors.dart';
 
 /// Copies music between your own devices over Wi-Fi (or one device's
 /// hotspot), like Spotify's local files sync. One device shares its music
@@ -430,7 +431,7 @@ class FileSyncService extends ChangeNotifier {
     try {
       await s.start();
     } catch (e) {
-      return tr('Could not start sharing: {0}', ['$e']);
+      return tr('Could not start sharing: {0}', [friendlyError(e)]);
     }
     if (s.fileCount == 0) {
       await s.stop();

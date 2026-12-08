@@ -12,6 +12,8 @@ import '../ui/collection_page.dart';
 import '../ui/now_playing.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'player.dart';
+import '../core/errors.dart';
+import '../l10n/tr.dart';
 
 enum LinkKind { song, album, playlist }
 
@@ -95,7 +97,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
   final navigator = Navigator.of(context);
-  toast(context, 'Opening link…');
+  toast(context, tr('Opening link…'));
 
   try {
     if (link.kind == LinkKind.song) {
@@ -141,7 +143,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     navigator.push(MaterialPageRoute(
       builder: (_) => CollectionPage(
         title: album ? first.album : 'Playlist',
-        subtitle: album ? first.artist : songCount(tracks.length),
+        subtitle: album ? first.artist : songCountText(tracks.length),
         tracks: tracks,
         artUrl: first.artUrl,
         isAlbum: album,
@@ -153,7 +155,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     return true;
   } catch (e) {
     if (context.mounted) {
-      toast(context, 'Couldn’t open link: ${'$e'.replaceFirst(RegExp(r'^(Exception|HttpException): '), '')}');
+      toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
     }
     return true;
   }
