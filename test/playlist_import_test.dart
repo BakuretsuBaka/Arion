@@ -3,6 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   likedSongsTests();
+  test('reads song lengths', () {
+    expect(PlaylistImport.parseLength('3:20'), const Duration(seconds: 200));
+    expect(PlaylistImport.parseLength('1:02:03'), const Duration(hours: 1, minutes: 2, seconds: 3));
+    expect(PlaylistImport.parseLength('200'), const Duration(seconds: 200));
+    expect(PlaylistImport.parseLength('200000'), const Duration(seconds: 200));
+    expect(PlaylistImport.parseLength('1000', inMs: true), const Duration(seconds: 1));
+    expect(PlaylistImport.parseLength(''), isNull);
+    expect(PlaylistImport.parseLength('soon'), isNull);
+    final l = PlaylistImport.fromFile('"Track Name","Artist Name(s)","Duration (ms)"\n"A","B","320000"\n');
+    expect(l.songs.single.duration, const Duration(seconds: 320));
+    final j = PlaylistImport.fromFile('{"tracks":[{"artist":"Band","track":"Song","duration_ms":215000}]}');
+    expect(j.songs.single.duration, const Duration(seconds: 215));
+  });
   test('knows which links it can import', () {
     expect(PlaylistImport.isImportLink('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc'), isTrue);
     expect(PlaylistImport.isImportLink('https://open.spotify.com/intl-de/album/4aawyAB9vmqN3uQ7FjRGTy'), isTrue);

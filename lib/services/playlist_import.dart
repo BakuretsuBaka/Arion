@@ -8,9 +8,13 @@ import '../sources/source.dart';
 import 'song_match.dart';
 
 class ImportedSong {
-  const ImportedSong(this.title, this.artist, {this.addedAt});
+  const ImportedSong(this.title, this.artist, {this.addedAt, this.duration});
   final String title;
   final String artist;
+
+  /// Its length on the other service, when known; helps pick the right
+  /// version (not the live take or the music video with an intro).
+  final Duration? duration;
 
   /// When it was saved in the old service ("Added At" in Exportify files).
   final DateTime? addedAt;
@@ -89,7 +93,8 @@ class PlaylistImport {
     final tracks = (entity?['trackList'] as List?) ?? const [];
     return ImportedList('${entity?['name'] ?? 'Spotify playlist'}', [
       for (final t in tracks)
-        if (t is Map && t['title'] != null) ImportedSong('${t['title']}', '${t['subtitle'] ?? ''}'),
+        if (t is Map && t['title'] != null)
+          ImportedSong('${t['title']}', '${t['subtitle'] ?? ''}', duration: _ms(t['duration'])),
     ]);
   }
 
@@ -103,7 +108,8 @@ class PlaylistImport {
       for (final t in (j['data'] as List? ?? const [])) {
         t as Map;
         final artist = (t['artist'] as Map?)?['name'] ?? (head['artist'] as Map?)?['name'] ?? '';
-        songs.add(ImportedSong('${t['title']}', '$artist'));
+        final secs = t['duration'];
+        songs.add(ImportedSong('${t['title']}', '$artist', duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null));
       }
       next = j['next'] as String?;
     }
@@ -121,7 +127,7 @@ class PlaylistImport {
         final d = o['contentDescriptor'];
         if (o['title'] is String && o['artistName'] is String && d is Map && d['kind'] == 'song') {
           if (seen.add('${d['identifiers']?['storeAdamID'] ?? o['title']}|${o['artistName']}')) {
-            songs.add(ImportedSong(o['title'] as String, o['artistName'] as String));
+            songs.add(ImportedSong(o['title'] as String, o['artistName'] as String, duration: _ms(o['duration'])));
           }
         }
         o.values.forEach(walk);
@@ -181,7 +187,8 @@ class PlaylistImport {
         final title = o['track'] ?? o['trackName'] ?? o['title'] ?? o['name'];
         final artist = o['artist'] ?? o['artistName'] ?? o['artists'];
         if (title is String && artist != null && artist is! Map) {
-          songs.add(ImportedSong(title, artist is List ? artist.join(', ') : '$artist'));
+          songs.add(ImportedSong(title, artist is List ? artist.join(', ') : '$artist',
+              duration: _ms(o['duration_ms'] ?? o['durationMs'] ?? o['duration'])));
         } else {
           o.values.forEach(walk);
         }
@@ -206,14 +213,47 @@ class PlaylistImport {
 
     final ti = col(['track name', 'title', 'track', 'song', 'song name', 'name', 'track title']);
     final di = col(['added at', 'added', 'date added']);
+    final li = col(['duration (ms)', 'duration_ms', 'duration ms', 'duration', 'length', 'time']);
+    final lengthInMs = li >= 0 && head[li].contains('ms');
     final ai = col(['artist name(s)', 'artist name', 'artist', 'artists', 'artist(s)', 'album artist name(s)', 'album artist']);
     if (ti < 0 || ai < 0) return const [];
     return [
       for (final r in rows.skip(1))
         if (r.length > ti && r.length > ai && r[ti].trim().isNotEmpty)
           ImportedSong(r[ti].trim(), r[ai].trim().replaceAll(';', ', '),
-              addedAt: di >= 0 && r.length > di ? DateTime.tryParse(r[di].trim()) : null),
+              addedAt: di >= 0 && r.length > di ? DateTime.tryParse(r[di].trim()) : null,
+              duration: li >= 0 && r.length > li ? parseLength(r[li], inMs: lengthInMs) : null),
     ];
+  }
+
+  /// A song length from a file: "215000" (ms), "215" (seconds), "3:35" or
+  /// "1:02:03". Null when it can't be read or is implausible.
+  static Duration? parseLength(String text, {bool inMs = false}) {
+    final t = text.trim();
+    if (t.isEmpty) return null;
+    Duration? d;
+    if (t.contains(':')) {
+      final parts = t.split(':').map(int.tryParse).toList();
+      if (parts.any((x) => x == null) || parts.length > 3) return null;
+      var secs = 0;
+      for (final x in parts) {
+        secs = secs * 60 + x!;
+      }
+      d = Duration(seconds: secs);
+    } else {
+      final n = num.tryParse(t);
+      if (n == null) return null;
+      // Without a unit in the header: anything over 10 hours in seconds is ms.
+      d = inMs || n > 36000 ? Duration(milliseconds: n.round()) : Duration(milliseconds: (n * 1000).round());
+    }
+    return d > Duration.zero && d < const Duration(hours: 10) ? d : null;
+  }
+
+  /// A length from JSON: milliseconds (Spotify, Apple Music), or seconds
+  /// when the number is too small to be milliseconds of a song.
+  static Duration? _ms(Object? v) {
+    if (v is! num || v <= 0 || v >= 36000000) return null;
+    return v > 3600 ? Duration(milliseconds: v.round()) : Duration(milliseconds: (v * 1000).round());
   }
 
   /// A small CSV reader (quotes, "" escapes, commas or semicolons, line breaks in cells).
@@ -273,7 +313,7 @@ class PlaylistImport {
       while (next < songs.length && !(cancelled?.call() ?? false)) {
         final i = next++;
         try {
-          out[i] = await findSong('${songs[i].artist} - ${songs[i].title}', sources);
+          out[i] = await findSong('${songs[i].artist} - ${songs[i].title}', sources, duration: songs[i].duration);
         } catch (e) {
           debugPrint('Could not look up ${songs[i].title}: $e');
         }

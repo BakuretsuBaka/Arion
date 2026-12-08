@@ -4,11 +4,12 @@ import 'package:arion/sources/source.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Track song(String title, String artist, {String album = 'Album'}) =>
-    Track(id: '$title|$artist|$album', title: title, artist: artist, album: album, origin: TrackOrigin.youtube, uri: 'x');
+Track song(String title, String artist, {String album = 'Album', Duration? length}) =>
+    Track(id: '$title|$artist|$album|$length', title: title, artist: artist, album: album, origin: TrackOrigin.youtube, uri: 'x', duration: length);
 
 void main() {
   importLookups();
+  lengthTests();
   test('picks the song in either order and ignores remaster tags', () {
     final right = song('Paranoid (2009 Remaster)', 'Black Sabbath');
     final list = [song('Paranoid Android', 'Radiohead'), right];
@@ -83,5 +84,28 @@ void importLookups() {
     final miss = await findSong('Radiohead - Creep', [saavn, slow]);
     expect(miss, isNull);
     expect(slow.searches, 1);
+  });
+}
+
+void lengthTests() {
+  test('song length nudges the score', () {
+    const s = Duration(seconds: 200);
+    expect(lengthAdjustment(s, const Duration(seconds: 202)), greaterThan(0));
+    expect(lengthAdjustment(s, const Duration(seconds: 207)), 0);
+    expect(lengthAdjustment(s, const Duration(seconds: 220)), lessThan(0));
+    expect(lengthAdjustment(s, const Duration(seconds: 400)), lessThan(lengthAdjustment(s, const Duration(seconds: 220))));
+    expect(lengthAdjustment(null, s), 0);
+    expect(lengthAdjustment(s, null), 0);
+  });
+
+  test('the version with the right length wins', () {
+    final extended = song('One More Time', 'Daft Punk', album: 'A', length: const Duration(minutes: 10));
+    final single = song('One More Time', 'Daft Punk', album: 'B', length: const Duration(seconds: 320));
+    expect(bestMatch('Daft Punk - One More Time', [extended, single], duration: const Duration(seconds: 321)), single);
+  });
+
+  test('a wrong length never throws away a good text match', () {
+    final only = song('One More Time', 'Daft Punk', length: const Duration(minutes: 10));
+    expect(bestMatch('Daft Punk - One More Time', [only], duration: const Duration(seconds: 320)), only);
   });
 }

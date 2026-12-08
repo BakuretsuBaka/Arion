@@ -30,7 +30,11 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
 /// song (and starting a yt-dlp process per SoundCloud search) would be slow
 /// and get Arion rate-limited. Slower sources go last in [sources] and are
 /// only asked when the others don't have the song.
-Future<Track?> findSong(String query, List<OnlineSource> sources, {double confident = 0.9}) async {
+///
+/// [duration] is the song's length where the other service says it; a
+/// result of a clearly different length (live take, extended mix, music
+/// video with an intro) then counts less.
+Future<Track?> findSong(String query, List<OnlineSource> sources, {double confident = 0.9, Duration? duration}) async {
   final q = query.trim();
   if (q.isEmpty) return null;
   final seen = <Track>[];
@@ -38,36 +42,43 @@ Future<Track?> findSong(String query, List<OnlineSource> sources, {double confid
     try {
       final r = await s.search(q).timeout(const Duration(seconds: 12));
       final tracks = [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!];
-      final best = bestMatch(q, tracks);
-      if (best != null && matchScore(q, best) >= confident) return best;
+      final best = bestMatch(q, tracks, duration: duration);
+      if (best != null && matchScore(q, best, duration: duration) >= confident) return best;
       seen.addAll(tracks);
     } catch (_) {
       // That source is down or slow; try the next one.
     }
   }
-  return bestMatch(q, seen);
+  return bestMatch(q, seen, duration: duration);
 }
 
 /// The best match for [onAir] among [candidates], or null when none is
 /// close enough. Earlier candidates win ties.
-Track? bestMatch(String onAir, List<Track> candidates) {
+///
+/// [duration] only changes the ranking: when every candidate has the wrong
+/// length (the song only exists as a music video with an intro, say), the
+/// best match by title and artist still wins.
+Track? bestMatch(String onAir, List<Track> candidates, {Duration? duration}) {
   Track? best;
   var bestScore = 0.0;
   for (final t in candidates) {
-    final s = matchScore(onAir, t);
+    final s = matchScore(onAir, t, duration: duration);
     if (s > bestScore) {
       best = t;
       bestScore = s;
     }
   }
-  return bestScore >= 0.7 ? best : null;
+  if (bestScore >= 0.7) return best;
+  return duration == null ? null : bestMatch(onAir, candidates);
 }
 
 const _versionWords = ['remix', 'live', 'cover', 'karaoke', 'instrumental', 'acoustic', 'sped up', 'slowed', 'nightcore', 'mix'];
 final _versionPatterns = [for (final w in _versionWords) RegExp('\\b$w\\b')];
 
-/// 0 (unrelated) … 1 (same title and artist).
-double matchScore(String onAir, Track t) {
+/// 0 (unrelated) … 1 (same title and artist). With [duration] (the length
+/// the song should have), a result within a few seconds gets a small bonus,
+/// one that is clearly longer or shorter loses points.
+double matchScore(String onAir, Track t, {Duration? duration}) {
   final title = _words(t.title);
   final artist = _words(t.artist);
   if (title.isEmpty) return 0;
@@ -93,7 +104,18 @@ double matchScore(String onAir, Track t) {
       break;
     }
   }
-  return score;
+  return score + lengthAdjustment(duration, t.duration);
+}
+
+/// How much the length difference changes a match score: 0 when either
+/// length is unknown.
+double lengthAdjustment(Duration? wanted, Duration? found) {
+  if (wanted == null || found == null || wanted <= Duration.zero || found <= Duration.zero) return 0;
+  final diff = (wanted - found).inMilliseconds.abs() / 1000;
+  if (diff <= 3) return 0.05;
+  if (diff <= 10) return 0;
+  if (diff <= 30) return -0.15;
+  return -0.35;
 }
 
 /// Lowercase words, without brackets like "(2009 Remaster)" or "[Explicit]".
