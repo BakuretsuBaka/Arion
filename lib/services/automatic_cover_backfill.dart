@@ -250,6 +250,12 @@ class AutomaticCoverBackfill {
     }
   }
 
+  /// Writes unsaved progress now (before quitting).
+  Future<void> flush() {
+    _save();
+    return _writer.idle;
+  }
+
   void _save() {
     if (_dirty == 0) return;
     _dirty = 0;

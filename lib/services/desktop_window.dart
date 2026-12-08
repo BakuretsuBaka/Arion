@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'app_shutdown.dart';
 import 'player.dart';
 import 'window_state.dart';
 
@@ -82,7 +83,7 @@ class DesktopWindow {
         ..addSeparator()
         ..addItem(item('Mini player', enterMini))
         ..addSeparator()
-        ..addItem(item('Quit', () => exit(0)));
+        ..addItem(item('Quit', AppShutdown.quit));
       tray.setContextMenu(menu);
       tray.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
       tray.addListener((e) {

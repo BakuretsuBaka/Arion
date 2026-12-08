@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
 import '../core/play_context.dart';
+import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
@@ -122,17 +123,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   final Duration _resolveTimeout;
   final List<StreamSubscription> _subs = [];
 
-  /// What the queue was started from (album, playlist, …) in its own order.
-  /// Songs added with "Add to queue" aren't part of it.
-  List<Track> _original = [];
-  List<Track> _order = [];
-
-  /// For each entry of [_order]: true if the user added it to the queue.
-  /// Like Spotify, those play before the rest of the album/playlist,
-  /// in the order they were added.
-  List<bool> _queued = [];
+  /// Which songs play in what order; see [PlayQueue] for the rules.
+  final _queue = PlayQueue();
+  List<Track> get _order => _queue.order;
+  List<Track> get _original => _queue.original;
+  List<bool> get _queued => _queue.queued;
   @override
-  int index = -1;
+  int get index => _queue.index;
+  set index(int value) => _queue.index = value;
   @override
   bool playing = false;
   bool buffering = false;
@@ -185,10 +183,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   /// Replace a track in the current queue after its tags have been edited.
   void refreshTrack(Track track) {
-    if (!_order.any((t) => t.id == track.id)) return;
-    _order = [for (final t in _order) t.id == track.id ? track : t];
+    if (!_queue.replaceTrack(track)) return;
     _savedQueue = null;
-    _original = [for (final t in _original) t.id == track.id ? track : t];
     _saveSession();
     notifyListeners();
   }
@@ -245,40 +241,23 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   @override
   int get queueLength => _order.length;
   @override
-  Track? get current =>
-      index >= 0 && index < _order.length ? _order[index] : null;
+  Track? get current => _queue.current;
 
-  int? _nextPlayable() {
-    if (index < 0) return null;
-    final limit = repeat == LoopMode.all
-        ? _order.length
-        : _order.length - index - 1;
-    for (var step = 1; step <= limit; step++) {
-      final i = (index + step) % _order.length;
-      if (canPlay(_order[i])) return i;
-    }
-    return null;
-  }
+  int? _nextPlayable() =>
+      _queue.nextPlayable(canPlay, wrap: repeat == LoopMode.all);
 
   /// Songs after the current one.
-  Track trackAt(int queueIndex) => _order[queueIndex];
+  Track trackAt(int queueIndex) => _queue.trackAt(queueIndex);
 
-  int get upNextCount => index < 0 ? 0 : max(0, _order.length - index - 1);
+  int get upNextCount => _queue.upNextCount;
 
-  Track? get firstUpNext => upNextCount == 0 ? null : _order[index + 1];
+  Track? get firstUpNext => _queue.firstUpNext;
 
   @override
-  List<Track> get upNext =>
-      index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
+  List<Track> get upNext => _queue.upNext;
 
   /// How many of [upNext] (from the start) were added with "Add to queue".
-  int get queuedCount {
-    var n = 0;
-    for (var k = index + 1; k < _order.length && _queued[k]; k++) {
-      n++;
-    }
-    return n;
-  }
+  int get queuedCount => _queue.queuedCount;
 
   Future<(Media, String?)> _media(
     Track t, {
@@ -649,10 +628,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     }
     playingFrom = from;
     playingContext = context;
-    _original = playable;
     shuffle = shuffled;
-    _order = order;
-    _queued = List.filled(_order.length, false, growable: true);
+    _queue.replace(order, playable);
     _savedQueue = null;
     await _playAt(ready);
   }
@@ -673,9 +650,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       playQueue(add);
       return;
     }
-    final at = index + 1 + (next ? 0 : queuedCount);
-    _order.insertAll(at, add);
-    _queued.insertAll(at, List.filled(add.length, true));
+    final at = _queue.addToQueue(add, next: next);
     _savedQueue = null;
     if (at == index + 1) _prefetch();
     notifyListeners();
@@ -683,58 +658,29 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   @override
   void removeAt(int i) {
-    if (i == index || i < 0 || i >= _order.length) return;
-    final t = _order.removeAt(i);
-    if (!_queued.removeAt(i)) _original.remove(t);
+    if (!_queue.removeAt(i)) return;
     _savedQueue = null;
-    if (i < index) index--;
     notifyListeners();
   }
 
   /// Removes the songs added with "Add to queue" that haven't played yet.
   void clearQueued() {
-    final n = queuedCount;
-    if (n == 0) return;
-    _order.removeRange(index + 1, index + 1 + n);
-    _queued.removeRange(index + 1, index + 1 + n);
+    if (!_queue.clearQueued()) return;
     _savedQueue = null;
     notifyListeners();
   }
 
   /// Moves a queue entry (indexes as in [queue]).
   void move(int from, int to) {
-    if (from == to || from < 0 || from >= _order.length) return;
-    final cur = index;
-    final t = _order.removeAt(from);
-    final q = _queued.removeAt(from);
-    final at = to.clamp(0, _order.length);
-    _order.insert(at, t);
-    _queued.insert(at, q);
+    if (!_queue.move(from, to)) return;
     _savedQueue = null;
-    if (from == cur) {
-      index = at;
-    } else {
-      var i = cur;
-      if (from < i) i--;
-      if (at <= i) i++;
-      index = i;
-    }
     _saveSession();
     notifyListeners();
   }
 
   /// Removes the rest of the album/playlist; songs added to the queue stay.
   void clearUpNext() {
-    if (index < 0) return;
-    final keep = index + 1 + queuedCount;
-    _order = _order.sublist(0, keep);
-    _queued = _queued.sublist(0, keep);
-    // Forget the cleared songs, or turning shuffle off would bring them back.
-    final left = {
-      for (var k = 0; k < _order.length; k++)
-        if (!_queued[k]) _order[k].id,
-    };
-    _original = _original.where((t) => left.contains(t.id)).toList();
+    if (!_queue.clearUpNext()) return;
     _savedQueue = null;
     notifyListeners();
   }
@@ -906,30 +852,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Shuffles the songs after the current one (or restores their order).
   void toggleShuffle() {
     shuffle = !shuffle;
-    final cur = current;
-    if (cur != null) {
-      // Songs added to the queue stay next, in their order; only the
-      // album/playlist part is shuffled or put back in order.
-      final curQueued = _queued[index];
-      final queued = upNext.take(queuedCount).toList();
-      List<Track> before = const [], after;
-      if (shuffle) {
-        after = [..._original]..remove(cur);
-        after.shuffle(Random());
-      } else {
-        final i = curQueued ? -1 : _original.indexOf(cur);
-        before = i < 0 ? const [] : _original.sublist(0, i);
-        after = i < 0 ? [..._original] : _original.sublist(i + 1);
-      }
-      _order = [...before, cur, ...queued, ...after];
+    // Songs added to the queue stay next, in their order; only the
+    // album/playlist part is shuffled or put back in order.
+    if (_queue.reorder(shuffle: shuffle)) {
       _savedQueue = null;
-      _queued = [
-        for (final _ in before) false,
-        curQueued,
-        for (final _ in queued) true,
-        for (final _ in after) false,
-      ];
-      index = before.length;
       _prefetch();
     }
     if (_needsOpen) _saveSession();
@@ -953,14 +879,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
-      _savedQueue = {
-        'order': List<Track>.of(_order),
-        'original': [for (final track in _original) track.id],
-        'queued': [
-          for (var i = 0; i < _queued.length; i++)
-            if (_queued[i]) i,
-        ],
-      };
+      _savedQueue = _queue.toJson();
     }
     final checkpoint = {
       'queueId': _queueSnapshotId,
@@ -979,6 +898,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     } else {
       _sessionWriter.saveLatestJson(_positionFile(file), checkpoint);
     }
+  }
+
+  /// Writes the queue and the current position now (before quitting).
+  Future<void> flushSession() async {
+    _sessionSave?.cancel();
+    _writeSession();
+    await _sessionWriter.idle;
   }
 
   /// Turns saving on/off; [file] null = off (and forgets the saved queue).
@@ -1034,23 +960,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       ];
       final i = j['index'] as int? ?? 0;
       if (order.isEmpty || i < 0 || i >= order.length) return;
-      final byId = {for (final t in order) t.id: t};
-      _order = order;
+      _queue.restore(
+        order,
+        originalIds: j['original'] as List? ?? const [],
+        queued: {for (final k in (j['queued'] as List? ?? const [])) k as int},
+        index: i,
+      );
       _savedQueue = null;
-      _original = [
-        for (final id in (j['original'] as List? ?? const [])) ?byId['$id'],
-      ];
-      final queued = {
-        for (final k in (j['queued'] as List? ?? const [])) k as int,
-      };
-      _queued = [for (var k = 0; k < order.length; k++) queued.contains(k)];
-      if (_original.isEmpty) {
-        _original = [
-          for (var k = 0; k < order.length; k++)
-            if (!queued.contains(k)) order[k],
-        ];
-      }
-      index = i;
       playingFrom = j['from'] as String?;
       if (j['context'] case final Map c) {
         playingContext = PlayContext.fromJson(c.cast());

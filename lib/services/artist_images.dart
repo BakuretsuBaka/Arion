@@ -133,6 +133,15 @@ class ArtistImageService extends ChangeNotifier {
     }, background: _files.length > 200);
   }
 
+  /// Writes a pending index save now (before quitting).
+  Future<void> flush() async {
+    if (_saveTimer != null) {
+      _saveTimer!.cancel();
+      _save();
+    }
+    await _writer.idle;
+  }
+
   @override
   void dispose() {
     _disposed = true;

@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/track.dart';
 import '../core/request_cancellation.dart';
+import '../services/snapshot_writer.dart' show decodeJsonMap;
 import 'archive.dart';
 import 'khinsider.dart';
 import 'musify.dart';
@@ -176,10 +175,7 @@ Future<String> getText(Uri uri) async {
   return res.body;
 }
 
-Future<Map<String, dynamic>> parseJsonMap(String body) async {
-  Map<String, dynamic> parse() => jsonDecode(body) as Map<String, dynamic>;
-  return body.length < 65536 ? parse() : Isolate.run(parse);
-}
+Future<Map<String, dynamic>> parseJsonMap(String body) => decodeJsonMap(body);
 
 /// One row on the Discover page.
 class DiscoverShelf {

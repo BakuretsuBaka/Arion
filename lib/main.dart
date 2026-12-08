@@ -14,9 +14,11 @@ import 'core/track.dart';
 import 'services/archive_account.dart';
 import 'services/artist_images.dart';
 import 'services/artwork_cache.dart';
+import 'services/app_shutdown.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
+import 'services/offline_mode.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
@@ -54,15 +56,19 @@ Future<void> main() async {
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
+  // Every service that acts differently offline binds to this one switch.
+  final offlineMode = OfflineMode(settings.offlineMode);
   final artwork = ArtworkCache(
     Directory(p.join(support.path, 'download_covers')),
-  )..offline = settings.offlineMode;
-  httpClient.offline = settings.offlineMode;
+  );
+  offlineMode.bind((v) => artwork.offline = v);
+  offlineMode.bind((v) => httpClient.offline = v);
   final user = await UserLibrary.load(directory: support);
   final library = LibraryService(
     user,
     artworkDirectory: Directory(p.join(support.path, 'local_covers')),
-  )..offlineMode = settings.offlineMode;
+  );
+  offlineMode.bind((v) => library.offlineMode = v);
   final coverBackfill = AutomaticCoverBackfill(
     library,
     user,
@@ -71,11 +77,12 @@ Future<void> main() async {
     File(p.join(support.path, 'cover_checks.json')),
   );
   final musify = MusifySource();
-  final ytdlp = YtDlp()..offline = settings.offlineMode;
+  final ytdlp = YtDlp();
+  offlineMode.bind((v) => ytdlp.offline = v);
   final khinsider = KhinsiderSource();
   final youtube = YouTubeMusicSource();
-  final artistImages = ArtistImageService(youtube)
-    ..offline = settings.offlineMode;
+  final artistImages = ArtistImageService(youtube);
+  offlineMode.bind((v) => artistImages.offline = v);
   final archiveAccount = ArchiveAccount(prefs, client: httpClient);
   final resolver = StreamResolver(
     musify,
@@ -88,8 +95,10 @@ Future<void> main() async {
     artwork: artwork,
     downloadedPath: user.downloadedPath,
     journal: Directory(p.join(support.path, 'download_jobs')),
-  )..offline = settings.offlineMode;
-  final updater = UpdateService()..offline = settings.offlineMode;
+  );
+  offlineMode.bind((v) => downloads.offline = v);
+  final updater = UpdateService();
+  offlineMode.bind((v) => updater.offline = v);
   String saavnHost() =>
       settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
   final saavn = SaavnSource(quality: settings.saavnQuality, host: saavnHost());
@@ -129,8 +138,8 @@ Future<void> main() async {
             ? artwork.pathFor(track.artUrl, verify: false)
             : null))
     ..autoSkip = settings.skipUnplayable
-    ..onStationStarted = radio.countClick
-    ..setOfflineMode(settings.offlineMode);
+    ..onStationStarted = radio.countClick;
+  offlineMode.bind(player.setOfflineMode);
   String? lastCover;
   void refreshCurrentCover() {
     final track = player.current;
@@ -146,9 +155,14 @@ Future<void> main() async {
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
   }
-  final lyrics = LyricsService()
-    ..enabled = settings.lyricsEnabled
-    ..offline = settings.offlineMode;
+  final lyrics = LyricsService()..enabled = settings.lyricsEnabled;
+  offlineMode.bind((v) => lyrics.offline = v);
+  // Back online: catch up on what was skipped while offline.
+  offlineMode.addListener(() {
+    if (offlineMode.value) return;
+    unawaited(artwork.backfill(user.downloadedTracksForDisplay));
+    unawaited(ytdlp.update());
+  });
   var resumeWas = settings.resumeSession;
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
@@ -162,22 +176,7 @@ Future<void> main() async {
   downloads.wifiOnly = settings.wifiOnlyDownloads;
   settings.addListener(() {
     downloads.wifiOnly = settings.wifiOnlyDownloads;
-    final offline = settings.offlineMode;
-    if (offline != player.offlineMode) {
-      httpClient.offline = offline;
-      artwork.offline = offline;
-      artistImages.offline = offline;
-      downloads.offline = offline;
-      ytdlp.offline = offline;
-      updater.offline = offline;
-      lyrics.offline = offline;
-      library.offlineMode = offline;
-      player.setOfflineMode(offline);
-      if (!offline) {
-        unawaited(artwork.backfill(user.downloadedTracksForDisplay));
-        unawaited(ytdlp.update());
-      }
-    }
+    offlineMode.value = settings.offlineMode;
     applyAudio();
     lyrics.enabled = settings.lyricsEnabled;
     player.autoSkip = settings.skipUnplayable;
@@ -219,6 +218,11 @@ Future<void> main() async {
   final fileSync = FileSyncService();
 
   await windowReady;
+  // Quitting from the tray or for an update waits for these saves first.
+  AppShutdown.register(user.flush);
+  AppShutdown.register(player.flushSession);
+  AppShutdown.register(artistImages.flush);
+  AppShutdown.register(coverBackfill.flush);
   runApp(
     MultiProvider(
       providers: [

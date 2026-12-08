@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 /// Turns an HLS playlist (a `.m3u8` list of short audio chunks) into one
 /// ordinary audio file.
@@ -14,6 +15,10 @@ import 'package:path/path.dart' as p;
 /// The chunks are fragmented MP4 (or MPEG-TS), so writing the init section
 /// followed by every chunk gives a file any player opens. A SoundCloud track
 /// is ~1.5 MB, which takes well under a second.
+/// Where joined HLS streams are kept (temporary; Settings can clear it).
+Future<Directory> hlsCacheDirectory() async =>
+    Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+
 class HlsFlattener {
   HlsFlattener(this.cacheDir, {http.Client? client}) : _client = client ?? http.Client();
 

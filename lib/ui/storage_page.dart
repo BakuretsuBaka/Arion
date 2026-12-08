@@ -10,6 +10,7 @@ import '../services/automatic_cover_backfill.dart';
 import '../services/cover_backfill.dart';
 import '../services/library.dart';
 import '../services/lyrics.dart';
+import '../services/hls.dart' show hlsCacheDirectory;
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
@@ -87,7 +88,7 @@ class _StoragePageState extends State<StoragePage> {
     final settings = context.read<SettingsService>();
     final lyrics = context.read<LyricsService>();
     final support = (await getApplicationSupportDirectory()).path;
-    final tmp = Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+    final tmp = await hlsCacheDirectory();
     return [
       _Part(tr('Downloads'), Icons.download_done_rounded, await _dirSize(Directory(settings.downloadFolder)), tr('Songs you saved for offline')),
       _Part(tr('Lyrics'), Icons.lyrics_outlined, await lyrics.cacheSize(), tr('Kept so they work offline'), clearable: true),
@@ -102,7 +103,7 @@ class _StoragePageState extends State<StoragePage> {
 
   Future<void> _clearCache() async {
     await context.read<LyricsService>().clearCache();
-    final d = Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+    final d = await hlsCacheDirectory();
     if (await d.exists()) await d.delete(recursive: true);
     if (!mounted) return;
     setState(() => _parts = _measure());
