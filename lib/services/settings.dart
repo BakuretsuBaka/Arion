@@ -79,7 +79,6 @@ class SettingsService extends ChangeNotifier {
   bool get resumeSession => _prefs.getBool('resumeSession') ?? true;
   set resumeSession(bool v) => _set(() => _prefs.setBool('resumeSession', v));
 
-  /// Tab shown when Arion opens: 0 Home, 1 Discover, 2 Search, 3 Your Library.
   /// The app's pages, in navigation order.
   static const pages = ['home', 'discover', 'search', 'radio', 'library'];
   static const _phoneBar = ['home', 'discover', 'search', 'library'];

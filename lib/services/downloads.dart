@@ -35,6 +35,8 @@ class DownloadJob {
 }
 
 class DownloadService extends ChangeNotifier {
+  static bool _askedStorage = false;
+
   DownloadService(
     this.resolver, {
     this.artwork,
@@ -117,9 +119,6 @@ class DownloadService extends ChangeNotifier {
   void _notify() {
     if (!_disposed) notifyListeners();
   }
-
-  /// Called with the folder after each finished download (to refresh the library).
-  VoidCallback? onCompleted;
 
   /// Called with the track and the saved file path.
   void Function(Track track, String path)? onDownloaded;
@@ -414,8 +413,11 @@ class DownloadService extends ChangeNotifier {
         folder,
         retryCount: job._deferredAttempts,
       );
-      if (Platform.isAndroid && await Permission.storage.isDenied) {
-        await Permission.storage.request();
+      // Ask once per run: on Android 13+ this permission no longer exists and
+      // always reads as denied, so asking before every download did nothing.
+      if (Platform.isAndroid && !_askedStorage) {
+        _askedStorage = true;
+        if (await Permission.storage.isDenied) await Permission.storage.request();
       }
       final staging = Directory(p.join(folder, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
@@ -508,7 +510,6 @@ class DownloadService extends ChangeNotifier {
       ..path = path;
     _pending.remove(job.track.id);
     onDownloaded?.call(job.track, path);
-    onCompleted?.call();
     // The app can flush the library's write before dropping its recovery record.
     await onRecorded?.call();
     if (record != null && await record.exists()) await record.delete();

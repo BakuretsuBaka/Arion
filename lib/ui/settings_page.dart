@@ -119,7 +119,9 @@ class SettingsPage extends StatelessWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
-              onReorder: s.movePage,
+              // movePage takes the old-style index (before removing the
+              // dragged item); onReorderItem gives the final one.
+              onReorderItem: (from, to) => s.movePage(from, to > from ? to + 1 : to),
               children: [
                 for (final (i, id) in s.pageOrder.indexed)
                   ListTile(
@@ -265,7 +267,7 @@ class SettingsPage extends StatelessWidget {
         SwitchListTile(
           secondary: const Icon(Icons.image_search_rounded),
           title: Text(tr('Automatically embed missing album covers')),
-          subtitle: Text(tr('Runs when Arion is idle. Catalog lookup uses tagged artist and song title.')),
+          subtitle: Text(tr('Adds covers to downloads and to your own music files when Arion is idle. Looks up artist and title in Apple’s iTunes catalog.')),
           value: s.autoEmbedCovers,
           onChanged: (value) => s.autoEmbedCovers = value,
         ),

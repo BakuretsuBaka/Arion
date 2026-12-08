@@ -337,7 +337,7 @@ class _SearchTabState extends State<SearchTab>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!TickerMode.of(context)) {
+    if (!TickerMode.valuesOf(context).enabled) {
       if (_loading ||
           _outstanding.values.any((count) => count > 0) ||
           _debounce?.isActive == true) {

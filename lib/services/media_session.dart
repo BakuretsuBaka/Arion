@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:smtc_windows/smtc_windows.dart';
@@ -47,7 +48,9 @@ Uri? _artUri(PlayerService player, Track t) {
     return !player.offlineMode && url != null && url.startsWith('http') ? Uri.tryParse(url) : null;
   }
   try {
-    final f = File(p.join(Directory.systemTemp.path, 'arion_cover_${t.id.hashCode & 0x7fffffff}.img'));
+    // Named after the picture itself, so an edited cover gets a new file
+    // and two songs never share one by accident.
+    final f = File(p.join(Directory.systemTemp.path, 'arion_cover_${sha256.convert(bytes)}.img'));
     if (!f.existsSync()) f.writeAsBytesSync(bytes);
     return f.uri;
   } catch (_) {

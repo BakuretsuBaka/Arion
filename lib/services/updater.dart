@@ -10,10 +10,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../sources/source.dart' show userAgent;
+import 'checksums.dart';
 
 class AppRelease {
-  AppRelease(this.version, this.notes, this.pageUrl, this.assetName, this.assetUrl);
+  AppRelease(this.version, this.notes, this.pageUrl, this.assetName, this.assetUrl, {this.assetSha256, this.assetSize});
   final String version;
+
+  /// From GitHub's release API: the installer is only run if it matches.
+  final String? assetSha256;
+  final int? assetSize;
   final String notes;
   final String pageUrl;
   final String? assetName;
@@ -81,6 +86,8 @@ class UpdateService extends ChangeNotifier {
         json['html_url'] as String? ?? 'https://github.com/$repo/releases',
         asset?['name'] as String?,
         asset?['browser_download_url'] as String?,
+        assetSha256: sha256FromGitHubDigest(asset?['digest']),
+        assetSize: asset?['size'] is int ? asset!['size'] as int : null,
       );
       state = isNewer(tag, currentVersion) ? UpdateState.available : UpdateState.upToDate;
     } catch (e) {
@@ -95,7 +102,9 @@ class UpdateService extends ChangeNotifier {
     if (offline) return;
     final rel = latest;
     if (rel == null) return;
-    if (rel.assetUrl == null) {
+    // Without a checksum to check against, send the user to the release
+    // page instead of running an unverified installer.
+    if (rel.assetUrl == null || rel.assetSha256 == null) {
       await launchUrl(Uri.parse(rel.pageUrl), mode: LaunchMode.externalApplication);
       return;
     }
@@ -127,6 +136,7 @@ class UpdateService extends ChangeNotifier {
         await sink.close();
       }
       client.close();
+      await verifyDownload(file, expectedBytes: rel.assetSize, expectedSha256: rel.assetSha256!);
       state = UpdateState.installing;
       notifyListeners();
       await _apply(file);
@@ -187,13 +197,39 @@ open ${_q(app)}
         await launchUrl(Uri.parse(latest!.pageUrl), mode: LaunchMode.externalApplication);
         return;
       }
-      await _runDetachedScript('''
+      // Unpack next to the install, check it, then swap whole folders so a
+      // failure never leaves a mix of old and new files. The old folder is
+      // put back, and Arion restarted, if anything goes wrong.
+      final parent = p.dirname(dir);
+      final swap = _writable(parent);
+      await _runDetachedScript(swap
+          ? '''
 while kill -0 $pid 2>/dev/null; do sleep 0.5; done
-TMP=\$(mktemp -d)
-tar -xzf ${_q(file.path)} -C "\$TMP" || exit 1
+relaunch() { nohup ${_q(exe)} >/dev/null 2>&1 & }
+STAGE=\$(mktemp -d ${_q(p.join(parent, '.arion-update.XXXXXX'))}) || { relaunch; exit 1; }
+fail() { rm -rf "\$STAGE"; relaunch; exit 1; }
+tar -xzf ${_q(file.path)} -C "\$STAGE" || fail
+test -x "\$STAGE/Arion/${p.basename(exe)}" || fail
+mv ${_q(dir)} "\$STAGE/previous" || fail
+if ! mv "\$STAGE/Arion" ${_q(dir)}; then
+  # If even the old folder can't go back, keep it in the staging folder.
+  mv "\$STAGE/previous" ${_q(dir)} || exit 1
+  fail
+fi
+rm -rf "\$STAGE"
+relaunch
+'''
+          // The folder above the install isn't writable: copy over it, as
+          // before, but only after the archive unpacked and checked out.
+          : '''
+while kill -0 $pid 2>/dev/null; do sleep 0.5; done
+relaunch() { nohup ${_q(exe)} >/dev/null 2>&1 & }
+TMP=\$(mktemp -d) || { relaunch; exit 1; }
+trap 'rm -rf "\$TMP"' EXIT
+tar -xzf ${_q(file.path)} -C "\$TMP" || { relaunch; exit 1; }
+test -x "\$TMP/Arion/${p.basename(exe)}" || { relaunch; exit 1; }
 cp -rf "\$TMP"/Arion/. ${_q(dir)}/
-rm -rf "\$TMP"
-nohup ${_q(exe)} >/dev/null 2>&1 &
+relaunch
 ''');
       exit(0);
     }

@@ -70,9 +70,13 @@ class Track {
 
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
-  late final String albumKey = '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first)}';
+  late final String albumKey = '${_norm(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${_norm(artist.split(_artistSeparator).first)}';
 
-  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s*[\(\[].*?[\)\]]'), '').replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+  static String _norm(String s) => s.toLowerCase().replaceAll(_brackets, '').replaceAll(_nonWord, ' ').trim();
+  // Built once: albumKey is computed for every track when grouping.
+  static final _artistSeparator = RegExp(r',|&| feat\.? | ft\.? ');
+  static final _brackets = RegExp(r'\s*[\(\[].*?[\)\]]');
+  static final _nonWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
   Track withArt(String url) => Track(
       id: id, title: title, origin: origin, artist: artist, album: album, artUrl: url, artBytes: artBytes, artPath: artPath,
@@ -171,12 +175,12 @@ String songCount(int n) => songCountText(n);
 
 /// Removes download-site watermarks that some MP3 sites put in tags, e.g.
 /// "Zillakami [mp3xa.cc]", "Song (www.site.net)", "Album - musicsite.com".
+const _domain = r'(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|cc|ru|me|info|biz|to|io|co|tv|fm|su|ws|in|pk|xyz|site|online|club|top|pro|us|uk|de|eu)';
+final _bracketedSite = RegExp(r'\s*[\(\[\{]\s*' + _domain + r'\s*[\)\]\}]', caseSensitive: false);
+final _trailingSite = RegExp(r'\s*[-–|@]\s*' + _domain + r'\s*$', caseSensitive: false);
+final _leadingSite = RegExp(r'^\s*' + _domain + r'\s*[-–|]\s*', caseSensitive: false);
+
 String cleanTag(String s) {
-  const domain = r'(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|cc|ru|me|info|biz|to|io|co|tv|fm|su|ws|in|pk|xyz|site|online|club|top|pro|us|uk|de|eu)';
-  final out = s
-      .replaceAll(RegExp(r'\s*[\(\[\{]\s*' + domain + r'\s*[\)\]\}]', caseSensitive: false), '')
-      .replaceAll(RegExp(r'\s*[-–|@]\s*' + domain + r'\s*$', caseSensitive: false), '')
-      .replaceAll(RegExp(r'^\s*' + domain + r'\s*[-–|]\s*', caseSensitive: false), '')
-      .trim();
+  final out = s.replaceAll(_bracketedSite, '').replaceAll(_trailingSite, '').replaceAll(_leadingSite, '').trim();
   return out.isEmpty ? s.trim() : out;
 }

@@ -32,7 +32,7 @@ class _DiscoverTabState extends State<DiscoverTab> with AutomaticKeepAliveClient
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started || !TickerMode.of(context)) return;
+    if (_started || !TickerMode.valuesOf(context).enabled) return;
     _started = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();

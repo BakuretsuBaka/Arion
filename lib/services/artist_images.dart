@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -107,7 +109,7 @@ class ArtistImageService extends ChangeNotifier {
       if (url != null) {
         final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 20));
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-          file = '${key.hashCode.toUnsigned(32).toRadixString(16)}_${key.length}.jpg';
+          file = '${sha256.convert(utf8.encode(key))}.jpg';
           await File(p.join(_dir!.path, file)).writeAsBytes(res.bodyBytes);
         }
       }

@@ -65,7 +65,6 @@ class Lyrics {
     return out;
   }
 
-  Map<String, dynamic> toJson(String? lrc) => {'lrc': lrc, 'plain': plain, 'instrumental': instrumental};
 }
 
 /// Lyrics from LRCLIB (lrclib.net): free, no account, synced lyrics for a
@@ -134,7 +133,10 @@ class LyricsService extends ChangeNotifier {
       if (await saved.exists()) {
         final contents = await saved.readAsString();
         final j = jsonDecode(contents) as Map<String, dynamic>;
-        if (saved.path != file.path) await file.writeAsString(contents);
+        if (saved.path != file.path) {
+          await file.writeAsString(contents);
+          await saved.delete();
+        }
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
         if (!none) return _memory[t.id] = _fromJson(j);

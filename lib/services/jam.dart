@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
+import 'wrong_code_guard.dart';
 
 /// A Jam like Spotify's: one device plays, everyone nearby (same Wi-Fi or the
 /// host's hotspot) joins it with a code, searches and adds songs to the shared
@@ -175,7 +176,11 @@ class JamService extends ChangeNotifier {
 
   // ---- host ----
   static const maxGuests = 12;
+
+  /// Connections that haven't said hello yet; more are refused.
+  static const maxWaiting = 4;
   HttpServer? _server;
+  WrongCodeGuard _guard = WrongCodeGuard();
   int _token = 0;
   int _port = 0;
   List<LocalAddress> addresses = const [];
@@ -196,7 +201,6 @@ class JamService extends ChangeNotifier {
 
   // ---- guest ----
   WebSocket? _ws;
-  int _myId = 0;
   int _req = 0;
   final Map<int, Completer<List<JamTrack>>> _pending = {};
   JamTrack? nowPlaying;
@@ -219,6 +223,7 @@ class JamService extends ChangeNotifier {
     }
     try {
       _token = Random.secure().nextInt(65536);
+      _guard = WrongCodeGuard();
       _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     } catch (e) {
       return tr('Could not start the Jam: {0}', ['$e']);
@@ -240,11 +245,13 @@ class JamService extends ChangeNotifier {
 
   Future<void> _onRequest(HttpRequest req) async {
     try {
+      final joined = _peers.values.where((p) => p.joined).length;
+      final full = joined >= maxGuests || _peers.length - joined >= maxWaiting;
       if (req.uri.path != '/jam' ||
           !WebSocketTransformer.isUpgradeRequest(req) ||
-          req.uri.queryParameters['k'] != '$_token' ||
-          _peers.length >= maxGuests) {
-        req.response.statusCode = _peers.length >= maxGuests ? HttpStatus.serviceUnavailable : HttpStatus.forbidden;
+          !_guard.admit(correct: req.uri.queryParameters['k'] == '$_token') ||
+          full) {
+        req.response.statusCode = full ? HttpStatus.serviceUnavailable : HttpStatus.forbidden;
         await req.response.close();
         return;
       }
@@ -252,6 +259,10 @@ class JamService extends ChangeNotifier {
       socket.pingInterval = const Duration(seconds: 15);
       final peer = _Peer(_nextPeer++, socket);
       _peers[peer.id] = peer;
+      // A connection that never says hello would hold a guest's place.
+      Timer(const Duration(seconds: 5), () {
+        if (!peer.joined) _drop(peer);
+      });
       socket.listen(
         (data) => _onGuestMessage(peer, data),
         onDone: () => _drop(peer),
@@ -428,7 +439,6 @@ class JamService extends ChangeNotifier {
     }
     ws.pingInterval = const Duration(seconds: 15);
     _ws = ws;
-    _myId = 0;
     nowPlaying = null;
     playing = false;
     upNext = const [];
@@ -471,7 +481,6 @@ class JamService extends ChangeNotifier {
     }
     switch (m['t']) {
       case 'state':
-        _myId = m['you'] is int ? m['you'] as int : 0;
         playing = m['playing'] == true;
         nowPlaying = JamTrack.fromJson(m['now']);
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
@@ -491,8 +500,6 @@ class JamService extends ChangeNotifier {
     }
     return false;
   }
-
-  int get myId => _myId;
 
   Future<List<JamTrack>> searchSongs(String q) {
     final ws = _ws;
@@ -556,11 +563,15 @@ class JamService extends ChangeNotifier {
       _closeGuest();
     }
     role = JamRole.off;
-    notifyListeners();
+    // stop() finishes after dispose() when the app is closing.
+    if (!_disposed) notifyListeners();
   }
+
+  bool _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     stop();
     super.dispose();
   }

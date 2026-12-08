@@ -21,10 +21,8 @@ class QueuePage extends StatelessWidget {
     // A reorderable run of the queue: [first] = its index in player.queue.
     Widget section(int first, int count) => SliverReorderableList(
           itemCount: count,
-          onReorder: (from, to) {
-            if (to > from) to--;
-            player.move(first + from, first + to);
-          },
+          // onReorderItem gives the final position (already adjusted).
+          onReorderItem: (from, to) => player.move(first + from, first + to),
           itemBuilder: (context, i) {
             final t = player.trackAt(first + i);
             return ReorderableDelayedDragStartListener(

@@ -95,7 +95,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   Widget build(BuildContext context) {
     super.build(context);
     final selectedCountry = context.select((SettingsService s) => s.radioCountry);
-    if (TickerMode.of(context)) {
+    if (TickerMode.valuesOf(context).enabled) {
       if (!_requestedCountries) {
         _requestedCountries = true;
         _loadCountries().ignore();

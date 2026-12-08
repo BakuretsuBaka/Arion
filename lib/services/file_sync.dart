@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../l10n/tr.dart';
 import 'jam.dart' show LocalAddress, decodeJamCode, encodeJamCode, localAddresses;
 import 'library.dart' show audioExtensions;
+import 'wrong_code_guard.dart';
 
 /// Copies music between your own devices over Wi-Fi (or one device's
 /// hotspot), like Spotify's local files sync. One device shares its music
@@ -86,6 +87,7 @@ class FileSyncServer {
   List<_HostFile> _files = const [];
   int token = 0;
   int port = 0;
+  WrongCodeGuard _guard = WrongCodeGuard();
   int requests = 0;
 
   int get fileCount => _files.length;
@@ -95,6 +97,7 @@ class FileSyncServer {
     final roots = folders;
     _files = await Isolate.run(() => _listFolders(roots));
     token = Random.secure().nextInt(65536);
+    _guard = WrongCodeGuard();
     _server = await HttpServer.bind(bindAddress ?? InternetAddress.anyIPv4, 0);
     port = _server!.port;
     _server!.listen(_handle, onError: (_) {});
@@ -109,7 +112,7 @@ class FileSyncServer {
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
     try {
-      if (req.method != 'GET' || req.uri.queryParameters['k'] != '$token') {
+      if (req.method != 'GET' || !_guard.admit(correct: req.uri.queryParameters['k'] == '$token')) {
         res.statusCode = HttpStatus.forbidden;
         return;
       }
@@ -415,7 +418,6 @@ class FileSyncService extends ChangeNotifier {
   bool get sharing => _server != null;
   int get fileCount => _server?.fileCount ?? 0;
   int get totalBytes => _server?.totalBytes ?? 0;
-  int get filesSent => _server?.requests ?? 0;
 
   String? get code => _server == null || address == null ? null : encodeJamCode(address!.ip, _server!.port, _server!.token);
 
@@ -449,11 +451,15 @@ class FileSyncService extends ChangeNotifier {
     final s = _server;
     _server = null;
     await s?.stop();
-    notifyListeners();
+    // stop() finishes after dispose() when the app is closing.
+    if (!_disposed) notifyListeners();
   }
+
+  bool _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     stop();
     super.dispose();
   }

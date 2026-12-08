@@ -380,4 +380,6 @@ const Map<String, String> de = {
   '{0} stations': '{0} Sender',
   '“{0}” by {1} is already in Liked Songs': '„{0}“ von {1} ist bereits in den Lieblingssongs',
   '“{0}” plays next': '„{0}“ wird als Nächstes gespielt',
+  'Automatically embed missing album covers': 'Fehlende Albumcover automatisch einbetten',
+  'Adds covers to downloads and to your own music files when Arion is idle. Looks up artist and title in Apple’s iTunes catalog.': 'Fügt Downloads und deinen eigenen Musikdateien Cover hinzu, wenn Arion nichts zu tun hat. Interpret und Titel werden im iTunes-Katalog von Apple nachgeschlagen.',
 };

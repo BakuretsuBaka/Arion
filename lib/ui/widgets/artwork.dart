@@ -48,7 +48,7 @@ class Artwork extends StatelessWidget {
         bytes == null &&
         t?.artPath == null &&
         t?.origin == TrackOrigin.musify &&
-        TickerMode.of(context) &&
+        TickerMode.valuesOf(context).enabled &&
         !context.select(
           (SettingsService? settings) => settings?.offlineMode ?? false,
         )) {
@@ -95,7 +95,7 @@ class Artwork extends StatelessWidget {
         file == null &&
         bytes == null &&
         local == null &&
-        TickerMode.of(context);
+        TickerMode.valuesOf(context).enabled;
     final (embedded, cached) = !isArchive && url == null
         ? (null, null)
         : context.select<ArtworkCache?, (String?, String?)>((cache) {
@@ -219,7 +219,7 @@ class ArtistArtwork extends StatelessWidget {
     final offline = context.select(
       (SettingsService? settings) => settings?.offlineMode ?? false,
     );
-    if (photo == null && !offline && TickerMode.of(context)) {
+    if (photo == null && !offline && TickerMode.valuesOf(context).enabled) {
       context.read<ArtistImageService>().pathFor(name);
     }
     return ClipOval(

@@ -176,11 +176,6 @@ class UserLibrary extends ChangeNotifier {
     _saveHistory();
   }
 
-  void clearRecentStations() {
-    recentStations.clear();
-    _saveHistory();
-  }
-
   void clearRecent() {
     _recent.clear();
     _saveHistory();
@@ -366,6 +361,7 @@ class UserLibrary extends ChangeNotifier {
   Map<String, Track>? _trackSnapshot;
 
   void _changed({bool tracksChanged = true}) {
+    _offlineTrackIdsCache = null;
     if (tracksChanged) {
       _tracksRevision++;
       _trackSnapshot = null;
@@ -571,7 +567,7 @@ class UserLibrary extends ChangeNotifier {
     return (newlyLiked.length, added);
   }
 
-  /// Adds a playlist someone shared (see share_codes.dart).
+  /// Adds a playlist someone shared (see sharing.dart).
   Playlist addSharedPlaylist(
     String name,
     List<Track> tracks, {
@@ -607,12 +603,19 @@ class UserLibrary extends ChangeNotifier {
 
   /// A download is kept while the song is liked or in an offline playlist.
   bool _wanted(String id) =>
-      _liked.containsKey(id) ||
-      _collections.any(
-        (pl) => _offline.contains(pl.id) && pl.trackIds.contains(id),
-      );
+      _liked.containsKey(id) || _offlineTrackIds.contains(id);
+
+  /// Every song in an offline playlist or album. Built once and reused
+  /// until the library changes, so checking a song costs one lookup
+  /// instead of a scan of every playlist.
+  Set<String>? _offlineTrackIdsCache;
+  Set<String> get _offlineTrackIds => _offlineTrackIdsCache ??= {
+    for (final pl in _collections)
+      if (_offline.contains(pl.id)) ...pl.trackIds,
+  };
 
   void _prune() {
+    _offlineTrackIdsCache = null;
     for (final id in _downloads.keys.toList()) {
       if (!_wanted(id)) {
         _deleteDownload(id);
@@ -622,9 +625,7 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- downloaded Liked Songs ----
-  bool _inOfflineCollection(String id) => _collections.any(
-    (pl) => _offline.contains(pl.id) && pl.trackIds.contains(id),
-  );
+  bool _inOfflineCollection(String id) => _offlineTrackIds.contains(id);
 
   /// Liked songs downloaded only because they're liked (not also kept by an
   /// offline playlist or album).
@@ -674,6 +675,7 @@ class UserLibrary extends ChangeNotifier {
   bool isOffline(Playlist pl) => _offline.contains(pl.id);
 
   void setOffline(Playlist pl, bool offline) {
+    _offlineTrackIdsCache = null;
     if (offline) {
       _offline.add(pl.id);
       _changed();
@@ -853,14 +855,6 @@ class UserLibrary extends ChangeNotifier {
     }
   }
 
-  Iterable<Track> get downloadedTracks sync* {
-    for (final id in _downloads.keys) {
-      if (_tracks[id] case final track? when downloadedPath(track) != null) {
-        yield track;
-      }
-    }
-  }
-
   void updateTrack(Track track) {
     if (!_tracks.containsKey(track.id)) return;
     _editedTags.add(track.id);
@@ -929,11 +923,6 @@ class UserLibrary extends ChangeNotifier {
     }
     _changed();
     return pl;
-  }
-
-  void renamePlaylist(Playlist pl, String name) {
-    pl.name = name.trim();
-    _changed(tracksChanged: false);
   }
 
   void setPlaylistDetails(

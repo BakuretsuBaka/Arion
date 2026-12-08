@@ -26,7 +26,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 **Your library**
 - **Liked Songs and playlists.** Give a playlist your own cover, name and description.
 - **Save albums and playlists** with ♡. Saving keeps them in your library without downloading them.
-- **Download for offline** with the download button on any album, playlist or Liked Songs. By default, liking a song also downloads it.
+- **Download for offline** with the download button on any album, playlist or Liked Songs. Turn on “Download Liked Songs” to also download every song you like.
 - **Recently played** shows the albums and playlists you played from.
 - **Backup.** Export your Liked Songs, playlists and settings to one file, and import it on another device.
 
