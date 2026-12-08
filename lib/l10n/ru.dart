@@ -399,4 +399,6 @@ const Map<String, String> ru = {
   '“{0}” by {1} is already in Liked Songs': '«{0}» — {1} уже в «Любимых песнях»',
   '“{0}” plays next': '«{0}» сыграет следующей',
   '♪ Instrumental': '♪ Инструментал',
+  'Automatically embed missing album covers': 'Автоматически добавлять недостающие обложки',
+  'Adds covers to downloads and to your own music files when Arion is idle. Looks up artist and title in Apple’s iTunes catalog.': 'Добавляет обложки к загрузкам и к вашим собственным музыкальным файлам, когда Arion простаивает. Исполнитель и название ищутся в каталоге iTunes от Apple.',
 };

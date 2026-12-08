@@ -46,7 +46,7 @@ class _ForYouTabState extends State<ForYouTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (!TickerMode.of(context) && _visiblePage != null) return _visiblePage!;
+    if (!TickerMode.valuesOf(context).enabled && _visiblePage != null) return _visiblePage!;
     return _visiblePage = _buildPage(context);
   }
 

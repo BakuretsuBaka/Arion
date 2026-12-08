@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,33 @@ class SharedPlaylist {
   final List<Track> tracks;
 }
 
+/// Unzips a playlist code, giving up past [limit] bytes: a link is short,
+/// but a hand-made one could unzip to gigabytes and freeze the app.
+List<int> _inflate(List<int> packed, {int limit = 2 << 20}) {
+  final out = _CappedSink(limit);
+  final input = gzip.decoder.startChunkedConversion(out);
+  for (var i = 0; i < packed.length; i += 4096) {
+    input.add(packed.sublist(i, i + 4096 > packed.length ? packed.length : i + 4096));
+  }
+  input.close();
+  return out.bytes.takeBytes();
+}
+
+class _CappedSink implements Sink<List<int>> {
+  _CappedSink(this.limit);
+  final int limit;
+  final bytes = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> chunk) {
+    bytes.add(chunk);
+    if (bytes.length > limit) throw const FormatException('Playlist code is too large');
+  }
+
+  @override
+  void close() {}
+}
+
 class PlaylistCode {
   static const prefix = 'https://bakuretsubaka.github.io/Arion/p/#';
 
@@ -76,7 +104,7 @@ class PlaylistCode {
     try {
       var b64 = m.group(1)!;
       b64 = b64.padRight((b64.length + 3) ~/ 4 * 4, '=');
-      final j = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(b64)))) as Map<String, dynamic>;
+      final j = jsonDecode(utf8.decode(_inflate(base64Url.decode(b64)))) as Map<String, dynamic>;
       // Anyone can write a link: keep only songs that pass the checks.
       final tracks = [for (final t in (j['t'] as List? ?? const [])) ?trackFromExternalJson(t)];
       final by = (j['b'] as String?)?.trim();

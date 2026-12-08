@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hls.dart';
+import 'checksums.dart';
 import '../core/request_cancellation.dart';
 
 /// Runs yt-dlp (https://github.com/yt-dlp/yt-dlp), used for YouTube Music and
@@ -222,11 +223,25 @@ class YtDlp extends ChangeNotifier {
     try {
       final url =
           'https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$_asset';
+      // yt-dlp publishes the SHA-256 of every file it releases; Arion runs
+      // this program, so it is only installed if it matches.
+      final sums = await client
+          .get(Uri.parse('https://github.com/yt-dlp/yt-dlp/releases/download/$tag/SHA2-256SUMS'))
+          .timeout(const Duration(seconds: 20));
+      final expected = sums.statusCode == 200 ? sha256From(sums.body, _asset) : null;
+      if (expected == null) {
+        throw YtDlpException('could not get the checksum for $_asset');
+      }
       final res = await client.send(http.Request('GET', Uri.parse(url)));
       if (res.statusCode != 200) {
         throw YtDlpException('download returned HTTP ${res.statusCode}');
       }
       await res.stream.pipe(zip.openWrite());
+      try {
+        await verifyDownload(zip, expectedBytes: res.contentLength, expectedSha256: expected);
+      } on ChecksumException catch (e) {
+        throw YtDlpException('$e');
+      }
       if (tmp.existsSync()) await tmp.delete(recursive: true);
       await extractFileToDisk(zip.path, tmp.path);
       final exe = File(p.join(tmp.path, _exe));

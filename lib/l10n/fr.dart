@@ -380,4 +380,6 @@ const Map<String, String> fr = {
   '{0} songs · {1} new': '{0} titres · {1} nouveaux',
   '“{0}” by {1} is already in Liked Songs': '« {0} » de {1} est déjà dans les titres likés',
   '“{0}” plays next': '« {0} » sera lu ensuite',
+  'Automatically embed missing album covers': 'Intégrer automatiquement les pochettes manquantes',
+  'Adds covers to downloads and to your own music files when Arion is idle. Looks up artist and title in Apple’s iTunes catalog.': 'Ajoute des pochettes aux téléchargements et à vos propres fichiers musicaux quand Arion est inactif. L’artiste et le titre sont recherchés dans le catalogue iTunes d’Apple.',
 };

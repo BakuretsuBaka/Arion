@@ -201,8 +201,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
           else if (_view.canReorder)
             SliverReorderableList(
               itemCount: entries.length,
-              onReorder: (from, to) {
-                if (from == to || from + 1 == to) return;
+              onReorderItem: (from, newIndex) {
+                if (from == newIndex) return;
+                // The index among the rows before the dragged one is removed.
+                final to = newIndex > from ? newIndex + 1 : newIndex;
                 final target = to == entries.length
                     ? entries.last.$1 + 1
                     : entries[to].$1;

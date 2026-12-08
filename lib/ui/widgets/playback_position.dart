@@ -27,7 +27,7 @@ class _PlaybackPositionState<T> extends State<PlaybackPosition<T>> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final visible = TickerMode.of(context);
+    final visible = TickerMode.valuesOf(context).enabled;
     if (visible != _listening) {
       _listening = visible;
       if (visible) {

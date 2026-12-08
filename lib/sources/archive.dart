@@ -37,9 +37,15 @@ class ArchiveSource extends OnlineSource {
     return f;
   }
 
+  /// Search text is matched as words: characters with a meaning in
+  /// archive.org's query language (brackets, quotes, AND/OR signs) are
+  /// escaped so a title like "(I Can't Get No) Satisfaction" still works.
+  static String _escape(String query) =>
+      query.replaceAllMapped(RegExp(r'[+\-&|!(){}\[\]^"~*?:\\/]'), (m) => '\\${m[0]}');
+
   Future<List<OnlineResult>> _fetch(String query) async {
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
-      'q': '($query) AND mediatype:(audio)',
+      'q': '(${_escape(query)}) AND mediatype:(audio)',
       'fl[]': ['identifier', 'title', 'creator', 'year'],
       'rows': '50',
       'output': 'json',

@@ -40,6 +40,7 @@ Track? bestMatch(String onAir, List<Track> candidates) {
 }
 
 const _versionWords = ['remix', 'live', 'cover', 'karaoke', 'instrumental', 'acoustic', 'sped up', 'slowed', 'nightcore', 'mix'];
+final _versionPatterns = [for (final w in _versionWords) RegExp('\\b$w\\b')];
 
 /// 0 (unrelated) … 1 (same title and artist).
 double matchScore(String onAir, Track t) {
@@ -62,8 +63,8 @@ double matchScore(String onAir, Track t) {
   // A cover / remix / live version when the station didn't say so.
   final asked = onAir.toLowerCase();
   final full = '${t.title} ${t.album}'.toLowerCase();
-  for (final w in _versionWords) {
-    if (RegExp('\\b$w\\b').hasMatch(full) && !RegExp('\\b$w\\b').hasMatch(asked)) {
+  for (final w in _versionPatterns) {
+    if (w.hasMatch(full) && !w.hasMatch(asked)) {
       score -= 0.3;
       break;
     }

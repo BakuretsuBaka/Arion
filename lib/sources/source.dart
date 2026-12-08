@@ -81,6 +81,11 @@ class OnlineHttpClient extends http.BaseClient {
   final _client = http.Client();
   bool offline = false;
 
+  /// How long a request may take to start answering (status and headers)
+  /// before it is given up. Reading the body is not limited here: song
+  /// downloads can rightly take minutes.
+  static const headerTimeout = Duration(seconds: 30);
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (offline) throw const SocketException('Offline mode');
@@ -88,23 +93,39 @@ class OnlineHttpClient extends http.BaseClient {
     if (cancellation?.isCancelled ?? false) {
       throw http.RequestAbortedException(request.url);
     }
-    if (cancellation != null &&
-        request is http.Request &&
-        request is! http.AbortableRequest) {
-      final abortable =
-          http.AbortableRequest(
-              request.method,
-              request.url,
-              abortTrigger: cancellation.signal,
-            )
-            ..headers.addAll(request.headers)
-            ..bodyBytes = request.bodyBytes
-            ..followRedirects = request.followRedirects
-            ..maxRedirects = request.maxRedirects
-            ..persistentConnection = request.persistentConnection;
-      return _client.send(abortable);
+    // Requests that already carry their own abort (bufferedRequest,
+    // downloads) manage their own time limits.
+    if (request is! http.Request || request is http.AbortableRequest) {
+      return _client.send(request);
     }
-    return _client.send(request);
+    // Otherwise give up on a server that never answers, so a stalled
+    // connection can't hold a download slot or a search forever.
+    final timedOut = Completer<void>();
+    final abortable =
+        http.AbortableRequest(
+            request.method,
+            request.url,
+            abortTrigger: Future.any([
+              timedOut.future,
+              ?cancellation?.signal,
+            ]),
+          )
+          ..headers.addAll(request.headers)
+          ..bodyBytes = request.bodyBytes
+          ..followRedirects = request.followRedirects
+          ..maxRedirects = request.maxRedirects
+          ..persistentConnection = request.persistentConnection;
+    final timer = Timer(headerTimeout, timedOut.complete);
+    try {
+      return await _client.send(abortable);
+    } on http.RequestAbortedException {
+      if (timedOut.isCompleted) {
+        throw TimeoutException('${request.url.host} took too long to respond', headerTimeout);
+      }
+      rethrow;
+    } finally {
+      timer.cancel();
+    }
   }
 
   /// Bounds both the connection and response body. Aborting releases the

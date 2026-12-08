@@ -6,7 +6,9 @@ import '../core/des.dart';
 import '../core/track.dart';
 import 'source.dart';
 
-/// JioSaavn search through the API behind saavn.odskyler.com (Rhythmax).
+/// JioSaavn search through a Rhythmax API proxy ([defaultHost]); every
+/// search goes through that third-party server. Settings can point it at
+/// your own copy.
 class SaavnSource extends OnlineSource {
   SaavnSource({this.quality = 320, String? host}) : host = host ?? defaultHost;
 
@@ -27,7 +29,7 @@ class SaavnSource extends OnlineSource {
   @override
   String get name => 'Saavn';
   @override
-  String get description => 'JioSaavn via saavn.odskyler.com';
+  String get description => 'JioSaavn via $host';
   @override
   IconData get icon => Icons.graphic_eq_rounded;
 

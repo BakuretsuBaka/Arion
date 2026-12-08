@@ -31,8 +31,6 @@ class Album {
       .whereType<String>()
       .firstOrNull;
 
-  /// An online track carrying a source album id, used to fetch the full album.
-  Track? get onlineRef => tracks.where((t) => t.albumId != null).firstOrNull;
 }
 
 class Artist {

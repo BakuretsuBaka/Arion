@@ -92,10 +92,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   /// "tcp: ffurl_read returned …", "Connection reset", timeouts: the network
   /// stuttered. The player usually recovers by itself.
-  static bool _isNetworkHiccup(String e) => RegExp(
+  static bool _isNetworkHiccup(String e) => _networkHiccup.hasMatch(e);
+  static final _networkHiccup = RegExp(
     r'ffurl_read|tcp:|tls:|connection reset|timed out|timeout|reconnect|end of file|broken pipe',
     caseSensitive: false,
-  ).hasMatch(e);
+  );
+  static final _audioFilterFailure = RegExp(
+    r'audio filter.*fail|fail.*audio filter',
+    caseSensitive: false,
+  );
 
   static final _openingFailure = RegExp(
     r'failed to open|error opening|unable to open|http error|audio filter.*fail|failed to recognize|server returned',
@@ -242,7 +247,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   @override
   Track? get current =>
       index >= 0 && index < _order.length ? _order[index] : null;
-  bool get hasNext => _nextPlayable() != null;
 
   int? _nextPlayable() {
     if (index < 0) return null;
@@ -392,6 +396,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _resumeAt = null;
       _openingMedia = false;
       _loading = false;
+      _failuresInARow = 0;
       buffering = _player.state.buffering;
       final ctx = playingContext;
       if (t.isRadio) {
@@ -530,6 +535,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     );
   }
 
+  int _failuresInARow = 0;
+
   Future<void> _failPlayback(Track track) async {
     final failedGeneration = ++_generation;
     _openingMedia = false;
@@ -547,9 +554,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     } catch (_) {
       // The failed track can still be reopened from its saved position.
     }
+    // With repeat-all the last song wraps to the first, but if every song in
+    // the queue fails (e.g. the network is down) stop instead of looping.
+    _failuresInARow++;
+    final wraps = repeat == LoopMode.all &&
+        _order.length > 1 &&
+        _failuresInARow < _order.length;
     if (autoSkip &&
         failedGeneration == _generation &&
-        index < _order.length - 1) {
+        (index < _order.length - 1 || wraps)) {
       Future.delayed(const Duration(seconds: 2), () {
         if (autoSkip && failedGeneration == _generation) next();
       });
@@ -756,10 +769,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// A build of libmpv can reject a filter. Retry this track without effects
   /// instead of reporting a broken song or skipping it.
   Future<bool> _recoverAudioEffects(String error) async {
-    if (!RegExp(
-      r'audio filter.*fail|fail.*audio filter',
-      caseSensitive: false,
-    ).hasMatch(error)) {
+    if (!_audioFilterFailure.hasMatch(error)) {
       return false;
     }
     final native = _player.platform;
@@ -1056,7 +1066,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       duration = order[i].duration ?? Duration.zero;
       _needsOpen = true;
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      // A damaged session file: start with an empty queue, but say why.
+      debugPrint('Could not restore the last session: $e');
+    }
   }
 
   @override

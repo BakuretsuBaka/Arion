@@ -59,13 +59,6 @@ class PlaylistImport {
     return null;
   }
 
-  static String serviceName(String link) => switch (_parse(link)?.service) {
-        'spotify' => 'Spotify',
-        'deezer' => 'Deezer',
-        'apple' => 'Apple Music',
-        _ => '',
-      };
-
   /// The songs behind a link. Throws [ImportException] with a readable reason.
   static Future<ImportedList> fromLink(String link) async {
     final p = _parse(link);
