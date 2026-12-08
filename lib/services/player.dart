@@ -227,10 +227,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   String? _openingError;
   String? _playingFormat;
   RequestCancellation? _activeResolution;
-  (String, RequestCancellation)? _backgroundResolution;
+  /// The next song's link being looked up ahead of time: its id, a way to
+  /// stop it, and when it's done (never fails).
+  (String, RequestCancellation, Future<void>)? _backgroundResolution;
 
-  void _cancelStreamRequests() {
+  /// Stops lookups in progress, except the background one for [keep]: when
+  /// the user skips to the song being prefetched, that work is reused.
+  void _cancelStreamRequests({String? keep}) {
     _activeResolution?.cancel();
+    if (keep != null && _backgroundResolution?.$1 == keep) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
   }
@@ -334,7 +339,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _playingFile = false;
     if (!fresh) _retried = false;
     final gen = ++_generation;
-    _cancelStreamRequests();
+    _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     index = i;
     lastError = null;
     liveTitle = null;
@@ -349,6 +354,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       await _player.stop();
       if (gen != _generation) return;
       _playingFile = user.playableFile(t) != null;
+      if (_backgroundResolution case (final id, _, final done) when id == t.id && !fresh) {
+        await done; // its link is then waiting in _links
+        if (gen != _generation) return;
+      }
       final cancellation = _activeResolution = RequestCancellation();
       final (Media, String?) resolved;
       try {
@@ -439,13 +448,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _backgroundResolution = null;
     if (_offlineMode || track == null || !resolver.needsResolve(track)) return;
     final cancellation = RequestCancellation();
-    _backgroundResolution = (track.id, cancellation);
-    _media(track, cancellation: cancellation).whenComplete(() {
+    final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();
       if (identical(_backgroundResolution?.$2, cancellation)) {
         _backgroundResolution = null;
       }
-    }).ignore();
+    });
+    _backgroundResolution = (track.id, cancellation, done);
   }
 
   // Sleep timer: stops after a set time, or when the current song ends.

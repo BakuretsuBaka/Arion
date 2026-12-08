@@ -311,7 +311,11 @@ class UserLibrary extends ChangeNotifier {
       if (problems > 0) await lib._keepCopyOfOriginal();
     }
     try {
-      if (await lib._historyFile.exists()) {
+      if (!await lib._historyFile.exists()) {
+        // Older versions kept the history in library.json, which no longer
+        // carries it: move it to its own file now.
+        if (lib._recent.isNotEmpty || lib.recentStations.isNotEmpty) lib._saveHistory();
+      } else {
         final history = await readJsonMap(lib._historyFile);
         final recent = [
           for (final item in history['recent'] as List)
@@ -389,9 +393,9 @@ class UserLibrary extends ChangeNotifier {
           'downloads': Map.of(_downloads),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           'offline': _offline.toList(),
-          'recent': [for (final r in _recent) r.toJson()],
+          // Recently played lives in library-history.json only (it changes
+          // with every song; the library doesn't need rewriting for that).
           'stations': [for (final t in stations) t.toJson()],
-          'recentStations': [for (final t in recentStations) t.toJson()],
         };
         final write = _lastSave = _writer.saveLatestJson(
           _file,

@@ -24,7 +24,12 @@ export '../core/task_slots.dart' show TaskSlots;
 class DownloadJob {
   DownloadJob(this.track);
   final Track track;
-  double progress = 0;
+
+  /// 0…1; listened to by the one row showing this song, so progress ticks
+  /// don't rebuild every visible row (see [DownloadService] notifications).
+  final progressListenable = ValueNotifier<double>(0);
+  double get progress => progressListenable.value;
+  set progress(double value) => progressListenable.value = value;
 
   /// Waiting for the network or a change to Offline Mode.
   bool waiting = false;
@@ -514,6 +519,17 @@ class DownloadService extends ChangeNotifier {
     // The app can flush the library's write before dropping its recovery record.
     await onRecorded?.call();
     if (record != null && await record.exists()) await record.delete();
+    _forgetOldFinishedJobs();
+  }
+
+  /// Finished jobs are only kept so a row can show "done"; the library
+  /// knows the file. Keep the most recent few hundred, not every song ever.
+  void _forgetOldFinishedJobs({int keep = 300}) {
+    final finished = [for (final e in jobs.entries) if (e.value.done) e.key];
+    if (finished.length <= keep) return;
+    for (final id in finished.take(finished.length - keep)) {
+      jobs.remove(id);
+    }
   }
 
   Future<void> Function()? onRecorded;
@@ -579,8 +595,11 @@ class DownloadService extends ChangeNotifier {
         ? candidate
         : 'm4a';
     return downloadDirect(resolved, staging, extension, cancellation, (value) {
+      // Only the start of the transfer changes what rows show (a spinner
+      // becomes a ring); later ticks go to that one row.
+      final started = job.progress == 0 && value > 0;
       job.progress = value;
-      _notify();
+      if (started) _notify();
     });
   }
 
