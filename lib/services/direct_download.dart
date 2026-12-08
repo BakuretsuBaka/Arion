@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,7 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/request_cancellation.dart';
 import '../sources/resolver.dart';
-import '../sources/source.dart' show userAgent;
+import '../sources/source.dart' show httpClient, userAgent;
 
 class DownloadHttpException implements Exception {
   DownloadHttpException(this.status);
@@ -42,18 +43,17 @@ Future<File> downloadDirect(
       : 0;
   if (offset >= (saved?.total ?? 0)) offset = 0;
 
-  final client = http.Client();
-  var running = true;
-  cancellation.signal.then((_) {
-    if (running) client.close();
-  });
+  // The shared client (offline mode, one connection pool); pausing or
+  // finishing aborts this transfer's connection only.
+  final finished = Completer<void>();
+  final abort = Future.any([cancellation.signal, finished.future]);
   try {
     if (cancellation.isCancelled) {
       throw const SocketException('Download paused');
     }
-    Future<http.StreamedResponse> request(int from) => client
+    Future<http.StreamedResponse> request(int from) => httpClient
         .send(
-          http.Request('GET', uri)
+          http.AbortableRequest('GET', uri, abortTrigger: abort)
             ..headers.addAll(stream.headers ?? const {})
             ..headers['User-Agent'] = userAgent
             ..headers['Accept-Encoding'] = 'identity'
@@ -143,8 +143,7 @@ Future<File> downloadDirect(
     }
     return await part.rename(complete.path);
   } finally {
-    running = false;
-    client.close();
+    if (!finished.isCompleted) finished.complete();
   }
 }
 

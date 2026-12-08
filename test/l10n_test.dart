@@ -31,6 +31,18 @@ void main() {
     expect(Lang.code, 'en');
   });
 
+  test('a value containing {1} is not filled in again', () {
+    Lang.set('en', 'en');
+    expect(tr('Saved “{0}” by {1}', ['My {1} mix', 'B']), 'Saved “My {1} mix” by B');
+  });
+
+  test('playlist counts', () {
+    Lang.set('ru', 'en');
+    expect([for (final n in [1, 3, 5]) playlistCountText(n)], ['1 плейлист', '3 плейлиста', '5 плейлистов']);
+    Lang.set('en', 'en');
+    expect(playlistCountText(1), '1 playlist');
+  });
+
   test('plurals follow each language', () {
     Lang.set('ru', 'en');
     expect([for (final n in [1, 2, 5, 11, 21, 22, 25]) songCountText(n)],
@@ -49,7 +61,7 @@ void main() {
 
   test('no translation is left over for text the app no longer shows', () {
     // Keys can also reach tr() through a variable, so any string in lib/ counts.
-    final used = _literals();
+    final used = {..._literals(), ..._trKeys()}; // tr() texts can span joined literals
     for (final (name, table) in [('de', de), ('es', es), ('fr', fr), ('ru', ru)]) {
       expect(table.keys.where((k) => !used.contains(k)).toList()..sort(), isEmpty, reason: '$name has unused keys');
     }
@@ -66,7 +78,7 @@ Set<String> _trKeys() {
     for (final m in call.allMatches(f.readAsStringSync())) {
       final parts = literal.allMatches(m[1]!).map((l) => (l[1] ?? l[2])!);
       if (parts.any((p) => p.contains(r'$'))) continue; // built at runtime
-      keys.add(parts.join().replaceAllMapped(RegExp(r"\\(.)"), (e) => e[1]!));
+      keys.add(parts.join().replaceAllMapped(RegExp(r"\\(.)"), (e) => _unescape(e[1]!)));
     }
   }
   return keys;
@@ -106,7 +118,7 @@ int _scan(String src, int i, Set<String> out, String? closeBrace) {
       final text = StringBuffer();
       while (i < src.length && !src.startsWith(q, i)) {
         if (!raw && src[i] == '\\' && i + 1 < src.length) {
-          text.write(src[i + 1]);
+          text.write(_unescape(src[i + 1]));
           i += 2;
         } else if (!raw && src.startsWith(r'${', i)) {
           text.write('\u0000');
@@ -130,5 +142,13 @@ int _scan(String src, int i, Set<String> out, String? closeBrace) {
   return i;
 }
 
-Iterable<File> _sources() => Directory('lib').listSync(recursive: true).whereType<File>().where(
-    (f) => f.path.endsWith('.dart') && !f.path.contains('${Platform.pathSeparator}l10n${Platform.pathSeparator}'));
+/// lib/ without the translation tables themselves (tr.dart stays: it holds
+/// texts such as "System default" that reach tr() through a variable).
+Iterable<File> _sources() => Directory('lib').listSync(recursive: true).whereType<File>().where((f) =>
+    f.path.endsWith('.dart') && !RegExp(r'[/\\]l10n[/\\](de|es|fr|ru)\.dart$').hasMatch(f.path));
+
+String _unescape(String c) => switch (c) {
+      'n' => '\n',
+      't' => '\t',
+      _ => c,
+    };

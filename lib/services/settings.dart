@@ -19,11 +19,19 @@ class SettingsService extends ChangeNotifier {
     Color(0xFFFF3E8A), // pink
   ];
 
+  /// Saved by name ('light', 'dark', 'system'); older versions saved the
+  /// enum's position under 'themeMode', still read when 'theme' is missing.
   ThemeMode get themeMode {
-    final i = _prefs.getInt('themeMode') ?? ThemeMode.dark.index;
-    return i >= 0 && i < ThemeMode.values.length ? ThemeMode.values[i] : ThemeMode.dark;
+    final named = _prefs.get('theme');
+    if (named is String) return ThemeMode.values.asNameMap()[named] ?? ThemeMode.dark;
+    final i = _prefs.get('themeMode');
+    return i is int && i >= 0 && i < ThemeMode.values.length ? ThemeMode.values[i] : ThemeMode.dark;
   }
-  set themeMode(ThemeMode v) => _set(() => _prefs.setInt('themeMode', v.index));
+
+  set themeMode(ThemeMode v) => _set(() async {
+        await _prefs.setString('theme', v.name);
+        return _prefs.remove('themeMode');
+      });
 
   Color get accent => Color(_prefs.getInt('accent') ?? accents.first.toARGB32());
   set accent(Color v) => _set(() => _prefs.setInt('accent', v.toARGB32()));
@@ -197,7 +205,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
-    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'themeMode',
+    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {
@@ -212,6 +220,8 @@ class SettingsService extends ChangeNotifier {
     for (final e in m.entries) {
       final check = _checks[e.key];
       if (check == null || !_portable.contains(e.key)) continue;
+      // A backup from an older version names the theme by number.
+      if (e.key == 'themeMode' && check(e.value) != null) _prefs.remove('theme');
       switch (check(e.value)) {
         case final bool b:
           _prefs.setBool(e.key, b);
@@ -238,6 +248,7 @@ class SettingsService extends ChangeNotifier {
     'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,
     'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
     'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
+    'theme': (v) => v is String && ThemeMode.values.asNameMap().containsKey(v) ? v : null,
     'language': (v) => const ['system', 'en', 'de', 'es', 'fr', 'ru'].contains(v) ? v : null,
     'startPage': (v) => v is String && pages.contains(v) ? v : null,
     'radioCountry': (v) => v is String && RegExp(r'^[A-Za-z]{2}$').hasMatch(v) ? v.toUpperCase() : null,

@@ -80,7 +80,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
           ListTile(
             leading: PlaylistCover(playlist: pl, size: 48),
             title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(tr('Playlist • {0}', [songCount(pl.trackIds.length)])),
+            subtitle: Text(tr('Playlist • {0}', [songCountText(pl.trackIds.length)])),
           ),
           const Divider(height: 8),
           ListTile(
@@ -106,7 +106,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
               onTap: () {
                 Navigator.pop(sheet);
                 player.addAllToQueue(tracks);
-                toast(context, tr('Added {0} to the queue', [songCount(tracks.length)]));
+                toast(context, tr('Added {0} to the queue', [songCountText(tracks.length)]));
               },
             ),
           if (tracks.isNotEmpty)
@@ -365,8 +365,9 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Download Liked Songs?')),
         content: Text([
-          'Songs you like will be downloaded to this device, and unliking a song deletes its download.',
-          if (missing.isNotEmpty) '${songCount(missing.length)} you already liked will be downloaded now. This uses storage and data.',
+          tr('Songs you like will be downloaded to this device, and unliking a song deletes its download.'),
+          if (missing.isNotEmpty)
+            tr('{0} you already liked will be downloaded now. This uses storage and data.', [songCountText(missing.length)]),
         ].join('\n\n')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
@@ -379,7 +380,7 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
     for (final t in missing) {
       dl.download(t, settings.downloadFolder);
     }
-    if (context.mounted) toast(context, missing.isEmpty ? tr('Liked Songs will be downloaded') : tr('Downloading {0}', [songCount(missing.length)]));
+    if (context.mounted) toast(context, missing.isEmpty ? tr('Liked Songs will be downloaded') : tr('Downloading {0}', [songCountText(missing.length)]));
     return;
   }
   final downloaded = user.likedOnlyDownloads.length;
@@ -396,7 +397,7 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
               contentPadding: EdgeInsets.zero,
               value: delete,
               onChanged: (v) => setState(() => delete = v ?? false),
-              title: Text(tr('Also delete the {0} already downloaded', [songCount(downloaded)])),
+              title: Text(tr('Also delete the {0} already downloaded', [songCountText(downloaded)])),
               subtitle: Text(tr('They stay liked. Songs in a downloaded playlist or album are kept.')),
             ),
         ]),
@@ -411,6 +412,6 @@ Future<void> setLikedDownloads(BuildContext context, bool on) async {
   settings.downloadLiked = false;
   final removed = delete ? user.deleteLikedDownloads() : 0;
   if (context.mounted) {
-    toast(context, removed > 0 ? tr('Deleted {0} from this device', [songCount(removed)]) : tr('Liked Songs won’t be downloaded'));
+    toast(context, removed > 0 ? tr('Deleted {0} from this device', [songCountText(removed)]) : tr('Liked Songs won’t be downloaded'));
   }
 }

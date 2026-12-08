@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import 'song_match.dart';
+import '../core/names.dart';
 
 /// The songs for a "song radio" started from [seed]; the seed comes first.
 /// Never throws: when nothing can be found the result is just the seed.
@@ -28,7 +30,9 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
         if (rest.length >= 3) return [seed, ...rest];
       }
     }
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('Could not build song radio: $e');
+  }
   // The artist isn't on YouTube Music (or it's unreachable): same artist elsewhere.
   if (seed.artist != 'Unknown artist') {
     final lists = await Future.wait([
@@ -40,7 +44,7 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
                   for (final x in r)
                     if (x.kind == ResultKind.track &&
                         x.track?.isPlayable == true &&
-                        _sameArtist(x.track!.artist, seed.artist))
+                        sameArtist(x.track!.artist, seed.artist))
                       x.track!
                 ])
             .catchError((Object _) => <Track>[]),
@@ -51,11 +55,6 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
   return [seed];
 }
 
-bool _sameArtist(String a, String b) {
-  String n(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
-  final x = n(a), y = n(b);
-  return x.isNotEmpty && y.isNotEmpty && (x == y || x.contains(y) || y.contains(x));
-}
 
 List<Track> _without(List<Track> songs, Track seed) {
   final seen = <String>{seed.id};

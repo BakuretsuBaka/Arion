@@ -32,9 +32,7 @@ void main() {
       );
       user.addRecentContext(recent, [track]);
       final saved = File(p.join(directory.path, 'library-history.json'));
-      for (var i = 0; i < 50 && !await saved.exists(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
+      await user.flush(); // waits for the save itself, not a guessed time
       expect(await saved.exists(), isTrue);
       expect(
         await File(p.join(directory.path, 'library.json')).exists(),

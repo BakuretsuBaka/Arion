@@ -84,12 +84,12 @@ class TrackTile extends StatelessWidget {
             (UserLibrary user) => user.playableFileForDisplay(original) != null,
           )
         : false;
-    final (progress, waiting, failed, retryScheduled) = context
-        .select<DownloadService, (double?, bool, bool, bool)>((downloads) {
+    final (job, waiting, failed, retryScheduled) = context
+        .select<DownloadService, (DownloadJob?, bool, bool, bool)>((downloads) {
           final job = downloads.jobFor(track);
           if (job == null || job.done) return (null, false, false, false);
           return (
-            job.error == null ? job.progress : null,
+            job.error == null ? job : null,
             job.waiting,
             job.error != null,
             job.retryScheduled,
@@ -100,7 +100,7 @@ class TrackTile extends StatelessWidget {
       return (current, current && player.playing);
     });
     final unavailable = offline && !onDevice;
-    final showProgress = !offline && !waiting && progress != null;
+    final showProgress = !offline && !waiting && job != null;
     final scheme = Theme.of(context).colorScheme;
     // Right-click opens the same menu as ⋮ (desktop).
     final tile = GestureDetector(
@@ -187,9 +187,12 @@ class TrackTile extends StatelessWidget {
                 child: SizedBox(
                   width: 12,
                   height: 12,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    value: progress == 0 ? null : progress,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: job.progressListenable,
+                    builder: (context, progress, _) => CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: progress == 0 ? null : progress,
+                    ),
                   ),
                 ),
               ),

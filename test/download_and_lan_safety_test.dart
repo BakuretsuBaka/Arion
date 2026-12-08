@@ -53,4 +53,12 @@ void main() {
     final link = 'arion:playlist/${base64Url.encode(bomb).replaceAll('=', '')}';
     expect(PlaylistCode.decode(link), isNull);
   });
+
+  test('a cut-off playlist link is reported as damaged, not as "no link"', () {
+    final good = PlaylistCode.encode('Mix', const []);
+    final cut = good.substring(0, good.length - 6);
+    expect(PlaylistCode.decode(cut), isNull);
+    expect(PlaylistCode.contains(cut), isTrue);
+    expect(PlaylistCode.contains('just some text'), isFalse);
+  });
 }

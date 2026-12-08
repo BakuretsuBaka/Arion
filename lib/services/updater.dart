@@ -9,9 +9,10 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../sources/source.dart' show userAgent;
+import '../sources/source.dart' show httpClient, userAgent;
 import 'app_shutdown.dart';
 import 'checksums.dart';
+import '../core/errors.dart';
 
 class AppRelease {
   AppRelease(this.version, this.notes, this.pageUrl, this.assetName, this.assetUrl, {this.assetSha256, this.assetSize});
@@ -67,8 +68,8 @@ class UpdateService extends ChangeNotifier {
     notifyListeners();
     try {
       currentVersion = (await PackageInfo.fromPlatform()).version;
-      final res = await http.get(Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
-          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 20));
+      final res = await httpClient.bufferedRequest('GET', Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
+          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'});
       if (res.statusCode == 404) {
         state = UpdateState.upToDate;
         return;
@@ -92,7 +93,7 @@ class UpdateService extends ChangeNotifier {
       );
       state = isNewer(tag, currentVersion) ? UpdateState.available : UpdateState.upToDate;
     } catch (e) {
-      error = '$e';
+      error = friendlyError(e);
       state = UpdateState.failed;
     } finally {
       notifyListeners();
@@ -113,11 +114,10 @@ class UpdateService extends ChangeNotifier {
     progress = 0;
     error = null;
     notifyListeners();
-    final client = http.Client();
     try {
       final dir = await _workDir();
       final file = File(p.join(dir.path, rel.assetName!));
-      final res = await client.send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
+      final res = await httpClient.send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
       if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       final sink = file.openWrite();
@@ -136,14 +136,12 @@ class UpdateService extends ChangeNotifier {
       } finally {
         await sink.close();
       }
-      client.close();
       await verifyDownload(file, expectedBytes: rel.assetSize, expectedSha256: rel.assetSha256!);
       state = UpdateState.installing;
       notifyListeners();
       await _apply(file);
     } catch (e) {
-      client.close();
-      error = '$e';
+      error = friendlyError(e);
       state = UpdateState.failed;
       notifyListeners();
     }

@@ -13,6 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'hls.dart';
 import 'checksums.dart';
 import '../core/request_cancellation.dart';
+import '../core/errors.dart';
+import '../l10n/tr.dart';
+import '../sources/source.dart' show httpClient;
 
 /// Runs yt-dlp (https://github.com/yt-dlp/yt-dlp), used for YouTube Music and
 /// SoundCloud streams and downloads.
@@ -153,7 +156,7 @@ class YtDlp extends ChangeNotifier {
       }
       await prefs.setString('ytdlp.checked', DateTime.now().toIso8601String());
     } catch (e) {
-      _set(busy: false, status: 'Update failed: $e');
+      _set(busy: false, status: tr('Update failed: {0}', [friendlyError(e)]));
     }
   }
 
@@ -202,12 +205,8 @@ class YtDlp extends ChangeNotifier {
   Future<String> _binary() async => p.join((await _dir()).path, _exe);
 
   Future<String> _latestTag() async {
-    final res = await http
-        .get(
-          Uri.parse(_releaseApi),
-          headers: {'Accept': 'application/vnd.github+json'},
-        )
-        .timeout(const Duration(seconds: 20));
+    final res = await httpClient.bufferedRequest('GET', Uri.parse(_releaseApi),
+        headers: {'Accept': 'application/vnd.github+json'});
     if (res.statusCode != 200) {
       throw YtDlpException('GitHub returned HTTP ${res.statusCode}');
     }
@@ -219,20 +218,18 @@ class YtDlp extends ChangeNotifier {
     final dir = await _dir();
     final tmp = Directory('${dir.path}.new');
     final zip = File('${dir.path}.zip');
-    final client = http.Client();
     try {
       final url =
           'https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$_asset';
       // yt-dlp publishes the SHA-256 of every file it releases; Arion runs
       // this program, so it is only installed if it matches.
-      final sums = await client
-          .get(Uri.parse('https://github.com/yt-dlp/yt-dlp/releases/download/$tag/SHA2-256SUMS'))
-          .timeout(const Duration(seconds: 20));
+      final sums = await httpClient.bufferedRequest(
+          'GET', Uri.parse('https://github.com/yt-dlp/yt-dlp/releases/download/$tag/SHA2-256SUMS'));
       final expected = sums.statusCode == 200 ? sha256From(sums.body, _asset) : null;
       if (expected == null) {
         throw YtDlpException('could not get the checksum for $_asset');
       }
-      final res = await client.send(http.Request('GET', Uri.parse(url)));
+      final res = await httpClient.send(http.Request('GET', Uri.parse(url)));
       if (res.statusCode != 200) {
         throw YtDlpException('download returned HTTP ${res.statusCode}');
       }
@@ -253,7 +250,6 @@ class YtDlp extends ChangeNotifier {
       (await SharedPreferences.getInstance()).setString('ytdlp.version', tag);
       _set(busy: false, status: tag);
     } finally {
-      client.close();
       if (zip.existsSync()) await zip.delete();
       if (tmp.existsSync()) await tmp.delete(recursive: true);
     }

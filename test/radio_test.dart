@@ -113,17 +113,16 @@ void main() {
     expect(s.startPage, 'radio');
   });
 
-  test('searching for the song on air cleans it and fires every time', () {
+  test('searching for the song on air cleans it and fires every time', () async {
+    final requests = SearchRequests();
     final got = <String>[];
-    void listen() {
-      if (searchRequest.value case final q?) got.add(q);
-    }
-
-    searchRequest.addListener(listen);
-    searchFor('  Daft Punk - One More Time [radio-xyz.de] ');
-    searchFor('Daft Punk - One More Time');
-    searchFor('   ');
-    searchRequest.removeListener(listen);
+    final sub = requests.asked.listen(got.add);
+    requests.searchFor('  Daft Punk - One More Time [radio-xyz.de] ');
+    requests.searchFor('Daft Punk - One More Time');
+    requests.searchFor('   ');
+    await Future<void>.delayed(Duration.zero);
+    await sub.cancel();
+    requests.dispose();
     expect(got, ['Daft Punk - One More Time', 'Daft Punk - One More Time']);
   });
 

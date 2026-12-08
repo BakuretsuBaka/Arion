@@ -40,7 +40,9 @@ class DesktopWindow {
       await windowManager.setAlwaysOnTop(false);
       await windowManager.setMinimumSize(const Size(380, 520));
       if (_before != null) await windowManager.setBounds(_before!);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not restore the window: $e');
+    }
     WindowState.suspended = false;
   }
 
@@ -48,7 +50,9 @@ class DesktopWindow {
     try {
       await windowManager.show();
       await windowManager.focus();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not show the window: $e');
+    }
   }
 
   /// A tray icon with Show / Play-Pause / Next / Previous / Mini player / Quit.

@@ -12,6 +12,8 @@ import 'package:permission_handler/permission_handler.dart';
 import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
 import 'user_library.dart';
+import '../core/errors.dart';
+import '../l10n/tr.dart';
 
 class Album {
   Album(this.name, this.artist, this.tracks);
@@ -204,11 +206,7 @@ class LibraryService extends ChangeNotifier {
               ? e.first.title
               : e.first.album,
           e.first.artist.split(',').first.trim(),
-          List.unmodifiable(
-            e..sort(
-              (a, b) => (a.trackNumber ?? 0).compareTo(b.trackNumber ?? 0),
-            ),
-          ),
+          List.unmodifiable(e..sort(Track.compareAlbumOrder)),
         ),
     ];
     list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -338,7 +336,11 @@ class LibraryService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      await ensurePermission();
+      if (!await ensurePermission()) {
+        // Still scan: folders Arion owns stay readable. But say why the
+        // device's music may be missing instead of showing an empty list.
+        error = tr('Arion isn’t allowed to read music on this device. Allow it in Android settings → Apps → Arion → Permissions.');
+      }
       final stamps = _stamps;
       final covers = artworkDirectory?.path;
       final raw = await Isolate.run(
@@ -367,6 +369,7 @@ class LibraryService extends ChangeNotifier {
               path: r.path,
               year: r.year,
               trackNumber: r.trackNumber,
+              discNumber: r.discNumber,
               addedAt: DateTime.fromMillisecondsSinceEpoch(r.modifiedMs),
             )
           else
@@ -380,7 +383,7 @@ class LibraryService extends ChangeNotifier {
       _stamps = {for (final entry in raw.entries) entry.key: entry.value.$1};
       _invalidate(notify: false);
     } catch (e) {
-      error = '$e';
+      error = friendlyError(e);
     } finally {
       scanning = false;
       if (!_disposed) notifyListeners();
@@ -402,12 +405,13 @@ class _RawTrack {
     this.durationMs,
     this.year,
     this.trackNumber,
+    this.discNumber,
     this.modifiedMs,
   );
   final String path, title, artist, album;
   final Uint8List? art;
   final String? artPath;
-  final int? durationMs, year, trackNumber;
+  final int? durationMs, year, trackNumber, discNumber;
   final int modifiedMs;
 
   Map<String, Object?> toCache() => {
@@ -418,6 +422,7 @@ class _RawTrack {
     'durationMs': durationMs,
     'year': year,
     'trackNumber': trackNumber,
+    'discNumber': discNumber,
     'modifiedMs': modifiedMs,
   };
 
@@ -432,6 +437,7 @@ class _RawTrack {
         data['durationMs'] as int?,
         data['year'] as int?,
         data['trackNumber'] as int?,
+        data['discNumber'] as int?,
         data['modifiedMs'] as int,
       );
 }
@@ -470,7 +476,15 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
   }
   final indexFile = covers == null || onlyPath != null
       ? null
-      : File(p.join(covers, 'metadata-v1.json'));
+      // v2 added disc numbers; files are read once more to fill them in.
+      : File(p.join(covers, 'metadata-v2.json'));
+  if (indexFile != null) {
+    try {
+      File(p.join(covers!, 'metadata-v1.json')).deleteSync();
+    } on FileSystemException {
+      // Already gone.
+    }
+  }
   final cached = stamps.isEmpty
       ? _readScanCache(indexFile)
       : const <String, dynamic>{};
@@ -517,7 +531,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
         album = p.basename(p.dirname(e.path));
     Uint8List? art;
     String? artPath;
-    int? durationMs, year, trackNumber;
+    int? durationMs, year, trackNumber, discNumber;
     try {
       final m = readMetadata(e, getImage: true);
       if ((m.title ?? '').trim().isNotEmpty) title = cleanTag(m.title!);
@@ -527,6 +541,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       durationMs = m.duration?.inMilliseconds;
       year = m.year?.year;
       trackNumber = m.trackNumber;
+      discNumber = m.discNumber;
     } catch (_) {
       // Fall back to "Artist - Title" file names.
       final parts = base.split(' - ');
@@ -566,6 +581,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
         durationMs,
         year,
         trackNumber,
+        discNumber,
         stat.modified.millisecondsSinceEpoch,
       ),
     );

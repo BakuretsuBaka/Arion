@@ -17,13 +17,16 @@ import kotlin.concurrent.write
 
 /** Bridges Dart to yt-dlp (youtubedl-android) on the "arion/ytdlp" channel. */
 class MainActivity : AudioServiceActivity() {
-    private val pool = Executors.newFixedThreadPool(4)
-    private val cancellations = Executors.newSingleThreadExecutor()
-    private val searches = ConcurrentHashMap<String, AtomicBoolean>()
     private val searchProcessId = Regex("99[0-9]{18}")
     private val main = Handler(Looper.getMainLooper())
 
     companion object {
+        // One set of threads for the whole app. The audio service keeps the
+        // process alive when Android recreates the activity, so threads made
+        // per activity would pile up and never stop.
+        private val pool = Executors.newFixedThreadPool(4)
+        private val cancellations = Executors.newSingleThreadExecutor()
+        private val searches = ConcurrentHashMap<String, AtomicBoolean>()
         @Volatile private var initialized = false
         // The library removes the old yt-dlp file before installing an update.
         // Regular requests can run together, but never during replacement.

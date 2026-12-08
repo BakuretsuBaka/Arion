@@ -1,3 +1,5 @@
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -12,6 +14,7 @@ Uint8List bytes(int n, int seed) {
 }
 
 void main() {
+  digestCacheTests();
   late Directory tmp;
   late String music, other, dest;
   late FileSyncServer server;
@@ -170,5 +173,34 @@ void main() {
     expect(await status('/file/0'), 403);
     expect(await status('/etc/passwd$k'), 404);
     h.close(force: true);
+  });
+}
+
+void digestCacheTests() {
+  test('a second share reuses digests and still notices an edited file', () async {
+    final tmp = await Directory.systemTemp.createTemp('arion_digests');
+    addTearDown(() => tmp.delete(recursive: true));
+    final music = Directory(p.join(tmp.path, 'Music'))..createSync();
+    final song = File(p.join(music.path, 'a.mp3'))..writeAsBytesSync([1, 2, 3]);
+    final cache = File(p.join(tmp.path, 'digests.json'));
+    final first = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
+    await first.start();
+    await first.stop();
+    final saved = jsonDecode(cache.readAsStringSync()) as Map;
+    expect((saved[song.path] as List).last, sha256.convert([1, 2, 3]).toString());
+
+    // Pretend the cached digest is stale-but-matching: it must be reused…
+    cache.writeAsStringSync(jsonEncode({song.path: [3, song.lastModifiedSync().millisecondsSinceEpoch, 'f' * 64]}));
+    final second = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
+    await second.start();
+    await second.stop();
+    expect((jsonDecode(cache.readAsStringSync())[song.path] as List).last, 'f' * 64);
+
+    // …and an edited file is read again.
+    song.writeAsBytesSync([9, 9, 9, 9]);
+    final third = FileSyncServer([music.path], bindAddress: InternetAddress.loopbackIPv4, digestCache: cache);
+    await third.start();
+    await third.stop();
+    expect((jsonDecode(cache.readAsStringSync())[song.path] as List).last, sha256.convert([9, 9, 9, 9]).toString());
   });
 }

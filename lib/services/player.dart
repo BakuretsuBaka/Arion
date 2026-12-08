@@ -155,8 +155,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   static const _unavailableOffline = 'This song isn’t available offline.';
   bool _offlineMode = false;
   bool get offlineMode => _offlineMode;
+  /// Uses the library's cached file check, so walking the queue (repeat
+  /// all, offline) doesn't stat every file on the UI thread. Opening a song
+  /// still checks its file for real ([_media]).
   bool canPlay(Track track) =>
-      _offlineMode ? user.playableFile(track) != null : track.isPlayable;
+      _offlineMode ? user.playableFileForDisplay(track) != null : track.isPlayable;
 
   void setOfflineMode(bool value) {
     if (_offlineMode == value) return;
@@ -224,10 +227,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   String? _openingError;
   String? _playingFormat;
   RequestCancellation? _activeResolution;
-  (String, RequestCancellation)? _backgroundResolution;
+  /// The next song's link being looked up ahead of time: its id, a way to
+  /// stop it, and when it's done (never fails).
+  (String, RequestCancellation, Future<void>)? _backgroundResolution;
 
-  void _cancelStreamRequests() {
+  /// Stops lookups in progress, except the background one for [keep]: when
+  /// the user skips to the song being prefetched, that work is reused.
+  void _cancelStreamRequests({String? keep}) {
     _activeResolution?.cancel();
+    if (keep != null && _backgroundResolution?.$1 == keep) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
   }
@@ -331,7 +339,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _playingFile = false;
     if (!fresh) _retried = false;
     final gen = ++_generation;
-    _cancelStreamRequests();
+    _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     index = i;
     lastError = null;
     liveTitle = null;
@@ -346,6 +354,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       await _player.stop();
       if (gen != _generation) return;
       _playingFile = user.playableFile(t) != null;
+      if (_backgroundResolution case (final id, _, final done) when id == t.id && !fresh) {
+        await done; // its link is then waiting in _links
+        if (gen != _generation) return;
+      }
       final cancellation = _activeResolution = RequestCancellation();
       final (Media, String?) resolved;
       try {
@@ -415,7 +427,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       String v = '';
       try {
         v = (await native.getProperty('metadata/by-key/icy-title')).trim();
-      } catch (_) {}
+      } catch (_) {
+        // No station title right now (asked every 5 s).
+      }
       final title = v.isEmpty || v == '-' ? null : v;
       if (title != liveTitle && gen == _generation) {
         liveTitle = title;
@@ -436,13 +450,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _backgroundResolution = null;
     if (_offlineMode || track == null || !resolver.needsResolve(track)) return;
     final cancellation = RequestCancellation();
-    _backgroundResolution = (track.id, cancellation);
-    _media(track, cancellation: cancellation).whenComplete(() {
+    final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();
       if (identical(_backgroundResolution?.$2, cancellation)) {
         _backgroundResolution = null;
       }
-    }).ignore();
+    });
+    _backgroundResolution = (track.id, cancellation, done);
   }
 
   // Sleep timer: stops after a set time, or when the current song ends.
@@ -644,7 +658,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       addAllToQueue([t], next: next);
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
-    final add = tracks.map(user.resolve).where(canPlay).toList();
+    // The same check as playQueue, so both agree about downloads.
+    final add = tracks.map(user.resolveForDisplay).where(canPlay).toList();
     if (add.isEmpty) return;
     if (_order.isEmpty) {
       playQueue(add);
@@ -835,7 +850,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       return;
     }
     if (position > const Duration(seconds: 3) || index <= 0) {
-      await _player.seek(Duration.zero);
+      // seek, not _player.seek: a restored session that isn't open yet
+      // must also forget where it would have resumed.
+      await seek(Duration.zero);
     } else {
       for (var i = index - 1; i >= 0; i--) {
         if (canPlay(_order[i])) return _playAt(i);
@@ -888,7 +905,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       'from': playingFrom,
       'context': playingContext?.toJson(),
       'shuffle': shuffle,
-      'repeat': repeat.index,
+      'repeat': repeat.name,
     };
     if (queueChanged) {
       _sessionWriter.saveLatestJson(file, {
@@ -972,11 +989,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         playingContext = PlayContext.fromJson(c.cast());
       }
       shuffle = j['shuffle'] as bool? ?? false;
-      repeat =
-          LoopMode.values[(j['repeat'] as int? ?? 0).clamp(
-            0,
-            LoopMode.values.length - 1,
-          )];
+      // By name; sessions saved by older versions hold the position.
+      repeat = switch (j['repeat']) {
+        final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,
+        final int i when i >= 0 && i < LoopMode.values.length => LoopMode.values[i],
+        _ => LoopMode.off,
+      };
       _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
       position = _resumeAt!;
       duration = order[i].duration ?? Duration.zero;

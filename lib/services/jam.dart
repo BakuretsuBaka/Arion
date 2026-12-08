@@ -9,6 +9,7 @@ import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
 import 'wrong_code_guard.dart';
+import '../core/errors.dart';
 
 /// A Jam like Spotify's: one device plays, everyone nearby (same Wi-Fi or the
 /// host's hotspot) joins it with a code, searches and adds songs to the shared
@@ -148,7 +149,9 @@ Future<List<LocalAddress>> localAddresses() async {
         if (raw.length == 4 && !a.isLoopback && _isPrivate(raw)) out.add(LocalAddress(i.name, raw.toList()));
       }
     }
-  } catch (_) {}
+  } catch (e) {
+    debugPrint('Could not list network addresses: $e');
+  }
   int rank(LocalAddress a) {
     final n = a.interfaceName.toLowerCase();
     if (n.contains('wlan') || n.contains('wi-fi') || n.contains('wifi') || n == 'en0') return 0;
@@ -226,7 +229,7 @@ class JamService extends ChangeNotifier {
       _guard = WrongCodeGuard();
       _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     } catch (e) {
-      return tr('Could not start the Jam: {0}', ['$e']);
+      return tr('Could not start the Jam: {0}', [friendlyError(e)]);
     }
     _port = _server!.port;
     address = addresses.first;
@@ -269,14 +272,18 @@ class JamService extends ChangeNotifier {
         onError: (_) => _drop(peer),
         cancelOnError: true,
       );
-    } catch (_) {}
+    } catch (_) {
+      // The guest left while joining.
+    }
   }
 
   void _drop(_Peer p) {
     if (_peers.remove(p.id) != null) {
       try {
         p.socket.close();
-      } catch (_) {}
+      } catch (_) {
+        // Already closed.
+      }
       if (role == JamRole.host) {
         _lastKey = '';
         notifyListeners();
@@ -295,7 +302,9 @@ class JamService extends ChangeNotifier {
   void _send(_Peer p, Map<String, dynamic> m) {
     try {
       p.socket.add(jsonEncode(m));
-    } catch (_) {}
+    } catch (_) {
+      // The guest is gone; _drop cleans up.
+    }
   }
 
   Map<String, dynamic> _state(_Peer p) {
@@ -527,7 +536,9 @@ class JamService extends ChangeNotifier {
     _pending.clear();
     try {
       ws?.close();
-    } catch (_) {}
+    } catch (_) {
+      // Already closed.
+    }
   }
 
   void _guestEnded(String why) {
@@ -551,7 +562,9 @@ class JamService extends ChangeNotifier {
         _send(p, {'t': 'closed'});
         try {
           await p.socket.close();
-        } catch (_) {}
+        } catch (_) {
+          // Already closed.
+        }
       }
       _peers.clear();
       _found.clear();

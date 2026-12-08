@@ -1,11 +1,17 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+/// Where joined HLS streams are kept (temporary; Settings can clear it).
+Future<Directory> hlsCacheDirectory() async =>
+    Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
 
 /// Turns an HLS playlist (a `.m3u8` list of short audio chunks) into one
 /// ordinary audio file.
@@ -13,12 +19,8 @@ import 'package:path_provider/path_provider.dart';
 /// SoundCloud now serves its streams only as HLS, and the audio-only libmpv
 /// build Arion ships can't read playlists ("Failed to recognize file format").
 /// The chunks are fragmented MP4 (or MPEG-TS), so writing the init section
-/// followed by every chunk gives a file any player opens. A SoundCloud track
-/// is ~1.5 MB, which takes well under a second.
-/// Where joined HLS streams are kept (temporary; Settings can clear it).
-Future<Directory> hlsCacheDirectory() async =>
-    Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
-
+/// followed by every chunk gives a file any player opens. Chunks are written
+/// as they arrive, so even a long DJ mix only keeps a few in memory.
 class HlsFlattener {
   HlsFlattener(this.cacheDir, {http.Client? client}) : _client = client ?? http.Client();
 
@@ -74,30 +76,65 @@ class HlsFlattener {
     if (await out.exists() && await out.length() > 0) return out.path;
 
     final parts = [if (init != null) base.resolve(init), ...segments];
-    final bodies = List<List<int>?>.filled(parts.length, null);
-    // A few downloads at a time keeps it fast without hammering the CDN.
-    var next = 0;
-    Future<void> worker() async {
-      while (next < parts.length) {
-        final i = next++;
-        bodies[i] = await _bytes(parts[i], headers);
-      }
-    }
-
-    await Future.wait([for (var i = 0; i < 6; i++) worker()]);
     final tmp = File('${out.path}.part');
     final sink = tmp.openWrite();
-    for (final b in bodies) {
-      sink.add(b!);
+    try {
+      await _download(parts, headers, sink.add);
+    } catch (_) {
+      await sink.close();
+      await tmp.delete().catchError((Object _) => tmp);
+      rethrow;
     }
     await sink.close();
     await tmp.rename(out.path);
     return out.path;
   }
 
+  /// Fetches [parts] a few at a time and hands them to [write] in order as
+  /// soon as they can be, so at most [window] chunks wait in memory even for
+  /// a multi-hour mix.
+  Future<void> _download(List<Uri> parts, Map<String, String>? headers, void Function(List<int>) write,
+      {int workers = 6, int window = 12}) async {
+    final ready = <int, List<int>>{};
+    var next = 0, written = 0;
+    var failed = false;
+    Completer<void>? moved;
+    void wake() {
+      final waiting = moved;
+      moved = null;
+      waiting?.complete();
+    }
+
+    Future<void> worker() async {
+      while (next < parts.length && !failed) {
+        // Don't run too far ahead of the writer.
+        while (next - written >= window && !failed) {
+          await (moved ??= Completer<void>()).future;
+        }
+        if (failed || next >= parts.length) return;
+        final i = next++;
+        try {
+          ready[i] = await _bytes(parts[i], headers);
+        } catch (_) {
+          failed = true; // the others stop instead of waiting forever
+          wake();
+          rethrow;
+        }
+        while (ready.containsKey(written)) {
+          write(ready.remove(written)!);
+          written++;
+        }
+        wake();
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < workers; i++) worker()]);
+  }
+
   static List<String> _lines(String s) => [for (final l in s.split('\n')) if (l.trim().isNotEmpty) l.trim()];
 
-  Future<String> _text(Uri u, Map<String, String>? headers) async => String.fromCharCodes(await _bytes(u, headers));
+  Future<String> _text(Uri u, Map<String, String>? headers) async =>
+      utf8.decode(await _bytes(u, headers), allowMalformed: true);
 
   Future<List<int>> _bytes(Uri u, Map<String, String>? headers) async {
     for (var attempt = 0;; attempt++) {
@@ -119,6 +156,8 @@ class HlsFlattener {
       await for (final f in cacheDir.list()) {
         if (f is File && (await f.stat()).modified.isBefore(cutoff)) await f.delete();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not clean the stream cache: $e');
+    }
   }
 }

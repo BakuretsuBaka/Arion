@@ -387,7 +387,7 @@ class _CollectionPageState extends State<CollectionPage> {
                       Text(
                         [
                           widget.subtitle,
-                          if (!loading) songCount(list.length),
+                          if (!loading) songCountText(list.length),
                           if (totalDuration > Duration.zero)
                             formatDuration(totalDuration),
                         ].where((s) => s.isNotEmpty).join(' • '),
@@ -471,7 +471,7 @@ class _CollectionPageState extends State<CollectionPage> {
                             toast(
                               context,
                               tr('Added {0} to the queue', [
-                                songCount(playable.length),
+                                songCountText(playable.length),
                               ]),
                             );
                           },

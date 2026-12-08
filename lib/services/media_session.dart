@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -39,6 +40,8 @@ Future<void> startMediaSession(PlayerService player) async {
 
 /// A cover picture for the system: its link, or for local files a small file
 /// written once from the embedded picture.
+final _writtenCovers = <String>{};
+
 Uri? _artUri(PlayerService player, Track t) {
   final saved = player.cachedArtwork?.call(t);
   if (saved != null) return File(saved).uri;
@@ -51,7 +54,11 @@ Uri? _artUri(PlayerService player, Track t) {
     // Named after the picture itself, so an edited cover gets a new file
     // and two songs never share one by accident.
     final f = File(p.join(Directory.systemTemp.path, 'arion_cover_${sha256.convert(bytes)}.img'));
-    if (!f.existsSync()) f.writeAsBytesSync(bytes);
+    // Written once per picture per run; no disk check on every track change.
+    if (!_writtenCovers.contains(f.path)) {
+      f.writeAsBytesSync(bytes);
+      _writtenCovers.add(f.path);
+    }
     return f.uri;
   } catch (_) {
     return null;
@@ -178,7 +185,9 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
     if (!Platform.isAndroid) return;
     try {
       if (await Permission.notification.isDenied) await Permission.notification.request();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not ask for notification permission: $e');
+    }
   }
 
   /// Pause for calls and other apps' audio, lower the volume for spoken
@@ -217,7 +226,9 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
 
       player.addListener(syncFocus);
       syncFocus();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not set up audio focus: $e');
+    }
   }
 }
 
@@ -292,7 +303,9 @@ class _WindowsMedia {
         minSeekTimeMs: 0,
         maxSeekTimeMs: end,
       ));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not update media controls: $e');
+    }
   }
 
   void _sync() {

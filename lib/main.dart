@@ -44,6 +44,7 @@ import 'services/ytdlp.dart';
 import 'sources/resolver.dart';
 import 'sources/source.dart';
 import 'ui/home.dart';
+import 'ui/search_request.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,13 +100,26 @@ Future<void> main() async {
   offlineMode.bind((v) => downloads.offline = v);
   final updater = UpdateService();
   offlineMode.bind((v) => updater.offline = v);
+  /// Runs [apply] when the part of the settings that [read] picks out
+  /// changes, not on every change (theme, recent searches, …).
+  void watch<T>(T Function() read, void Function(T value) apply) {
+    var last = read();
+    settings.addListener(() {
+      final value = read();
+      if (value == last) return;
+      last = value;
+      apply(value);
+    });
+  }
+
   String saavnHost() =>
       settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
   final saavn = SaavnSource(quality: settings.saavnQuality, host: saavnHost());
-  settings.addListener(
-    () => saavn
-      ..quality = settings.saavnQuality
-      ..host = saavnHost(),
+  watch(
+    () => (settings.saavnQuality, saavnHost()),
+    (v) => saavn
+      ..quality = v.$1
+      ..host = v.$2,
   );
   downloads
     ..onDownloaded = user.markDownloaded
@@ -163,7 +177,6 @@ Future<void> main() async {
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));
     unawaited(ytdlp.update());
   });
-  var resumeWas = settings.resumeSession;
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
     player.setAudioEffects(
@@ -174,17 +187,15 @@ Future<void> main() async {
 
   applyAudio();
   downloads.wifiOnly = settings.wifiOnlyDownloads;
-  settings.addListener(() {
-    downloads.wifiOnly = settings.wifiOnlyDownloads;
-    offlineMode.value = settings.offlineMode;
-    applyAudio();
-    lyrics.enabled = settings.lyricsEnabled;
-    player.autoSkip = settings.skipUnplayable;
-    if (settings.resumeSession != resumeWas) {
-      resumeWas = settings.resumeSession;
-      player.setSessionFile(resumeWas ? sessionFile : null);
-    }
-  });
+  watch(() => settings.wifiOnlyDownloads, (v) => downloads.wifiOnly = v);
+  watch(() => settings.offlineMode, (v) => offlineMode.value = v);
+  watch(
+    () => (settings.fadeSeconds, settings.normalizeVolume, settings.eqOn, settings.eqGains.join(',')),
+    (_) => applyAudio(),
+  );
+  watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
+  watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
+  watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));
   // Fetch lyrics in the background as each song starts, so they're ready
   // when you open them (and saved for offline).
   String? lyricsFor;
@@ -215,7 +226,7 @@ Future<void> main() async {
     LucidaSource(),
   ];
   final jam = JamService(player, onlineSources);
-  final fileSync = FileSyncService();
+  final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
   await windowReady;
   // Quitting from the tray or for an update waits for these saves first.
@@ -242,6 +253,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: lyrics),
         Provider.value(value: radio),
+        Provider(create: (_) => SearchRequests(), dispose: (_, r) => r.dispose()),
       ],
       child: const ArionApp(),
     ),
@@ -557,18 +569,30 @@ class _ArionAppState extends State<ArionApp> {
       _dark = _theme(accent, Brightness.dark, pureBlack);
       _themeKey = key;
     }
+    final languageBefore = Lang.code;
     Lang.set(
       language,
       WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
+    if (Lang.code != languageBefore) {
+      // Redraw every text in the new language, keeping open pages, search
+      // results and scroll positions (a new HomePage would drop them all).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        void redraw(Element e) {
+          e.markNeedsBuild();
+          e.visitChildren(redraw);
+        }
+
+        if (mounted) (context as Element).visitChildren(redraw);
+      });
+    }
     return MaterialApp(
       title: 'Arion',
       debugShowCheckedModeBanner: false,
       themeMode: mode,
       theme: _light,
       darkTheme: _dark,
-      // A new language rebuilds the home page (and so every text on it).
-      home: HomePage(key: ValueKey(Lang.code)),
+      home: const HomePage(),
       // The small always-on-top window replaces the app while it's on (it has no
       // Navigator, so no tooltips there).
       builder: (context, child) => ValueListenableBuilder<bool>(

@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/track.dart';
+import 'folder_size.dart';
 
 class LyricLine {
   const LyricLine(this.time, this.text);
@@ -100,6 +101,15 @@ class LyricsService extends ChangeNotifier {
   bool get offline => _offline;
 
   Lyrics? cached(Track t) => _memory[t.id];
+
+  /// Remembers [lyrics] for [id]; only the most recent songs stay in memory
+  /// (the rest are on disk).
+  Lyrics? _keep(String id, Lyrics? lyrics) {
+    _memory.remove(id);
+    _memory[id] = lyrics;
+    if (_memory.length > 200) _memory.remove(_memory.keys.first);
+    return lyrics;
+  }
   bool isLoading(Track t) => _inFlight.containsKey(t.id);
   bool knownMissing(Track t) =>
       (_memory.containsKey(t.id) && _memory[t.id] == null) || _offlineMissing.contains(t.id);
@@ -139,10 +149,12 @@ class LyricsService extends ChangeNotifier {
         }
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
-        if (!none) return _memory[t.id] = _fromJson(j);
-        if (DateTime.now().difference(at) < _retryMissingAfter) return _memory[t.id] = null;
+        if (!none) return _keep(t.id, _fromJson(j));
+        if (DateTime.now().difference(at) < _retryMissingAfter) return _keep(t.id, null);
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not read saved lyrics: $e');
+    }
 
     if (offline) {
       _offlineMissing.add(t.id);
@@ -152,7 +164,7 @@ class LyricsService extends ChangeNotifier {
       final hit = await _fetch(t);
       final lyrics = hit == null ? null : _fromJson(hit);
       final result = (lyrics == null || lyrics.isEmpty) ? null : lyrics;
-      _memory[t.id] = result;
+      _keep(t.id, result);
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}
           : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true}));
@@ -248,18 +260,12 @@ class LyricsService extends ChangeNotifier {
   Future<int> clearCache() async {
     _memory.clear();
     _offlineMissing.clear();
-    final d = await _folder();
-    var freed = 0;
-    for (final f in d.listSync().whereType<File>()) {
-      freed += f.lengthSync();
-      f.deleteSync();
-    }
+    final freed = await clearFolder(await _folder());
     notifyListeners();
     return freed;
   }
 
   Future<int> cacheSize() async {
-    final d = await _folder();
-    return d.listSync().whereType<File>().fold<int>(0, (a, f) => a + f.lengthSync());
+    return folderSize(await _folder());
   }
 }

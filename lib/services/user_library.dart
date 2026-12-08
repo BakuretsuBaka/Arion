@@ -311,7 +311,11 @@ class UserLibrary extends ChangeNotifier {
       if (problems > 0) await lib._keepCopyOfOriginal();
     }
     try {
-      if (await lib._historyFile.exists()) {
+      if (!await lib._historyFile.exists()) {
+        // Older versions kept the history in library.json, which no longer
+        // carries it: move it to its own file now.
+        if (lib._recent.isNotEmpty || lib.recentStations.isNotEmpty) lib._saveHistory();
+      } else {
         final history = await readJsonMap(lib._historyFile);
         final recent = [
           for (final item in history['recent'] as List)
@@ -389,9 +393,9 @@ class UserLibrary extends ChangeNotifier {
           'downloads': Map.of(_downloads),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           'offline': _offline.toList(),
-          'recent': [for (final r in _recent) r.toJson()],
+          // Recently played lives in library-history.json only (it changes
+          // with every song; the library doesn't need rewriting for that).
           'stations': [for (final t in stations) t.toJson()],
-          'recentStations': [for (final t in recentStations) t.toJson()],
         };
         final write = _lastSave = _writer.saveLatestJson(
           _file,
@@ -436,8 +440,18 @@ class UserLibrary extends ChangeNotifier {
   // ---- backup ----
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
-  Map<String, dynamic> exportData() {
+  Future<Map<String, dynamic>> exportData() async {
     final ids = {..._liked.keys, for (final pl in _collections) ...pl.trackIds};
+    final covers = <String, Uint8List>{};
+    for (final pl in playlists) {
+      if (pl.cover case final c?) {
+        try {
+          covers[c] = await File(c).readAsBytes();
+        } on FileSystemException {
+          // The photo was removed; export the playlist without it.
+        }
+      }
+    }
     return {
       'tracks': {
         for (final id in ids)
@@ -458,9 +472,9 @@ class UserLibrary extends ChangeNotifier {
                 if (_tracks[id]?.isLocal == false) id,
             ],
             'cover': null,
-            if (pl.cover case final c? when File(c).existsSync()) ...{
-              'coverData': base64Encode(File(c).readAsBytesSync()),
-              'coverExt': p.extension(c).replaceFirst('.', ''),
+            if (covers[pl.cover] case final bytes?) ...{
+              'coverData': base64Encode(bytes),
+              'coverExt': p.extension(pl.cover!).replaceFirst('.', ''),
             },
           },
       ],
@@ -547,7 +561,9 @@ class UserLibrary extends ChangeNotifier {
       if (cover case final String data) {
         try {
           await setPlaylistCover(pl, base64Decode(data), ext: ext);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Could not import a playlist photo: $e');
+        }
       }
     }
     for (final t in importedStations) {
@@ -634,7 +650,7 @@ class UserLibrary extends ChangeNotifier {
   /// offline playlist or album).
   List<String> get likedOnlyDownloads => [
     for (final id in _liked.keys)
-      if (_existingDownload(id) != null && !_inOfflineCollection(id)) id,
+      if (_pathForDisplay(_downloads[id]) != null && !_inOfflineCollection(id)) id,
   ];
 
   /// Deletes [likedOnlyDownloads]; the songs stay liked and stream again.
@@ -704,13 +720,7 @@ class UserLibrary extends ChangeNotifier {
 
   void _deleteDownload(String id) {
     final path = _downloads.remove(id);
-    if (path == null) return;
-    try {
-      final f = File(path);
-      if (f.existsSync()) f.deleteSync();
-    } catch (e) {
-      debugPrint('Could not delete $path: $e');
-    }
+    if (path != null) _deleteQuietly(path);
   }
 
   void toggleLike(Track t) => isLiked(t) ? unlike(t) : like(t);
@@ -871,9 +881,7 @@ class UserLibrary extends ChangeNotifier {
   /// downloading, the file is removed again.
   void markDownloaded(Track t, String path) {
     if (!_wanted(t.id)) {
-      try {
-        File(path).deleteSync();
-      } catch (_) {}
+      _deleteQuietly(path);
       return;
     }
     // A liked track or a track from an offline playlist is already indexed.
@@ -970,10 +978,7 @@ class UserLibrary extends ChangeNotifier {
   void _deleteCover(Playlist pl) {
     final c = pl.cover;
     pl.cover = null;
-    if (c == null) return;
-    try {
-      File(c).deleteSync();
-    } catch (_) {}
+    if (c != null) _deleteQuietly(c);
   }
 
   // ---- saved albums ----
@@ -1033,6 +1038,13 @@ class UserLibrary extends ChangeNotifier {
     pl.trackIds.insert(to > from ? to - 1 : to, id);
     _changed();
   }
+}
+
+/// Deletes a file in the background; a file that is already gone is fine.
+void _deleteQuietly(String path) {
+  unawaited(File(path).delete().then<void>((_) {}, onError: (Object e) {
+    if (e is! PathNotFoundException) debugPrint('Could not delete $path: $e');
+  }));
 }
 
 Future<Set<String>> _existingDisplayFiles(List<String> paths) async {
