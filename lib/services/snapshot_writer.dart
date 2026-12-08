@@ -23,6 +23,9 @@ class SnapshotWriter {
     await _write(file, contents);
   });
 
+  /// Completes when every write queued so far has finished.
+  Future<void> get idle => _pending;
+
   final _latest = <String, _PendingSnapshot>{};
 
   /// Coalesces updates waiting behind an in-flight write.
@@ -86,8 +89,11 @@ class _PendingSnapshot {
   late Future<void> completion;
 }
 
-Future<Map<String, dynamic>> readJsonMap(File file) async {
-  final contents = await file.readAsString();
+Future<Map<String, dynamic>> readJsonMap(File file) async =>
+    decodeJsonMap(await file.readAsString());
+
+/// Decodes a JSON object, off the UI thread when it's large.
+Future<Map<String, dynamic>> decodeJsonMap(String contents) async {
   Map<String, dynamic> parse() => jsonDecode(contents) as Map<String, dynamic>;
   return contents.length < 65536 ? parse() : Isolate.run(parse);
 }

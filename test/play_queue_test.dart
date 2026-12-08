@@ -1,0 +1,168 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:arion/core/play_queue.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+
+Track song(String id) => Track(
+      id: 'saavn:$id',
+      title: id,
+      artist: 'A',
+      album: 'B',
+      origin: TrackOrigin.saavn,
+      uri: 'https://audio.example.invalid/$id.mp4',
+    );
+
+List<String> ids(Iterable<Track> tracks) => [for (final t in tracks) t.title];
+
+/// A native player that opens everything instantly.
+class _QuietPlayer extends PlatformPlayer {
+  _QuietPlayer() : super(configuration: const PlayerConfiguration());
+
+  @override
+  Future<void> stop() async => playingController.add(false);
+
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+
+  @override
+  Future<void> seek(Duration duration) async {}
+}
+
+void main() {
+  group('PlayQueue', () {
+    PlayQueue started(List<String> names, {int at = 0}) {
+      final tracks = [for (final n in names) song(n)];
+      return PlayQueue()
+        ..replace([...tracks], tracks)
+        ..index = at;
+    }
+
+    test('"Add to queue" goes after earlier additions, "Play next" first', () {
+      final q = started(['a', 'b', 'c']);
+      q.addToQueue([song('x')]);
+      q.addToQueue([song('y')]);
+      q.addToQueue([song('z')], next: true);
+      expect(ids(q.order), ['a', 'z', 'x', 'y', 'b', 'c']);
+      expect(q.queuedCount, 3);
+      expect(ids(q.upNext), ['z', 'x', 'y', 'b', 'c']);
+    });
+
+    test('removing and moving keep the current song current', () {
+      final q = started(['a', 'b', 'c', 'd', 'e'], at: 2);
+      expect(q.removeAt(2), isFalse); // the current song stays
+      expect(q.removeAt(0), isTrue);
+      expect(q.current!.title, 'c');
+      expect(q.index, 1);
+      expect(ids(q.original), ['b', 'c', 'd', 'e']);
+      q.move(3, 0); // e to the top
+      expect(ids(q.order), ['e', 'b', 'c', 'd']);
+      expect(q.current!.title, 'c');
+      q.move(2, 3); // the current song itself
+      expect(ids(q.order), ['e', 'b', 'd', 'c']);
+      expect(q.index, 3);
+    });
+
+    test('clearing', () {
+      final q = started(['a', 'b', 'c'])..addToQueue([song('x'), song('y')]);
+      final copy = started(['a', 'b', 'c'])..addToQueue([song('x'), song('y')]);
+      expect(q.clearQueued(), isTrue);
+      expect(ids(q.order), ['a', 'b', 'c']);
+      expect(copy.clearUpNext(), isTrue);
+      expect(ids(copy.order), ['a', 'x', 'y']);
+      expect(ids(copy.original), ['a']);
+    });
+
+    test('shuffle keeps added songs next; unshuffle restores the album order', () {
+      final q = started(['a', 'b', 'c', 'd', 'e', 'f'], at: 2)..addToQueue([song('x')]);
+      q.reorder(shuffle: true, random: Random(1));
+      expect(q.current!.title, 'c');
+      expect(q.index, 0);
+      expect(q.order[1].title, 'x');
+      expect(ids(q.order.skip(2)).toSet(), {'a', 'b', 'd', 'e', 'f'});
+      q.reorder(shuffle: false);
+      expect(ids(q.order), ['a', 'b', 'c', 'x', 'd', 'e', 'f']);
+      expect(q.current!.title, 'c');
+    });
+
+    test('next playable song, with and without wrapping', () {
+      final q = started(['a', 'b', 'c'], at: 1);
+      bool notA(Track t) => t.title != 'a';
+      expect(q.nextPlayable(notA, wrap: false), 2);
+      q.index = 2;
+      expect(q.nextPlayable(notA, wrap: false), isNull);
+      expect(q.nextPlayable(notA, wrap: true), 1);
+    });
+
+    test('saves and restores', () {
+      final q = started(['a', 'b'])..addToQueue([song('x')]);
+      final j = q.toJson();
+      final r = PlayQueue()
+        ..restore(
+          [...j['order'] as List<Track>],
+          originalIds: j['original'] as List<Object?>,
+          queued: {...j['queued'] as List<int>},
+          index: 0,
+        );
+      expect(ids(r.order), ['a', 'x', 'b']);
+      expect(ids(r.original), ['a', 'b']);
+      expect(r.queuedCount, 1);
+    });
+  });
+
+  group('PlayerService queue', () {
+    late Directory dir;
+    late UserLibrary user;
+    late PlayerService player;
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('arion_queue');
+      user = await UserLibrary.load(directory: dir);
+      player = PlayerService(
+        user,
+        StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()),
+        player: Player(platformPlayer: _QuietPlayer()),
+      );
+    });
+    tearDown(() async {
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+
+    test('queue buttons', () async {
+      await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
+      expect(player.current!.title, 'a');
+      player.addToQueue(song('x'));
+      player.addToQueue(song('y'));
+      player.addToQueue(song('z'), next: true);
+      expect(ids(player.queue), ['a', 'z', 'x', 'y', 'b', 'c', 'd']);
+      expect(player.queuedCount, 3);
+      player.move(6, 1);
+      expect(ids(player.queue), ['a', 'd', 'z', 'x', 'y', 'b', 'c']);
+      player.removeAt(5);
+      expect(ids(player.queue), ['a', 'd', 'z', 'x', 'y', 'c']);
+      player.clearQueued();
+      expect(ids(player.queue), ['a', 'd', 'z', 'x', 'y', 'c']); // d isn't "added"
+      await player.next();
+      expect(player.current!.title, 'd');
+      player.toggleShuffle();
+      player.toggleShuffle();
+      // Album order back (b was removed), added songs still next.
+      expect(ids(player.queue), ['a', 'c', 'd', 'z', 'x', 'y']);
+      expect(player.current!.title, 'd');
+      await player.jumpTo(0);
+      player.addToQueue(song('q'));
+      expect(ids(player.queue), ['a', 'q', 'c', 'd', 'z', 'x', 'y']);
+      player.clearUpNext();
+      expect(ids(player.queue), ['a', 'q']);
+    });
+  });
+}

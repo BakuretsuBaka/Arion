@@ -349,9 +349,12 @@ class UserLibrary extends ChangeNotifier {
 
   bool wantsDownload(Track track) => _wanted(track.id);
 
+  /// Waits for every pending save (library and history) to reach disk.
   Future<void> flush() async {
     await _pendingSave;
+    await _pendingHistorySave;
     await _lastSave;
+    await _writer.idle;
   }
 
   int _tracksRevision = 0;

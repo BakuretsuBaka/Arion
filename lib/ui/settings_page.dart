@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/archive_account.dart';
+import '../services/file_sync.dart' show formatBytes;
+import '../services/hls.dart' show hlsCacheDirectory;
 import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/settings.dart';
@@ -552,7 +552,7 @@ class _CacheTile extends StatefulWidget {
 class _CacheTileState extends State<_CacheTile> {
   late Future<int> _size = _measure();
 
-  Future<Directory> _hlsDir() async => Directory(p.join((await getTemporaryDirectory()).path, 'arion_hls'));
+  Future<Directory> _hlsDir() => hlsCacheDirectory();
 
   Future<int> _measure() async {
     var total = await context.read<LyricsService>().cacheSize();
@@ -573,7 +573,6 @@ class _CacheTileState extends State<_CacheTile> {
     toast(context, tr('Cache cleared'));
   }
 
-  static String _fmt(int b) => b < 1024 * 1024 ? '${(b / 1024).toStringAsFixed(0)} KB' : '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
 
   @override
   Widget build(BuildContext context) => FutureBuilder<int>(
@@ -581,7 +580,7 @@ class _CacheTileState extends State<_CacheTile> {
         builder: (context, snap) => ListTile(
           leading: const Icon(Icons.cleaning_services_rounded),
           title: Text(tr('Clear cache')),
-          subtitle: Text(tr('Lyrics and temporary audio files{0}. Downloads are kept.', [snap.hasData ? ' • ${_fmt(snap.data!)}' : ''])),
+          subtitle: Text(tr('Lyrics and temporary audio files{0}. Downloads are kept.', [snap.hasData ? ' • ${formatBytes(snap.data!)}' : ''])),
           onTap: _clear,
         ),
       );

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../sources/source.dart' show userAgent;
+import 'app_shutdown.dart';
 import 'checksums.dart';
 
 class AppRelease {
@@ -157,7 +158,7 @@ class UpdateService extends ChangeNotifier {
     if (Platform.isWindows) {
       // Per-user Inno Setup installer: replaces the app and relaunches it.
       await Process.start(file.path, ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], mode: ProcessStartMode.detached);
-      exit(0);
+      await AppShutdown.quit();
     }
     final exe = Platform.resolvedExecutable;
     if (Platform.isMacOS) {
@@ -189,7 +190,7 @@ rm -rf "\$STAGE"
 xattr -cr ${_q(app)} 2>/dev/null
 open ${_q(app)}
 ''');
-      exit(0);
+      await AppShutdown.quit();
     }
     if (Platform.isLinux) {
       final dir = p.dirname(exe);
@@ -231,7 +232,7 @@ test -x "\$TMP/Arion/${p.basename(exe)}" || { relaunch; exit 1; }
 cp -rf "\$TMP"/Arion/. ${_q(dir)}/
 relaunch
 ''');
-      exit(0);
+      await AppShutdown.quit();
     }
   }
 

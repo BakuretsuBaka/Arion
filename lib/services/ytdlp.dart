@@ -304,9 +304,7 @@ class YtDlp extends ChangeNotifier {
     final link = j['url'] as String;
     // SoundCloud only offers HLS now, which the bundled audio-only libmpv can't open.
     if (HlsFlattener.isHls(link, protocol: j['protocol'] as String?)) {
-      final dir = Directory(
-        p.join((await getTemporaryDirectory()).path, 'arion_hls'),
-      );
+      final dir = await hlsCacheDirectory();
       final file = await (_hls ??= HlsFlattener(
         dir,
       )).flatten(link, headers: headers);

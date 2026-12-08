@@ -1,0 +1,199 @@
+import 'dart:math';
+
+import 'track.dart';
+
+/// The play queue as plain data: which songs, in what order, which one is
+/// current, and which were added with "Add to queue". No audio, no files:
+/// [PlayerService] plays what this says, so the order rules can be tested
+/// on their own.
+///
+/// Like Spotify, songs added with "Add to queue" play right after the
+/// current song, in the order they were added, before the rest of the album
+/// or playlist.
+class PlayQueue {
+  /// What the queue was started from (album, playlist, …) in its own order.
+  /// Songs added with "Add to queue" aren't part of it.
+  List<Track> _original = [];
+  List<Track> _order = [];
+
+  /// For each entry of [order]: true if the user added it to the queue.
+  List<bool> _queued = [];
+
+  /// The current song's position in [order]; -1 when nothing is loaded.
+  int index = -1;
+
+  List<Track> get order => _order;
+  List<Track> get original => _original;
+  List<bool> get queued => _queued;
+  int get length => _order.length;
+  bool get isEmpty => _order.isEmpty;
+
+  Track? get current => index >= 0 && index < _order.length ? _order[index] : null;
+
+  Track trackAt(int i) => _order[i];
+
+  bool isQueued(int i) => i >= 0 && i < _queued.length && _queued[i];
+
+  int get upNextCount => index < 0 ? 0 : max(0, _order.length - index - 1);
+
+  Track? get firstUpNext => upNextCount == 0 ? null : _order[index + 1];
+
+  List<Track> get upNext => index < 0 ? const [] : _order.sublist(min(index + 1, _order.length));
+
+  /// How many of [upNext] (from the start) were added with "Add to queue".
+  int get queuedCount {
+    var n = 0;
+    for (var k = index + 1; k < _order.length && _queued[k]; k++) {
+      n++;
+    }
+    return n;
+  }
+
+  /// The next song [canPlay] accepts after the current one; with [wrap] it
+  /// continues from the top (repeat all).
+  int? nextPlayable(bool Function(Track) canPlay, {required bool wrap}) {
+    if (index < 0) return null;
+    final limit = wrap ? _order.length : _order.length - index - 1;
+    for (var step = 1; step <= limit; step++) {
+      final i = (index + step) % _order.length;
+      if (canPlay(_order[i])) return i;
+    }
+    return null;
+  }
+
+  /// A new queue: [order] as it will play, [original] as the album or
+  /// playlist lists it. Nothing is marked as added to the queue. [index]
+  /// is left for the caller to set when the song actually starts.
+  void replace(List<Track> order, List<Track> original) {
+    _original = original;
+    _order = order;
+    _queued = List.filled(order.length, false, growable: true);
+  }
+
+  /// Puts [add] after the current song: after earlier "Add to queue" songs,
+  /// or straight after the current one when [next] ("Play next").
+  /// Returns where they went.
+  int addToQueue(List<Track> add, {bool next = false}) {
+    final at = index + 1 + (next ? 0 : queuedCount);
+    _order.insertAll(at, add);
+    _queued.insertAll(at, List.filled(add.length, true));
+    return at;
+  }
+
+  /// Removes the song at [i]; the current song can't be removed.
+  bool removeAt(int i) {
+    if (i == index || i < 0 || i >= _order.length) return false;
+    final t = _order.removeAt(i);
+    if (!_queued.removeAt(i)) _original.remove(t);
+    if (i < index) index--;
+    return true;
+  }
+
+  /// Removes the songs added with "Add to queue" that haven't played yet.
+  bool clearQueued() {
+    final n = queuedCount;
+    if (n == 0) return false;
+    _order.removeRange(index + 1, index + 1 + n);
+    _queued.removeRange(index + 1, index + 1 + n);
+    return true;
+  }
+
+  /// Moves the song at [from] so it ends up at [to] (both indexes in
+  /// [order]); the current song keeps playing wherever it ends up.
+  bool move(int from, int to) {
+    if (from == to || from < 0 || from >= _order.length) return false;
+    final cur = index;
+    final t = _order.removeAt(from);
+    final q = _queued.removeAt(from);
+    final at = to.clamp(0, _order.length);
+    _order.insert(at, t);
+    _queued.insert(at, q);
+    if (from == cur) {
+      index = at;
+    } else {
+      var i = cur;
+      if (from < i) i--;
+      if (at <= i) i++;
+      index = i;
+    }
+    return true;
+  }
+
+  /// Removes the rest of the album/playlist; songs added to the queue stay.
+  bool clearUpNext() {
+    if (index < 0) return false;
+    final keep = index + 1 + queuedCount;
+    _order = _order.sublist(0, keep);
+    _queued = _queued.sublist(0, keep);
+    // Forget the cleared songs, or turning shuffle off would bring them back.
+    final left = {
+      for (var k = 0; k < _order.length; k++)
+        if (!_queued[k]) _order[k].id,
+    };
+    _original = _original.where((t) => left.contains(t.id)).toList();
+    return true;
+  }
+
+  /// Shuffles the songs after the current one, or with [shuffle] false puts
+  /// them back in the album/playlist's order. Songs added to the queue stay
+  /// next, in their order. Returns false when there's no current song.
+  bool reorder({required bool shuffle, Random? random}) {
+    final cur = current;
+    if (cur == null) return false;
+    final curQueued = _queued[index];
+    final queued = upNext.take(queuedCount).toList();
+    List<Track> before = const [], after;
+    if (shuffle) {
+      after = [..._original]..remove(cur);
+      after.shuffle(random ?? Random());
+    } else {
+      final i = curQueued ? -1 : _original.indexOf(cur);
+      before = i < 0 ? const [] : _original.sublist(0, i);
+      after = i < 0 ? [..._original] : _original.sublist(i + 1);
+    }
+    _order = [...before, cur, ...queued, ...after];
+    _queued = [
+      for (final _ in before) false,
+      curQueued,
+      for (final _ in queued) true,
+      for (final _ in after) false,
+    ];
+    index = before.length;
+    return true;
+  }
+
+  /// Swaps in an edited copy of a song wherever it appears.
+  bool replaceTrack(Track track) {
+    if (!_order.any((t) => t.id == track.id)) return false;
+    _order = [for (final t in _order) t.id == track.id ? track : t];
+    _original = [for (final t in _original) t.id == track.id ? track : t];
+    return true;
+  }
+
+  /// For saving the session.
+  Map<String, Object> toJson() => {
+    'order': List<Track>.of(_order),
+    'original': [for (final track in _original) track.id],
+    'queued': [
+      for (var i = 0; i < _queued.length; i++)
+        if (_queued[i]) i,
+    ],
+  };
+
+  /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
+  /// that aren't in [order] are dropped; without any, every song not added
+  /// to the queue counts as the original.
+  void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index}) {
+    final byId = {for (final t in order) t.id: t};
+    _order = order;
+    _original = [for (final id in originalIds) ?byId['$id']];
+    _queued = [for (var k = 0; k < order.length; k++) queued.contains(k)];
+    if (_original.isEmpty) {
+      _original = [
+        for (var k = 0; k < order.length; k++)
+          if (!queued.contains(k)) order[k],
+      ];
+    }
+    this.index = index;
+  }
+}
