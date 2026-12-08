@@ -547,10 +547,10 @@ class _ArionAppState extends State<ArionApp> {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.android: QuickPageTransitions(Duration(milliseconds: 250)),
+          TargetPlatform.linux: QuickPageTransitions(Duration(milliseconds: 160)),
+          TargetPlatform.macOS: QuickPageTransitions(Duration(milliseconds: 160)),
+          TargetPlatform.windows: QuickPageTransitions(Duration(milliseconds: 160)),
         },
       ),
     );
@@ -604,4 +604,17 @@ class _ArionAppState extends State<ArionApp> {
       ),
     );
   }
+}
+
+/// Flutter's fade-and-slide page change, but quicker. Its default (450 ms,
+/// both ways) made opening a playlist and going back feel laggy; Spotify's
+/// pages change in about a quarter of a second on phones and almost at once
+/// on desktop.
+class QuickPageTransitions extends FadeForwardsPageTransitionsBuilder {
+  const QuickPageTransitions(this.duration);
+
+  final Duration duration;
+
+  @override
+  Duration get transitionDuration => duration;
 }
