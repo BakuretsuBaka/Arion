@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -39,11 +40,32 @@ class UpdateService extends ChangeNotifier {
   double progress = 0;
   String? error;
 
-  static String? get assetForPlatform {
-    if (Platform.isAndroid) return 'Arion-android-universal.apk';
-    if (Platform.isMacOS) return 'Arion-macos-universal.dmg';
-    if (Platform.isWindows) return 'Arion-windows-x64-setup.exe';
-    if (Platform.isLinux) return 'Arion-linux-x64.tar.gz';
+  /// Installers to look for, best first. On Android that is the APK built
+  /// for the chip this copy of Arion runs on (about a third of the universal
+  /// one). Each chip build has a higher Android version code than the
+  /// universal APK, so universal → chip build installs, while chip build →
+  /// universal would be refused as a downgrade.
+  static List<String> get assetsForPlatform {
+    if (Platform.isAndroid) return [?androidAbiAsset(Abi.current()), 'Arion-android-universal.apk'];
+    if (Platform.isMacOS) return ['Arion-macos-universal.dmg'];
+    if (Platform.isWindows) return ['Arion-windows-x64-setup.exe'];
+    if (Platform.isLinux) return ['Arion-linux-x64.tar.gz'];
+    return const [];
+  }
+
+  static String? androidAbiAsset(Abi abi) => switch (abi) {
+        Abi.androidArm64 => 'Arion-android-arm64-v8a.apk',
+        Abi.androidArm => 'Arion-android-armeabi-v7a.apk',
+        Abi.androidX64 => 'Arion-android-x86_64.apk',
+        _ => null,
+      };
+
+  /// The first wanted installer the release has.
+  static Map<String, dynamic>? pickAsset(List<Map<String, dynamic>> assets, List<String> wanted) {
+    for (final name in wanted) {
+      final a = assets.where((a) => a['name'] == name).firstOrNull;
+      if (a != null) return a;
+    }
     return null;
   }
 
@@ -77,11 +99,7 @@ class UpdateService extends ChangeNotifier {
       if (res.statusCode != 200) throw Exception('GitHub returned HTTP ${res.statusCode}');
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       final tag = json['tag_name'] as String? ?? '';
-      final want = assetForPlatform;
-      final asset = ((json['assets'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>()
-          .where((a) => a['name'] == want)
-          .firstOrNull;
+      final asset = pickAsset(((json['assets'] as List?) ?? const []).cast<Map<String, dynamic>>(), assetsForPlatform);
       latest = AppRelease(
         tag.replaceFirst(RegExp(r'^v'), ''),
         plainNotes(json['body'] as String? ?? ''),
