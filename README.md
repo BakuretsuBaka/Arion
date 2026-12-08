@@ -1,8 +1,16 @@
+<div align="center">
+
+<img src="assets/icon.png" alt="Arion icon" width="140">
+
 # Arion
 
-A free, open-source music player for **Android, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It works like Spotify, but there are no accounts, ads or subscriptions.
+**A lightweight, modern music player.**
 
 [**Download the latest release**](https://github.com/BakuretsuBaka/Arion/releases/latest)
+
+</div>
+
+A free, open-source music player for **Android, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It works like Spotify, but there are no accounts, ads or subscriptions.
 
 <p align="center">
   <img src="docs/screenshots/player.png" alt="Now playing" width="900">
