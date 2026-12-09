@@ -22,7 +22,19 @@ class Playlist {
     this.description,
     this.savedFrom,
     this.pinned = false,
-  }) : trackIds = trackIds ?? [];
+    Map<String, int>? added,
+  }) : trackIds = trackIds ?? [],
+       added = added ?? {};
+
+  /// When each song was added (milliseconds); songs added before Arion kept
+  /// this have none.
+  final Map<String, int> added;
+
+  DateTime? addedAt(String trackId) {
+    final ms = added[trackId];
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
   final String id;
   String name;
   bool pinned;
@@ -47,6 +59,11 @@ class Playlist {
     'description': ?description,
     'savedFrom': ?savedFrom,
     if (pinned) 'pinned': true,
+    if (added.isNotEmpty)
+      'added': {
+        for (final id in trackIds)
+          id: ?added[id],
+      },
   };
 
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
@@ -58,6 +75,11 @@ class Playlist {
     description: j['description'] as String?,
     savedFrom: j['savedFrom'] as String?,
     pinned: j['pinned'] == true,
+    added: {
+      if (j['added'] case final Map<dynamic, dynamic> m)
+        for (final e in m.entries)
+          if (e.key is String && e.value is int && (e.value as int) > 0 && (e.value as int) < 8640000000000000) e.key as String: e.value as int,
+    },
   );
 }
 
@@ -543,7 +565,10 @@ class UserLibrary extends ChangeNotifier {
       final existing = playlists.where((x) => x.id == incoming.id).firstOrNull;
       if (existing != null) {
         for (final id in ids) {
-          if (!existing.trackIds.contains(id)) existing.trackIds.add(id);
+          if (!existing.trackIds.contains(id)) {
+            existing.trackIds.add(id);
+            if (incoming.added[id] case final ms?) existing.added[id] = ms;
+          }
         }
         continue;
       }
@@ -555,6 +580,7 @@ class UserLibrary extends ChangeNotifier {
         description: incoming.description,
         savedFrom: incoming.savedFrom,
         pinned: incoming.pinned,
+        added: incoming.added,
       );
       playlists.add(pl);
       added++;
@@ -928,9 +954,11 @@ class UserLibrary extends ChangeNotifier {
       savedFrom: savedFrom,
     );
     playlists.add(pl);
+    final now = DateTime.now().millisecondsSinceEpoch;
     for (final t in tracks) {
       _remember(t);
       pl.trackIds.add(t.id);
+      pl.added[t.id] = now;
     }
     _changed();
     return pl;
@@ -1022,6 +1050,7 @@ class UserLibrary extends ChangeNotifier {
     _remember(t);
     if (pl.trackIds.contains(t.id)) return false;
     pl.trackIds.add(t.id);
+    pl.added[t.id] = DateTime.now().millisecondsSinceEpoch;
     _changed();
     if (isOffline(pl)) onWantOffline?.call([t]);
     return true;

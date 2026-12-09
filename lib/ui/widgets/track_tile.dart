@@ -11,6 +11,7 @@ import '../../services/user_library.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
 import 'track_actions.dart';
+import 'track_table.dart';
 import '../../l10n/tr.dart';
 
 class TrackTile extends StatelessWidget {
@@ -23,6 +24,7 @@ class TrackTile extends StatelessWidget {
     this.showLike = true,
     this.swipeToQueue = true,
     this.showAlbum = true,
+    this.columns,
   });
 
   final Track track;
@@ -36,6 +38,9 @@ class TrackTile extends StatelessWidget {
 
   /// Album name in the second line (off on an album's own page).
   final bool showAlbum;
+
+  /// Set on wide windows to lay the row out as a table.
+  final TrackColumns? columns;
 
   /// "Artist • Album • Source"; the album is left out when unknown or when
   /// it's just the song's title (singles).
@@ -66,6 +71,59 @@ class TrackTile extends StatelessWidget {
       track.artBytes,
     ),
   );
+
+  /// The row number in front of the cover.
+  Widget _numbered(BuildContext context, Widget cover) {
+    final c = columns;
+    if (c == null) return cover;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: TrackColumns.numberWidth,
+          child: Text('${c.number}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+        cover,
+      ],
+    );
+  }
+
+  /// Title over artist, and as a table also the album and when it was added.
+  Widget _spread(BuildContext context, Track track, Widget title, Widget artist) {
+    final c = columns;
+    final named = DefaultTextStyle.merge(
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+      child: artist,
+    );
+    final left = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [title, named],
+    );
+    if (c == null) return left;
+    Widget cell(String text, int flex) => Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(
+          flex: TrackColumns.titleFlex,
+          child: Padding(padding: const EdgeInsets.only(right: 12), child: left),
+        ),
+        cell(track.album == 'Unknown album' ? '' : track.album, TrackColumns.albumFlex),
+        cell(c.added == null ? '' : addedAgo(context, c.added!), TrackColumns.addedFlex),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +172,7 @@ class TrackTile extends StatelessWidget {
         horizontalTitleGap: 12,
         onTap: unavailable ? null : onTap,
         onLongPress: () => showTrackActions(context, track, playlist: playlist),
-        leading: Stack(
+        leading: _numbered(context, Stack(
           children: [
             Artwork(
               track: track,
@@ -142,8 +200,8 @@ class TrackTile extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-        title: Text(
+        )),
+        title: _spread(context, track, Text(
           track.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -152,8 +210,7 @@ class TrackTile extends StatelessWidget {
             fontWeight: FontWeight.w500,
             fontSize: 15,
           ),
-        ),
-        subtitle: Row(
+        ), Row(
           children: [
             if (onDevice && !track.isLocal)
               Padding(
@@ -208,20 +265,35 @@ class TrackTile extends StatelessWidget {
               child: Text(
                 unavailable
                     ? tr('Unavailable offline')
+                    : columns != null
+                    ? track.artist
                     : subtitleFor(track, showAlbum: showAlbum),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
-        ),
+        )),
         trailing:
             trailing ??
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (showLike && track.isPlayable)
+                if (columns != null)
+                  SizedBox(
+                    width: TrackColumns.buttonWidth + 16,
+                    child: showLike && track.isPlayable ? LikeButton(track: track, size: 20) : null,
+                  )
+                else if (showLike && track.isPlayable)
                   LikeButton(track: track, size: 20),
+                if (columns != null)
+                  SizedBox(
+                    width: TrackColumns.durationWidth,
+                    child: Text(
+                      track.duration == null ? '' : formatDuration(track.duration!),
+                      style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+                    ),
+                  ),
                 IconButton(
                   tooltip: tr('More'),
                   iconSize: 20,

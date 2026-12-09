@@ -15,6 +15,7 @@ import 'playlist_actions.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
+import 'widgets/track_table.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
@@ -609,6 +610,8 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
             ),
           ),
+        if (widget.isLikedSongs && TrackColumns.fits(context) && visible.isNotEmpty)
+          const SliverToBoxAdapter(child: TrackTableHeader()),
         WhenSettled(
           builder: (context, settled) => SliverList.builder(
             itemCount: settled ? visible.length : 0,
@@ -617,6 +620,9 @@ class _CollectionPageState extends State<CollectionPage> {
               return TrackTile(
                 track: track,
                 showAlbum: !widget.isAlbum,
+                columns: widget.isLikedSongs && TrackColumns.fits(context)
+                    ? TrackColumns(number: i + 1, added: context.read<UserLibrary>().likedAt(track))
+                    : null,
                 onTap: !offline && !track.isPlayable
                     ? null
                     : () => player.playQueue(

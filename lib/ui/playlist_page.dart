@@ -10,6 +10,7 @@ import '../services/user_library.dart';
 import 'playlist_actions.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
+import 'widgets/track_table.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
@@ -59,9 +60,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
     void edit() => editPlaylistDetails(context, playlist);
     final playContext = PlayContext.playlist(playlist.id, playlist.name);
+    final table = TrackColumns.fits(context);
     Widget songTile(Track track, int index) => TrackTile(
       track: track,
       playlist: playlist,
+      columns: table ? TrackColumns(number: index + 1, added: playlist.addedAt(track.id)) : null,
       onTap: !offline && !track.isPlayable
           ? null
           : () => player.playQueue(
@@ -186,6 +189,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 onChanged: (value) => setState(() => _view = value),
               ),
             ),
+          if (table && visible.isNotEmpty) const SliverToBoxAdapter(child: TrackTableHeader()),
           if (visible.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
