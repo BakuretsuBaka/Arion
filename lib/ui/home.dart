@@ -61,6 +61,13 @@ class _HomePageState extends State<HomePage> {
       launchFiles = const [];
       WidgetsBinding.instance.addPostFrameCallback((_) => _openFile(first));
     }
+    if (Platform.isMacOS) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        listenForMacFiles((link) async {
+          if (mounted) await _openFile(link);
+        });
+      });
+    }
     if (Platform.isAndroid || Platform.isMacOS || Platform.isWindows) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;

@@ -44,7 +44,32 @@ List<String> audioFilesFromArguments(List<String> args) => [
   for (final a in args) ?audioFilePathFromLink(a),
 ];
 
-/// Audio files Linux was started with (`arion song.flac`). The other systems
+/// macOS hands over opened files through Arion's own channel (app_links drops
+/// them). Calls [open] for the first file of each request, as a `file:` link,
+/// including the one that started the app.
+Future<void> listenForMacFiles(Future<void> Function(String link) open) async {
+  const channel = MethodChannel('arion/openfile');
+  Future<void> first(Object? paths) async {
+    if (paths is! List) return;
+    for (final path in paths) {
+      if (path is String) {
+        await open(Uri.file(path, windows: false).toString());
+        return;
+      }
+    }
+  }
+
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'opened') await first(call.arguments);
+  });
+  try {
+    await first(await channel.invokeMethod<Object?>('take'));
+  } on MissingPluginException {
+    // Not running inside the macOS app (tests).
+  }
+}
+
+/// Audio files Linux was started with (`arion song.flac`). Windows and Android
 /// deliver files through app_links instead.
 List<String> launchFiles = const [];
 
