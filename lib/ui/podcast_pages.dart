@@ -8,11 +8,17 @@ import '../services/podcast_library.dart';
 import '../services/settings.dart';
 import '../sources/podcasts.dart';
 import 'widgets/artwork.dart';
+import 'widgets/open_once.dart';
+import 'widgets/result_cards.dart' show CardRow;
 import 'widgets/track_actions.dart' show showTrackActions, toast;
 import 'widgets/when_settled.dart';
 
-void openPodcastShow(BuildContext context, PodcastShow show) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PodcastPage(show: show)));
+void openPodcastShow(BuildContext context, PodcastShow show) {
+  final page = 'podcast:${show.feedUrl}';
+  final navigator = Navigator.of(context);
+  if (isOnTop(navigator, page)) return;
+  navigator.push(MaterialPageRoute(settings: RouteSettings(name: page), builder: (_) => PodcastPage(show: show)));
+}
 
 /// "42 min" or "1 hr 5 min".
 String _length(Duration d) {
@@ -291,6 +297,46 @@ class _PodcastSearchResultsState extends State<PodcastSearchResults> {
             onTap: () => openPodcastShow(context, shows[i]),
           ),
         );
+      },
+    );
+  }
+}
+
+/// The shows matching a search, as one row among the results under All.
+/// [orElse] is shown when there are none.
+class PodcastSearchRow extends StatelessWidget {
+  const PodcastSearchRow({super.key, required this.query, required this.heading, this.orElse = const SizedBox.shrink()});
+  final String query;
+  final Widget heading;
+  final Widget orElse;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FutureBuilder<List<PodcastShow>>(
+      future: context.read<PodcastSource>().search(query),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) return const SizedBox.shrink();
+        final shows = snapshot.data ?? const <PodcastShow>[];
+        if (shows.isEmpty) return orElse;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          heading,
+          CardRow(
+            children: [
+              for (final show in shows.take(12))
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => openPodcastShow(context, show),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Artwork(url: show.artUrl, size: 160, radius: 16, icon: Icons.podcasts_rounded),
+                    const SizedBox(height: 8),
+                    Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(show.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                  ]),
+                ),
+            ],
+          ),
+        ]);
       },
     );
   }

@@ -102,6 +102,13 @@ class _SearchTabState extends State<SearchTab>
         .toList();
   }
 
+  /// Whether All also shows podcasts (Settings → Podcasts, and ticked under
+  /// Searched by default).
+  bool get _podcastsInAll {
+    final settings = context.read<SettingsService>();
+    return settings.podcasts && settings.inAllSearch('podcasts');
+  }
+
   /// The sources the normal search asks (Settings → Sources → Searched by default).
   List<OnlineSource> get _defaultSources {
     final settings = context.read<SettingsService>();
@@ -821,7 +828,7 @@ class _SearchTabState extends State<SearchTab>
         _artists.isEmpty &&
         _playlists.isEmpty &&
         _web.isEmpty) {
-      return Center(
+      final none = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
@@ -836,6 +843,11 @@ class _SearchTabState extends State<SearchTab>
           ),
         ),
       );
+      // A show's name may match no song at all.
+      if (filter == SearchFilter.all && _podcastsInAll) {
+        return ListView(children: [PodcastSearchRow(query: _query, heading: _heading('Podcasts'), orElse: SizedBox(height: 240, child: none))]);
+      }
+      return none;
     }
     return switch (filter) {
       SearchFilter.all => _all(context),
@@ -1072,6 +1084,11 @@ class _SearchTabState extends State<SearchTab>
             ],
           ),
         ],
+        if (_podcastsInAll)
+          PodcastSearchRow(
+            query: _query,
+            heading: _heading('Podcasts', onMore: () => setState(() => _filter = SearchFilter.podcasts)),
+          ),
         if (inLibrary.isNotEmpty) ...[
           _heading('In your library'),
           for (final t in inLibrary)

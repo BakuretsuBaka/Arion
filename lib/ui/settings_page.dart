@@ -289,11 +289,15 @@ class SettingsPage extends StatelessWidget {
         ),
         Builder(builder: (context) {
           final on = sources.where((x) => s.sourceEnabled(x.id)).toList();
-          final picked = on.where((x) => s.inAllSearch(x.id)).map((x) => x.name).toList();
+          final picked = [
+            for (final x in on)
+              if (s.inAllSearch(x.id)) x.name,
+            if (s.podcasts && s.inAllSearch('podcasts')) tr('Podcasts'),
+          ];
           return ListTile(
             leading: const Icon(Icons.manage_search_rounded),
             title: Text(tr('Searched by default')),
-            subtitle: Text(picked.length == on.length ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
+            subtitle: Text(picked.length == on.length + (s.podcasts ? 1 : 0) ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
             onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: on)),
           );
         }),
@@ -625,6 +629,14 @@ class _DefaultSearchDialog extends StatelessWidget {
                 title: Text(src.name),
                 value: s.inAllSearch(src.id),
                 onChanged: (v) => s.setInAllSearch(src.id, v ?? true),
+              ),
+            if (s.podcasts)
+              CheckboxListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                secondary: const Icon(Icons.podcasts_rounded),
+                title: Text(tr('Podcasts')),
+                value: s.inAllSearch('podcasts'),
+                onChanged: (v) => s.setInAllSearch('podcasts', v ?? true),
               ),
           ]),
         ),

@@ -102,7 +102,23 @@ class PodcastSource {
   static const maxEpisodes = 300;
   static const _maxFeedBytes = 20 * 1024 * 1024;
 
-  Future<List<PodcastShow>> search(String query) async {
+  // The same search is shown in All and under its own chip.
+  final _searches = <String, Future<List<PodcastShow>>>{};
+
+  Future<List<PodcastShow>> search(String query) {
+    final cached = _searches[query];
+    if (cached != null) return cached;
+    if (_searches.length >= 20) _searches.remove(_searches.keys.first);
+    final result = _search(query);
+    _searches[query] = result;
+    // A failed search is asked again next time.
+    result.then<void>((_) {}, onError: (_) {
+      _searches.remove(query);
+    });
+    return result;
+  }
+
+  Future<List<PodcastShow>> _search(String query) async {
     final uri = Uri.parse(_searchApi).replace(
       queryParameters: {'media': 'podcast', 'entity': 'podcast', 'limit': '25', 'term': query},
     );

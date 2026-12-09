@@ -10,6 +10,7 @@ import '../../services/library.dart';
 import '../../services/podcast_library.dart';
 import '../../sources/podcasts.dart';
 import '../podcast_pages.dart';
+import 'open_once.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/track_metadata.dart';
@@ -154,8 +155,6 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
   );
 }
 
-/// Opens the album a track belongs to: your library's version merged with the
-/// full album from its source when available.
 /// An episode's "artist" and "album" are its show: open the show's page.
 bool openPodcastOf(BuildContext context, Track t) {
   final feed = t.albumId;
@@ -164,15 +163,20 @@ bool openPodcastOf(BuildContext context, Track t) {
   return true;
 }
 
+/// Opens the album a track belongs to: your library's version merged with the
+/// full album from its source when available.
 void openAlbumOf(BuildContext context, Track t) {
   if (openPodcastOf(context, t)) return;
   final lib = context.read<LibraryService>();
   final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
   final offline = context.read<SettingsService>().offlineMode;
   final loader = offline ? null : fullAlbumLoader(context.read<List<OnlineSource>>(), t);
+  final page = 'album:${t.albumKey}';
+  if (isOnTop(Navigator.of(context), page)) return;
   Navigator.push(
     context,
     MaterialPageRoute(
+      settings: RouteSettings(name: page),
       builder: (_) => CollectionPage(
         title: t.album,
         subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
@@ -188,6 +192,9 @@ void openAlbumOf(BuildContext context, Track t) {
   );
 }
 
+/// Artist pages being looked up, so a double click opens one.
+final _openingArtists = <String>{};
+
 /// Opens the (first) artist of [t]: their page on the platform the song is
 /// from when it has one, else on another source with that exact artist,
 /// otherwise their songs in your library.
@@ -198,6 +205,9 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
   String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  final page = 'artist:${norm(name)}';
+  // Already there, or still looking them up from an earlier click.
+  if (isOnTop(nav, page) || !_openingArtists.add(page)) return;
   // The platform the song comes from first, then the others.
   final ordered = context.read<SettingsService>().offlineMode ? <OnlineSource>[] : [
     ...sources.where((s) => s.streamable && s.id == t.origin.name),
@@ -208,7 +218,8 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
       final hits = await s.searchArtists(name);
       final hit = hits.where((a) => norm(a.title) == norm(name)).firstOrNull;
       if (hit != null) {
-        nav.push(MaterialPageRoute(builder: (_) => ArtistPage(artist: hit, source: s)));
+        _openingArtists.remove(page);
+        nav.push(MaterialPageRoute(settings: RouteSettings(name: page), builder: (_) => ArtistPage(artist: hit, source: s)));
         return;
       }
     } catch (_) {
@@ -216,7 +227,9 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
     }
   }
   final local = lib.artists.where((a) => norm(a.name) == norm(name)).firstOrNull;
+  _openingArtists.remove(page);
   nav.push(MaterialPageRoute(
+    settings: RouteSettings(name: page),
     builder: (_) => CollectionPage(
       title: name,
       subtitle: tr('Artist'),
