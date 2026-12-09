@@ -169,6 +169,9 @@ class TrackTile extends StatelessWidget {
           showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
       child: ListTile(
         contentPadding: const EdgeInsets.only(left: 16, right: 0),
+        // The table puts the artist inside the title, which would make this a
+        // shorter one-line tile: keep the usual two-line height.
+        minTileHeight: columns == null ? null : TrackColumns.rowHeight,
         horizontalTitleGap: 12,
         onTap: unavailable ? null : onTap,
         onLongPress: () => showTrackActions(context, track, playlist: playlist),

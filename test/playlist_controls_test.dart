@@ -15,6 +15,7 @@ import 'package:arion/sources/resolver.dart';
 import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/playlist_page.dart';
 import 'package:arion/ui/widgets/playlist_track_tools.dart';
+import 'package:arion/ui/widgets/track_table.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -164,6 +165,9 @@ void main() {
     await show(PlaylistPage(playlist: user.playlists.first));
     await tester.pump();
     expect(find.byType(SliverReorderableList), findsOneWidget);
+    // The test window is wide enough for the table: its rows keep their height.
+    expect(find.byType(TrackTableHeader), findsOneWidget);
+    expect(tester.getSize(find.byType(ListTile).first).height, TrackColumns.rowHeight);
     await tester.enterText(find.byType(TextField), 'other orange');
     await tester.pumpAndSettle();
     expect(find.byType(SliverReorderableList), findsNothing);

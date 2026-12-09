@@ -14,6 +14,7 @@ class TrackColumns {
   static bool fits(BuildContext context) => MediaQuery.sizeOf(context).width >= minWidth;
 
   // Shared by the rows and their header, so the columns line up.
+  static const rowHeight = 64.0;
   static const numberWidth = 36.0;
   static const durationWidth = 52.0;
   static const buttonWidth = 40.0;
