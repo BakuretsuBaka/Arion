@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -12,6 +14,8 @@ import '../core/external_track.dart';
 import '../core/track.dart';
 import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
+import 'link_shortener.dart';
+import 'playlist_file.dart';
 import 'settings.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
@@ -131,16 +135,86 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
     toast(context, tr('Only songs from online sources can be shared'));
     return;
   }
+  final settings = context.read<SettingsService>();
   final code = PlaylistCode.encode(pl.name, shareable,
-      description: pl.description, by: context.read<SettingsService>().shareName);
+      description: pl.description, by: settings.shareName);
   final skipped = tracks.length - shareable.length;
-  await shareText(context, code,
-      copied: skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied'));
+  var link = code;
+  String? fallback;
+  if (settings.shortenLinks && !settings.offlineMode) {
+    final short = await LinkShortener.shorten(code);
+    if (!context.mounted) return;
+    if (short != null) {
+      link = short;
+    } else {
+      fallback = code.length > LinkShortener.maxLength
+          ? tr('Too long to shorten: full link copied')
+          : tr('Couldn’t shorten it: full link copied');
+    }
+  }
+  await shareText(context, link,
+      copied: fallback ?? (skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied')));
+}
+
+/// The playlist as a file, with its cover: saved where you choose on desktop,
+/// handed to the share sheet on phones.
+Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tracks) async {
+  final shareable = tracks.where((t) => !t.isLocal).toList();
+  if (shareable.isEmpty) {
+    toast(context, tr('Only songs from online sources can be shared'));
+    return;
+  }
+  final by = context.read<SettingsService>().shareName;
+  try {
+    Uint8List? cover;
+    var ext = 'jpg';
+    if (pl.cover case final String path when File(path).existsSync()) {
+      cover = await File(path).readAsBytes();
+      ext = p.extension(path).replaceFirst('.', '').toLowerCase();
+    }
+    final bytes = PlaylistFile(
+      name: pl.name,
+      description: pl.description,
+      by: by,
+      tracks: shareable,
+      cover: cover,
+      coverExt: ext,
+    ).encode();
+    final name = PlaylistFile.fileName(pl.name);
+    if (Platform.isAndroid || Platform.isIOS) {
+      final file = File(p.join((await getTemporaryDirectory()).path, name));
+      await file.writeAsBytes(bytes);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/json')]));
+      return;
+    }
+    final saved = await FilePicker.saveFile(
+      dialogTitle: tr('Save playlist file'),
+      fileName: name,
+      bytes: bytes,
+      mimeType: 'application/json',
+    );
+    final skipped = tracks.length - shareable.length;
+    if (saved != null && context.mounted) {
+      toast(context, skipped > 0 ? tr('Playlist file saved ({0} local songs left out)', [skipped]) : tr('Playlist file saved'));
+    }
+  } catch (e) {
+    if (context.mounted) toast(context, tr('Couldn’t save the playlist file: {0}', [friendlyError(e)]));
+  }
 }
 
 /// Asks to add a shared playlist; opens it when added. Returns false if
 /// [text] has no playlist code.
 Future<bool> openPlaylistCode(BuildContext context, String text) async {
+  // A short link: ask spoo.me where it leads.
+  if (!PlaylistCode.contains(text)) {
+    final short = LinkShortener.find(text);
+    if (short != null) {
+      final long = await LinkShortener.expand(short);
+      if (!context.mounted) return true;
+      if (long == null || !PlaylistCode.contains(long)) return false;
+      text = long;
+    }
+  }
   final shared = PlaylistCode.decode(text);
   if (shared == null) {
     if (!PlaylistCode.contains(text)) return false;

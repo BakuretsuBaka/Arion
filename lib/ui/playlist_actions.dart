@@ -118,6 +118,15 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
                 sharePlaylist(context, pl, tracks);
               },
             ),
+          if (tracks.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.attach_file_rounded),
+              title: Text(isPhone ? tr('Share as file') : tr('Save as file…')),
+              onTap: () {
+                Navigator.pop(sheet);
+                sharePlaylistFile(context, pl, tracks);
+              },
+            ),
           ListTile(
             leading: Icon(offline ? Icons.download_done_rounded : Icons.download_for_offline_outlined),
             title: Text(offline ? tr('Remove download') : tr('Download')),

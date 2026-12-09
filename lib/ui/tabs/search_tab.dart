@@ -24,6 +24,7 @@ import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 import '../../l10n/tr.dart';
+import '../../services/link_shortener.dart';
 import '../../services/playlist_import.dart';
 import '../playlist_import_page.dart';
 import '../../core/errors.dart';
@@ -632,6 +633,9 @@ class _SearchTabState extends State<SearchTab>
               if (PlaylistCode.decode(v) != null) {
                 await openPlaylistCode(context, v);
                 return;
+              }
+              if (LinkShortener.find(v) != null) {
+                if (await openPlaylistCode(context, v) || !context.mounted) return;
               }
               if (MusicLink.parse(v) != null) {
                 await openMusicLink(context, v);

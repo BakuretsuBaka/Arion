@@ -78,6 +78,11 @@ class SettingsService extends ChangeNotifier {
   bool get albumsAddedOnly => _prefs.getBool('albumsAddedOnly') ?? false;
   set albumsAddedOnly(bool v) => _set(() => _prefs.setBool('albumsAddedOnly', v));
 
+  /// Playlist links go through spoo.me to become short. Off unless chosen: the
+  /// service then holds the playlist.
+  bool get shortenLinks => _prefs.getBool('shortenLinks') ?? false;
+  set shortenLinks(bool v) => _set(() => _prefs.setBool('shortenLinks', v));
+
   /// Podcasts are opt-in: search, follow and listen only show up when on.
   bool get podcasts => _prefs.getBool('podcasts') ?? false;
   set podcasts(bool v) => _set(() => _prefs.setBool('podcasts', v));
@@ -216,7 +221,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
-    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
+    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -252,7 +257,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'skipUnplayable',
+      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'shortenLinks', 'skipUnplayable',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

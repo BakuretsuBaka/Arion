@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/playlist_file.dart';
 import '../services/playlist_import.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
@@ -63,11 +64,36 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt']);
       if (f == null) return;
       final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
+      // A playlist saved by Arion: nothing to look up.
+      final shared = text.length <= PlaylistFile.maxBytes ? PlaylistFile.decode(text) : null;
+      if (shared != null) {
+        await _addShared(shared);
+        return;
+      }
       final name = f.name.replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('_', ' ');
       await _run(() async => PlaylistImport.fromFile(text, name: name));
     } catch (e) {
       if (mounted) setState(() => _error = e is ImportException ? tr(e.message) : tr('Couldn’t open that file'));
     }
+  }
+
+  Future<void> _addShared(PlaylistFile shared) async {
+    if (!mounted) return;
+    if (shared.tracks.isEmpty) {
+      setState(() => _error = tr('None of the songs could be found.'));
+      return;
+    }
+    final user = context.read<UserLibrary>();
+    final pl = user.addSharedPlaylist(shared.name, shared.tracks, description: shared.description);
+    if (shared.cover != null) {
+      try {
+        await user.setPlaylistCover(pl, shared.cover, ext: shared.coverExt);
+      } catch (e) {
+        debugPrint('Could not use the playlist cover: $e');
+      }
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)));
   }
 
   Future<void> _run(Future<ImportedList> Function() read) async {
@@ -168,7 +194,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         const SizedBox(height: 12),
         FilledButton.icon(onPressed: _fromLink, icon: const Icon(Icons.link_rounded), label: Text(tr('Import from link'))),
         const SizedBox(height: 28),
-        Text(tr('Or use an exported file (CSV or JSON), for example from Exportify. It needs a title and an artist column.'),
+        Text(tr('Or use an exported file (CSV or JSON), for example from Exportify, or a playlist file from Arion.'),
             style: TextStyle(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 12),
         OutlinedButton.icon(onPressed: _fromFile, icon: const Icon(Icons.upload_file_rounded), label: Text(tr('Choose a file'))),
