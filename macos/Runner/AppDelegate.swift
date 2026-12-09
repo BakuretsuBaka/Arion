@@ -14,7 +14,7 @@ class AppDelegate: FlutterAppDelegate {
   /// Finder's "Open With" and double-clicks. app_links passes on web and
   /// arion: links but drops files, so they are taken here. (It notices this
   /// method and keeps receiving the other links itself.)
-  func application(_ application: NSApplication, open urls: [URL]) {
+  override func application(_ application: NSApplication, open urls: [URL]) {
     let paths = urls.filter { $0.isFileURL }.map { $0.path }
     if !paths.isEmpty {
       OpenedFiles.shared.add(paths)
