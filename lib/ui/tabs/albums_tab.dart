@@ -4,15 +4,18 @@ import 'package:provider/provider.dart';
 
 import '../../services/library.dart';
 import '../../services/player.dart';
+import '../../services/settings.dart';
+import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../widgets/artwork.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
 
 class AlbumsTab extends StatelessWidget {
-  const AlbumsTab({super.key, required this.onGoOnline, this.artists = false});
+  const AlbumsTab({super.key, required this.onGoOnline, this.artists = false, this.query = ''});
   final VoidCallback onGoOnline;
   final bool artists;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +24,29 @@ class AlbumsTab extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
-    final artistItems = artists ? lib.artists : const <Artist>[];
-    final albumItems = artists ? const <Album>[] : lib.albums;
+    final q = query.trim().toLowerCase();
+    bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
+    final addedOnly = !artists && context.select<SettingsService, bool>((s) => s.albumsAddedOnly);
+    final user = addedOnly ? context.watch<UserLibrary>() : null;
+    final artistItems = artists ? [for (final a in lib.artists) if (matches(a.name, '')) a] : const <Artist>[];
+    final albumItems = artists
+        ? const <Album>[]
+        : [
+            for (final a in lib.albums)
+              if (matches(a.name, a.artist) && (user == null || user.savedAlbum(UserLibrary.albumSaveKey(a.tracks.first)) != null)) a,
+          ];
+    if (!artists && albumItems.isEmpty && (addedOnly || q.isNotEmpty)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            tr(addedOnly && q.isEmpty ? 'No albums added yet. Tap the heart on an album to add it.' : 'No albums found'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
 
     return GridView.builder(
       padding: const EdgeInsets.all(16),

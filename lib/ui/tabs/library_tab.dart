@@ -32,6 +32,13 @@ class LibraryTab extends StatefulWidget {
 
 class _LibraryTabState extends State<LibraryTab> {
   LibraryView view = LibraryView.playlists;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   static Map<LibraryView, String> get labels => {
     LibraryView.playlists: tr('Playlists'),
@@ -62,21 +69,70 @@ class _LibraryTabState extends State<LibraryTab> {
                   child: ChoiceChip(
                     label: Text(labels[v]!),
                     selected: shown == v,
-                    onSelected: (_) => setState(() => view = v),
+                    onSelected: (_) => setState(() {
+                      view = v;
+                      _search.clear();
+                    }),
                   ),
                 ),
             ],
           ),
         ),
+        if (shown != LibraryView.stations && shown != LibraryView.podcasts)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 40,
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: tr('Search in your library'),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () => setState(_search.clear),
+                              ),
+                        isDense: true,
+                        filled: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (shown == LibraryView.albums) ...[
+                  const SizedBox(width: 8),
+                  Builder(builder: (context) {
+                    final settings = context.watch<SettingsService>();
+                    return FilterChip(
+                      label: Text(tr('Added only')),
+                      tooltip: tr('Only albums you added to your library'),
+                      selected: settings.albumsAddedOnly,
+                      onSelected: (v) => settings.albumsAddedOnly = v,
+                    );
+                  }),
+                ],
+              ],
+            ),
+          ),
         Expanded(
           child: switch (shown) {
-            LibraryView.playlists => _Playlists(onGoSearch: widget.onGoSearch),
-            LibraryView.albums => AlbumsTab(onGoOnline: widget.onGoSearch),
+            LibraryView.playlists => _Playlists(onGoSearch: widget.onGoSearch, query: _search.text),
+            LibraryView.albums => AlbumsTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.artists => AlbumsTab(
               onGoOnline: widget.onGoSearch,
               artists: true,
+              query: _search.text,
             ),
-            LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch),
+            LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.stations => const _Stations(),
             LibraryView.podcasts => PodcastsLibraryView(onGoSearch: widget.onGoSearch),
           },
@@ -147,16 +203,22 @@ void openLikedSongs(BuildContext context) => Navigator.push(
 );
 
 class _Playlists extends StatelessWidget {
-  const _Playlists({required this.onGoSearch});
+  const _Playlists({required this.onGoSearch, this.query = ''});
   final VoidCallback onGoSearch;
+  final String query;
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserLibrary>();
     final scheme = Theme.of(context).colorScheme;
-    final playlists = user.orderedPlaylists.toList(growable: false);
+    final q = query.trim().toLowerCase();
+    final playlists = [
+      for (final p in user.orderedPlaylists)
+        if (q.isEmpty || p.name.toLowerCase().contains(q)) p,
+    ];
     return CustomScrollView(
       slivers: [
+        if (q.isEmpty || tr('Liked Songs').toLowerCase().contains(q))
         SliverToBoxAdapter(
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(

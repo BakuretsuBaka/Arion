@@ -74,6 +74,10 @@ class SettingsService extends ChangeNotifier {
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
+  /// Your Library › Albums: only albums you added, not every album your songs belong to.
+  bool get albumsAddedOnly => _prefs.getBool('albumsAddedOnly') ?? false;
+  set albumsAddedOnly(bool v) => _set(() => _prefs.setBool('albumsAddedOnly', v));
+
   /// Podcasts are opt-in: search, follow and listen only show up when on.
   bool get podcasts => _prefs.getBool('podcasts') ?? false;
   set podcasts(bool v) => _set(() => _prefs.setBool('podcasts', v));

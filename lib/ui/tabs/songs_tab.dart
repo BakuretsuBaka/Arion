@@ -9,8 +9,9 @@ import 'empty_library.dart';
 import '../../l10n/tr.dart';
 
 class SongsTab extends StatefulWidget {
-  const SongsTab({super.key, required this.onGoOnline});
+  const SongsTab({super.key, required this.onGoOnline, this.query = ''});
   final VoidCallback onGoOnline;
+  final String query;
 
   @override
   State<SongsTab> createState() => _SongsTabState();
@@ -33,7 +34,14 @@ class _SongsTabState extends State<SongsTab> {
     final lib = context.watch<LibraryService>();
     final player = context.read<PlayerService>();
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: widget.onGoOnline);
-    final list = lib.sorted(sort, reverse: reverse);
+    final q = widget.query.trim().toLowerCase();
+    final sorted = lib.sorted(sort, reverse: reverse);
+    final list = q.isEmpty
+        ? sorted
+        : [
+            for (final t in sorted)
+              if (t.title.toLowerCase().contains(q) || t.artist.toLowerCase().contains(q) || t.album.toLowerCase().contains(q)) t,
+          ];
     return Column(children: [
       SortBar(
         label: labels[sort]!,
