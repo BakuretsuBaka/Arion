@@ -567,6 +567,8 @@ class _CollectionPageState extends State<CollectionPage> {
                       ? null
                       : () => player.playQueue(
                           playable,
+                          // An album's play button plays it in order.
+                          shuffled: widget.isAlbum ? false : null,
                           from: title,
                           context: _playContext(playable),
                         ),

@@ -140,6 +140,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   bool playing = false;
   bool buffering = false;
   bool shuffle = false;
+
+  /// Your shuffle setting. [shuffle] is what the current queue does: playing
+  /// something in order (an album, a podcast) leaves the setting alone.
+  bool _shuffleWanted = false;
   LoopMode repeat = LoopMode.off;
   final _position = ValueNotifier(Duration.zero);
   ValueListenable<Duration> get positionListenable => _position;
@@ -618,7 +622,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }) async {
     if (tracks.isEmpty) return;
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
-    shuffled ??= shuffle;
+    if (shuffled == true) _shuffleWanted = true;
+    shuffled ??= _shuffleWanted;
     tracks = tracks.map(user.resolveForDisplay).toList();
     final first = tracks[(start ?? 0).clamp(0, tracks.length - 1)];
     final tappedCanPlay = !_offlineMode || start == null || canPlay(first);
@@ -879,6 +884,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// Shuffles the songs after the current one (or restores their order).
   void toggleShuffle() {
     shuffle = !shuffle;
+    _shuffleWanted = shuffle;
     // Songs added to the queue stay next, in their order; only the
     // album/playlist part is shuffled or put back in order.
     if (_queue.reorder(shuffle: shuffle)) {
@@ -915,6 +921,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       'from': playingFrom,
       'context': playingContext?.toJson(),
       'shuffle': shuffle,
+      'shuffleWanted': _shuffleWanted,
       'repeat': repeat.name,
     };
     if (queueChanged) {
@@ -999,6 +1006,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         playingContext = PlayContext.fromJson(c.cast());
       }
       shuffle = j['shuffle'] as bool? ?? false;
+      _shuffleWanted = j['shuffleWanted'] as bool? ?? shuffle;
       // By name; sessions saved by older versions hold the position.
       repeat = switch (j['repeat']) {
         final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,

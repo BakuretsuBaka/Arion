@@ -137,6 +137,17 @@ void main() {
       await dir.delete(recursive: true);
     });
 
+    test('playing in order keeps your shuffle setting', () async {
+      final songs = [for (final n in ['a', 'b', 'c', 'd']) song(n)];
+      await player.playQueue(songs, start: 0);
+      player.toggleShuffle();
+      await player.playQueue(songs, shuffled: false);
+      expect(player.shuffle, isFalse);
+      expect(ids(player.queue), ['a', 'b', 'c', 'd']);
+      await player.playQueue(songs);
+      expect(player.shuffle, isTrue);
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');

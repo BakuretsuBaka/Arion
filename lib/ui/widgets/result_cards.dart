@@ -33,6 +33,8 @@ class CollectionCard extends StatelessWidget {
       await player.playQueue(
         tracks,
         from: result.title,
+        // An album plays in order; a playlist follows your shuffle setting.
+        shuffled: result.collectionType == 'album' ? false : null,
         context: PlayContext.collection(
           title: result.title,
           subtitle: result.subtitle.isEmpty ? source.name : result.subtitle,

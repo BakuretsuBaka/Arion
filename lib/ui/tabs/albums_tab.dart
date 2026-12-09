@@ -84,7 +84,7 @@ class AlbumsTab extends StatelessWidget {
                 bottom: 8,
                 child: IconButton.filled(
                   style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                  onPressed: () => player.playQueue(tracks),
+                  onPressed: () => player.playQueue(tracks, shuffled: artists ? null : false),
                   icon: const Icon(Icons.play_arrow_rounded),
                 ),
               ),
