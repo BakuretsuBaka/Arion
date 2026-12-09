@@ -15,6 +15,7 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
 import '../l10n/tr.dart';
+import 'widgets/mini_player.dart';
 
 /// What Arion keeps on this device, and how big each part is.
 class StoragePage extends StatefulWidget {
@@ -127,6 +128,7 @@ class _StoragePageState extends State<StoragePage> {
     final progress = _coverProgress;
     final colors = [scheme.primary, scheme.tertiary, scheme.secondary, scheme.outline];
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Storage'))),
       body: FutureBuilder<List<_Part>>(
         future: _parts,

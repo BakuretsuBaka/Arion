@@ -11,6 +11,7 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../sources/source.dart';
 import 'playlist_page.dart';
+import 'widgets/mini_player.dart';
 
 /// Brings a playlist from Spotify, Deezer or Apple Music (a link) or from an
 /// exported file into Arion as a new playlist.
@@ -142,6 +143,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Import a playlist'))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         if (_stage == null) ..._form(scheme) else if (_stage == 'done') ..._summary(scheme) else ..._progress(scheme),

@@ -8,6 +8,7 @@ import '../services/file_sync.dart';
 import '../services/library.dart';
 import '../services/settings.dart';
 import 'widgets/track_actions.dart' show toast;
+import 'widgets/mini_player.dart';
 
 /// Copy music between your own devices over Wi-Fi: share it on one, get it on
 /// the other.
@@ -17,6 +18,7 @@ class SyncPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Sync music'))),
       body: ListView(padding: const EdgeInsets.all(16), children: const [_Share(), SizedBox(height: 12), _Get()]),
     );

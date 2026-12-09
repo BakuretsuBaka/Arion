@@ -14,6 +14,7 @@ import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart' show CardRow;
 import 'widgets/track_actions.dart' show showTrackActions, toast;
 import 'widgets/when_settled.dart';
+import 'widgets/mini_player.dart';
 
 void openPodcastShow(BuildContext context, PodcastShow show) {
   openOnce(Navigator.of(context), 'podcast:${show.feedUrl}', (_) => PodcastPage(show: show));
@@ -56,6 +57,7 @@ class _PodcastPageState extends State<PodcastPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(),
       body: FutureBuilder<PodcastFeed>(
         future: _feed,

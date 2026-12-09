@@ -47,6 +47,7 @@ class SettingsPage extends StatelessWidget {
     final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Settings'))),
       body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
         header(tr('Appearance')),

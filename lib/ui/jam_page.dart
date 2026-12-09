@@ -8,6 +8,7 @@ import '../services/jam.dart';
 import 'queue_page.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show toast;
+import 'widgets/mini_player.dart';
 
 /// Start a Jam on this device, or join someone else's.
 class JamPage extends StatelessWidget {
@@ -17,6 +18,7 @@ class JamPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final jam = context.watch<JamService>();
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Jam'))),
       body: switch (jam.role) {
         JamRole.off => const _Start(),

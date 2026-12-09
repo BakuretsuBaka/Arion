@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../services/settings.dart';
 import '../services/player.dart';
 import '../l10n/tr.dart';
+import 'widgets/mini_player.dart';
 
 const _bands = ['60 Hz', '230 Hz', '910 Hz', '3.6 kHz', '14 kHz'];
 
@@ -26,6 +27,7 @@ class EqualizerPage extends StatelessWidget {
     final gains = s.eqGains;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Equalizer'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         SwitchListTile(title: Text(tr('Equalizer')), value: s.eqOn, onChanged: (v) => s.eqOn = v),
