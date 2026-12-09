@@ -137,8 +137,7 @@ void main() {
     expect(tags.pictures.single.bytes, cover);
     expect(
       [tags.title, tags.artist, tags.album],
-      // Arion's title wins; what it doesn't know stays as the file had it.
-      ['Track', 'Artist', 'Album'],
+      ['Original', 'Artist', 'Album'],
     );
     final edited = await moved.readAsBytes();
     expect(

@@ -36,7 +36,7 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
     source = downloaded
         ? (await File(source).copy(p.join(staging.path, p.basename(source)))).path
         : (await downloads.fetchCopy(track, staging)).path;
-    await downloads.tagFile(track, source, onlyMissing: downloaded);
+    await downloads.tagFile(track, source);
     var extension = p.extension(source);
     if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
     final name = '${track.artist} - ${track.title}'

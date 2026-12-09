@@ -49,13 +49,22 @@ void main() {
     expect(String.fromCharCodes(bytes.sublist(at, at + 5)), 'AUDIO');
   });
 
-  test('a bare mp3 is tagged; filling gaps leaves what is there', () async {
+  test('a bare mp3 is tagged; what it already says stays', () async {
     final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
     final file = File(p.join(dir.path, 'a.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
     expect(await TrackMetadata.tag(file.path, _song()), isTrue);
     expect((readMetadata(file).title, readMetadata(file).artist), ('Sóng', 'Main, Guest'));
-    expect(await TrackMetadata.tag(file.path, _song(title: 'Other'), onlyMissing: true), isFalse);
+    expect(await TrackMetadata.tag(file.path, _song(title: 'Other')), isFalse);
     expect(readMetadata(file).title, 'Sóng');
+  });
+
+  test('a name cut off at 30 characters is completed', () async {
+    final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
+    final file = File(p.join(dir.path, 'a.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
+    const full = 'Find Yourself (Standerwick Remix)';
+    await TrackMetadata.tag(file.path, _song(title: full.substring(0, 30)));
+    expect(await TrackMetadata.tag(file.path, _song(title: full)), isTrue);
+    expect(readMetadata(file).title, full);
   });
 
   test('albums get a folder, singles do not', () {

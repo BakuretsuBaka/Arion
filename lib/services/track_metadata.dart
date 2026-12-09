@@ -51,16 +51,10 @@ class TrackMetadata {
     });
   }
 
-  /// Writes everything Arion knows about [track], so other players show it
-  /// too: title, artist, album, year, track and disc number and the cover.
-  /// With [onlyMissing] tags the file already has are left alone. Returns
-  /// false when there was nothing to write.
-  static Future<bool> tag(
-    String path,
-    Track track, {
-    Uint8List? cover,
-    bool onlyMissing = false,
-  }) async {
+  /// Fills in what the file doesn't say about itself from what Arion knows
+  /// about [track]: title, artist, album, year, track and disc number and the
+  /// cover. The file's own tags stay. Returns false when nothing was missing.
+  static Future<bool> tag(String path, Track track, {Uint8List? cover}) async {
     if (!supports(path)) return false;
     String? known(String value, [String unknown = '']) =>
         value.trim().isEmpty || value == unknown ? null : value.trim();
@@ -72,18 +66,17 @@ class TrackMetadata {
       trackNumber: track.trackNumber,
       discNumber: track.discNumber,
     );
-    return _edit(path, _tagger(wanted, cover, onlyMissing));
+    return _edit(path, _tagger(wanted, cover));
   }
 
   // Its own function, so the closure sent to the isolate holds only these.
   static bool Function(File) _tagger(
     ({String? title, String? artist, String? album, int? year, int? trackNumber, int? discNumber}) wanted,
     Uint8List? cover,
-    bool onlyMissing,
   ) => (copy) {
     final original = readMetadata(copy, getImage: true);
     bool take(Object? value, Object? present) =>
-        value != null && (!onlyMissing || present == null || present == '');
+        value != null && (present == null || present == '' || _cutShort(present, value));
     final title = take(wanted.title, original.title) ? wanted.title : null;
     final artist = take(wanted.artist, _artistIn(copy)) ? wanted.artist : null;
     final album = take(wanted.album, original.album) ? wanted.album : null;
@@ -134,6 +127,23 @@ class TrackMetadata {
 
   static (String?, String?, String?, int?, int?) _words(AudioMetadata m) =>
       (m.title, m.artist, m.album, m.trackNumber, m.discNumber);
+
+  /// Old MP3 tags hold 30 characters: a name cut off there counts as missing.
+  static bool _cutShort(Object present, Object full) =>
+      present is String && full is String && present.length >= 28 && present.length <= 30 && full.length > present.length && full.startsWith(present);
+
+  /// The artist and album a file names, null where it doesn't.
+  static Future<({String? artist, String? album})?> words(String path) async {
+    if (!supports(path)) return null;
+    return Isolate.run(() {
+      try {
+        String? said(String? value) => value == null || value.trim().isEmpty ? null : value.trim();
+        return (artist: said(_artistIn(File(path))), album: said(readMetadata(File(path), getImage: false).album));
+      } catch (_) {
+        return null;
+      }
+    });
+  }
 
   static CoverTags _coverTags(AudioMetadata metadata) => (
     title: metadata.title,

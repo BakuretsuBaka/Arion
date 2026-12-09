@@ -162,7 +162,9 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        final directory = albumFolder(folder, track);
+        // Named after what the file says about itself, where it does.
+        final tags = await TrackMetadata.words(staged.path);
+        final directory = albumFolder(folder, track.copyWith(album: tags?.album, artist: tags?.artist));
         await Directory(directory).create(recursive: true);
         var taken = _takenNames[directory];
         if (taken == null) {
@@ -603,7 +605,7 @@ class DownloadService extends ChangeNotifier {
 
   /// Puts the song's details and cover into its file. Never fails: the audio
   /// is what matters.
-  Future<void> tagFile(Track track, String path, {bool onlyMissing = false}) async {
+  Future<void> tagFile(Track track, String path) async {
     if (!TrackMetadata.supports(path)) return;
     Uint8List? cover;
     try {
@@ -612,7 +614,7 @@ class DownloadService extends ChangeNotifier {
       // No cover: the other details are still worth writing.
     }
     try {
-      await TrackMetadata.tag(path, track, cover: cover, onlyMissing: onlyMissing);
+      await TrackMetadata.tag(path, track, cover: cover);
     } catch (error) {
       debugPrint('Could not write tags: ${error.runtimeType}');
     }
@@ -622,7 +624,7 @@ class DownloadService extends ChangeNotifier {
   Future<void> tagExisting(Iterable<(Track, String)> files) async {
     for (final (track, path) in files) {
       if (_disposed) return;
-      await tagFile(track, path, onlyMissing: true);
+      await tagFile(track, path);
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
   }
