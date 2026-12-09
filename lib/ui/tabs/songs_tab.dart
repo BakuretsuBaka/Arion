@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../core/track_query.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../widgets/track_tile.dart';
@@ -34,14 +35,11 @@ class _SongsTabState extends State<SongsTab> {
     final lib = context.watch<LibraryService>();
     final player = context.read<PlayerService>();
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: widget.onGoOnline);
-    final q = widget.query.trim().toLowerCase();
+    final q = widget.query.trim();
     final sorted = lib.sorted(sort, reverse: reverse);
     final list = q.isEmpty
         ? sorted
-        : [
-            for (final t in sorted)
-              if (t.title.toLowerCase().contains(q) || t.artist.toLowerCase().contains(q) || t.album.toLowerCase().contains(q)) t,
-          ];
+        : sorted.where(trackMatcher(q)).toList();
     return Column(children: [
       SortBar(
         label: labels[sort]!,

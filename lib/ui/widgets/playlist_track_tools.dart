@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/track.dart';
+import '../../core/track_query.dart';
 import '../../l10n/tr.dart';
 
 enum PlaylistTrackOrder { original, title, artist, album }
@@ -35,18 +36,8 @@ class PlaylistTrackView {
     required bool Function(Track) onDevice,
   }) {
     if (canReorder) return tracks;
-    final words = query
-        .toLowerCase()
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .toList();
-    bool matches(Track t) {
-      if (downloadedOnly && !onDevice(t)) return false;
-      if (words.isEmpty) return true;
-      final text = '${t.title} ${t.artist} ${t.album}'.toLowerCase();
-      return words.every(text.contains);
-    }
+    final found = trackMatcher(query);
+    bool matches(Track t) => (!downloadedOnly || onDevice(t)) && found(t);
 
     final hits = [
       for (final pair in tracks.indexed)
