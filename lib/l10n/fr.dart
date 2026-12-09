@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Edit metadata': 'Modifier les métadonnées',
   'Short playlist links': 'Liens de playlist courts',
   'Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.': 'Envoie le lien de la playlist à spoo.me, qui le conserve. Les très longues playlists gardent le lien complet.',
   'Too long to shorten: full link copied': 'Trop long pour être raccourci : lien complet copié',

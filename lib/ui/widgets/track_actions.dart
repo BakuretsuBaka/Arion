@@ -311,8 +311,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
     ],
     [
-      if (!isPhone && file != null && TrackMetadata.supports(file))
-        _TrackAction(Icons.edit_outlined, 'Edit metadata', () => editTrackMetadata(context, track, file)),
+      if (file != null && TrackMetadata.supports(file))
+        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, file)),
       if (nowPlaying)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
       if (!offline && track.isPlayable && !track.isPodcast)

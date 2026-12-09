@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Edit metadata': 'Изменить метаданные',
   'Short playlist links': 'Короткие ссылки на плейлисты',
   'Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.': 'Отправляет ссылку на плейлист в spoo.me, где она сохраняется. У очень длинных плейлистов остаётся полная ссылка.',
   'Too long to shorten: full link copied': 'Слишком длинная для сокращения: скопирована полная ссылка',

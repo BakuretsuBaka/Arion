@@ -744,9 +744,15 @@ class UserLibrary extends ChangeNotifier {
     return (ts.where((t) => downloaded(t) != null).length, ts.length);
   }
 
+  /// The download folder, so album folders emptied here can go too.
+  String Function()? downloadRoot;
+
   void _deleteDownload(String id) {
     final path = _downloads.remove(id);
-    if (path != null) _deleteQuietly(path);
+    if (path == null) return;
+    final root = downloadRoot?.call();
+    final folder = p.dirname(path);
+    _deleteQuietly(path, thenEmpty: root != null && p.isWithin(root, folder) ? folder : null);
   }
 
   void toggleLike(Track t) => isLiked(t) ? unlike(t) : like(t);
@@ -1070,8 +1076,16 @@ class UserLibrary extends ChangeNotifier {
 }
 
 /// Deletes a file in the background; a file that is already gone is fine.
-void _deleteQuietly(String path) {
-  unawaited(File(path).delete().then<void>((_) {}, onError: (Object e) {
+void _deleteQuietly(String path, {String? thenEmpty}) {
+  unawaited(File(path).delete().then<void>((_) async {
+    if (thenEmpty == null) return;
+    try {
+      // Only succeeds when nothing is left in it.
+      await Directory(thenEmpty).delete();
+    } on FileSystemException {
+      // Other songs are still there.
+    }
+  }, onError: (Object e) {
     if (e is! PathNotFoundException) debugPrint('Could not delete $path: $e');
   }));
 }

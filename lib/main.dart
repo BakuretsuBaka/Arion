@@ -102,6 +102,7 @@ Future<void> main(List<String> args) async {
     journal: Directory(p.join(support.path, 'download_jobs')),
   );
   offlineMode.bind((v) => downloads.offline = v);
+  user.downloadRoot = () => settings.downloadFolder;
   final updater = UpdateService();
   offlineMode.bind((v) => updater.offline = v);
   /// Runs [apply] when the part of the settings that [read] picks out
@@ -279,7 +280,19 @@ Future<void> main(List<String> args) async {
     );
   }
 
+  // Once: earlier versions saved songs without artist, album and so on.
+  Future<void> tagOldDownloads() async {
+    if (prefs.getBool('downloadsTagged') == true) return;
+    await Future<void>.delayed(const Duration(seconds: 15));
+    await downloads.tagExisting([
+      for (final track in user.downloadedTracksForDisplay.toList())
+        if (user.downloadedPath(track) case final path?) (track, path),
+    ]);
+    await prefs.setBool('downloadsTagged', true);
+  }
+
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(tagOldDownloads());
     coverBackfill.start();
     unawaited(artistImages.load());
     unawaited(restoreDownloads());

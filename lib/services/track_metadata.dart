@@ -6,6 +6,9 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/track.dart';
+import 'mp4_tag_box.dart';
+
 typedef CoverTags = ({
   String? title,
   String? artist,
@@ -31,14 +34,14 @@ class TrackMetadata {
     required String album,
   }) async {
     await _edit(path, (copy) {
-      updateMetadata(copy, (tags) {
-        tags.setTitle(title);
-        tags.setArtist(artist);
-        tags.setAlbum(album);
-      });
+      final tags = readAllMetadata(copy, getImage: true);
+      tags.setTitle(title);
+      tags.setArtist(artist);
+      tags.setAlbum(album);
+      _store(copy, tags);
       final verified = readMetadata(copy, getImage: false);
       if (verified.title != title ||
-          verified.artist != artist ||
+          _artistIn(copy) != artist ||
           verified.album != album) {
         throw const FileSystemException(
           'Could not write these tags to this file.',
@@ -47,6 +50,90 @@ class TrackMetadata {
       return true;
     });
   }
+
+  /// Writes everything Arion knows about [track], so other players show it
+  /// too: title, artist, album, year, track and disc number and the cover.
+  /// With [onlyMissing] tags the file already has are left alone. Returns
+  /// false when there was nothing to write.
+  static Future<bool> tag(
+    String path,
+    Track track, {
+    Uint8List? cover,
+    bool onlyMissing = false,
+  }) async {
+    if (!supports(path)) return false;
+    String? known(String value, [String unknown = '']) =>
+        value.trim().isEmpty || value == unknown ? null : value.trim();
+    final wanted = (
+      title: known(track.title, 'Unknown'),
+      artist: known(track.artist, 'Unknown artist'),
+      album: known(track.album, 'Unknown album'),
+      year: track.year,
+      trackNumber: track.trackNumber,
+      discNumber: track.discNumber,
+    );
+    return _edit(path, _tagger(wanted, cover, onlyMissing));
+  }
+
+  // Its own function, so the closure sent to the isolate holds only these.
+  static bool Function(File) _tagger(
+    ({String? title, String? artist, String? album, int? year, int? trackNumber, int? discNumber}) wanted,
+    Uint8List? cover,
+    bool onlyMissing,
+  ) => (copy) {
+    final original = readMetadata(copy, getImage: true);
+    bool take(Object? value, Object? present) =>
+        value != null && (!onlyMissing || present == null || present == '');
+    final title = take(wanted.title, original.title) ? wanted.title : null;
+    final artist = take(wanted.artist, _artistIn(copy)) ? wanted.artist : null;
+    final album = take(wanted.album, original.album) ? wanted.album : null;
+    final year = take(wanted.year, original.year?.year == 0 ? null : original.year) ? wanted.year : null;
+    final number = take(wanted.trackNumber, original.trackNumber) ? wanted.trackNumber : null;
+    final disc = take(wanted.discNumber, original.discNumber) ? wanted.discNumber : null;
+    final mime = cover == null || original.pictures.isNotEmpty ? null : _imageMime(cover);
+    if (title == null && artist == null && album == null && year == null && number == null && disc == null && mime == null) {
+      return false;
+    }
+
+    final tags = readAllMetadata(copy, getImage: true);
+    if (title != null) tags.setTitle(title);
+    if (artist != null) tags.setArtist(artist);
+    if (album != null) tags.setAlbum(album);
+    if (year != null) tags.setYear(DateTime(year));
+    if (number != null) tags.setTrackNumber(number);
+    if (disc != null) tags.setCD(disc, null);
+    if (mime != null) tags.setPictures([Picture(cover!, mime, PictureType.coverFront)]);
+    _store(copy, tags);
+
+    final verified = readMetadata(copy, getImage: false);
+    if ((title != null && verified.title != title) ||
+        (artist != null && _artistIn(copy) != artist) ||
+        (album != null && verified.album != album)) {
+      throw const FileSystemException('Could not write these tags to this file.');
+    }
+    return true;
+  };
+
+  static void _store(File copy, dynamic tags) {
+    if (tags is Mp3Metadata && p.extension(copy.path).toLowerCase() == '.mp3') {
+      // Untagged and ID3v1 files need an ID3v2 tag to hold all of this.
+      Id3v4Writer().write(copy, tags);
+    } else {
+      final extension = p.extension(copy.path).toLowerCase();
+      if (extension == '.m4a' || extension == '.mp4') ensureMp4TagBox(copy);
+      replaceMetadata(copy, tags);
+    }
+  }
+
+  /// The performer. For MP3 the library's summary prefers the album artist
+  /// over it, which is not what was written.
+  static String? _artistIn(File file) {
+    final all = readAllMetadata(file, getImage: false);
+    return all is Mp3Metadata ? all.leadPerformer : readMetadata(file, getImage: false).artist;
+  }
+
+  static (String?, String?, String?, int?, int?) _words(AudioMetadata m) =>
+      (m.title, m.artist, m.album, m.trackNumber, m.discNumber);
 
   static CoverTags _coverTags(AudioMetadata metadata) => (
     title: metadata.title,
@@ -87,20 +174,15 @@ class TrackMetadata {
 
       final tags = readAllMetadata(copy, getImage: false);
       tags.setPictures([Picture(bytes, mime, PictureType.coverFront)]);
-      if (tags is Mp3Metadata &&
-          p.extension(copy.path).toLowerCase() == '.mp3') {
-        // ID3v1 and untagged MP3 files need an ID3v2 tag to hold pictures.
-        Id3v4Writer().write(copy, tags);
-      } else {
-        replaceMetadata(copy, tags);
-      }
+      _store(copy, tags);
 
       final verified = readMetadata(copy, getImage: true);
       final fingerprint = sha256.convert(bytes);
       if (!verified.pictures.any(
             (picture) => sha256.convert(picture.bytes) == fingerprint,
           ) ||
-          _coverTags(verified) != _coverTags(original)) {
+          // Not the length: for MP3 it is estimated from the file's size.
+          _words(verified) != _words(original)) {
         throw const FileSystemException(
           'Could not embed artwork in this file.',
         );

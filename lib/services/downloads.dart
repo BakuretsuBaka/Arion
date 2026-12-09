@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../core/request_cancellation.dart';
 import '../core/task_slots.dart';
+import '../core/names.dart';
 import '../core/track.dart';
 import '../sources/resolver.dart';
 import 'artwork_cache.dart';
@@ -161,20 +162,24 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        var taken = _takenNames[folder];
+        final directory = albumFolder(folder, track);
+        await Directory(directory).create(recursive: true);
+        var taken = _takenNames[directory];
         if (taken == null) {
           taken = {
-            await for (final entity in Directory(folder).list())
+            await for (final entity in Directory(directory).list())
               if (entity is File)
                 _nameKey(p.basenameWithoutExtension(entity.path)),
           };
-          _takenNames[folder] = taken;
+          _takenNames[directory] = taken;
         }
         final title = _safe('${track.artist} - ${track.title}');
-        final extension = p.extension(staged.path);
+        // JioSaavn's audio-only .mp4 is what players know as .m4a.
+        var extension = p.extension(staged.path);
+        if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
         var name = title;
         for (var n = 2; ; n++) {
-          final destination = File(p.join(folder, '$name$extension'));
+          final destination = File(p.join(directory, '$name$extension'));
           if (!taken.contains(_nameKey(name)) && !await destination.exists()) {
             await _writeRecord(
               record,
@@ -195,6 +200,21 @@ class DownloadService extends ChangeNotifier {
 
   static String _safe(String value) =>
       value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+
+  /// Songs of an album get a folder of their own, "Artist - Album"; singles
+  /// and songs without an album stay directly in [root].
+  static String albumFolder(String root, Track track) {
+    final album = track.album.trim();
+    if (album.isEmpty || album == 'Unknown album' || normalizeName(album) == normalizeName(track.title)) {
+      return root;
+    }
+    final artist = track.artist == 'Unknown artist' ? '' : Track.primaryArtist(track.artist);
+    var name = _safe(artist.isEmpty ? album : '$artist - $album');
+    if (name.length > 100) name = name.substring(0, 100);
+    // Windows refuses trailing dots and spaces; a leading dot hides a folder.
+    name = name.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
+    return name.isEmpty ? root : p.join(root, name);
+  }
 
   static String _key(String id) => sha256.convert(utf8.encode(id)).toString();
 
@@ -264,7 +284,7 @@ class DownloadService extends ChangeNotifier {
         }
         final path = data['completedPath'] as String?;
         if (path != null &&
-            p.equals(p.dirname(path), folder) &&
+            p.isWithin(folder, path) &&
             await File(path).exists()) {
           await indexArtwork?.call(path);
           final job = jobs[track.id] = DownloadJob(track);
@@ -479,7 +499,7 @@ class DownloadService extends ChangeNotifier {
         throw const SocketException('Download paused');
       }
       final file = await _place(staged, folder, track, record);
-      await _saveCover(track, file.path);
+      await tagFile(track, file.path);
       try {
         await indexArtwork?.call(file.path);
       } catch (_) {
@@ -581,23 +601,42 @@ class DownloadService extends ChangeNotifier {
     ),
   );
 
-  Future<void> _saveCover(Track track, String path) async {
+  /// Puts the song's details and cover into its file. Never fails: the audio
+  /// is what matters.
+  Future<void> tagFile(Track track, String path, {bool onlyMissing = false}) async {
+    if (!TrackMetadata.supports(path)) return;
+    Uint8List? cover;
     try {
+      cover = await _coverBytes(track, path);
+    } catch (_) {
+      // No cover: the other details are still worth writing.
+    }
+    try {
+      await TrackMetadata.tag(path, track, cover: cover, onlyMissing: onlyMissing);
+    } catch (error) {
+      debugPrint('Could not write tags: ${error.runtimeType}');
+    }
+  }
+
+  /// Fills in what songs downloaded by earlier versions are missing.
+  Future<void> tagExisting(Iterable<(Track, String)> files) async {
+    for (final (track, path) in files) {
+      if (_disposed) return;
+      await tagFile(track, path, onlyMissing: true);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
+
+  Future<Uint8List?> _coverBytes(Track track, String path) async {
       final cache = artwork;
       if (track.origin == TrackOrigin.archive) {
         await cache?.cacheArchiveCover(track, localPath: path);
-        if (cache?.archivePathFor(track) != null) return;
+        final archive = cache?.archivePathFor(track);
+        if (archive != null) return File(archive).readAsBytes();
       }
       await cache?.cache(track.artUrl);
-      if (!TrackMetadata.supports(path)) return;
       final cached = cache?.pathFor(track.artUrl);
-      final bytes =
-          track.artBytes ??
-          (cached == null ? null : await File(cached).readAsBytes());
-      if (bytes != null) await TrackMetadata.embedCover(path, bytes);
-    } catch (_) {
-      // A cover that can't be embedded stays in the cache. The audio is ready.
-    }
+      return track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
   }
 
   Future<File> _fetch(

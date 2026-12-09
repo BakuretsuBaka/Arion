@@ -28,12 +28,17 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
   Directory? staging;
   try {
     var source = user.downloadedPath(track);
-    if (source == null || !await File(source).exists()) {
-      say(tr('Getting “{0}”…', [track.title]));
-      staging = await Directory.systemTemp.createTemp('arion-save-');
-      source = (await downloads.fetchCopy(track, staging)).path;
-    }
-    final extension = p.extension(source);
+    final downloaded = source != null && await File(source).exists();
+    if (!downloaded) say(tr('Getting “{0}”…', [track.title]));
+    staging = await Directory.systemTemp.createTemp('arion-save-');
+    // The copy that leaves Arion carries the song's details. A download from
+    // an earlier version may lack some, so it is copied and completed too.
+    source = downloaded
+        ? (await File(source).copy(p.join(staging.path, p.basename(source)))).path
+        : (await downloads.fetchCopy(track, staging)).path;
+    await downloads.tagFile(track, source, onlyMissing: downloaded);
+    var extension = p.extension(source);
+    if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
     final name = '${track.artist} - ${track.title}'
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
         .trim();
