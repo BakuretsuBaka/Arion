@@ -71,5 +71,6 @@ void main() {
     expect(again.isPlayed(t), isTrue);
     expect(again.positionOf(t), isNull);
     expect(again.continueListening, isEmpty);
+    await again.flush();
   });
 }

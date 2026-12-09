@@ -34,6 +34,7 @@ enum SearchFilter {
   all,
   songs,
   albums,
+  playlists,
   saavn,
   youtube,
   soundcloud,
@@ -112,7 +113,11 @@ class _SearchTabState extends State<SearchTab>
   final Map<String, _CachedSearch> _extra = {};
 
   static String? _sourceOf(SearchFilter f) => switch (f) {
-    SearchFilter.all || SearchFilter.songs || SearchFilter.albums || SearchFilter.podcasts => null,
+    SearchFilter.all ||
+    SearchFilter.songs ||
+    SearchFilter.albums ||
+    SearchFilter.playlists ||
+    SearchFilter.podcasts => null,
     SearchFilter.web => 'lucida',
     _ => f.name,
   };
@@ -652,6 +657,7 @@ class _SearchTabState extends State<SearchTab>
                   (SearchFilter.all, 'All'),
                   (SearchFilter.songs, 'Songs'),
                   (SearchFilter.albums, 'Albums'),
+                  (SearchFilter.playlists, 'Playlists'),
                   (SearchFilter.saavn, 'Saavn'),
                   (SearchFilter.youtube, 'YouTube Music'),
                   (SearchFilter.soundcloud, 'SoundCloud'),
@@ -845,6 +851,12 @@ class _SearchTabState extends State<SearchTab>
             : _loading
             ? _searching()
             : Center(child: Text(tr('No albums found'))),
+      SearchFilter.playlists =>
+        _playlists.isNotEmpty
+            ? _playlistGrid(context)
+            : _loading
+            ? _searching()
+            : Center(child: Text(tr('No playlists found'))),
       SearchFilter.web => _webList(context),
       SearchFilter.podcasts => PodcastSearchResults(query: _query),
       SearchFilter.saavn ||
@@ -1182,6 +1194,21 @@ class _SearchTabState extends State<SearchTab>
     itemCount: _albums.length,
     itemBuilder: (context, i) =>
         CollectionCard(result: _albums[i].result, source: _albums[i].source),
+  );
+
+  Widget _playlistGrid(BuildContext context) => GridView.builder(
+    padding: const EdgeInsets.all(16),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 200,
+      mainAxisSpacing: 16,
+      crossAxisSpacing: 16,
+      childAspectRatio: 0.72,
+    ),
+    itemCount: _playlists.length,
+    itemBuilder: (context, i) => CollectionCard(
+      result: _playlists[i].result,
+      source: _playlists[i].source,
+    ),
   );
 
   Widget _webList(BuildContext context) {

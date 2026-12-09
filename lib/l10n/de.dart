@@ -32,6 +32,7 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'No playlists found': 'Keine Playlists gefunden',
   'Go to show': 'Zur Sendung',
   'Mark as played': 'Als gehört markieren',
   'Mark as unplayed': 'Als ungehört markieren',
