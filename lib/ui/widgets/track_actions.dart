@@ -156,7 +156,16 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
 
 /// Opens the album a track belongs to: your library's version merged with the
 /// full album from its source when available.
+/// An episode's "artist" and "album" are its show: open the show's page.
+bool openPodcastOf(BuildContext context, Track t) {
+  final feed = t.albumId;
+  if (!t.isPodcast || feed == null) return false;
+  openPodcastShow(context, PodcastShow(feedUrl: feed, title: t.album, artUrl: t.artUrl));
+  return true;
+}
+
 void openAlbumOf(BuildContext context, Track t) {
+  if (openPodcastOf(context, t)) return;
   final lib = context.read<LibraryService>();
   final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
   final offline = context.read<SettingsService>().offlineMode;
@@ -183,6 +192,7 @@ void openAlbumOf(BuildContext context, Track t) {
 /// from when it has one, else on another source with that exact artist,
 /// otherwise their songs in your library.
 Future<void> openArtistOf(BuildContext context, Track t) async {
+  if (openPodcastOf(context, t)) return;
   final name = t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
