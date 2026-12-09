@@ -133,6 +133,8 @@ void main() {
         isLikedSongs: true,
       ),
     );
+    // The song list is added once the page has settled.
+    await tester.pump();
     expect(find.text('Orange'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'same artist');
     await tester.pumpAndSettle();
@@ -158,6 +160,7 @@ void main() {
     expect(find.text('Apple'), findsNothing);
 
     await show(PlaylistPage(playlist: user.playlists.first));
+    await tester.pump();
     expect(find.byType(SliverReorderableList), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'other orange');
     await tester.pumpAndSettle();

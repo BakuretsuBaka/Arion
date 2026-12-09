@@ -12,6 +12,7 @@ import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
+import 'widgets/when_settled.dart';
 import '../l10n/tr.dart';
 
 class PlaylistPage extends StatefulWidget {
@@ -198,28 +199,35 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 ),
               ),
             )
-          else if (_view.canReorder)
-            SliverReorderableList(
-              itemCount: entries.length,
-              onReorderItem: (from, newIndex) {
-                if (from == newIndex) return;
-                // The index among the rows before the dragged one is removed.
-                final to = newIndex > from ? newIndex + 1 : newIndex;
-                final target = to == entries.length
-                    ? entries.last.$1 + 1
-                    : entries[to].$1;
-                user.movePlaylistTrack(playlist, entries[from].$1, target);
-              },
-              itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-                key: ValueKey('${entries[i].$2.id}#${entries[i].$1}'),
-                index: i,
-                child: songTile(entries[i].$2, i),
-              ),
-            )
           else
-            SliverList.builder(
-              itemCount: visible.length,
-              itemBuilder: (context, i) => songTile(visible[i], i),
+            WhenSettled(
+              builder: (context, settled) => _view.canReorder
+                  ? SliverReorderableList(
+                      itemCount: settled ? entries.length : 0,
+                      onReorderItem: (from, newIndex) {
+                        if (from == newIndex) return;
+                        // The index among the rows before the dragged one is removed.
+                        final to = newIndex > from ? newIndex + 1 : newIndex;
+                        final target = to == entries.length
+                            ? entries.last.$1 + 1
+                            : entries[to].$1;
+                        user.movePlaylistTrack(
+                          playlist,
+                          entries[from].$1,
+                          target,
+                        );
+                      },
+                      itemBuilder: (context, i) =>
+                          ReorderableDelayedDragStartListener(
+                            key: ValueKey('${entries[i].$2.id}#${entries[i].$1}'),
+                            index: i,
+                            child: songTile(entries[i].$2, i),
+                          ),
+                    )
+                  : SliverList.builder(
+                      itemCount: settled ? visible.length : 0,
+                      itemBuilder: (context, i) => songTile(visible[i], i),
+                    ),
             ),
         ],
       ),

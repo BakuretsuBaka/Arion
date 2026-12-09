@@ -17,6 +17,7 @@ import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
+import 'widgets/when_settled.dart';
 import '../l10n/tr.dart';
 
 /// Header + track list for albums, artists, Liked Songs and online collections.
@@ -591,23 +592,25 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
             ),
           ),
-        SliverList.builder(
-          itemCount: visible.length,
-          itemBuilder: (context, i) {
-            final track = visible[i];
-            return TrackTile(
-              track: track,
-              showAlbum: !widget.isAlbum,
-              onTap: !offline && !track.isPlayable
-                  ? null
-                  : () => player.playQueue(
-                      visible,
-                      start: i,
-                      from: title,
-                      context: _playContext(playable),
-                    ),
-            );
-          },
+        WhenSettled(
+          builder: (context, settled) => SliverList.builder(
+            itemCount: settled ? visible.length : 0,
+            itemBuilder: (context, i) {
+              final track = visible[i];
+              return TrackTile(
+                track: track,
+                showAlbum: !widget.isAlbum,
+                onTap: !offline && !track.isPlayable
+                    ? null
+                    : () => player.playQueue(
+                        visible,
+                        start: i,
+                        from: title,
+                        context: _playContext(playable),
+                      ),
+              );
+            },
+          ),
         ),
         if (loading)
           SliverToBoxAdapter(
