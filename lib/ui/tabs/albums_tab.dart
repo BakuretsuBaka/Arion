@@ -8,6 +8,7 @@ import '../../services/settings.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../widgets/artwork.dart';
+import '../widgets/open_once.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
 
@@ -64,13 +65,13 @@ class AlbumsTab extends StatelessWidget {
         final file = artist?.artPath ?? album?.artPath;
         return InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => CollectionPage(
+          onTap: () => openOnce(
+                Navigator.of(context),
+                artists ? artistPageKey(name) : albumPageKey(tracks.first.albumKey),
+                (_) => CollectionPage(
                     title: name, subtitle: sub, tracks: tracks, artBytes: art, artUrl: url, artPath: file, isAlbum: !artists,
                     artistName: artists ? name : null,
-                    icon: artists ? Icons.person_rounded : Icons.album_rounded)),
+                    icon: artists ? Icons.person_rounded : Icons.album_rounded),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(children: [

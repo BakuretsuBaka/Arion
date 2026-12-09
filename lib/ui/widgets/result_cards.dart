@@ -4,6 +4,7 @@ import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
+import 'open_once.dart';
 import '../../l10n/tr.dart';
 
 /// An online album / playlist / collection as a square card; opens its tracks.
@@ -20,10 +21,10 @@ class CollectionCard extends StatelessWidget {
     final isPlaylist = r.collectionType == 'playlist';
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CollectionPage(
+      onTap: () => openOnce(
+        Navigator.of(context),
+        'collection:${source.id}:${r.collectionId}',
+        (_) => CollectionPage(
             title: r.title,
             subtitle: r.subtitle.isEmpty ? source.name : r.subtitle,
             artUrl: r.artUrl,
@@ -32,7 +33,6 @@ class CollectionCard extends StatelessWidget {
             pageUrl: r.pageUrl,
             playlistKey: r.collectionType == 'album' ? null : r.pageUrl ?? '${source.name}:${r.collectionId}',
             icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded,
-          ),
         ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -61,10 +61,7 @@ class ArtistCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(80),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => ArtistPage(artist: result, source: source)),
-      ),
+      onTap: () => openOnce(Navigator.of(context), artistPageKey(result.title), (_) => ArtistPage(artist: result, source: source)),
       child: Column(children: [
         ClipOval(child: Artwork(url: result.artUrl, radius: 0, icon: Icons.person_rounded)),
         const SizedBox(height: 8),

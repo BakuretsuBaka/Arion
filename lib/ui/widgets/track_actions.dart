@@ -171,13 +171,10 @@ void openAlbumOf(BuildContext context, Track t) {
   final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
   final offline = context.read<SettingsService>().offlineMode;
   final loader = offline ? null : fullAlbumLoader(context.read<List<OnlineSource>>(), t);
-  final page = 'album:${t.albumKey}';
-  if (isOnTop(Navigator.of(context), page)) return;
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      settings: RouteSettings(name: page),
-      builder: (_) => CollectionPage(
+  openOnce(
+    Navigator.of(context),
+    albumPageKey(t.albumKey),
+    (_) => CollectionPage(
         title: t.album,
         subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
         artBytes: local?.artBytes ?? t.artBytes,
@@ -187,7 +184,6 @@ void openAlbumOf(BuildContext context, Track t) {
         useLoadedAlbumTitle: t.origin == TrackOrigin.musify && loader != null,
         loader: loader,
         isAlbum: true,
-      ),
     ),
   );
 }
@@ -205,7 +201,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
   String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-  final page = 'artist:${norm(name)}';
+  final page = artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
   if (isOnTop(nav, page) || !_openingArtists.add(page)) return;
   // The platform the song comes from first, then the others.
@@ -219,7 +215,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
       final hit = hits.where((a) => norm(a.title) == norm(name)).firstOrNull;
       if (hit != null) {
         _openingArtists.remove(page);
-        nav.push(MaterialPageRoute(settings: RouteSettings(name: page), builder: (_) => ArtistPage(artist: hit, source: s)));
+        openOnce(nav, page, (_) => ArtistPage(artist: hit, source: s));
         return;
       }
     } catch (_) {
@@ -228,9 +224,10 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   }
   final local = lib.artists.where((a) => norm(a.name) == norm(name)).firstOrNull;
   _openingArtists.remove(page);
-  nav.push(MaterialPageRoute(
-    settings: RouteSettings(name: page),
-    builder: (_) => CollectionPage(
+  openOnce(
+    nav,
+    page,
+    (_) => CollectionPage(
       title: name,
       subtitle: tr('Artist'),
       tracks: local?.tracks ?? [t],
@@ -240,7 +237,7 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
       artistName: name,
       icon: Icons.person_rounded,
     ),
-  ));
+  );
 }
 
 class _TrackAction {

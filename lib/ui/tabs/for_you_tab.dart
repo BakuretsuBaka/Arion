@@ -16,6 +16,7 @@ import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart'
     show showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
+import '../widgets/open_once.dart';
 import 'discover_shelves.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
@@ -107,6 +108,8 @@ class _ForYouTabState extends State<ForYouTab> {
                 played: played,
                 columns: constraints.maxWidth >= 900 ? 4 : 2,
               ),
+            // Right under the shortcuts, like Spotify: further down nobody finds it.
+            if (!widget.offline) const PodcastShelves(),
             if (items.isNotEmpty) ...[
               heading('Recently played'),
               _HomeShelf(
@@ -276,10 +279,10 @@ class _ForYouTabState extends State<ForYouTab> {
                 itemCount: albums.length,
                 itemBuilder: (context, i) => InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CollectionPage(
+                  onTap: () => openOnce(
+                    Navigator.of(context),
+                    albumPageKey(albums[i].tracks.first.albumKey),
+                    (_) => CollectionPage(
                         title: albums[i].name,
                         subtitle: albums[i].artist,
                         tracks: albums[i].tracks,
@@ -287,7 +290,6 @@ class _ForYouTabState extends State<ForYouTab> {
                         artPath: albums[i].artPath,
                         artUrl: albums[i].artUrl,
                         isAlbum: true,
-                      ),
                     ),
                   ),
                   child: Artwork(
@@ -309,10 +311,10 @@ class _ForYouTabState extends State<ForYouTab> {
               itemCount: artists.length,
               itemBuilder: (context, i) => InkWell(
                 borderRadius: BorderRadius.circular(48),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => CollectionPage(
+                onTap: () => openOnce(
+                  Navigator.of(context),
+                  artistPageKey(artists[i].name),
+                  (_) => CollectionPage(
                       title: artists[i].name,
                       subtitle: tr('{0} albums', [artists[i].albumCount]),
                       tracks: artists[i].tracks,
@@ -321,7 +323,6 @@ class _ForYouTabState extends State<ForYouTab> {
                       artUrl: artists[i].artUrl,
                       artistName: artists[i].name,
                       icon: Icons.person_rounded,
-                    ),
                   ),
                 ),
                 child: SizedBox(
@@ -347,7 +348,6 @@ class _ForYouTabState extends State<ForYouTab> {
                 ),
               ),
             ),
-            if (!widget.offline) const PodcastShelves(),
             if (!widget.offline) const DiscoverShelves(key: ValueKey('discover')),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],

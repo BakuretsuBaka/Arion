@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// True when the page on top is already [page]. Every page has the player bar,
-/// so clicking the song's artist again would otherwise stack a copy of the page
-/// you are looking at, and each copy has to be closed on its own.
+/// Artist, album and show pages that are somewhere in the history.
+final _pages = <String, Route<dynamic>>{};
+
+/// The page keys, so every way of opening the same page agrees.
+String artistPageKey(String name) =>
+    'artist:${name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '')}';
+String albumPageKey(String albumKey) => 'album:$albumKey';
+
+/// True when the page on top is already [page].
 bool isOnTop(NavigatorState navigator, String page) {
   var onTop = false;
   // popUntil that stops at once: the only way to ask for the top route.
@@ -11,4 +17,18 @@ bool isOnTop(NavigatorState navigator, String page) {
     return true;
   });
   return onTop;
+}
+
+/// Opens [page], keeping only one copy of it in the history, so Back never
+/// walks through the same page twice. Every page has the player bar, so going
+/// artist → album → artist would otherwise pile them up. Nothing happens when
+/// the page is already on top; a copy further down moves to the top.
+void openOnce(NavigatorState navigator, String page, WidgetBuilder builder) {
+  if (isOnTop(navigator, page)) return;
+  _pages.removeWhere((_, route) => !route.isActive);
+  final older = _pages[page];
+  if (older != null && older.navigator == navigator) navigator.removeRoute(older);
+  final route = MaterialPageRoute<void>(settings: RouteSettings(name: page), builder: builder);
+  _pages[page] = route;
+  navigator.push(route);
 }

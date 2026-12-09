@@ -18,6 +18,7 @@ import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../podcast_pages.dart';
+import '../widgets/open_once.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
@@ -935,13 +936,12 @@ class _SearchTabState extends State<SearchTab>
               color: scheme.surfaceContainerHigh,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ArtistPage(
-                      artist: topArtist.result,
-                      source: topArtist.source,
-                    ),
+                onTap: () => openOnce(
+                  Navigator.of(context),
+                  artistPageKey(topArtist.result.title),
+                  (_) => ArtistPage(
+                    artist: topArtist.result,
+                    source: topArtist.source,
                   ),
                 ),
                 child: Padding(

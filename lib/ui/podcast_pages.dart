@@ -14,10 +14,7 @@ import 'widgets/track_actions.dart' show showTrackActions, toast;
 import 'widgets/when_settled.dart';
 
 void openPodcastShow(BuildContext context, PodcastShow show) {
-  final page = 'podcast:${show.feedUrl}';
-  final navigator = Navigator.of(context);
-  if (isOnTop(navigator, page)) return;
-  navigator.push(MaterialPageRoute(settings: RouteSettings(name: page), builder: (_) => PodcastPage(show: show)));
+  openOnce(Navigator.of(context), 'podcast:${show.feedUrl}', (_) => PodcastPage(show: show));
 }
 
 /// "42 min" or "1 hr 5 min".
