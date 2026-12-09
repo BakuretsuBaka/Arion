@@ -102,6 +102,46 @@ class PodcastSource {
   static const maxEpisodes = 300;
   static const _maxFeedBytes = 20 * 1024 * 1024;
 
+  Future<List<PodcastShow>>? _popular;
+
+  /// Apple's podcast charts for [country] (two letters), for Discover.
+  Future<List<PodcastShow>> popular(String country) {
+    final cached = _popular;
+    if (cached != null) return cached;
+    final result = _charts(country);
+    _popular = result;
+    result.then<void>((_) {}, onError: (_) {
+      _popular = null;
+    });
+    return result;
+  }
+
+  Future<List<PodcastShow>> _charts(String country) async {
+    final chart = await getText(Uri.parse('https://rss.marketingtools.apple.com/api/v2/$country/podcasts/top/25/podcasts.json'));
+    final ids = parseChart(chart);
+    if (ids.isEmpty) return const [];
+    // The charts have no feed addresses; one lookup gets them all.
+    final lookup = await getText(Uri.parse('https://itunes.apple.com/lookup').replace(queryParameters: {'id': ids.join(',')}));
+    return parseSearch(lookup);
+  }
+
+  /// The show ids of a chart, in chart order.
+  static List<String> parseChart(String body) {
+    try {
+      final json = jsonDecode(body);
+      final feed = json is Map ? json['feed'] : null;
+      final results = feed is Map ? feed['results'] : null;
+      if (results is! List) return const [];
+      return [
+        for (final r in results)
+          if (r is Map)
+            if (r['id'] case final String id when RegExp(r'^\d{1,20}$').hasMatch(id)) id,
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
   // The same search is shown in All and under its own chip.
   final _searches = <String, Future<List<PodcastShow>>>{};
 

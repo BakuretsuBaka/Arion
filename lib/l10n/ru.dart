@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Popular podcasts': 'Популярные подкасты',
   'Search in your library': 'Поиск в вашей медиатеке',
   'Added only': 'Только добавленные',
   'Only albums you added to your library': 'Только альбомы, добавленные в вашу медиатеку',

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -309,7 +311,6 @@ class PodcastSearchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return FutureBuilder<List<PodcastShow>>(
       future: context.read<PodcastSource>().search(query),
       builder: (context, snapshot) {
@@ -320,19 +321,61 @@ class PodcastSearchRow extends StatelessWidget {
           heading,
           CardRow(
             children: [
-              for (final show in shows.take(12))
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => openPodcastShow(context, show),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Artwork(url: show.artUrl, size: 160, radius: 16, icon: Icons.podcasts_rounded),
-                    const SizedBox(height: 8),
-                    Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(show.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-                  ]),
-                ),
+              for (final show in shows.take(12)) PodcastCard(show),
             ],
           ),
+        ]);
+      },
+    );
+  }
+}
+
+/// A show's cover and name, as a card in a row.
+class PodcastCard extends StatelessWidget {
+  const PodcastCard(this.show, {super.key});
+  final PodcastShow show;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => openPodcastShow(context, show),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Artwork(url: show.artUrl, radius: 16, icon: Icons.podcasts_rounded),
+        const SizedBox(height: 8),
+        Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(show.author, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      ]),
+    );
+  }
+}
+
+/// Apple's podcast charts in Discover; nothing while podcasts are off or when
+/// the charts can't be loaded.
+class PopularPodcasts extends StatelessWidget {
+  const PopularPodcasts({super.key});
+
+  /// The country of the system language ("de_DE" → "de").
+  static String get _country {
+    final match = RegExp(r'^[a-zA-Z]{2,3}[_-](?:[a-zA-Z]{4}[_-])?([a-zA-Z]{2})\b').firstMatch(Platform.localeName);
+    return match?.group(1)?.toLowerCase() ?? 'us';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.select<SettingsService, bool>((s) => s.podcasts)) return const SizedBox.shrink();
+    return FutureBuilder<List<PodcastShow>>(
+      future: context.read<PodcastSource>().popular(_country),
+      builder: (context, snapshot) {
+        final shows = snapshot.data ?? const <PodcastShow>[];
+        if (shows.isEmpty) return const SizedBox.shrink();
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: Text(tr('Popular podcasts'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+          ),
+          CardRow(children: [for (final show in shows) PodcastCard(show)]),
         ]);
       },
     );

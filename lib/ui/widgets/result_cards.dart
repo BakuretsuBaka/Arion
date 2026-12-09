@@ -5,6 +5,12 @@ import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
 import 'open_once.dart';
+import 'play_overlay.dart';
+import 'track_actions.dart' show toast;
+import 'package:provider/provider.dart';
+import '../../core/errors.dart';
+import '../../core/play_context.dart';
+import '../../services/player.dart';
 import '../../l10n/tr.dart';
 
 /// An online album / playlist / collection as a square card; opens its tracks.
@@ -13,6 +19,34 @@ class CollectionCard extends StatelessWidget {
   final OnlineResult result;
   final OnlineSource source;
   final bool showSource;
+
+  /// Plays the album or playlist without opening it.
+  Future<void> _play(BuildContext context) async {
+    final player = context.read<PlayerService>();
+    try {
+      final tracks = await source.expand(result);
+      if (!context.mounted) return;
+      if (tracks.isEmpty) {
+        toast(context, tr('No songs found'));
+        return;
+      }
+      await player.playQueue(
+        tracks,
+        from: result.title,
+        context: PlayContext.collection(
+          title: result.title,
+          subtitle: result.subtitle.isEmpty ? source.name : result.subtitle,
+          isAlbum: result.collectionType == 'album',
+          tracks: tracks,
+          artUrl: result.artUrl,
+          pageUrl: result.pageUrl,
+          playlistKey: result.collectionType == 'album' ? null : result.pageUrl ?? '${source.name}:${result.collectionId}',
+        ),
+      );
+    } catch (error) {
+      if (context.mounted) toast(context, friendlyError(error));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +70,10 @@ class CollectionCard extends StatelessWidget {
         ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Artwork(url: r.artUrl, radius: 16, icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded),
+        PlayOverlay(
+          onPlay: () => _play(context),
+          child: Artwork(url: r.artUrl, radius: 16, icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded),
+        ),
         const SizedBox(height: 8),
         Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
         Text(

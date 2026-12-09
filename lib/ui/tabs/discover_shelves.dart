@@ -9,7 +9,9 @@ import '../../services/player.dart';
 import '../../services/search_ranking.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
+import '../podcast_pages.dart';
 import '../widgets/artwork.dart';
+import '../widgets/play_overlay.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
@@ -118,6 +120,7 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
             ),
           ),
         ),
+        const SliverToBoxAdapter(child: PopularPodcasts()),
         if (shelves == null)
           const SliverToBoxAdapter(
             child: Center(
@@ -245,22 +248,13 @@ class _SongCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            children: [
-              Artwork(url: track.artUrl, radius: 16),
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: CircleAvatar(
-                  radius: 18,
-                  backgroundColor: scheme.primary,
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-              ),
-            ],
+          PlayOverlay(
+            onPlay: () => context.read<PlayerService>().playQueue(
+              queue,
+              start: queue.indexOf(track),
+              from: from,
+            ),
+            child: Artwork(url: track.artUrl, radius: 16),
           ),
           const SizedBox(height: 8),
           Text(

@@ -48,6 +48,11 @@ void main() {
     expect(PodcastSource.parseSearch('nope'), isEmpty);
   });
 
+  test('reads the show ids of a chart', () {
+    expect(PodcastSource.parseChart('{"feed":{"results":[{"id":"12"},{"id":"x,y"},{"name":"no id"},{"id":"34"}]}}'), ['12', '34']);
+    expect(PodcastSource.parseChart('<html>'), isEmpty);
+  });
+
   test('durations', () {
     expect(PodcastSource.parseDuration('90'), const Duration(seconds: 90));
     expect(PodcastSource.parseDuration('12:30'), const Duration(minutes: 12, seconds: 30));
