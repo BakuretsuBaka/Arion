@@ -74,6 +74,9 @@ class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
   PlaylistTrackView _view = const PlaylistTrackView();
 
+  /// This album's shuffle button; albums start in order.
+  bool _albumShuffle = false;
+
   List<Track>? _summaryList;
   List<Track> _sourceTracks = const [];
   List<Track> _downloadableTracks = const [];
@@ -315,6 +318,11 @@ class _CollectionPageState extends State<CollectionPage> {
     final visible = _visible;
     final playable = _playable;
     final title = _title(list);
+    // While this album plays, its button shows and shuffles what you hear.
+    final (playingThis, queueShuffled) = context.select<PlayerService, (bool, bool)>(
+      (p) => (widget.isAlbum && p.current != null && p.playingFrom == title, p.shuffle),
+    );
+    final albumShuffle = playingThis ? queueShuffled : _albumShuffle;
     final albumTrack = widget.useLoadedAlbumTitle ? list.firstOrNull : null;
     final downloadable = offline || widget.isLikedSongs
         ? const <Track>[]
@@ -563,12 +571,19 @@ class _CollectionPageState extends State<CollectionPage> {
                   ),
                 ),
                 PlayRow(
+                  shuffleOn: widget.isAlbum ? albumShuffle : null,
+                  onToggleShuffle: widget.isAlbum
+                      ? () {
+                          setState(() => _albumShuffle = !albumShuffle);
+                          if (playingThis) player.toggleQueueShuffle();
+                        }
+                      : null,
                   onPlay: playable.isEmpty
                       ? null
                       : () => player.playQueue(
                           playable,
                           // An album's play button plays it in order.
-                          shuffled: widget.isAlbum ? false : null,
+                          shuffled: widget.isAlbum ? albumShuffle : null,
                           from: title,
                           context: _playContext(playable),
                         ),
@@ -607,6 +622,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     : () => player.playQueue(
                         visible,
                         start: i,
+                        shuffled: widget.isAlbum ? albumShuffle : null,
                         from: title,
                         context: _playContext(playable),
                       ),

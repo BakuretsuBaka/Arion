@@ -622,7 +622,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }) async {
     if (tracks.isEmpty) return;
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
-    if (shuffled == true) _shuffleWanted = true;
     shuffled ??= _shuffleWanted;
     tracks = tracks.map(user.resolveForDisplay).toList();
     final first = tracks[(start ?? 0).clamp(0, tracks.length - 1)];
@@ -881,10 +880,32 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     notifyListeners();
   }
 
-  /// Shuffles the songs after the current one (or restores their order).
+  /// The setting playlists follow, shown by their shuffle button.
+  bool get shuffleSetting => _shuffleWanted;
+
+  /// A playlist page's shuffle button: changes the setting, and the playing
+  /// queue with it.
+  void toggleShuffleSetting() {
+    if (shuffle == _shuffleWanted) {
+      toggleShuffle();
+      return;
+    }
+    // The queue already is what the setting is about to become.
+    _shuffleWanted = !_shuffleWanted;
+    _saveSession();
+    notifyListeners();
+  }
+
+  /// The player's shuffle button.
   void toggleShuffle() {
-    shuffle = !shuffle;
+    toggleQueueShuffle();
     _shuffleWanted = shuffle;
+  }
+
+  /// Shuffles the songs after the current one (or restores their order),
+  /// without changing the setting.
+  void toggleQueueShuffle() {
+    shuffle = !shuffle;
     // Songs added to the queue stay next, in their order; only the
     // album/playlist part is shuffled or put back in order.
     if (_queue.reorder(shuffle: shuffle)) {

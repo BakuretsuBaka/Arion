@@ -146,6 +146,13 @@ void main() {
       expect(ids(player.queue), ['a', 'b', 'c', 'd']);
       await player.playQueue(songs);
       expect(player.shuffle, isTrue);
+
+      // An album shuffled on its own page doesn't change the setting.
+      player.toggleShuffleSetting();
+      await player.playQueue(songs, shuffled: true);
+      expect(player.shuffleSetting, isFalse);
+      await player.playQueue(songs);
+      expect(player.shuffle, isFalse);
     });
 
     test('queue buttons', () async {

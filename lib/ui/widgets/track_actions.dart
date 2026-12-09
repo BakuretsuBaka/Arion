@@ -448,22 +448,25 @@ Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position,
 }
 
 /// Shuffle + the big round play button Spotify puts on albums and playlists.
-/// Spotify's shuffle toggle + big round play button. Shuffle is the
-/// player's shuffle mode (accent colour when on); play follows it.
+/// Shuffle is your shuffle setting unless the page passes its own (albums
+/// start unshuffled).
+
 class PlayRow extends StatelessWidget {
-  const PlayRow({super.key, required this.onPlay});
+  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle});
   final VoidCallback? onPlay;
+  final bool? shuffleOn;
+  final VoidCallback? onToggleShuffle;
 
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
-    final on = context.select<PlayerService, bool>((player) => player.shuffle);
+    final on = shuffleOn ?? context.select<PlayerService, bool>((player) => player.shuffleSetting);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       IconButton(
         tooltip: on ? tr('Disable shuffle') : tr('Enable shuffle'),
         iconSize: 28,
-        onPressed: player.toggleShuffle,
+        onPressed: onToggleShuffle ?? player.toggleShuffleSetting,
         icon: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.shuffle_rounded, color: on ? scheme.primary : scheme.onSurfaceVariant),
           // Spotify's little dot under an active shuffle.
