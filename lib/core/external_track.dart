@@ -74,7 +74,8 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
         _https(uri.substring(6), const ['soundcloud.com']),
   // Plain stream addresses fetched with no cookies or credentials.
   TrackOrigin.saavn || TrackOrigin.radio => _webUrl(uri) != null,
-  TrackOrigin.local || TrackOrigin.lucida => false,
+  // Podcast episodes aren't shared inside playlists.
+  TrackOrigin.local || TrackOrigin.lucida || TrackOrigin.podcast => false,
 };
 
 /// An https address on one of [domains] or a subdomain of one.

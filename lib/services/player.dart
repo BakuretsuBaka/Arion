@@ -11,6 +11,7 @@ import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'jam.dart';
+import 'podcast_library.dart';
 import 'snapshot_writer.dart';
 import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
@@ -60,6 +61,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _player.stream.position.listen((v) {
         if (_needsOpen) return;
         position = v;
+        if (podcasts case final library?) {
+          final playing = current;
+          if (playing != null && playing.isPodcast) library.report(playing, v, duration);
+        }
         if (fadeSeconds > 0 || _fade != 1) _updateFade();
       }),
       _player.stream.duration.listen((v) {
@@ -267,6 +272,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// How many of [upNext] (from the start) were added with "Add to queue".
   int get queuedCount => _queue.queuedCount;
 
+  /// Where podcast episodes are remembered; set once at startup.
+  PodcastLibrary? podcasts;
+
   Future<(Media, String?)> _media(
     Track t, {
     required RequestCancellation cancellation,
@@ -380,7 +388,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       await _player.open(media, play: play);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
-      final resume = _resumeAt;
+      // Podcast episodes pick up where you stopped.
+      final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);

@@ -152,6 +152,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
             ),
             const SizedBox(width: 12),
+            if (t.isPodcast) ...[
+              IconButton(
+                tooltip: tr('Back 15 seconds'),
+                onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
+                icon: const Icon(Icons.replay_10_rounded),
+              ),
+              const SizedBox(width: 4),
+            ],
             IconButton(
               tooltip: tr('Previous'),
               iconSize: 40,
@@ -172,6 +180,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
             const SizedBox(width: 16),
             IconButton(tooltip: tr('Next'), iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+            if (t.isPodcast) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: tr('Forward 15 seconds'),
+                onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
+                icon: const Icon(Icons.forward_10_rounded),
+              ),
+            ],
             const SizedBox(width: 12),
             IconButton(
               tooltip: tr('Repeat'),

@@ -8,6 +8,8 @@ import '../../services/library.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../jam_page.dart';
+import '../podcast_pages.dart';
+import '../../services/settings.dart';
 import '../sync_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_import_page.dart';
@@ -18,7 +20,7 @@ import 'radio_tab.dart';
 import 'songs_tab.dart';
 import '../../l10n/tr.dart';
 
-enum LibraryView { playlists, albums, artists, songs, stations }
+enum LibraryView { playlists, albums, artists, songs, stations, podcasts }
 
 class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key, required this.onGoSearch});
@@ -37,10 +39,14 @@ class _LibraryTabState extends State<LibraryTab> {
     LibraryView.artists: tr('Artists'),
     LibraryView.songs: tr('Songs'),
     LibraryView.stations: tr('Stations'),
+    LibraryView.podcasts: tr('Podcasts'),
   };
 
   @override
   Widget build(BuildContext context) {
+    final podcasts = context.select<SettingsService, bool>((s) => s.podcasts);
+    // Switched off while showing: fall back to the first list.
+    final shown = !podcasts && view == LibraryView.podcasts ? LibraryView.playlists : view;
     return Column(
       children: [
         SizedBox(
@@ -50,11 +56,12 @@ class _LibraryTabState extends State<LibraryTab> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             children: [
               for (final v in LibraryView.values)
+                if (v != LibraryView.podcasts || podcasts)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(labels[v]!),
-                    selected: view == v,
+                    selected: shown == v,
                     onSelected: (_) => setState(() => view = v),
                   ),
                 ),
@@ -62,7 +69,7 @@ class _LibraryTabState extends State<LibraryTab> {
           ),
         ),
         Expanded(
-          child: switch (view) {
+          child: switch (shown) {
             LibraryView.playlists => _Playlists(onGoSearch: widget.onGoSearch),
             LibraryView.albums => AlbumsTab(onGoOnline: widget.onGoSearch),
             LibraryView.artists => AlbumsTab(
@@ -71,6 +78,7 @@ class _LibraryTabState extends State<LibraryTab> {
             ),
             LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch),
             LibraryView.stations => const _Stations(),
+            LibraryView.podcasts => PodcastsLibraryView(onGoSearch: widget.onGoSearch),
           },
         ),
       ],

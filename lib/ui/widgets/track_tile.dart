@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -231,7 +233,9 @@ class TrackTile extends StatelessWidget {
             ),
       ),
     );
-    if (!swipeToQueue || !track.isPlayable) return tile;
+    // Only on touch screens: on a laptop, a sideways trackpad scroll would
+    // count as a swipe and queue songs by accident (the menu has Add to queue).
+    if (!swipeToQueue || !track.isPlayable || !(Platform.isAndroid || Platform.isIOS)) return tile;
     return Dismissible(
       key: ValueKey(track.id),
       direction: DismissDirection.startToEnd,

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../podcast_pages.dart';
 
 import '../../services/library.dart';
 import '../../services/player.dart';
@@ -346,6 +347,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 ),
               ),
             ),
+            if (!widget.offline) const PodcastShelves(),
             if (!widget.offline) const DiscoverShelves(key: ValueKey('discover')),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],

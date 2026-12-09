@@ -17,6 +17,7 @@ import '../../sources/source.dart';
 import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
+import '../podcast_pages.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
@@ -40,6 +41,7 @@ enum SearchFilter {
   archive,
   khinsider,
   web,
+  podcasts,
 }
 
 typedef _CachedSearch = ({
@@ -110,7 +112,7 @@ class _SearchTabState extends State<SearchTab>
   final Map<String, _CachedSearch> _extra = {};
 
   static String? _sourceOf(SearchFilter f) => switch (f) {
-    SearchFilter.all || SearchFilter.songs || SearchFilter.albums => null,
+    SearchFilter.all || SearchFilter.songs || SearchFilter.albums || SearchFilter.podcasts => null,
     SearchFilter.web => 'lucida',
     _ => f.name,
   };
@@ -657,6 +659,7 @@ class _SearchTabState extends State<SearchTab>
                   (SearchFilter.archive, 'Archive'),
                   (SearchFilter.khinsider, 'KHInsider'),
                   (SearchFilter.web, 'Lucida'),
+                  (SearchFilter.podcasts, 'Podcasts'),
                 ])
                   if (_filterEnabled(f))
                     Padding(
@@ -698,6 +701,9 @@ class _SearchTabState extends State<SearchTab>
 
   /// Source chips only for sources that are switched on.
   bool _filterEnabled(SearchFilter f) {
+    if (f == SearchFilter.podcasts) {
+      return context.select<SettingsService, bool>((s) => s.podcasts);
+    }
     final id = _sourceOf(f);
     return id == null ||
         context.select<SettingsService, bool>((s) => s.sourceEnabled(id));
@@ -800,7 +806,7 @@ class _SearchTabState extends State<SearchTab>
         _artists.isEmpty &&
         _playlists.isEmpty &&
         _web.isEmpty;
-    final combined = _sourceOf(filter) == null;
+    final combined = _sourceOf(filter) == null && filter != SearchFilter.podcasts;
     if (combined && _loading && nothing) return _searching();
     if (combined &&
         !_loading &&
@@ -840,6 +846,7 @@ class _SearchTabState extends State<SearchTab>
             ? _searching()
             : Center(child: Text(tr('No albums found'))),
       SearchFilter.web => _webList(context),
+      SearchFilter.podcasts => PodcastSearchResults(query: _query),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
       SearchFilter.soundcloud ||

@@ -211,6 +211,13 @@ class SettingsPage extends StatelessWidget {
           value: s.lyricsEnabled,
           onChanged: (v) => s.lyricsEnabled = v,
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.podcasts_rounded),
+          title: Text(tr('Podcasts')),
+          subtitle: Text(tr('Search and follow podcasts. Episodes come straight from each show’s own feed.')),
+          value: s.podcasts,
+          onChanged: (v) => s.podcasts = v,
+        ),
         if (desktop)
           ListTile(
             leading: const Icon(Icons.keyboard_rounded),

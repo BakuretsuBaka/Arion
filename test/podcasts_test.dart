@@ -1,0 +1,75 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/podcast_library.dart';
+import 'package:arion/sources/podcasts.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _feed = '''<?xml version="1.0"?>
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0"><channel>
+<title>Test Show</title><itunes:author>Someone</itunes:author>
+<itunes:image href="https://example.com/a.jpg"/>
+<description>&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;</description>
+<item><title>Ep 2</title><guid>g2</guid><pubDate>Tue, 03 Jun 2025 08:00:00 +0000</pubDate>
+<itunes:duration>1:02:03</itunes:duration>
+<enclosure url="https://example.com/2.mp3" type="audio/mpeg"/></item>
+<item><title>Bad scheme</title><enclosure url="file:///etc/passwd" type="audio/mpeg"/></item>
+<item><title>Ep 1</title><enclosure url="https://example.com/1.m4a" type="audio/mp4"/><itunes:duration>90</itunes:duration></item>
+</channel></rss>''';
+
+void main() {
+  test('parses a feed and ignores unsafe enclosures', () {
+    final feed = PodcastSource.parseFeed(_feed, 'https://example.com/feed')!;
+    expect(feed.show.title, 'Test Show');
+    expect(feed.show.artUrl, 'https://example.com/a.jpg');
+    expect(feed.show.description, contains('Hello & welcome'));
+    expect(feed.episodes.map((e) => e.title), ['Ep 2', 'Ep 1']);
+    expect(feed.episodes.first.duration, const Duration(hours: 1, minutes: 2, seconds: 3));
+    expect(feed.episodes.first.published, DateTime.utc(2025, 6, 3, 8));
+    expect(feed.episodes.last.extension, 'm4a');
+    final t = feed.episodes.first.toTrack();
+    expect(t.origin, TrackOrigin.podcast);
+    expect(t.id, startsWith('pod:'));
+    expect(t.id, PodcastSource.episodeId('https://example.com/feed', 'g2'));
+  });
+
+  test('a non-feed gives null', () {
+    expect(PodcastSource.parseFeed('<html></html>', 'https://x.com/f'), isNull);
+    expect(PodcastSource.parseFeed('not xml', 'https://x.com/f'), isNull);
+  });
+
+  test('parses directory search results', () {
+    final shows = PodcastSource.parseSearch(
+      '{"results":[{"feedUrl":"https://a.com/f","collectionName":"A","artistName":"B","artworkUrl600":"https://a.com/i.jpg"},'
+      '{"feedUrl":"ftp://a.com/f","collectionName":"Bad"},{"collectionName":"No feed"}]}',
+    );
+    expect(shows.length, 1);
+    expect(shows.single.author, 'B');
+    expect(PodcastSource.parseSearch('nope'), isEmpty);
+  });
+
+  test('durations', () {
+    expect(PodcastSource.parseDuration('90'), const Duration(seconds: 90));
+    expect(PodcastSource.parseDuration('12:30'), const Duration(minutes: 12, seconds: 30));
+    expect(PodcastSource.parseDuration('abc'), isNull);
+  });
+
+  test('library remembers position, finishes, and persists', () async {
+    final dir = await Directory.systemTemp.createTemp('pod');
+    addTearDown(() => dir.delete(recursive: true));
+    final lib = await PodcastLibrary.load(dir);
+    final t = PodcastSource.parseFeed(_feed, 'https://example.com/feed')!.episodes.first.toTrack();
+    lib.follow(const PodcastShow(feedUrl: 'https://example.com/feed', title: 'Test Show'));
+    lib.report(t, const Duration(minutes: 10), t.duration!);
+    expect(lib.positionOf(t), const Duration(minutes: 10));
+    expect(lib.continueListening.single.id, t.id);
+    await lib.flush();
+    final again = await PodcastLibrary.load(dir);
+    expect(again.positionOf(t), const Duration(minutes: 10));
+    expect(again.isFollowing('https://example.com/feed'), isTrue);
+    again.report(t, t.duration! - const Duration(seconds: 10), t.duration!);
+    expect(again.isPlayed(t), isTrue);
+    expect(again.positionOf(t), isNull);
+    expect(again.continueListening, isEmpty);
+  });
+}

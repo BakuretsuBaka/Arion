@@ -19,6 +19,8 @@ import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/open_files.dart';
+import 'services/podcast_library.dart';
+import 'sources/podcasts.dart';
 import 'services/offline_mode.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
@@ -228,6 +230,8 @@ Future<void> main(List<String> args) async {
     LucidaSource(),
   ];
   final jam = JamService(player, onlineSources);
+  final podcasts = await PodcastLibrary.load(support);
+  player.podcasts = podcasts;
   final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
   await windowReady;
@@ -236,6 +240,7 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(player.flushSession);
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
+  AppShutdown.register(podcasts.flush);
   runApp(
     MultiProvider(
       providers: [
@@ -246,6 +251,8 @@ Future<void> main(List<String> args) async {
         Provider<List<OnlineSource>>.value(value: onlineSources),
         ChangeNotifierProvider.value(value: jam),
         ChangeNotifierProvider.value(value: fileSync),
+        ChangeNotifierProvider.value(value: podcasts),
+        Provider(create: (_) => PodcastSource()),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: ytdlp),
         ChangeNotifierProvider.value(value: artistImages),

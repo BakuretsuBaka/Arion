@@ -74,6 +74,10 @@ class SettingsService extends ChangeNotifier {
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
+  /// Podcasts are opt-in: search, follow and listen only show up when on.
+  bool get podcasts => _prefs.getBool('podcasts') ?? false;
+  set podcasts(bool v) => _set(() => _prefs.setBool('podcasts', v));
+
   bool get autoEmbedCovers => _prefs.getBool('autoEmbedCovers') ?? true;
   set autoEmbedCovers(bool v) => _set(() => _prefs.setBool('autoEmbedCovers', v));
 
@@ -207,7 +211,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -244,7 +248,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'pureBlack', 'resumeSession', 'skipUnplayable',
+      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'skipUnplayable',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

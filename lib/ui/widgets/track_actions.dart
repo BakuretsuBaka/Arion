@@ -7,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/track.dart';
 import '../../services/downloads.dart';
 import '../../services/library.dart';
+import '../../services/podcast_library.dart';
+import '../../sources/podcasts.dart';
+import '../podcast_pages.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/track_metadata.dart';
@@ -40,6 +43,8 @@ class LikeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Episodes aren't saved to Liked Songs; the show is followed instead.
+    if (track.isPodcast) return const SizedBox.shrink();
     final user = context.read<UserLibrary>();
     final radio = track.isRadio;
     // For a station, ♡ saves it to Your stations instead of Liked Songs.
@@ -259,7 +264,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (playlist != null)
         _TrackAction(Icons.playlist_remove_rounded, 'Remove from “${playlist.name}”',
             () => user.removeFromPlaylist(playlist, track.id)),
-      if (track.isPlayable)
+      if (track.isPlayable && !track.isPodcast)
         _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'), () {
           user.toggleLike(track);
@@ -290,11 +295,19 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.edit_outlined, 'Edit metadata', () => editTrackMetadata(context, track, file)),
       if (nowPlaying)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
-      if (!offline && track.isPlayable)
+      if (!offline && track.isPlayable && !track.isPodcast)
         _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
-      if (track.artist != 'Unknown artist')
+      if (track.isPodcast && track.albumId != null)
+        _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: track.albumId!, title: track.album, artUrl: track.artUrl))),
+      if (track.isPodcast)
+        _TrackAction(
+          context.read<PodcastLibrary>().isPlayed(track) ? Icons.radio_button_unchecked_rounded : Icons.check_circle_outline_rounded,
+          context.read<PodcastLibrary>().isPlayed(track) ? tr('Mark as unplayed') : tr('Mark as played'),
+          () => context.read<PodcastLibrary>().setPlayed(track, !context.read<PodcastLibrary>().isPlayed(track)),
+        ),
+      if (track.artist != 'Unknown artist' && !track.isPodcast)
         _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
-      if (track.album != 'Unknown album')
+      if (track.album != 'Unknown album' && !track.isPodcast)
         _TrackAction(Icons.album_rounded, 'Go to album', () => openAlbumOf(context, track)),
     ],
     [

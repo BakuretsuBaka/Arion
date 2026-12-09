@@ -1,0 +1,291 @@
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:xml/xml.dart';
+
+import '../core/track.dart';
+import 'source.dart';
+
+/// A podcast: where to find it and how to show it.
+class PodcastShow {
+  const PodcastShow({
+    required this.feedUrl,
+    required this.title,
+    this.author = '',
+    this.artUrl,
+    this.description = '',
+  });
+
+  /// The show's RSS feed; also what identifies it.
+  final String feedUrl;
+  final String title;
+  final String author;
+  final String? artUrl;
+  final String description;
+
+  Map<String, dynamic> toJson() => {
+    'feedUrl': feedUrl,
+    'title': title,
+    if (author.isNotEmpty) 'author': author,
+    if (artUrl != null) 'artUrl': artUrl,
+  };
+
+  /// A show from a saved file or another device; null when it isn't usable.
+  static PodcastShow? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final feed = PodcastSource.webUrl(raw['feedUrl']);
+    final title = raw['title'];
+    if (feed == null || title is! String || title.trim().isEmpty) return null;
+    return PodcastShow(
+      feedUrl: feed,
+      title: _clip(title, 200),
+      author: raw['author'] is String ? _clip(raw['author'] as String, 200) : '',
+      artUrl: PodcastSource.webUrl(raw['artUrl']),
+    );
+  }
+}
+
+/// One episode of a show.
+class PodcastEpisode {
+  const PodcastEpisode({
+    required this.id,
+    required this.title,
+    required this.audioUrl,
+    required this.show,
+    this.description = '',
+    this.published,
+    this.duration,
+    this.extension,
+    this.artUrl,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final DateTime? published;
+  final Duration? duration;
+  final String audioUrl;
+  final String? extension;
+  final String? artUrl;
+  final PodcastShow show;
+
+  Track toTrack() => Track(
+    id: id,
+    title: title,
+    artist: show.title,
+    album: show.title,
+    origin: TrackOrigin.podcast,
+    artUrl: artUrl ?? show.artUrl,
+    duration: duration,
+    uri: audioUrl,
+    albumId: show.feedUrl,
+    downloadExtension: extension,
+    addedAt: published,
+  );
+}
+
+class PodcastFeed {
+  const PodcastFeed(this.show, this.episodes);
+  final PodcastShow show;
+
+  /// Newest first, as feeds list them.
+  final List<PodcastEpisode> episodes;
+}
+
+/// Podcasts: finding shows in Apple's free podcast directory, and reading
+/// each show's own RSS feed for its episodes. Nothing here needs an account.
+class PodcastSource {
+  static const _searchApi = 'https://itunes.apple.com/search';
+
+  /// Most recent episodes kept from a feed; some have thousands.
+  static const maxEpisodes = 300;
+  static const _maxFeedBytes = 20 * 1024 * 1024;
+
+  Future<List<PodcastShow>> search(String query) async {
+    final uri = Uri.parse(_searchApi).replace(
+      queryParameters: {'media': 'podcast', 'entity': 'podcast', 'limit': '25', 'term': query},
+    );
+    return parseSearch(await getText(uri));
+  }
+
+  Future<PodcastFeed> feed(String feedUrl) async {
+    final uri = Uri.parse(feedUrl);
+    final res = await httpClient.bufferedRequest(
+      'GET',
+      uri,
+      headers: {'User-Agent': userAgent, 'Accept': 'application/rss+xml, application/xml, text/xml, */*'},
+      timeout: const Duration(seconds: 40),
+    );
+    if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
+    if (res.bodyBytes.length > _maxFeedBytes) throw const FormatException('This feed is too large');
+    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    final feed = await Isolate.run(() => parseFeed(body, feedUrl));
+    if (feed == null) throw const FormatException('This isn’t a podcast feed');
+    return feed;
+  }
+
+  static List<PodcastShow> parseSearch(String body) {
+    final Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      return const [];
+    }
+    final results = json is Map ? json['results'] : null;
+    if (results is! List) return const [];
+    final seen = <String>{};
+    return [
+      for (final r in results)
+        if (r is Map)
+          if (webUrl(r['feedUrl']) case final feed? when seen.add(feed))
+            if (r['collectionName'] case final String name when name.trim().isNotEmpty)
+              PodcastShow(
+                feedUrl: feed,
+                title: _clip(name, 200),
+                author: r['artistName'] is String ? _clip(r['artistName'] as String, 200) : '',
+                artUrl: webUrl(r['artworkUrl600'] ?? r['artworkUrl100']),
+              ),
+    ];
+  }
+
+  /// Reads an RSS feed. Everything in it is untrusted: only web addresses are
+  /// kept, text is clipped, and a feed with no playable episodes gives null.
+  static PodcastFeed? parseFeed(String body, String feedUrl) {
+    final XmlDocument doc;
+    try {
+      doc = XmlDocument.parse(body);
+    } on XmlException {
+      return null;
+    }
+    final channel = doc.rootElement.childElements.where((e) => e.name.local == 'channel').firstOrNull;
+    if (channel == null) return null;
+    final title = _text(channel, 'title');
+    if (title.isEmpty) return null;
+    final show = PodcastShow(
+      feedUrl: feedUrl,
+      title: _clip(title, 200),
+      author: _clip(_text(channel, 'itunes:author'), 200),
+      artUrl: webUrl(_imageOf(channel)),
+      description: _clip(_plain(_text(channel, 'description')), 2000),
+    );
+    final episodes = <PodcastEpisode>[];
+    for (final item in channel.childElements.where((e) => e.name.local == 'item')) {
+      if (episodes.length >= maxEpisodes) break;
+      final enclosure = item.childElements.where((e) => e.name.local == 'enclosure').firstOrNull;
+      final audio = webUrl(enclosure?.getAttribute('url'));
+      final type = enclosure?.getAttribute('type') ?? '';
+      if (audio == null || (type.isNotEmpty && !type.startsWith('audio') && !type.startsWith('video'))) continue;
+      final epTitle = _text(item, 'title');
+      if (epTitle.isEmpty) continue;
+      final guid = _text(item, 'guid');
+      episodes.add(
+        PodcastEpisode(
+          id: episodeId(feedUrl, guid.isEmpty ? audio : guid),
+          title: _clip(epTitle, 300),
+          description: _clip(_plain(_text(item, 'description').isEmpty ? _text(item, 'itunes:summary') : _text(item, 'description')), 4000),
+          published: _date(_text(item, 'pubDate')),
+          duration: parseDuration(_text(item, 'itunes:duration')),
+          audioUrl: audio,
+          extension: _extension(audio, type),
+          artUrl: webUrl(_imageOf(item)),
+          show: show,
+        ),
+      );
+    }
+    if (episodes.isEmpty) return null;
+    return PodcastFeed(show, episodes);
+  }
+
+  /// The id an episode gets: the same one every time for the same feed and
+  /// guid, so where you stopped is remembered.
+  static String episodeId(String feedUrl, String guid) =>
+      'pod:${sha256.convert(utf8.encode('$feedUrl\n$guid')).toString().substring(0, 24)}';
+
+  /// iTunes durations are seconds, MM:SS or HH:MM:SS.
+  static Duration? parseDuration(String text) {
+    final parts = text.trim().split(':');
+    if (parts.isEmpty || parts.length > 3) return null;
+    var seconds = 0.0;
+    for (final part in parts) {
+      final n = double.tryParse(part);
+      if (n == null || n < 0) return null;
+      seconds = seconds * 60 + n;
+    }
+    return seconds <= 0 || seconds > 48 * 3600 ? null : Duration(seconds: seconds.round());
+  }
+
+  /// An http(s) address, or null. Feeds are written by strangers.
+  static String? webUrl(Object? value) {
+    if (value is! String || value.length > 2000) return null;
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || !uri.hasAuthority || uri.host.isEmpty) return null;
+    return uri.scheme == 'http' || uri.scheme == 'https' ? uri.toString() : null;
+  }
+}
+
+String _text(XmlElement parent, String name) {
+  for (final e in parent.childElements) {
+    if (e.name.qualified == name) return e.innerText.trim();
+  }
+  return '';
+}
+
+String? _imageOf(XmlElement e) {
+  for (final c in e.childElements) {
+    if (c.name.qualified == 'itunes:image') return c.getAttribute('href');
+  }
+  for (final c in e.childElements) {
+    if (c.name.local == 'image') {
+      final url = _text(c, 'url');
+      if (url.isNotEmpty) return url;
+    }
+  }
+  return null;
+}
+
+String _clip(String s, int max) => s.length <= max ? s.trim() : '${s.substring(0, max).trim()}…';
+
+/// Episode notes are HTML; show them as text.
+String _plain(String html) => html
+    .replaceAll(RegExp(r'<br\s*/?>|</p>', caseSensitive: false), '\n')
+    .replaceAll(RegExp(r'<[^>]*>'), '')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+    .trim();
+
+const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/// RFC 822 dates as feeds write them ("Tue, 03 Jun 2025 08:00:00 +0000").
+DateTime? _date(String text) {
+  final m = RegExp(r'(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?').firstMatch(text);
+  if (m == null) return DateTime.tryParse(text)?.toUtc();
+  final month = _months.indexOf(m[2]!.toLowerCase()) + 1;
+  if (month == 0) return null;
+  return DateTime.utc(
+    int.parse(m[3]!),
+    month,
+    int.parse(m[1]!),
+    int.tryParse(m[4] ?? '') ?? 0,
+    int.tryParse(m[5] ?? '') ?? 0,
+    int.tryParse(m[6] ?? '') ?? 0,
+  );
+}
+
+String? _extension(String url, String type) {
+  final fromType = switch (type.toLowerCase()) {
+    'audio/mpeg' || 'audio/mp3' => 'mp3',
+    'audio/mp4' || 'audio/x-m4a' || 'audio/aac' => 'm4a',
+    'audio/ogg' || 'audio/opus' => 'ogg',
+    'audio/wav' || 'audio/x-wav' => 'wav',
+    _ => null,
+  };
+  if (fromType != null) return fromType;
+  final ext = RegExp(r'\.([a-zA-Z0-9]{2,4})$').firstMatch(Uri.parse(url).path)?.group(1)?.toLowerCase();
+  return ext;
+}
