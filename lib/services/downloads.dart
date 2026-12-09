@@ -399,6 +399,25 @@ class DownloadService extends ChangeNotifier {
     await _run(job, previous?.$2 ?? p.normalize(p.absolute(folder)));
   }
 
+  /// Fetches [track] into [staging] for a one-off copy: nothing is added to
+  /// the library or the download list. The caller moves the file and removes
+  /// [staging].
+  Future<File> fetchCopy(Track track, Directory staging) async {
+    if (offline || !track.isDownloadable) {
+      throw const SocketException('This song can’t be downloaded right now');
+    }
+    await staging.create(recursive: true);
+    final cancellation = RequestCancellation();
+    final isYtDlp = StreamResolver.usesYtDlp(track);
+    return (isYtDlp ? _ytdlpSlots : _httpSlots).run(
+      () => cancellation.run(
+        () => isYtDlp
+            ? _fetchYtDlp(track, staging)
+            : _fetch(track, staging, DownloadJob(track), cancellation),
+      ),
+    );
+  }
+
   Future<void> _run(DownloadJob job, String folder) async {
     final track = job.track;
     if (offline || _disposed || _active.containsKey(track.id)) return;

@@ -18,6 +18,7 @@ import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artwork.dart';
+import 'save_track_file.dart';
 import '../../l10n/tr.dart';
 
 void toast(BuildContext context, String msg) {
@@ -274,14 +275,15 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           player.addToQueue(user.resolve(track));
           toast(context, tr('Added to queue'));
         }),
-      if (!offline && track.isDownloadable && !downloaded)
-        _TrackAction(Icons.download_rounded, context.read<DownloadService>().jobFor(track)?.error != null
-            ? tr('Retry download')
-            : liked ? tr('Download') : tr('Download (saves to Liked Songs)'), () {
-          if (!liked) user.like(track);
+      // A song that failed to download can be retried from here.
+      if (!offline && track.isDownloadable && !downloaded && context.read<DownloadService>().jobFor(track)?.error != null)
+        _TrackAction(Icons.download_rounded, tr('Retry download'), () {
           context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
+      // Desktop: a copy of the file wherever the user wants it.
+      if (!Platform.isAndroid && ((!offline && track.isDownloadable) || downloaded))
+        _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
     ],
     [
       if (!isPhone && file != null && TrackMetadata.supports(file))
