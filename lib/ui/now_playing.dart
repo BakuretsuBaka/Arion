@@ -156,7 +156,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               IconButton(
                 tooltip: tr('Back 15 seconds'),
                 onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
-                icon: const Icon(Icons.replay_10_rounded),
+                icon: const _SkipIcon(Icons.replay_rounded, 15),
               ),
               const SizedBox(width: 4),
             ],
@@ -185,7 +185,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               IconButton(
                 tooltip: tr('Forward 15 seconds'),
                 onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
-                icon: const Icon(Icons.forward_10_rounded),
+                icon: const _SkipIcon(Icons.refresh_rounded, 15),
               ),
             ],
             const SizedBox(width: 12),
@@ -334,4 +334,23 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
     );
   }
+}
+
+/// A circular arrow with the number of seconds inside (Flutter only ships 5, 10 and 30).
+class _SkipIcon extends StatelessWidget {
+  const _SkipIcon(this.icon, this.seconds);
+  final IconData icon;
+  final int seconds;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      Icon(icon, size: 32),
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text('$seconds', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+      ),
+    ],
+  );
 }
