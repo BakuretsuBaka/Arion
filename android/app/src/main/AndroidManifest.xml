@@ -77,6 +77,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="arion" />
             </intent-filter>
+            <!-- Audio files: Arion shows up in "Open with" and can be picked as
+                 the player for them. Files arrive as content: links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+            </intent-filter>
             <!-- app_links handles links; keep Flutter from treating them as routes. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         </activity>

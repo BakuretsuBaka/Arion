@@ -317,6 +317,35 @@ class LibraryService extends ChangeNotifier {
     }
   }
 
+  /// A song opened from outside Arion (double-click, "Open with"), read from
+  /// its tags without adding it to the library. Null when it isn't readable
+  /// audio.
+  Future<Track?> readOpenedFile(String path) async {
+    final covers = artworkDirectory?.path;
+    final raw = await Isolate.run(
+      () => _scanFolders(const [], const {}, covers, onlyPath: path)[path]?.$2,
+    );
+    if (raw == null) return null;
+    return Track(
+      id: 'local:${raw.path}',
+      title: raw.title,
+      artist: raw.artist,
+      album: raw.album,
+      origin: TrackOrigin.local,
+      artBytes: raw.art,
+      artPath: raw.artPath,
+      duration: raw.durationMs == null
+          ? null
+          : Duration(milliseconds: raw.durationMs!),
+      uri: raw.path,
+      path: raw.path,
+      year: raw.year,
+      trackNumber: raw.trackNumber,
+      discNumber: raw.discNumber,
+      addedAt: DateTime.fromMillisecondsSinceEpoch(raw.modifiedMs),
+    );
+  }
+
   /// Publish a newly added cover without walking or regrouping the library.
   Future<void> refreshEmbeddedArtwork(String path) async {
     await indexDownloadArtwork(path);

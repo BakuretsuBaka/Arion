@@ -41,5 +41,33 @@ Root: HKCU; Subkey: "Software\Classes\arion"; ValueType: string; ValueName: "URL
 Root: HKCU; Subkey: "Software\Classes\arion\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\arion.exe,0"
 Root: HKCU; Subkey: "Software\Classes\arion\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\arion.exe"" ""%1"""
 
+; Audio files: Arion shows up in "Open with" and in Settings → Default apps.
+Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile"; ValueType: string; ValueName: ""; ValueData: "Audio file"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\arion.exe,0"
+Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\arion.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Arion\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Arion"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Arion\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Music player"
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Arion"; ValueData: "Software\Arion\Capabilities"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp3"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4a"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aac"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".flac"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ogg"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".opus"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wav"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wma"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".alac"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Arion\Capabilities\FileAssociations"; ValueType: string; ValueName: ".aiff"; ValueData: "Arion.AudioFile"
+Root: HKCU; Subkey: "Software\Classes\.mp3\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.m4a\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.aac\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.flac\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.ogg\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.opus\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.wma\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.alac\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\.aiff\OpenWithProgids"; ValueType: string; ValueName: "Arion.AudioFile"; ValueData: ""; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\arion.exe"; Description: "Launch Arion"; Flags: nowait postinstall

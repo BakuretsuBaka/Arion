@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/library.dart';
+import '../services/open_files.dart';
 import '../services/links.dart';
 import '../services/sharing.dart';
 import '../services/player.dart';
@@ -55,11 +56,17 @@ class _HomePageState extends State<HomePage> {
     // Android: music links it's allowed to open (App info → Open by default
     // → Supported links). macOS / Windows: arion: links from the "Open in
     // Arion" button on shared playlist pages.
+    if (Platform.isLinux && launchFiles.isNotEmpty) {
+      final first = launchFiles.first;
+      launchFiles = const [];
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFile(first));
+    }
     if (Platform.isAndroid || Platform.isMacOS || Platform.isWindows) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;
         () async {
           final link = uri.toString();
+          if (await _openFile(link) || !mounted) return;
           if (await openPlaylistCode(context, link) || !mounted) return;
           if (!await openMusicLink(context, link) && mounted) {
             toast(context, tr('Arion can’t open this kind of link'));
@@ -67,6 +74,30 @@ class _HomePageState extends State<HomePage> {
         }();
       });
     }
+  }
+
+  /// Plays an audio file Arion was opened with: a double-click, "Open with",
+  /// or being chosen as the default player. False when [link] isn't one.
+  Future<bool> _openFile(String link) async {
+    final library = context.read<LibraryService>();
+    final player = context.read<PlayerService>();
+    var path = audioFilePathFromLink(link);
+    if (path == null && isContentLink(link)) {
+      path = await copyContentFile(link);
+      if (path == null) {
+        if (mounted) toast(context, tr('Arion can’t open this file'));
+        return true;
+      }
+    }
+    if (path == null) return false;
+    final track = await library.readOpenedFile(path);
+    if (!mounted) return true;
+    if (track == null) {
+      toast(context, tr('Arion can’t open this file'));
+    } else {
+      await player.playOne(track);
+    }
+    return true;
   }
 
   StreamSubscription<Uri>? _links;

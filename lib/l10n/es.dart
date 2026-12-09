@@ -32,6 +32,7 @@ const Map<String, String> es = {
   'Another device of yours on the same Wi-Fi, or on this device’s hotspot, can copy the songs from your music folders. Nothing leaves your network.': 'Otro dispositivo tuyo en la misma Wi-Fi, o en el punto de acceso de este, puede copiar las canciones de tus carpetas de música. Nada sale de tu red.',
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
+  'Arion can’t open this file': 'Arion no puede abrir este archivo',
   'Arion looks in: {0}': 'Arion busca en: {0}',
   'Arion looks up each song in YouTube Music, JioSaavn, Musify and SoundCloud. Some songs may not be found, or a different version may match.': 'Arion busca cada canción en YouTube Music, JioSaavn, Musify y SoundCloud. Puede que algunas no se encuentren o que coincida otra versión.',
   'Arion {0} is available': 'Arion {0} está disponible',

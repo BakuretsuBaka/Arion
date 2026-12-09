@@ -1,0 +1,62 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import 'library.dart' show audioExtensions;
+
+/// The audio file a link or command-line argument points at, or null when it
+/// isn't one.
+///
+/// Files reach Arion as `file:` links (macOS Finder), plain paths (Windows and
+/// Linux double-click, which app_links turns into a link whose scheme is the
+/// drive letter), or `content:` links (Android, handled by [isContentLink]).
+String? audioFilePathFromLink(String text, {bool? windows}) {
+  final isWindows = windows ?? Platform.isWindows;
+  final link = text.trim();
+  String? path;
+  if (link.startsWith('file:')) {
+    try {
+      path = Uri.parse(link).toFilePath(windows: isWindows);
+    } on Object {
+      return null;
+    }
+  } else if (RegExp(r'^[a-zA-Z]:(\\|/|%5[cC]|%2[fF])').hasMatch(link)) {
+    // A Windows path, possibly run through Uri.parse and toString on its way
+    // here, which turns its backslashes into slashes and escapes spaces.
+    final decoded = Uri.decodeFull(link);
+    path = decoded[0].toUpperCase() + decoded.substring(1);
+    if (isWindows) path = path.replaceAll('/', r'\');
+  } else if (link.startsWith('/')) {
+    path = link;
+  }
+  if (path == null) return null;
+  return audioExtensions.contains(p.extension(path).toLowerCase())
+      ? path
+      : null;
+}
+
+/// Android hands over files as `content:` links that only Android can read.
+bool isContentLink(String text) => text.trim().startsWith('content://');
+
+/// The audio files among command-line [args], in order.
+List<String> audioFilesFromArguments(List<String> args) => [
+  for (final a in args) ?audioFilePathFromLink(a),
+];
+
+/// Audio files Linux was started with (`arion song.flac`). The other systems
+/// deliver files through app_links instead.
+List<String> launchFiles = const [];
+
+/// A copy of an Android `content:` file that Arion can read, or null when it
+/// can't be copied. Done by the Android side, which is the only one allowed to
+/// open it.
+Future<String?> copyContentFile(String link) async {
+  try {
+    return await const MethodChannel(
+      'arion/openfile',
+    ).invokeMethod<String>('copy', {'uri': link.trim()});
+  } on PlatformException {
+    return null;
+  }
+}

@@ -166,9 +166,10 @@ jobs:
           Type=Application
           Name=Arion
           Comment=Music player with online search
-          Exec=arion
+          Exec=arion %F
           Icon=arion
           Categories=Audio;AudioVideo;Player;
+          MimeType=audio/mpeg;audio/flac;audio/x-flac;audio/ogg;audio/opus;audio/x-opus+ogg;audio/mp4;audio/x-m4a;audio/aac;audio/x-wav;audio/wav;audio/x-ms-wma;audio/x-aiff;audio/webm;
           DESKTOP
           sed -i 's/^ *//' Arion/arion.desktop
           tar -czf dist/Arion-linux-x64.tar.gz Arion

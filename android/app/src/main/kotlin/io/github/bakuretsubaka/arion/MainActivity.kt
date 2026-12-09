@@ -1,6 +1,9 @@
 package io.github.bakuretsubaka.arion
 
+import android.net.Uri
 import android.os.Handler
+import android.provider.OpenableColumns
+import java.io.File
 import android.os.Looper
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -43,6 +46,38 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Audio files opened from other apps arrive as content: links that only
+        // Android can read; copy one to the cache for Dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/openfile").setMethodCallHandler { call, result ->
+            if (call.method != "copy") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val link = call.argument<String>("uri")
+            if (link == null) {
+                result.error("openfile", "Missing uri", null)
+                return@setMethodCallHandler
+            }
+            pool.execute {
+                try {
+                    val uri = Uri.parse(link)
+                    var name = "opened"
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0)?.let { n -> name = n }
+                    }
+                    val dir = File(cacheDir, "opened").apply { mkdirs() }
+                    // Only the song being played is kept.
+                    dir.listFiles()?.forEach { it.delete() }
+                    val target = File(dir, File(name).name)
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        target.outputStream().use { input.copyTo(it) }
+                    }
+                    main.post { result.success(target.absolutePath) }
+                } catch (e: Exception) {
+                    main.post { result.error("openfile", e.message, null) }
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/ytdlp").setMethodCallHandler { call, result ->
             val processId = call.argument<String>("processId")
             if (processId != null && !searchProcessId.matches(processId)) {

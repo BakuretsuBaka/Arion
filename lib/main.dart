@@ -18,6 +18,7 @@ import 'services/app_shutdown.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
+import 'services/open_files.dart';
 import 'services/offline_mode.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
@@ -46,7 +47,8 @@ import 'sources/source.dart';
 import 'ui/home.dart';
 import 'ui/search_request.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  launchFiles = audioFilesFromArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   PaintingBinding.instance.imageCache
