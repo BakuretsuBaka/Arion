@@ -44,6 +44,7 @@ Track? trackFromExternalJson(Object? raw) {
         ? ext
         : null,
     albumId: _string(j['albumId']),
+    explicit: j['explicit'] == true,
   );
 }
 

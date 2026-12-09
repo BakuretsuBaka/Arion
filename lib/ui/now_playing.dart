@@ -11,6 +11,7 @@ import 'lyrics_view.dart';
 import 'queue_page.dart';
 import 'widgets/sleep_timer.dart';
 import 'widgets/artwork.dart';
+import 'widgets/explicit_badge.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
@@ -110,6 +111,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
                     final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album';
                     return Row(children: [
+                      if (t.explicit)
+                        const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
                       Flexible(
                         child: TextLink(
                           text: t.artist,

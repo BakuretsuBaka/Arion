@@ -98,6 +98,7 @@ class YouTubeMusicSource extends OnlineSource {
     String? art,
     Duration? duration,
     int? trackNumber,
+    bool explicit = false,
   }) {
     final url = 'https://music.youtube.com/watch?v=$videoId';
     return Track(
@@ -113,8 +114,14 @@ class YouTubeMusicSource extends OnlineSource {
       uri: 'ytdlp:$url',
       pageUrl: url,
       downloadExtension: 'm4a',
+      explicit: explicit,
     );
   }
+
+  /// Whether a result row or queue entry carries YouTube Music's "E" badge.
+  static bool _explicit(Map<String, dynamic> item) => [
+        for (final b in item['badges'] as List? ?? const []) (b as Map)['musicInlineBadgeRenderer']?['icon']?['iconType'],
+      ].contains('MUSIC_EXPLICIT_BADGE');
 
   @override
   Future<List<OnlineResult>> search(String query) async {
@@ -138,6 +145,7 @@ class YouTubeMusicSource extends OnlineSource {
         albumId: albumRun?['navigationEndpoint']?['browseEndpoint']?['browseId'] as String?,
         art: _thumb(item['thumbnail']),
         duration: duration,
+        explicit: _explicit(item),
       );
       results.add(OnlineResult(
         title: t.title,
@@ -207,6 +215,7 @@ class YouTubeMusicSource extends OnlineSource {
         album: byline.length >= 3 ? byline[2] : null,
         art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
         duration: _duration(text(p['lengthText']).trim()),
+        explicit: _explicit(p),
       ));
     }
     return out;
@@ -256,6 +265,7 @@ class YouTubeMusicSource extends OnlineSource {
         art: art,
         duration: _duration(dur),
         trackNumber: tracks.length + 1,
+        explicit: _explicit(item),
       ));
     }
     return tracks;
@@ -290,6 +300,7 @@ class YouTubeMusicSource extends OnlineSource {
         albumId: albumRun?['navigationEndpoint']?['browseEndpoint']?['browseId'] as String?,
         art: _thumb(item['thumbnail']),
         duration: _duration(dur),
+        explicit: _explicit(item),
       ));
     }
     return tracks;

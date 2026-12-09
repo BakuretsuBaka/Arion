@@ -7,6 +7,7 @@ import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/user_library.dart';
 import 'artwork.dart';
+import 'explicit_badge.dart';
 import 'track_actions.dart';
 import '../../l10n/tr.dart';
 
@@ -195,6 +196,11 @@ class TrackTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+            if (track.explicit && !unavailable)
+              const Padding(
+                padding: EdgeInsets.only(right: 6),
+                child: ExplicitBadge(),
               ),
             Expanded(
               child: Text(

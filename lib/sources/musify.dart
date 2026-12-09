@@ -312,6 +312,7 @@ class MusifySource extends OnlineSource {
           pageUrl: t.pageUrl,
           trackNumber: i + 1,
           downloadExtension: t.downloadExtension,
+          explicit: t.explicit,
         ),
     ];
   }

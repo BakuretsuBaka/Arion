@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Explicit': 'Explicite',
   'Save file as…': 'Enregistrer le fichier sous…',
   'Getting “{0}”…': 'Récupération de « {0} »…',
   'Save “{0}”': 'Enregistrer « {0} »',

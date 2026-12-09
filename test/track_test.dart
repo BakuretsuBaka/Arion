@@ -2,6 +2,15 @@ import 'package:arion/core/track.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('explicit survives saving and sharing, and is off by default', () {
+    final t = Track(id: 'yt:abc', title: 'x', origin: TrackOrigin.youtube, explicit: true);
+    expect(Track.fromJson(t.toJson()).explicit, isTrue);
+    expect(t.copyWith(title: 'y').explicit, isTrue);
+    final plain = Track(id: 'yt:def', title: 'x', origin: TrackOrigin.youtube);
+    expect(plain.toJson().containsKey('explicit'), isFalse);
+    expect(Track.fromJson(plain.toJson()).explicit, isFalse);
+  });
+
   test('json round trip keeps online metadata', () {
     final t = Track(
       id: 'saavn:abc',

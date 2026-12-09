@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Explicit': 'Нецензурно',
   'Save file as…': 'Сохранить файл как…',
   'Getting “{0}”…': 'Загрузка «{0}»…',
   'Save “{0}”': 'Сохранить «{0}»',

@@ -38,7 +38,11 @@ class Track {
     this.addedAt,
     this.downloadExtension,
     this.albumId,
+    this.explicit = false,
   });
+
+  /// Marked as having explicit lyrics by the source (shown as an "E").
+  final bool explicit;
 
   final String id;
   final String title;
@@ -115,6 +119,7 @@ class Track {
         addedAt: addedAt ?? this.addedAt,
         downloadExtension: downloadExtension,
         albumId: albumId,
+        explicit: explicit,
       );
 
   Track withAddedAt(DateTime? at) => at == null ? this : copyWith(addedAt: at);
@@ -135,6 +140,7 @@ class Track {
         if (discNumber != null) 'discNumber': discNumber,
         if (downloadExtension != null) 'ext': downloadExtension,
         if (albumId != null) 'albumId': albumId,
+        if (explicit) 'explicit': true,
       };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
@@ -153,6 +159,7 @@ class Track {
         discNumber: j['discNumber'] as int?,
         downloadExtension: j['ext'] as String?,
         albumId: j['albumId'] as String?,
+        explicit: j['explicit'] == true,
       );
 
   bool get isLocal => origin == TrackOrigin.local;

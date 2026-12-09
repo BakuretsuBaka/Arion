@@ -86,6 +86,7 @@ class SaavnSource extends OnlineSource {
       trackNumber: trackNumber,
       downloadExtension: 'm4a',
       albumId: albumToken ?? (info['album_token'] ?? info['album_id'])?.toString(),
+      explicit: r['isExplicit'] == true || r['explicit_content'] == '1' || info['explicit_content'] == '1',
     );
   }
 
