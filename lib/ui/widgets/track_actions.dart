@@ -281,8 +281,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
-      // Desktop: a copy of the file wherever the user wants it.
-      if (!Platform.isAndroid && ((!offline && track.isDownloadable) || downloaded))
+      // A copy of the file wherever the user wants it.
+      if ((!offline && track.isDownloadable) || downloaded)
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
     ],
     [

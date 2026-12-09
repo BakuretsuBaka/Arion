@@ -12,8 +12,8 @@ import '../../services/downloads.dart';
 import '../../services/user_library.dart';
 import 'track_actions.dart' show toast;
 
-/// "Save file as…" on desktop: hands the song's audio file over to a place the
-/// user picks in the system's save dialog. A song that isn't on this device is
+/// "Save file as…": hands the song's audio file over to a place the user picks
+/// in the system's save dialog (the file picker on Android). A song that isn't on this device is
 /// fetched first, without adding it to the library.
 Future<void> saveTrackFileAs(BuildContext context, Track track) async {
   final user = context.read<UserLibrary>();
