@@ -140,11 +140,13 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
             },
           ),
         );
+        // "3:16:06" needs more room than "3:16", or it wraps onto two lines.
+        final timeWidth = duration.inHours > 0 ? 56.0 : 40.0;
         return compact
             ? Row(
                 children: [
                   SizedBox(
-                    width: 40,
+                    width: timeWidth,
                     child: Text(
                       elapsed,
                       style: style,
@@ -152,7 +154,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                     ),
                   ),
                   Expanded(child: slider),
-                  SizedBox(width: 40, child: Text(total, style: style)),
+                  SizedBox(width: timeWidth, child: Text(total, style: style)),
                 ],
               )
             : Column(
