@@ -15,6 +15,7 @@ import 'services/archive_account.dart';
 import 'services/artist_images.dart';
 import 'services/artwork_cache.dart';
 import 'services/app_shutdown.dart';
+import 'services/album_folders.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
@@ -193,8 +194,6 @@ Future<void> main(List<String> args) async {
   applyAudio();
   downloads.wifiOnly = settings.wifiOnlyDownloads;
   watch(() => settings.wifiOnlyDownloads, (v) => downloads.wifiOnly = v);
-  downloads.albumFolders = settings.albumFolders;
-  watch(() => settings.albumFolders, (v) => downloads.albumFolders = v);
   watch(() => settings.offlineMode, (v) => offlineMode.value = v);
   watch(
     () => (settings.fadeSeconds, settings.normalizeVolume, settings.eqOn, settings.eqGains.join(',')),
@@ -293,7 +292,26 @@ Future<void> main(List<String> args) async {
     await prefs.setBool('downloadsTagged', true);
   }
 
+  // Saved albums keep their downloads in a folder of their own.
+  final albumFolders = AlbumFolders(
+    user,
+    root: () => settings.downloadFolder,
+    busy: (id) => player.current?.id == id,
+    onMoved: (paths) async {
+      for (final path in paths) {
+        await library.indexDownloadArtwork(path);
+      }
+      // Forget the old places, so no ghost copies show up as local songs.
+      await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+    },
+  );
+  user.addListener(albumFolders.schedule);
+  player.addListener(() {
+    if (albumFolders.pending) albumFolders.schedule();
+  });
+
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    albumFolders.schedule();
     unawaited(tagOldDownloads());
     coverBackfill.start();
     unawaited(artistImages.load());

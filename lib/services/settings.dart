@@ -71,10 +71,6 @@ class SettingsService extends ChangeNotifier {
   String get shareName => _prefs.getString('shareName') ?? '';
   set shareName(String v) => _set(() => _prefs.setString('shareName', v.trim()));
 
-  /// Downloads from an album go into a folder named after it.
-  bool get albumFolders => _prefs.getBool('albumFolders') ?? false;
-  set albumFolders(bool v) => _set(() => _prefs.setBool('albumFolders', v));
-
   bool get downloadLiked => _prefs.getBool('downloadLiked') ?? false;
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
@@ -225,7 +221,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
-    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'albumFolders', 'shortenLinks', 'skipUnplayable',
+    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -261,7 +257,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'albumFolders', 'shortenLinks', 'skipUnplayable',
+      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'shortenLinks', 'skipUnplayable',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

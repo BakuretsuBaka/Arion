@@ -11,7 +11,6 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../core/request_cancellation.dart';
 import '../core/task_slots.dart';
-import '../core/names.dart';
 import '../core/track.dart';
 import '../sources/resolver.dart';
 import 'artwork_cache.dart';
@@ -71,9 +70,6 @@ class DownloadService extends ChangeNotifier {
   static const stagingFolder = '.arion-downloads';
 
   final Map<String, DownloadJob> jobs = {};
-
-  /// Sort album songs into folders (off unless chosen in Settings).
-  bool albumFolders = false;
 
   /// Android: only download over Wi-Fi (or a cable); wait otherwise.
   bool wifiOnly = false;
@@ -165,16 +161,14 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        final directory = albumFolders ? await albumFolderFor(folder, track, staged.path) : folder;
-        await Directory(directory).create(recursive: true);
-        var taken = _takenNames[directory];
+        var taken = _takenNames[folder];
         if (taken == null) {
           taken = {
-            await for (final entity in Directory(directory).list())
+            await for (final entity in Directory(folder).list())
               if (entity is File)
                 _nameKey(p.basenameWithoutExtension(entity.path)),
           };
-          _takenNames[directory] = taken;
+          _takenNames[folder] = taken;
         }
         final title = _safe('${track.artist} - ${track.title}');
         // JioSaavn's audio-only .mp4 is what players know as .m4a.
@@ -182,7 +176,7 @@ class DownloadService extends ChangeNotifier {
         if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
         var name = title;
         for (var n = 2; ; n++) {
-          final destination = File(p.join(directory, '$name$extension'));
+          final destination = File(p.join(folder, '$name$extension'));
           if (!taken.contains(_nameKey(name)) && !await destination.exists()) {
             await _writeRecord(
               record,
@@ -203,57 +197,6 @@ class DownloadService extends ChangeNotifier {
 
   static String _safe(String value) =>
       value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
-
-  /// Songs of an album get a folder of their own, named after the album;
-  /// singles and songs without an album stay directly in [root]. The artist is
-  /// left out so a compilation stays together.
-  static String albumFolder(String root, Track track) {
-    final album = track.album.trim();
-    if (album.isEmpty || album == 'Unknown album' || normalizeName(album) == normalizeName(track.title)) {
-      return root;
-    }
-    var name = _safe(album);
-    if (name.length > 100) name = name.substring(0, 100);
-    // Windows refuses trailing dots and spaces; a leading dot hides a folder.
-    name = name.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
-    // Windows keeps these names for devices.
-    if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)', caseSensitive: false).hasMatch(name)) name = '_$name';
-    return name.isEmpty ? root : p.join(root, name);
-  }
-
-  /// [albumFolder] for the finished [file], named after what it says about
-  /// itself. A folder of that name belongs to the same album when its songs
-  /// share the cover (a compilation) or the artist; another album of the same
-  /// name gets "Album (Artist)".
-  static Future<String> albumFolderFor(String root, Track track, String file) async {
-    final own = await TrackMetadata.release(file);
-    final directory = albumFolder(root, track.copyWith(album: own?.album));
-    if (p.equals(directory, root)) return root;
-    final artist = Track.primaryArtist(own?.artist ?? track.artist);
-    for (var n = 1; ; n++) {
-      final candidate = switch (n) {
-        1 => directory,
-        2 => '$directory (${_safe(artist)})',
-        _ => '$directory (${_safe(artist)}) ${n - 1}',
-      };
-      if (await _sameAlbum(Directory(candidate), artist, own?.cover)) return candidate;
-    }
-  }
-
-  static Future<bool> _sameAlbum(Directory folder, String artist, String? cover) async {
-    if (!await folder.exists()) return true;
-    var compared = 0;
-    await for (final entry in folder.list(followLinks: false)) {
-      if (entry is! File) continue;
-      final other = await TrackMetadata.release(entry.path);
-      if (other == null) continue;
-      if (cover != null && other.cover == cover) return true;
-      if (other.artist != null && normalizeName(Track.primaryArtist(other.artist!)) == normalizeName(artist)) return true;
-      if (++compared >= 8) break;
-    }
-    // Nothing in it that says whose it is.
-    return compared == 0;
-  }
 
   static String _key(String id) => sha256.convert(utf8.encode(id)).toString();
 
@@ -537,7 +480,7 @@ class DownloadService extends ChangeNotifier {
       if (cancellation.isCancelled) {
         throw const SocketException('Download paused');
       }
-      // Tagged first: the folder is chosen from what the finished file says.
+      // Tagged while still in the staging folder, so a complete file appears.
       await tagFile(track, staged.path);
       final file = await _place(staged, folder, track, record);
       try {

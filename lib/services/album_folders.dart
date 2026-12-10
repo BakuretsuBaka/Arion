@@ -1,0 +1,142 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/track.dart';
+import 'user_library.dart';
+
+/// The downloads of an album you saved (♡) live in a folder named after it,
+/// and move back out when you remove it. Only files Arion downloaded into its
+/// download folder are ever moved.
+class AlbumFolders {
+  AlbumFolders(this.user, {required this.root, this.busy, this.onMoved});
+
+  final UserLibrary user;
+  final String Function() root;
+
+  /// A song that shouldn't be moved right now (the one playing).
+  final bool Function(String trackId)? busy;
+
+  /// Called with the new paths after files moved.
+  final Future<void> Function(List<String> paths)? onMoved;
+
+  /// Something was left for later because it was busy or locked.
+  bool pending = false;
+
+  Timer? _timer;
+  Future<void>? _running;
+  bool _again = false;
+
+  /// Sorts soon; many changes in a row make one pass.
+  void schedule() {
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 600), () => unawaited(sort()));
+  }
+
+  void dispose() => _timer?.cancel();
+
+  Future<void> sort() {
+    if (_running != null) {
+      _again = true;
+      return _running!;
+    }
+    return _running = () async {
+      do {
+        _again = false;
+        await _pass();
+      } while (_again);
+    }().whenComplete(() => _running = null);
+  }
+
+  /// A name every system accepts for a folder; empty if nothing is left.
+  static String safeName(String name) {
+    var safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    if (safe.length > 100) safe = safe.substring(0, 100);
+    // Windows refuses trailing dots and spaces; a leading dot hides a folder.
+    safe = safe.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
+    // Windows keeps these names for devices.
+    if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)', caseSensitive: false).hasMatch(safe)) safe = '_$safe';
+    return safe;
+  }
+
+  /// Which folder each song of a saved album belongs in. Albums that share a
+  /// name are told apart by artist; the one saved first keeps the plain name.
+  static Map<String, String> folderNames(Iterable<Playlist> albums, Track? Function(String id) track) {
+    final out = <String, String>{};
+    final taken = <String>{};
+    final oldestFirst = albums.toList()..sort((a, b) => a.created.compareTo(b.created));
+    for (final album in oldestFirst) {
+      final base = safeName(album.name);
+      if (base.isEmpty || album.trackIds.isEmpty) continue;
+      var name = base;
+      if (taken.contains(name.toLowerCase())) {
+        final artist = safeName(Track.primaryArtist(track(album.trackIds.first)?.artist ?? ''));
+        final withArtist = artist.isEmpty ? base : '$base ($artist)';
+        name = withArtist;
+        for (var n = 2; taken.contains(name.toLowerCase()); n++) {
+          name = '$withArtist $n';
+        }
+      }
+      taken.add(name.toLowerCase());
+      for (final id in album.trackIds) {
+        out.putIfAbsent(id, () => name);
+      }
+    }
+    return out;
+  }
+
+  Future<void> _pass() async {
+    pending = false;
+    final top = p.normalize(p.absolute(root()));
+    final folders = folderNames(user.savedAlbums, user.stored);
+    final moved = <String>[];
+    for (final MapEntry(key: id, value: path) in user.downloadEntries) {
+      final from = p.dirname(p.normalize(p.absolute(path)));
+      // Only the download folder itself and the folders directly in it.
+      if (!p.equals(from, top) && !p.equals(p.dirname(from), top)) continue;
+      final name = folders[id];
+      final to = name == null ? top : p.join(top, name);
+      if (p.equals(from, to)) continue;
+      if (busy?.call(id) == true) {
+        pending = true;
+        continue;
+      }
+      try {
+        if (!await File(path).exists()) continue;
+        await Directory(to).create(recursive: true);
+        final base = p.basenameWithoutExtension(path), extension = p.extension(path);
+        var destination = p.join(to, '$base$extension');
+        for (var n = 2; await File(destination).exists(); n++) {
+          destination = p.join(to, '$base ($n)$extension');
+        }
+        await File(path).rename(destination);
+        user.moveDownload(id, destination);
+        moved.add(destination);
+        if (!p.equals(from, top)) await removeIfEmpty(from);
+      } on FileSystemException catch (error) {
+        // In use (Windows) or not writable: try again another time.
+        pending = true;
+        debugPrint('Could not move a download: ${error.osError?.errorCode}');
+      }
+    }
+    if (moved.isEmpty) return;
+    await user.flush();
+    await onMoved?.call(moved);
+  }
+
+  /// Deletes [folder] if nothing but the system's own clutter is left in it.
+  static Future<void> removeIfEmpty(String folder) async {
+    try {
+      final left = await Directory(folder).list(followLinks: false).toList();
+      if (left.any((e) => e is! File || !const {'.DS_Store', 'Thumbs.db', 'desktop.ini'}.contains(p.basename(e.path)))) return;
+      for (final file in left) {
+        await file.delete();
+      }
+      await Directory(folder).delete();
+    } on FileSystemException {
+      // It stays; an empty folder does no harm.
+    }
+  }
+}

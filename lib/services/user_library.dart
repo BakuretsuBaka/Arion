@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/external_track.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
+import 'album_folders.dart';
 import 'snapshot_writer.dart';
 
 class Playlist {
@@ -909,6 +910,20 @@ class UserLibrary extends ChangeNotifier {
 
   Set<String> get downloadedPaths => _downloads.values.toSet();
 
+  /// Song id and file of every download, as a copy safe to loop over.
+  List<MapEntry<String, String>> get downloadEntries => _downloads.entries.toList();
+
+  /// A downloaded file was moved (into or out of an album folder).
+  void moveDownload(String id, String path) {
+    final old = _downloads[id];
+    if (old == null) return;
+    _displayFiles.remove(old);
+    _downloads[id] = path;
+    _displayFiles[path] = (true, DateTime.now());
+    _downloadsRevision++;
+    _changed(tracksChanged: false);
+  }
+
   /// Records a finished download. If the song was unliked while it was
   /// downloading, the file is removed again.
   void markDownloaded(Track t, String path) {
@@ -1078,13 +1093,7 @@ class UserLibrary extends ChangeNotifier {
 /// Deletes a file in the background; a file that is already gone is fine.
 void _deleteQuietly(String path, {String? thenEmpty}) {
   unawaited(File(path).delete().then<void>((_) async {
-    if (thenEmpty == null) return;
-    try {
-      // Only succeeds when nothing is left in it.
-      await Directory(thenEmpty).delete();
-    } on FileSystemException {
-      // Other songs are still there.
-    }
+    if (thenEmpty != null) await AlbumFolders.removeIfEmpty(thenEmpty);
   }, onError: (Object e) {
     if (e is! PathNotFoundException) debugPrint('Could not delete $path: $e');
   }));

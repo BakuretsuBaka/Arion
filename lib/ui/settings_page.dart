@@ -267,13 +267,6 @@ class SettingsPage extends StatelessWidget {
           },
         ),
         SwitchListTile(
-          secondary: const Icon(Icons.folder_copy_outlined),
-          title: Text(tr('Album folders')),
-          subtitle: Text(tr('Put new downloads from an album in a folder named after it')),
-          value: s.albumFolders,
-          onChanged: (v) => s.albumFolders = v,
-        ),
-        SwitchListTile(
           secondary: const Icon(Icons.offline_pin_rounded),
           title: Text(tr('Download Liked Songs')),
           subtitle: Text(tr('Liking a song downloads it; unliking deletes the download')),

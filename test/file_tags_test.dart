@@ -2,7 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
-import 'package:arion/services/downloads.dart';
+import 'package:arion/services/album_folders.dart';
+import 'package:arion/services/user_library.dart';
 import 'package:arion/services/track_metadata.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -67,34 +68,39 @@ void main() {
     expect(readMetadata(file).title, full);
   });
 
-  test('same-named albums stay apart, a compilation stays together', () async {
-    var songs = 0;
-    Future<String> place(String artist, int coverByte) async {
-      final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
-      final file = File(p.join(dir.path, 'staged${songs++}.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
-      final track = _song(artist: artist, album: 'Hits');
-      await TrackMetadata.tag(file.path, track, cover: Uint8List.fromList([0xff, 0xd8, 0xff, coverByte]));
-      final folder = await DownloadService.albumFolderFor(dir.path, track, file.path);
-      Directory(folder).createSync();
-      file.renameSync(p.join(folder, p.basename(file.path)));
-      return p.basename(folder);
-    }
-
-    expect(await place('Queen', 1), 'Hits');
-    expect(await place('ABBA', 2), 'Hits (ABBA)');
-    expect(await place('Queen, Guest', 3), 'Hits', reason: 'same artist');
-    expect(await place('Someone', 1), 'Hits', reason: 'same cover');
-    expect(await place('ABBA', 2), 'Hits (ABBA)');
+  test('saved albums get folder names, told apart when they share one', () {
+    Playlist album(String id, String name, int day, List<String> tracks) =>
+        Playlist(id: id, name: name, created: DateTime(2026, 1, day), trackIds: tracks);
+    final names = AlbumFolders.folderNames(
+      [album('b', 'Hits', 2, ['2', '1']), album('a', 'Hits', 1, ['1']), album('c', 'Aux', 3, ['3'])],
+      (id) => _song(artist: id == '2' ? 'ABBA, Guest' : 'Queen'),
+    );
+    expect(names, {'1': 'Hits', '2': 'Hits (ABBA)', '3': '_Aux'});
   });
 
-  test('albums get a folder, singles do not', () {
-    expect(DownloadService.albumFolder('m', _song()), p.join('m', 'Record'));
-    expect(DownloadService.albumFolder('m', _song(album: 'Aux')), p.join('m', '_Aux'));
-    expect(DownloadService.albumFolder('m', _song(album: 'Auxiliary')), p.join('m', 'Auxiliary'));
-    // A compilation stays together.
-    expect(DownloadService.albumFolder('m', _song(artist: 'Someone else')), p.join('m', 'Record'));
-    expect(DownloadService.albumFolder('m', _song(album: 'Unknown album')), 'm');
-    expect(DownloadService.albumFolder('m', _song(album: 'Sóng')), 'm');
-    expect(DownloadService.albumFolder('m', _song(album: '../x..')), p.join('m', '_.._x'.replaceFirst('_..', '_')));
+  test('hearting an album moves its downloads in, removing it moves them back', () async {
+    final root = Directory(p.join(dir.path, 'music'))..createSync();
+    final file = File(p.join(root.path, 'Main - One.mp3'))..writeAsBytesSync([1, 2, 3]);
+    final other = File(p.join(root.path, 'Main - Two.mp3'))..writeAsBytesSync([4]);
+    final user = await UserLibrary.load(directory: Directory(p.join(dir.path, 'data'))..createSync());
+    final first = Track(id: 'yt:1', title: 'One', artist: 'Main', album: 'Record', origin: TrackOrigin.youtube);
+    final second = Track(id: 'yt:2', title: 'Two', artist: 'Main', album: 'Else', origin: TrackOrigin.youtube);
+    user.like(first);
+    user.like(second);
+    user.markDownloaded(first, file.path);
+    user.markDownloaded(second, other.path);
+    final folders = AlbumFolders(user, root: () => root.path);
+
+    final album = user.saveAlbum('Record', [first]);
+    await folders.sort();
+    final inside = p.join(root.path, 'Record', 'Main - One.mp3');
+    expect(user.downloadedPath(first), inside);
+    expect(user.downloadedPath(second), other.path);
+
+    user.removeSavedAlbum(album);
+    await folders.sort();
+    expect(user.downloadedPath(first), file.path);
+    expect(Directory(p.join(root.path, 'Record')).existsSync(), isFalse);
+    await user.flush();
   });
 }
