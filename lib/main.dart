@@ -33,6 +33,7 @@ import 'services/desktop_window.dart';
 import 'services/file_sync.dart';
 import 'services/jam.dart';
 import 'services/media_session.dart';
+import 'ui/widgets/portrait_phones.dart';
 import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
 import 'services/player.dart';
@@ -677,7 +678,7 @@ class _ArionAppState extends State<ArionApp> {
         valueListenable: DesktopWindow.mini,
         builder: (_, mini, _) => TickerMode(
           enabled: _visible,
-          child: mini ? const MiniWindow() : child!,
+          child: mini ? const MiniWindow() : PortraitPhones(child: child!),
         ),
       ),
     );

@@ -382,8 +382,11 @@ class _CollectionPageState extends State<CollectionPage> {
         .where((part) => loading || !_songCount.hasMatch(part.trim()))
         .join(' • ');
     final link = widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null);
-    // An album that was opened with only a year (or nothing) to show.
-    final by = widget.isAlbum && !loading && _bareSubtitle(context, about) ? albumArtists(list) : null;
+    // An album's artists are links on their own line: when the page already
+    // names them, and when it was opened with only a year (or nothing).
+    final lead = widget.isAlbum && !loading ? albumArtists(list) : null;
+    final parts = about.split(' • ');
+    final by = lead != null && (_bareSubtitle(context, about) || parts.contains(lead)) ? lead : null;
 
     final tools = PlaylistTrackTools(
       view: _view,
@@ -470,7 +473,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         ),
                       Text(
                         [
-                          about == by ? '' : about,
+                          ...parts.where((part) => part != by),
                           if (!loading) songCountText(list.length),
                           if (totalDuration > Duration.zero)
                             formatDuration(totalDuration),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../core/play_context.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
@@ -84,7 +85,15 @@ class AlbumsTab extends StatelessWidget {
                 bottom: 8,
                 child: IconButton.filled(
                   style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                  onPressed: () => player.playQueue(tracks, shuffled: artists ? null : false),
+                  // The same "Playing from" and Recently played as the page.
+                  onPressed: () => player.playQueue(
+                    tracks,
+                    shuffled: artists ? null : false,
+                    from: name,
+                    context: artists
+                        ? null
+                        : PlayContext.collection(title: name, subtitle: sub, isAlbum: true, tracks: tracks, artUrl: url),
+                  ),
                   icon: const Icon(Icons.play_arrow_rounded),
                 ),
               ),

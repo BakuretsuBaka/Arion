@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/tr.dart';
@@ -15,9 +17,11 @@ class TrackColumns {
   final bool album;
   final bool dates;
 
-  /// From this window width on, lists are tables.
+  /// From this window width on, lists are tables. Desktop only, as in
+  /// Spotify: phones and tablets keep the plain rows however wide they are.
   static const minWidth = 800.0;
-  static bool fits(BuildContext context) => MediaQuery.sizeOf(context).width >= minWidth;
+  static bool fits(BuildContext context) =>
+      !Platform.isAndroid && !Platform.isIOS && MediaQuery.sizeOf(context).width >= minWidth;
 
   // Shared by the rows and their header, so the columns line up.
   static const rowHeight = 64.0;

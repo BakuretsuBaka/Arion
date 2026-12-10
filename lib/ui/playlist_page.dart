@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/play_context.dart';
-import '../core/track.dart' show Track;
+import '../core/track.dart' show Track, formatDuration;
 
 import '../services/library.dart';
 import '../services/player.dart';
@@ -40,6 +40,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
         if (lib.byId(id) case final track?) (i, track),
     ];
     final tracks = [for (final entry in entries) entry.$2];
+    final length = tracks.fold(Duration.zero, (sum, track) => sum + (track.duration ?? Duration.zero));
     final visible = _view.apply(
       tracks,
       onDevice: (track) => user.playableFileForDisplay(track) != null,
@@ -142,7 +143,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
                       ],
                       const SizedBox(height: 4),
                       Text(
-                        tr('Playlist • {0}', [songCountText(tracks.length)]),
+                        [
+                          tr('Playlist • {0}', [songCountText(tracks.length)]),
+                          if (length > Duration.zero) formatDuration(length),
+                        ].join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ],
