@@ -8,24 +8,30 @@ void main() {
       home: Center(child: SizedBox(width: 100, child: ScrollingLine(child: Text(text, maxLines: 1)))),
     ));
     await tester.pump();
-    return () => tester.getTopLeft(find.text(text)).dx;
+    await tester.pump();
+    return () => tester.getTopLeft(find.text(text).first).dx;
   }
 
-  testWidgets('a long line rolls to its end and back', (tester) async {
-    final left = await show(tester, 'Grand Theft Auto VI: The Official Album');
+  testWidgets('a long line loops round to its start', (tester) async {
+    const text = 'Grand Theft Auto VI: The Official Album';
+    final left = await show(tester, text);
     final start = left();
+    expect(find.text(text), findsNWidgets(2));
     await tester.pump(ScrollingLine.pause);
     await tester.pump(const Duration(seconds: 1));
     expect(left(), lessThan(start - 20));
-    await tester.pumpAndSettle();
-    await tester.pump(ScrollingLine.pause);
+    // It only ever moves left, then starts over without a jump to see.
+    final earlier = left();
+    await tester.pump(const Duration(seconds: 1));
+    expect(left(), lessThan(earlier));
     await tester.pumpAndSettle();
     expect(left(), start);
   });
 
-  testWidgets('a short line stays put', (tester) async {
+  testWidgets('a short line stays put, once', (tester) async {
     final left = await show(tester, 'Ok');
     final start = left();
+    expect(find.text('Ok'), findsOneWidget);
     await tester.pump(ScrollingLine.pause);
     await tester.pump(const Duration(seconds: 1));
     expect(left(), start);

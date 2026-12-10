@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 /// One line that uses all the width there is. When it is still too long it
-/// rolls to the end and back, like Spotify.
+/// loops round like Spotify's: the start follows the end after a gap, and it
+/// rests each time it is back at the beginning.
 class ScrollingLine extends StatefulWidget {
   const ScrollingLine({super.key, required this.child});
   final Widget child;
 
   static const pause = Duration(seconds: 2);
   static const pixelsPerSecond = 30;
+  static const gap = 48.0;
 
   @override
   State<ScrollingLine> createState() => _ScrollingLineState();
@@ -17,6 +19,7 @@ class ScrollingLine extends StatefulWidget {
 
 class _ScrollingLineState extends State<ScrollingLine> {
   final _controller = ScrollController();
+  final _first = GlobalKey();
   Timer? _timer;
   bool _overflows = false;
 
@@ -39,44 +42,74 @@ class _ScrollingLineState extends State<ScrollingLine> {
   }
 
   Future<void> _roll() async {
-    if (!mounted || !_controller.hasClients) return;
-    final end = _controller.position.maxScrollExtent;
+    if (!mounted) return;
+    final width = _first.currentContext?.size?.width;
     // Not for people who turned animations off.
-    if (end > 0 && !MediaQuery.disableAnimationsOf(context)) {
-      final target = _controller.offset < end - 0.5 ? end : 0.0;
-      final distance = (target - _controller.offset).abs();
+    if (_overflows && width != null && _controller.hasClients && !MediaQuery.disableAnimationsOf(context)) {
+      // To where the second copy sits exactly where the first one started.
+      final distance = width + ScrollingLine.gap;
       await _controller.animateTo(
-        target,
-        duration: Duration(milliseconds: (distance * 1000 / ScrollingLine.pixelsPerSecond).round() + 1),
+        distance,
+        duration: Duration(milliseconds: (distance * 1000 / ScrollingLine.pixelsPerSecond).round()),
         curve: Curves.linear,
       );
+      if (mounted && _controller.hasClients) _controller.jumpTo(0);
     }
     if (mounted) _wait();
   }
 
+  bool _measure(ScrollMetricsNotification n) {
+    final width = _first.currentContext?.size?.width;
+    if (width == null) return false;
+    final overflows = width > n.metrics.viewportDimension + 0.5;
+    if (overflows != _overflows) {
+      setState(() => _overflows = overflows);
+      if (!overflows) _controller.jumpTo(0);
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final loops = _overflows && !MediaQuery.disableAnimationsOf(context);
     final line = NotificationListener<ScrollMetricsNotification>(
-      onNotification: (n) {
-        final overflows = n.metrics.maxScrollExtent > 0;
-        if (overflows != _overflows) setState(() => _overflows = overflows);
-        return false;
-      },
+      onNotification: _measure,
       child: SingleChildScrollView(
         controller: _controller,
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
-        child: widget.child,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KeyedSubtree(key: _first, child: widget.child),
+            if (loops) ...[
+              const SizedBox(width: ScrollingLine.gap),
+              ExcludeSemantics(child: widget.child),
+            ],
+          ],
+        ),
       ),
     );
-    // A soft right edge says there is more.
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        colors: [Colors.white, Colors.white, _overflows ? Colors.transparent : Colors.white],
-        stops: const [0, 0.92, 1],
-      ).createShader(bounds),
+    // Soft edges where text runs out of sight.
+    return AnimatedBuilder(
+      animation: _controller,
       child: line,
+      builder: (context, child) {
+        final moving = _controller.hasClients && _controller.offset > 0;
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            colors: [
+              moving ? Colors.transparent : Colors.white,
+              Colors.white,
+              Colors.white,
+              _overflows ? Colors.transparent : Colors.white,
+            ],
+            stops: const [0, 0.06, 0.92, 1],
+          ).createShader(bounds),
+          child: child,
+        );
+      },
     );
   }
 }
