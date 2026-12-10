@@ -227,6 +227,7 @@ jobs:
         # Tags like v1.2.3 set the app version the in-app updater compares against.
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
+      - run: python tool/audio_libs.py windows
       - run: flutter build windows --release ${{ env.BUILD_ARGS }}
       - run: python tool/check_audio_filters.py build/windows/x64/runner/Release/libmpv-2.dll
       - name: Package portable zip and installer

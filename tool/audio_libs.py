@@ -5,6 +5,7 @@ media_kit ships libmpv with only an equalizer filter, so "Normalize volume"
 before building:
 
     python3 tool/audio_libs.py macos
+    python tool/audio_libs.py windows
     python3 tool/audio_libs.py android <folder with the jars from build_android_audio.sh>
 
 It edits the downloaded media_kit packages in the pub cache.
@@ -48,6 +49,20 @@ def macos():
         shutil.rmtree(folder / old, ignore_errors=True)
 
 
+def windows():
+    # media_kit's video build of libmpv: the same library with FFmpeg's filters.
+    cmake = package('media_kit_libs_windows_audio') / 'windows' / 'CMakeLists.txt'
+    text = cmake.read_text(encoding='utf-8')
+    for pattern, new in [
+        (r'(set\(LIBMPV ")[^"]*', 'mpv-dev-x86_64-20241021-git-0f78584.7z'),
+        (r'(set\(LIBMPV_URL ")[^"]*', 'https://github.com/media-kit/libmpv-win32-video-cmake/releases/download/20241021/${LIBMPV}'),
+        (r'(set\(LIBMPV_MD5 ")[^"]*', '6ecf18e85b093c3f7edb16f3ee6603f3'),
+    ]:
+        text, n = re.subn(pattern, lambda m: m[1] + new, text)
+        assert n == 1, 'media_kit changed its CMakeLists.txt'
+    cmake.write_text(text, encoding='utf-8')
+
+
 def android(jars):
     gradle = package('media_kit_libs_android_audio') / 'android' / 'build.gradle'
     text = gradle.read_text()
@@ -64,4 +79,4 @@ def android(jars):
 
 
 if __name__ == '__main__':
-    {'macos': macos, 'android': android}[sys.argv[1]](*sys.argv[2:])
+    {'macos': macos, 'windows': windows, 'android': android}[sys.argv[1]](*sys.argv[2:])
