@@ -21,7 +21,7 @@ class _EmptySaavn extends OnlineSource {
 
 void main() {
   testWidgets('disabling the selected source returns search to All', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [

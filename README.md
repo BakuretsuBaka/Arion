@@ -55,9 +55,9 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
 | **SoundCloud** (via yt-dlp) | Tracks |
-| **Bandcamp** (off by default) | Songs and albums, streaming only |
-| **Audius** (off by default) | Songs, albums, playlists and artists |
-| **Mail.ru** (off by default) | Songs uploaded by its users |
+| **Bandcamp** | Songs and albums, streaming only |
+| **Audius** | Songs, albums, playlists and artists |
+| **Mail.ru** | Songs uploaded by its users |
 | **Internet Archive** | Items as albums. Sign in under Settings → Sources to play members-only items |
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |

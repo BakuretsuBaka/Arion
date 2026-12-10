@@ -50,10 +50,12 @@ void main() {
       }
     }
 
+    expect(settings.recordHistory, isTrue, reason: 'on by default');
+    settings.recordHistory = false;
     await player.playOne(song('a'));
     await pumpEventQueue();
     await listen(1, 40);
-    expect(history.isEmpty, isTrue, reason: 'off by default');
+    expect(history.isEmpty, isTrue, reason: 'switched off');
     settings.recordHistory = true;
     await player.playOne(song('b'));
     await pumpEventQueue();

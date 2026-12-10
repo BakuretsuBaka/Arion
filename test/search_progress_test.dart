@@ -64,7 +64,7 @@ void main() {
       final fast = _CollectionsSource('fast-test');
       final slow = _CollectionsSource('slow-test');
 
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
       final settings = SettingsService(await SharedPreferences.getInstance());
       await tester.pumpWidget(
         MultiProvider(

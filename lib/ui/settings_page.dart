@@ -547,10 +547,10 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.smartPlaylists,
           onChanged: (v) => s.smartPlaylists = v,
         ),
-        if (!context.watch<ListeningHistory>().isEmpty)
-          ListTile(
+        ListTile(
             leading: const Icon(Icons.auto_delete_outlined),
             title: Text(tr('Clear listening history')),
+            enabled: !context.watch<ListeningHistory>().isEmpty,
             onTap: () {
               context.read<ListeningHistory>().clear();
               toast(context, tr('Listening history cleared'));

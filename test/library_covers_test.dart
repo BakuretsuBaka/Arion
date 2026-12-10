@@ -37,7 +37,7 @@ void main() {
         {'id': 'p2', 'name': 'Plain', 'created': 2, 'tracks': ['a']},
       ],
     }));
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
     final library = LibraryService(user);

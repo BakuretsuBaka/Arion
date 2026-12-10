@@ -153,7 +153,7 @@ void main() {
         'arion-home-discover',
       );
       addTearDown(() => directory.deleteSync(recursive: true));
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
       final user = (await tester.runAsync(
         () => UserLibrary.load(directory: directory),
       ))!;

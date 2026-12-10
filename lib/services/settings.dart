@@ -83,8 +83,8 @@ class SettingsService extends ChangeNotifier {
   bool get shortenLinks => _prefs.getBool('shortenLinks') ?? false;
   set shortenLinks(bool v) => _set(() => _prefs.setBool('shortenLinks', v));
 
-  /// Podcasts are opt-in: search, follow and listen only show up when on.
-  bool get podcasts => _prefs.getBool('podcasts') ?? false;
+  /// Search, follow and listen to podcasts; on until you switch them off.
+  bool get podcasts => _prefs.getBool('podcasts') ?? true;
   set podcasts(bool v) => _set(() => _prefs.setBool('podcasts', v));
 
   bool get autoEmbedCovers => _prefs.getBool('autoEmbedCovers') ?? true;
@@ -205,10 +205,10 @@ class SettingsService extends ChangeNotifier {
   bool get gapless => _prefs.getBool('gapless') ?? true;
   set gapless(bool v) => _set(() => _prefs.setBool('gapless', v));
 
-  /// Both off unless switched on.
-  bool get recordHistory => _prefs.getBool('recordHistory') ?? false;
+  /// Both on until you switch them off; the history can be cleared in Settings.
+  bool get recordHistory => _prefs.getBool('recordHistory') ?? true;
   set recordHistory(bool v) => _set(() => _prefs.setBool('recordHistory', v));
-  bool get smartPlaylists => _prefs.getBool('smartPlaylists') ?? false;
+  bool get smartPlaylists => _prefs.getBool('smartPlaylists') ?? true;
   set smartPlaylists(bool v) => _set(() => _prefs.setBool('smartPlaylists', v));
 
   /// Whether clicking a song in Search also queues the other results.
@@ -221,17 +221,9 @@ class SettingsService extends ChangeNotifier {
 
   /// Online sources the user switched off (ids), left out of Search and Discover.
   Set<String> get disabledSources => (_prefs.getStringList('disabledSources') ?? const []).toSet();
-  /// Sources that stay off until you switch them on.
-  static const optionalSources = {'bandcamp', 'audius'};
-  Set<String> get enabledSources => (_prefs.getStringList('enabledSources') ?? const []).toSet();
-  bool sourceEnabled(String id) => optionalSources.contains(id) ? enabledSources.contains(id) : !disabledSources.contains(id);
+  /// Every source is on until you switch it off.
+  bool sourceEnabled(String id) => !disabledSources.contains(id);
   void setSourceEnabled(String id, bool on) {
-    if (optionalSources.contains(id)) {
-      final s = enabledSources;
-      on ? s.add(id) : s.remove(id);
-      _set(() => _prefs.setStringList('enabledSources', s.toList()));
-      return;
-    }
     final s = disabledSources;
     on ? s.remove(id) : s.add(id);
     _set(() => _prefs.setStringList('disabledSources', s.toList()));
@@ -274,7 +266,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -330,7 +322,6 @@ class SettingsService extends ChangeNotifier {
     'eqGains': (v) => _strings(v, (x) => (int.tryParse(x)?.abs() ?? 99) <= 12, length: 5),
     'disabledSources': (v) => _strings(v, (x) => x.length <= 40),
     'sourceOrder': (v) => _strings(v, (x) => x.length <= 40),
-    'enabledSources': (v) => _strings(v, (x) => x.length <= 40),
     'notInAllSearch': (v) => _strings(v, (x) => x.length <= 40),
     'barPagesPhone': (v) => _strings(v, pages.contains),
     'barPagesDesktop': (v) => _strings(v, pages.contains),

@@ -10,19 +10,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('Bandcamp and Audius are off until switched on', () async {
+  test('every source is on until switched off', () async {
     SharedPreferences.setMockInitialValues({'disabledSources': ['musify']});
     final settings = SettingsService(await SharedPreferences.getInstance());
-    for (final id in ['bandcamp', 'audius']) {
-      expect(settings.sourceEnabled(id), isFalse, reason: id);
+    for (final id in ['saavn', 'mailru', 'bandcamp', 'audius']) {
+      expect(settings.sourceEnabled(id), isTrue, reason: id);
+      expect(settings.inAllSearch(id), isTrue, reason: id);
     }
-    expect(settings.sourceEnabled('mailru'), isTrue);
-    expect(settings.sourceEnabled('saavn'), isTrue);
     expect(settings.sourceEnabled('musify'), isFalse);
-    settings.setSourceEnabled('audius', true);
-    expect(settings.sourceEnabled('audius'), isTrue);
     settings.setSourceEnabled('audius', false);
     expect(settings.sourceEnabled('audius'), isFalse);
+    settings.setSourceEnabled('audius', true);
+    expect(settings.sourceEnabled('audius'), isTrue);
   });
 
   test('a Bandcamp album page gives its streamable songs, which are not downloadable', () {
