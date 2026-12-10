@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/soundcloud.dart';
 import 'package:arion/sources/source.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,12 @@ void main() {
   late Directory dir;
   late YtDlp ytdlp;
   setUpAll(() {
+    // yt-dlp asks the system for a temp folder; tests have no plugin for that.
+    // The binding would also block real requests, so that block is lifted.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
     SharedPreferences.setMockInitialValues({});
     dir = Directory.systemTemp.createTempSync('arion-ytdlp');
     ytdlp = YtDlp(supportDir: () async => dir);
@@ -39,7 +46,8 @@ void main() {
     expect(r, isNotEmpty);
     final t = r.first.track!;
     final s = await ytdlp.stream(t.uri!.substring('ytdlp:'.length));
-    expect(s.url, startsWith('https://'));
+    // An HLS song is fetched to a file first; others play from their address.
+    expect(s.url.startsWith('https://') || File(s.url).lengthSync() > 100000, isTrue);
     // ignore: avoid_print
     print('sc: ${r.length} • ${t.title} — ${t.artist} ${t.duration} → ${s.ext}');
   }, timeout: const Timeout(Duration(minutes: 2)));
