@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 
 import '../services/library.dart';
 import '../services/settings.dart';
+import '../services/sharing.dart';
 import '../sources/source.dart';
 import '../l10n/tr.dart';
+import 'playlist_import_page.dart';
 
 /// What each source is good for, in everyday words.
 const _about = {
@@ -84,6 +86,12 @@ class _SetupDialogState extends State<SetupDialog> {
     setState(() => _step++);
   }
 
+  /// Closes the setup and goes on from the app behind it.
+  void _import(void Function(NavigatorState navigator) open) {
+    final navigator = Navigator.of(context)..pop();
+    open(navigator);
+  }
+
   Future<void> _addFolder() async {
     final dir = await FilePicker.getDirectoryPath();
     if (dir == null || !mounted) return;
@@ -122,6 +130,40 @@ class _SetupDialogState extends State<SetupDialog> {
       ),
     );
   }
+
+  /// Offered at the end, once the answers are saved: the search for an imported
+  /// song uses the sources picked here.
+  List<Widget> _imports() => [
+    _offer(
+      icon: Icons.move_to_inbox_rounded,
+      title: tr('Import a playlist'),
+      subtitle: tr('From Spotify, Deezer, Apple Music or a file'),
+      onTap: () => _import((n) => n.push(MaterialPageRoute<void>(builder: (_) => const PlaylistImportPage()))),
+    ),
+    _offer(
+      icon: Icons.upload_file_rounded,
+      title: tr('Import from a backup'),
+      subtitle: tr('Liked songs and playlists from another device'),
+      onTap: () => _import((n) => importBackup(n.context)),
+    ),
+  ];
+
+  Widget _offer({required IconData icon, required String title, required String subtitle, required VoidCallback onTap}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          child: ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            subtitle: Text(subtitle),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onTap,
+          ),
+        ),
+      );
 
   List<Widget> _page() {
     final scheme = Theme.of(context).colorScheme;
@@ -302,9 +344,17 @@ class _SetupDialogState extends State<SetupDialog> {
           child: done
               ? Center(
                   heightFactor: narrow ? null : 1,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Image.asset('assets/icon_foreground.png', height: 240, cacheHeight: 720),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(child: Image.asset('assets/icon_foreground.png', height: 180, cacheHeight: 540)),
+                        const SizedBox(height: 12),
+                        ..._imports(),
+                      ],
+                    ),
                   ),
                 )
               : SingleChildScrollView(

@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Liked songs and playlists from another device': 'Titres aimés et playlists d’un autre appareil',
   'Adjust picture': 'Ajuster l’image',
   'Apply cover image': 'Ajouter une pochette',
   'Search for a cover': 'Rechercher une pochette',

@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Liked songs and playlists from another device': 'Любимые песни и плейлисты с другого устройства',
   'Adjust picture': 'Настроить картинку',
   'Apply cover image': 'Добавить обложку',
   'Search for a cover': 'Найти обложку',

@@ -14,6 +14,7 @@ import 'package:arion/sources/saavn.dart';
 import 'package:arion/sources/soundcloud.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/sources/youtube_music.dart';
+import 'package:arion/ui/playlist_import_page.dart';
 import 'package:arion/ui/setup_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,6 +122,8 @@ void main() {
     expect(find.text('You’re all set :)'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('Skip setup'), findsNothing);
+    expect(find.text('Import a playlist'), findsOneWidget);
+    expect(find.text('Import from a backup'), findsOneWidget);
     await tap(find.text('Start listening'));
     expect(find.byType(SetupDialog), findsNothing);
     expect(settings.setupPending, isFalse);
@@ -133,6 +136,29 @@ void main() {
     expect(settings.smartPlaylists, isFalse);
     expect(settings.themeMode, ThemeMode.light);
     expect(settings.wifiOnlyDownloads, isTrue);
+  });
+
+  testWidgets('importing a playlist leaves the setup for the import page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await _open(tester, phone: true);
+    for (var step = 0; step < 6; step++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('Import a playlist'));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    await tester.tap(find.text('Import a playlist'));
+    // The page itself needs the player; that it was opened is what matters here.
+    Route<void>? top;
+    navigator.popUntil((route) {
+      top = route as Route<void>;
+      return true;
+    });
+    expect(top, isA<MaterialPageRoute<void>>());
+    expect(((top! as MaterialPageRoute<void>).builder(navigator.context)), isA<PlaylistImportPage>());
+    await tester.pumpWidget(const SizedBox());
+    expect(find.byType(SetupDialog), findsNothing);
+    expect(settings.setupPending, isFalse);
   });
 
   testWidgets('a changed music folder list is saved and scanned', (tester) async {
