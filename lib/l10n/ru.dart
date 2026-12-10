@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Playing from {0} instead': 'Вместо этого играет из {0}',
   'Add downloads to Apple Music': 'Добавлять загрузки в Apple Music',
   'New downloads also appear in the Music app, using almost no extra space.': 'Новые загрузки появляются и в приложении «Музыка», почти не занимая дополнительного места.',
   'Open the Music app once first, then try again.': 'Сначала откройте приложение «Музыка», затем повторите.',

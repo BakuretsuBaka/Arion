@@ -224,6 +224,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             label: Text(next == null ? tr('Queue') : tr('Queue • next: {0}', [next.title]), maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
         ),
+        if (player.replacementOrigin case final origin?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(tr('Playing from {0} instead', [origin.label]), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          ),
         if (player.lastError != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),

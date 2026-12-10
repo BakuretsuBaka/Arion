@@ -33,6 +33,7 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Playing from {0} instead': 'Reproduciendo desde {0} en su lugar',
   'Add downloads to Apple Music': 'Añadir las descargas a Apple Music',
   'New downloads also appear in the Music app, using almost no extra space.': 'Las descargas nuevas también aparecen en la app Música, casi sin ocupar espacio extra.',
   'Open the Music app once first, then try again.': 'Abre primero la app Música una vez e inténtalo de nuevo.',

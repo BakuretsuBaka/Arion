@@ -32,6 +32,7 @@ import 'services/jam.dart';
 import 'services/media_session.dart';
 import 'ui/mini_window.dart';
 import 'services/player.dart';
+import 'services/replacement.dart';
 import 'services/settings.dart';
 import 'services/song_details.dart';
 import 'services/updater.dart';
@@ -245,6 +246,10 @@ Future<void> main(List<String> args) async {
     AudiusSource(),
     MailRuSource(),
   ];
+  player.findReplacement = (song) => findReplacement(song, [
+    for (final s in onlineSources)
+      if (settings.sourceEnabled(s.id)) s,
+  ]);
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;

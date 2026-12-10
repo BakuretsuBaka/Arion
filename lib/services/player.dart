@@ -249,6 +249,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _backgroundResolution = null;
   }
 
+  /// Looks for the same recording elsewhere when a song won't play.
+  Future<Track?> Function(Track song)? findReplacement;
+
+  /// Songs playing from another source this session, by their own id. The
+  /// song itself isn't changed, so likes and playlists stay as they are.
+  final _replacements = <String, Track>{};
+  Track _source(Track t) => _replacements[t.id] ?? t;
+
+  /// Where the current song is really coming from, if not its own source.
+  TrackOrigin? get replacementOrigin => _replacements[current?.id]?.origin;
+
   /// Resolved links, kept for a while (Musify's expire after about an hour).
   final _links = <String, (Media, String?, DateTime)>{};
   static const _linkTtl = Duration(minutes: 20);
@@ -296,6 +307,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       }
       t = original;
     }
+    t = _source(t);
     final cached = _links[t.id];
     if (!fresh && cached != null && DateTime.now().isBefore(cached.$3)) {
       return (cached.$1, cached.$2);
@@ -461,7 +473,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (track != null && track.id == _backgroundResolution?.$1) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
-    if (_offlineMode || track == null || !resolver.needsResolve(track)) return;
+    if (_offlineMode || track == null || !resolver.needsResolve(_source(track))) return;
     final cancellation = RequestCancellation();
     final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();
@@ -539,7 +551,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       !_offlineMode &&
       !_playingFile &&
       !_retried &&
-      resolver.needsResolve(track);
+      resolver.needsResolve(_source(track));
 
   Future<void> _retryStream(
     Track track, {
@@ -559,7 +571,42 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   int _failuresInARow = 0;
 
+  /// Before giving up on a song: play it from another source. True when that
+  /// happened, or the listener moved on while looking.
+  Future<bool> _playElsewhere(Track track) async {
+    // A replacement that fails too is dropped, so Play tries the song's own
+    // source again.
+    if (_replacements.remove(track.id) != null) return false;
+    final find = findReplacement;
+    if (find == null || _offlineMode || _playingFile || track.isLocal || track.isRadio || track.isPodcast) {
+      return false;
+    }
+    final gen = ++_generation;
+    final at = _resumeAt ?? position;
+    _openingMedia = false;
+    _loading = true;
+    buffering = true;
+    playing = false;
+    notifyListeners();
+    Track? other;
+    try {
+      await _player.stop();
+      other = await find(track).timeout(const Duration(seconds: 25));
+    } catch (_) {
+      // Nothing to fall back on.
+    }
+    if (gen != _generation) return true;
+    if (other == null) return false;
+    _replacements[track.id] = other;
+    _links.remove(track.id);
+    _resumeAt = at;
+    _retried = false;
+    await _playAt(index, fresh: true);
+    return true;
+  }
+
   Future<void> _failPlayback(Track track) async {
+    if (await _playElsewhere(track)) return;
     final failedGeneration = ++_generation;
     _openingMedia = false;
     _loading = false;
