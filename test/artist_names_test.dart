@@ -44,4 +44,16 @@ void main() {
     expect(names('Angus & Julia Stone'), ['Angus & Julia Stone']);
     expect(asked.length, count);
   });
+
+  test('a name a source listed as one is remembered too', () async {
+    final file = File('${Directory.systemTemp.createTempSync('arion_names').path}/names.json');
+    Future<String> get(Uri uri) async => throw StateError('nothing to ask');
+    final lookup = ArtistNames(file, get: get, spacing: Duration.zero);
+    Track.learnArtists(['Mel & Kim', 'Zedd']);
+    lookup.check('Mel & Kim');
+    await lookup.idle;
+    Track.wholeArtistNames.remove('mel & kim');
+    await ArtistNames(file, get: get).load();
+    expect(Track.primaryArtist('Mel & Kim'), 'Mel & Kim');
+  });
 }

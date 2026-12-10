@@ -62,7 +62,14 @@ class ArtistNames extends ChangeNotifier {
   void check(String credit) {
     for (final name in candidates(credit)) {
       final key = name.toLowerCase();
-      if (key.isEmpty || _answers.containsKey(key) || Track.wholeArtistNames.contains(key) || !_asked.add(key)) continue;
+      if (key.isEmpty || _answers.containsKey(key)) continue;
+      // A source said so: no need to ask, but keep it for next time.
+      if (Track.wholeArtistNames.contains(key)) {
+        _answers[key] = true;
+        unawaited(_writer.saveLatestJson(_file, {..._answers}));
+        continue;
+      }
+      if (!_asked.add(key)) continue;
       // One at a time, so a long list doesn't flood the catalog.
       _queue = _queue.then((_) => _ask(name, key));
     }
