@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../sources/musify.dart';
 import '../sources/source.dart';
+import '../sources/youtube_music.dart';
 import 'deezer_catalog.dart';
 
 /// Musify's search rows and many Mail.ru uploads don't name the album, and
@@ -12,15 +13,18 @@ import 'deezer_catalog.dart';
 /// saved, this looks up the real album and cover. What a source already
 /// knows is kept, and so is whatever can't be found.
 class SongDetails {
-  SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3)})
+  SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3), Future<String?> Function(String)? artistPhoto})
     : _get = get ?? getText,
+      _artistPhoto = artistPhoto,
       _injected = get != null,
       _deezer = get == null ? DeezerCatalog.shared : DeezerCatalog(get: get);
 
   final DeezerCatalog _deezer;
 
   /// For the covers shown in lists and the player.
-  static final shared = SongDetails();
+  static final shared = SongDetails(artistPhoto: YouTubeMusicSource().artistImage);
+
+  final Future<String?> Function(String)? _artistPhoto;
 
   /// A Mail.ru song with no picture, or only the artist's profile picture.
   static bool needsCover(Track t) => t.origin == TrackOrigin.mailru && !_ownCover(t);
@@ -33,9 +37,9 @@ class SongDetails {
   /// The cover already found for [t], without asking.
   String? knownCover(Track t) => _knownCovers[_coverKey(t)];
 
-  /// What to show for a song that [needsCover]: Deezer's, else Apple's.
-  /// Null when neither has this artist and title, which leaves whatever the
-  /// source sent.
+  /// What to show for a song that [needsCover]: Deezer's, else Apple's, else,
+  /// when the source sent no picture at all, the artist's photo. Null when
+  /// there is none of these, which leaves whatever the source sent.
   Future<String?> listCover(Track t) {
     final key = _coverKey(t);
     final known = _listCovers[key];
@@ -46,7 +50,11 @@ class SongDetails {
     }
     return _listCovers[key] = () async {
       try {
-        final url = (await _deezer.albumOf(t))?.cover ?? await _appleCover(t);
+        var url = (await _deezer.albumOf(t))?.cover ?? await _appleCover(t);
+        // Last of all, and never instead of the source's own picture.
+        if (url == null && t.artUrl == null && t.artist != 'Unknown artist') {
+          url = await _artistPhoto?.call(Track.primaryArtist(t.artist));
+        }
         if (url != null) _knownCovers[key] = url;
         return url;
       } catch (_) {
