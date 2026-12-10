@@ -132,13 +132,19 @@ class TrackMetadata {
   static bool _cutShort(Object present, Object full) =>
       present is String && full is String && present.length >= 28 && present.length <= 30 && full.length > present.length && full.startsWith(present);
 
-  /// The artist and album a file names, null where it doesn't.
-  static Future<({String? artist, String? album})?> words(String path) async {
+  /// What a file says about the release it is from: album, artist and a
+  /// fingerprint of its cover. Null for files that can't be read.
+  static Future<({String? album, String? artist, String? cover})?> release(String path) async {
     if (!supports(path)) return null;
     return Isolate.run(() {
       try {
         String? said(String? value) => value == null || value.trim().isEmpty ? null : value.trim();
-        return (artist: said(_artistIn(File(path))), album: said(readMetadata(File(path), getImage: false).album));
+        final m = readMetadata(File(path), getImage: true);
+        return (
+          album: said(m.album),
+          artist: said(_artistIn(File(path))),
+          cover: m.pictures.isEmpty ? null : sha256.convert(m.pictures.first.bytes).toString(),
+        );
       } catch (_) {
         return null;
       }

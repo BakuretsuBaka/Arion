@@ -67,10 +67,32 @@ void main() {
     expect(readMetadata(file).title, full);
   });
 
+  test('same-named albums stay apart, a compilation stays together', () async {
+    var songs = 0;
+    Future<String> place(String artist, int coverByte) async {
+      final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
+      final file = File(p.join(dir.path, 'staged${songs++}.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
+      final track = _song(artist: artist, album: 'Hits');
+      await TrackMetadata.tag(file.path, track, cover: Uint8List.fromList([0xff, 0xd8, 0xff, coverByte]));
+      final folder = await DownloadService.albumFolderFor(dir.path, track, file.path);
+      Directory(folder).createSync();
+      file.renameSync(p.join(folder, p.basename(file.path)));
+      return p.basename(folder);
+    }
+
+    expect(await place('Queen', 1), 'Hits');
+    expect(await place('ABBA', 2), 'Hits (ABBA)');
+    expect(await place('Queen, Guest', 3), 'Hits', reason: 'same artist');
+    expect(await place('Someone', 1), 'Hits', reason: 'same cover');
+    expect(await place('ABBA', 2), 'Hits (ABBA)');
+  });
+
   test('albums get a folder, singles do not', () {
-    expect(DownloadService.albumFolder('m', _song()), p.join('m', 'Main - Record'));
+    expect(DownloadService.albumFolder('m', _song()), p.join('m', 'Record'));
+    // A compilation stays together.
+    expect(DownloadService.albumFolder('m', _song(artist: 'Someone else')), p.join('m', 'Record'));
     expect(DownloadService.albumFolder('m', _song(album: 'Unknown album')), 'm');
     expect(DownloadService.albumFolder('m', _song(album: 'Sóng')), 'm');
-    expect(DownloadService.albumFolder('m', _song(artist: 'Unknown artist', album: '../x..')), p.join('m', '_.._x'.replaceFirst('_..', '_')));
+    expect(DownloadService.albumFolder('m', _song(album: '../x..')), p.join('m', '_.._x'.replaceFirst('_..', '_')));
   });
 }

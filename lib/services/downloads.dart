@@ -162,9 +162,7 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        // Named after what the file says about itself, where it does.
-        final tags = await TrackMetadata.words(staged.path);
-        final directory = albumFolder(folder, track.copyWith(album: tags?.album, artist: tags?.artist));
+        final directory = await albumFolderFor(folder, track, staged.path);
         await Directory(directory).create(recursive: true);
         var taken = _takenNames[directory];
         if (taken == null) {
@@ -203,19 +201,53 @@ class DownloadService extends ChangeNotifier {
   static String _safe(String value) =>
       value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
 
-  /// Songs of an album get a folder of their own, "Artist - Album"; singles
-  /// and songs without an album stay directly in [root].
+  /// Songs of an album get a folder of their own, named after the album;
+  /// singles and songs without an album stay directly in [root]. The artist is
+  /// left out so a compilation stays together.
   static String albumFolder(String root, Track track) {
     final album = track.album.trim();
     if (album.isEmpty || album == 'Unknown album' || normalizeName(album) == normalizeName(track.title)) {
       return root;
     }
-    final artist = track.artist == 'Unknown artist' ? '' : Track.primaryArtist(track.artist);
-    var name = _safe(artist.isEmpty ? album : '$artist - $album');
+    var name = _safe(album);
     if (name.length > 100) name = name.substring(0, 100);
     // Windows refuses trailing dots and spaces; a leading dot hides a folder.
     name = name.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
     return name.isEmpty ? root : p.join(root, name);
+  }
+
+  /// [albumFolder] for the finished [file], named after what it says about
+  /// itself. A folder of that name belongs to the same album when its songs
+  /// share the cover (a compilation) or the artist; another album of the same
+  /// name gets "Album (Artist)".
+  static Future<String> albumFolderFor(String root, Track track, String file) async {
+    final own = await TrackMetadata.release(file);
+    final directory = albumFolder(root, track.copyWith(album: own?.album));
+    if (p.equals(directory, root)) return root;
+    final artist = Track.primaryArtist(own?.artist ?? track.artist);
+    for (var n = 1; ; n++) {
+      final candidate = switch (n) {
+        1 => directory,
+        2 => '$directory (${_safe(artist)})',
+        _ => '$directory (${_safe(artist)}) ${n - 1}',
+      };
+      if (await _sameAlbum(Directory(candidate), artist, own?.cover)) return candidate;
+    }
+  }
+
+  static Future<bool> _sameAlbum(Directory folder, String artist, String? cover) async {
+    if (!await folder.exists()) return true;
+    var compared = 0;
+    await for (final entry in folder.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final other = await TrackMetadata.release(entry.path);
+      if (other == null) continue;
+      if (cover != null && other.cover == cover) return true;
+      if (other.artist != null && normalizeName(Track.primaryArtist(other.artist!)) == normalizeName(artist)) return true;
+      if (++compared >= 8) break;
+    }
+    // Nothing in it that says whose it is.
+    return compared == 0;
   }
 
   static String _key(String id) => sha256.convert(utf8.encode(id)).toString();
@@ -500,8 +532,9 @@ class DownloadService extends ChangeNotifier {
       if (cancellation.isCancelled) {
         throw const SocketException('Download paused');
       }
+      // Tagged first: the folder is chosen from what the finished file says.
+      await tagFile(track, staged.path);
       final file = await _place(staged, folder, track, record);
-      await tagFile(track, file.path);
       try {
         await indexArtwork?.call(file.path);
       } catch (_) {
