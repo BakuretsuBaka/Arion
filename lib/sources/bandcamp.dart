@@ -6,9 +6,9 @@ import '../core/track.dart';
 import 'resolver.dart';
 import 'source.dart';
 
-/// Bandcamp, streaming only: artists there sell their downloads, so Arion
-/// doesn't save these songs. Search uses the site's own suggestion API; songs
-/// and albums are read from their public pages.
+/// Bandcamp. Search uses the site's own suggestion API; songs and albums are
+/// read from their public pages. Playing and downloading use the 128 kbps MP3
+/// a song's page streams.
 class BandcampSource extends OnlineSource {
   /// Songs carry `bandcamp:<song page>`, resolved to a fresh link when played.
   static const scheme = 'bandcamp:';
@@ -19,7 +19,7 @@ class BandcampSource extends OnlineSource {
   @override
   String get name => 'Bandcamp';
   @override
-  String get description => 'Independent artists on bandcamp.com (streaming only)';
+  String get description => 'Independent artists on bandcamp.com';
   @override
   IconData get icon => Icons.album_outlined;
 

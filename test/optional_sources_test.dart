@@ -32,7 +32,7 @@ void main() {
     final tracks = BandcampSource.tracksOf(BandcampSource.pageData(html), page);
     final t = tracks.single;
     expect([t.title, t.artist, t.album, t.year, t.uri], ['One', 'A & B', 'Record', 2016, 'bandcamp:https://band.bandcamp.com/track/one']);
-    expect(t.isDownloadable, isFalse);
+    expect(t.isDownloadable, isTrue);
     expect(BandcampSource.isPage('https://bandcamp.com.attacker.example/x'), isFalse);
   });
 

@@ -168,8 +168,7 @@ class Track {
 
   bool get isLocal => origin == TrackOrigin.local;
   bool get isPlayable => uri != null;
-  // Bandcamp artists sell their downloads, so those songs only stream.
-  bool get isDownloadable => !isLocal && !isRadio && origin != TrackOrigin.bandcamp && uri != null;
+  bool get isDownloadable => !isLocal && !isRadio && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,
   /// no lyrics; ♡ saves it to Your stations.
