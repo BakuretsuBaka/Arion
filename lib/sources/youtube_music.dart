@@ -134,6 +134,7 @@ class YouTubeMusicSource extends OnlineSource {
       final title = _runs(item, 0).map((r) => r['text']).join();
       final meta = _runs(item, 1);
       final artists = [for (final r in meta) if (_pageType(r) == 'MUSIC_PAGE_TYPE_ARTIST') r['text'] as String];
+      Track.learnArtists(artists);
       final albumRun = meta.where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
       final duration = _duration(meta.map((r) => r['text'] as String).lastOrNull?.trim());
       final t = track(

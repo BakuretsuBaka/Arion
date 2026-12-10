@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
+import '../../services/artist_names.dart';
 import '../../services/artwork_cache.dart';
 import '../../services/downloads.dart';
 import '../../services/song_details.dart';
@@ -210,7 +211,7 @@ final _openingArtists = <String>{};
 /// button on that last page: only their page will do.
 Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool online = false}) async {
   if (openPodcastOf(context, t)) return;
-  final name = named?.trim() ?? t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
+  final name = named?.trim() ?? Track.primaryArtist(t.artist);
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
@@ -312,6 +313,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   final downloaded = user.downloadedPath(track) != null;
   final file = user.playableFile(track);
   final offline = context.read<SettingsService>().offlineMode;
+  // So "Go to artist" knows which names belong together.
+  ArtistNames.shared?.check(track.artist);
   return [
     [
       if (track.isPlayable)

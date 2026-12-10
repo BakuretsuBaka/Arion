@@ -85,7 +85,30 @@ class Track {
   late final String albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${normalizeName(primaryArtist(artist))}';
 
   /// The first of several credited artists: "A, B", "A & B", "A feat. B" → "A".
-  static String primaryArtist(String artist) => artist.split(_artistSeparator).first.trim();
+  static String primaryArtist(String artist) {
+    final lower = artist.toLowerCase();
+    for (final name in wholeArtistNames) {
+      if (!lower.startsWith(name)) continue;
+      // Only as a whole name: followed by nothing, or by the next artist.
+      if (lower.length == name.length || _artistSeparator.matchAsPrefix(artist, name.length) != null || artist.startsWith(', ', name.length)) {
+        return artist.substring(0, name.length).trim();
+      }
+    }
+    return artist.split(_artistSeparator).first.trim();
+  }
+
+  /// Names (lowercase) that are one artist despite a comma or "&": a few
+  /// known ones, those a source listed as one, and those looked up since.
+  static final wholeArtistNames = <String>{
+    'tyler, the creator', 'earth, wind & fire', 'crosby, stills & nash', 'simon & garfunkel', 'hall & oates', 'above & beyond', 'chase & status',
+  };
+
+  /// For a source that lists the artists one by one.
+  static void learnArtists(Iterable<String> names) {
+    for (final name in names) {
+      if (name.contains('&') || name.contains(',')) wholeArtistNames.add(name.trim().toLowerCase());
+    }
+  }
 
   // Built once: albumKey is computed for every track when grouping.
   static final _artistSeparator = RegExp(r',|&| feat\.? | ft\.? ');

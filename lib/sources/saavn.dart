@@ -55,7 +55,9 @@ class SaavnSource extends OnlineSource {
   static String _artists(Object? artists) {
     // Usually {primary: [...]}, but the home feed sends a plain list.
     final primary = (artists is List ? artists : (artists as Map?)?['primary'] as List?) ?? const [];
-    return primary.map((a) => _unescape('${(a as Map)['name']}')).join(', ');
+    final names = [for (final a in primary) _unescape('${(a as Map)['name']}')];
+    Track.learnArtists(names);
+    return names.join(', ');
   }
 
   Track? _song(Map<String, dynamic> r, {String? albumTitle, String? albumToken, int? trackNumber}) {
