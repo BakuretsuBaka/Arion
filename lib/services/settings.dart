@@ -33,6 +33,11 @@ class SettingsService extends ChangeNotifier {
         return _prefs.remove('themeMode');
       });
 
+  /// A fresh install still has its setup questions to ask. Stays on this
+  /// device, so it is in no backup.
+  bool get setupPending => _prefs.getBool('setupPending') ?? false;
+  set setupPending(bool v) => _set(() => _prefs.setBool('setupPending', v));
+
   Color get accent => Color(_prefs.getInt('accent') ?? accents.first.toARGB32());
   set accent(Color v) => _set(() => _prefs.setInt('accent', v.toARGB32()));
 

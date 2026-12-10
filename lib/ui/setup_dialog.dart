@@ -1,0 +1,251 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/settings.dart';
+import '../sources/source.dart';
+import '../l10n/tr.dart';
+
+/// What each source is good for, in everyday words.
+const _about = {
+  'youtube': 'The biggest catalog',
+  'saavn': 'Indian and international hits',
+  'soundcloud': 'Remixes and independent uploads',
+  'archive': 'Free concerts and old recordings',
+  'musify': 'A large library of MP3s',
+  'khinsider': 'Video game soundtracks',
+  'bandcamp': 'Independent artists',
+  'audius': 'Independent music',
+  'mailru': 'Songs its users uploaded',
+};
+
+/// The questions asked on a fresh install. Closing it either way ends it.
+Future<void> showSetup(BuildContext context) =>
+    showDialog<void>(context: context, barrierDismissible: false, builder: (_) => const SetupDialog());
+
+class SetupDialog extends StatefulWidget {
+  const SetupDialog({super.key, this.phone});
+
+  /// Overrides "this is a phone", for tests.
+  final bool? phone;
+
+  @override
+  State<SetupDialog> createState() => _SetupDialogState();
+}
+
+class _SetupDialogState extends State<SetupDialog> {
+  late final SettingsService _settings = context.read<SettingsService>();
+  late final List<OnlineSource> _sources = _settings.inSourceOrder(context.read<List<OnlineSource>>(), (s) => s.id);
+  late final _on = {for (final s in _sources) if (_settings.sourceEnabled(s.id)) s.id};
+  late bool _podcasts = _settings.podcasts;
+  late bool _history = _settings.recordHistory;
+  late ThemeMode _theme = _settings.themeMode;
+  late Color _accent = _settings.accent;
+  late bool _wifiOnly = _settings.wifiOnlyDownloads;
+  int _step = 0;
+
+  bool get _phone => widget.phone ?? (Platform.isAndroid || Platform.isIOS);
+  static const _steps = 4;
+
+  /// Nothing is saved until the end, so skipping really keeps the defaults.
+  void _finish({required bool save}) {
+    if (save) {
+      for (final s in _sources) {
+        if (_on.contains(s.id) != _settings.sourceEnabled(s.id)) _settings.setSourceEnabled(s.id, _on.contains(s.id));
+      }
+      _settings.podcasts = _podcasts;
+      _settings.recordHistory = _history;
+      _settings.smartPlaylists = _history;
+      if (_theme != _settings.themeMode) _settings.themeMode = _theme;
+      if (_accent != _settings.accent) _settings.accent = _accent;
+      if (_phone) _settings.wifiOnlyDownloads = _wifiOnly;
+    }
+    _settings.setupPending = false;
+    Navigator.pop(context);
+  }
+
+  String get _title => switch (_step) {
+    0 => tr('Where should Arion look for music?'),
+    1 => tr('Do you listen to podcasts?'),
+    2 => tr('Should Arion remember what you play?'),
+    _ => tr('How should it look?'),
+  };
+
+  /// A grey card; the accent only marks the one picked, like the rest of Arion.
+  Widget _choice({required bool selected, required IconData icon, required String title, required String subtitle, required VoidCallback onTap}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: selected ? scheme.primary : Colors.transparent, width: 2),
+        ),
+        child: ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: selected ? Icon(Icons.check_circle_rounded, color: scheme.primary) : const SizedBox(width: 24),
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _page() {
+    final scheme = Theme.of(context).colorScheme;
+    return switch (_step) {
+      0 => [
+        for (final s in _sources)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(s.icon),
+            title: Text(s.name),
+            subtitle: _about[s.id] == null ? null : Text(tr(_about[s.id]!)),
+            value: _on.contains(s.id),
+            onChanged: (v) => setState(() => v ? _on.add(s.id) : _on.remove(s.id)),
+          ),
+      ],
+      1 => [
+        _choice(
+          selected: _podcasts,
+          icon: Icons.podcasts_rounded,
+          title: tr('Yes, show podcasts'),
+          subtitle: tr('Search for shows, follow them and listen.'),
+          onTap: () => setState(() => _podcasts = true),
+        ),
+        _choice(
+          selected: !_podcasts,
+          icon: Icons.music_note_rounded,
+          title: tr('No, just music'),
+          subtitle: tr('Podcasts stay out of sight.'),
+          onTap: () => setState(() => _podcasts = false),
+        ),
+      ],
+      2 => [
+        _choice(
+          selected: _history,
+          icon: Icons.auto_awesome_rounded,
+          title: tr('Yes, remember it'),
+          subtitle: tr('Arion makes playlists of what you play most. It stays on this device and in your backups.'),
+          onTap: () => setState(() => _history = true),
+        ),
+        _choice(
+          selected: !_history,
+          icon: Icons.visibility_off_rounded,
+          title: tr('No, don’t keep it'),
+          subtitle: tr('No listening history and no automatic playlists.'),
+          onTap: () => setState(() => _history = false),
+        ),
+      ],
+      _ => [
+        SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: ThemeMode.system, icon: const Icon(Icons.brightness_auto_rounded), label: Text(tr('System'))),
+            ButtonSegment(value: ThemeMode.light, icon: const Icon(Icons.light_mode_rounded), label: Text(tr('Light'))),
+            ButtonSegment(value: ThemeMode.dark, icon: const Icon(Icons.dark_mode_rounded), label: Text(tr('Dark'))),
+          ],
+          selected: {_theme},
+          onSelectionChanged: (v) => setState(() => _theme = v.first),
+        ),
+        const SizedBox(height: 20),
+        Text(tr('Accent colour'), style: TextStyle(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final c in SettingsService.accents)
+              InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => _accent = c),
+                child: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: c,
+                  child: c.toARGB32() == _accent.toARGB32() ? const Icon(Icons.check_rounded, color: Colors.white, size: 20) : null,
+                ),
+              ),
+          ],
+        ),
+        if (_phone) ...[
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(tr('Download on Wi-Fi only')),
+            value: _wifiOnly,
+            onChanged: (v) => setState(() => _wifiOnly = v),
+          ),
+        ],
+      ],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final last = _step == _steps - 1;
+    final body = Column(
+      mainAxisSize: narrow ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
+          child: Text(
+            _step == 0 ? tr('Welcome to Arion') : '${_step + 1} / $_steps',
+            style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+          child: Text(_title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+          child: Text(tr('You can change all of this later in Settings.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+        ),
+        Flexible(
+          fit: narrow ? FlexFit.tight : FlexFit.loose,
+          child: SingleChildScrollView(
+            key: ValueKey(_step),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _page()),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 16, 16),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton(onPressed: () => _finish(save: false), child: Text(tr('Skip setup'))),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_step > 0) TextButton(onPressed: () => setState(() => _step--), child: Text(tr('Back'))),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    // With no source at all there would be nothing to search.
+                    onPressed: _step == 0 && _on.isEmpty ? null : () => last ? _finish(save: true) : setState(() => _step++),
+                    child: Text(last ? tr('Done') : tr('Next')),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return PopScope(
+      canPop: false,
+      child: narrow
+          ? Dialog.fullscreen(child: SafeArea(child: body))
+          : Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640), child: body)),
+    );
+  }
+}

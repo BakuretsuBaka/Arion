@@ -69,9 +69,13 @@ Future<void> main(List<String> args) async {
     ..maximumSizeBytes = 64 * 1024 * 1024;
   final supportFuture = getApplicationSupportDirectory();
   final prefs = await SharedPreferences.getInstance();
+  // Read before anything is saved: no settings (and below, no library) means
+  // Arion was never used here.
+  final unused = prefs.getKeys().isEmpty;
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
+  if (unused && !File(p.join(support.path, 'library.json')).existsSync()) settings.setupPending = true;
   // Every service that acts differently offline binds to this one switch.
   final offlineMode = OfflineMode(settings.offlineMode);
   final artwork = ArtworkCache(

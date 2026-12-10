@@ -18,6 +18,7 @@ import '../services/updater.dart';
 import '../services/user_library.dart';
 import 'app_pages.dart';
 import 'search_request.dart';
+import 'setup_dialog.dart';
 import 'settings_page.dart';
 import 'tabs/for_you_tab.dart';
 import 'tabs/library_tab.dart';
@@ -52,6 +53,11 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    if (context.read<SettingsService>().setupPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showSetup(context);
+      });
+    }
     _searchRequests = context.read<SearchRequests>();
     _asked = _searchRequests.asked.listen(_onSearchRequest);
     // Links Arion is asked to open, including the one that launched it.
