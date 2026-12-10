@@ -11,6 +11,7 @@ import 'archive.dart';
 import 'audius.dart';
 import 'bandcamp.dart';
 import 'khinsider.dart';
+import 'mailru.dart';
 import 'musify.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
@@ -213,6 +214,12 @@ Future<List<Track>> Function()? fullAlbumLoader(
   // Musify's search rows have no album; its song page links to the release.
   if (t.origin == TrackOrigin.musify) {
     return sources.whereType<MusifySource>().firstOrNull.let(
+      (s) =>
+          () => s.albumOf(t),
+    );
+  }
+  if (t.origin == TrackOrigin.mailru) {
+    return sources.whereType<MailRuSource>().firstOrNull.let(
       (s) =>
           () => s.albumOf(t),
     );

@@ -8,6 +8,7 @@ import '../../core/track.dart';
 import '../../services/artist_images.dart';
 import '../../services/artwork_cache.dart';
 import '../../services/settings.dart';
+import '../../services/deezer_catalog.dart';
 import '../../services/library.dart';
 import '../../sources/musify.dart';
 
@@ -47,12 +48,12 @@ class Artwork extends StatelessWidget {
         file == null &&
         bytes == null &&
         t?.artPath == null &&
-        t?.origin == TrackOrigin.musify &&
+        (t?.origin == TrackOrigin.musify || t?.origin == TrackOrigin.mailru) &&
         TickerMode.valuesOf(context).enabled &&
         !context.select(
           (SettingsService? settings) => settings?.offlineMode ?? false,
         )) {
-      return _MusifyCover(
+      return _FoundCover(
         key: ValueKey((t!.artist, t.title)),
         track: t,
         builder: _build,
@@ -172,20 +173,20 @@ class Artwork extends StatelessWidget {
   }
 }
 
-class _MusifyCover extends StatefulWidget {
-  const _MusifyCover({super.key, required this.track, required this.builder});
+/// A cover looked up for a song whose source sends none.
+class _FoundCover extends StatefulWidget {
+  const _FoundCover({super.key, required this.track, required this.builder});
   final Track track;
   final Widget Function(BuildContext, String?) builder;
 
   @override
-  State<_MusifyCover> createState() => _MusifyCoverState();
+  State<_FoundCover> createState() => _FoundCoverState();
 }
 
-class _MusifyCoverState extends State<_MusifyCover> {
-  late final _url = MusifySource.coverFor(
-    widget.track.artist,
-    widget.track.title,
-  );
+class _FoundCoverState extends State<_FoundCover> {
+  late final _url = widget.track.origin == TrackOrigin.mailru
+      ? DeezerCatalog.shared.albumOf(widget.track).then((album) => album?.cover)
+      : MusifySource.coverFor(widget.track.artist, widget.track.title);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(

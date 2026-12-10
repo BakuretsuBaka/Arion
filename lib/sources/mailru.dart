@@ -2,12 +2,68 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/task_slots.dart';
 import '../core/track.dart';
+import '../services/deezer_catalog.dart';
 import 'source.dart';
 
 /// Music on my.mail.ru: songs its users uploaded. The service hands out plain
 /// http addresses, but serves the same files over https.
 class MailRuSource extends OnlineSource {
+  MailRuSource({DeezerCatalog? catalog, Future<List<Track>> Function(String query)? find})
+    : _catalog = catalog ?? DeezerCatalog.shared,
+      _find = find;
+
+  final DeezerCatalog _catalog;
+  final Future<List<Track>> Function(String query)? _find;
+
+  /// The album [t] is on, as Mail.ru uploads. Mail.ru has no albums, only a
+  /// name its uploaders typed, so the song list comes from the catalog and
+  /// each song is then looked for. Songs nobody uploaded are left out.
+  Future<List<Track>> albumOf(Track t) async {
+    final find = _find ?? _songs;
+    final slots = TaskSlots(4);
+    Future<List<Track>> search(String query) =>
+        slots.run(() => find(query)).catchError((Object _) => <Track>[]);
+    final artist = Track.primaryArtist(t.artist);
+    final album = await _catalog.albumOf(t);
+    if (album == null) {
+      // Not in the catalog: the uploads that name the same album.
+      final named = DeezerCatalog.plain(t.album);
+      final more = [
+        for (final x in await search('$artist ${t.album}'))
+          if (x.id != t.id && DeezerCatalog.plain(x.album) == named && DeezerCatalog.artistOf(x.artist) == DeezerCatalog.artistOf(t.artist)) x,
+      ];
+      final seen = {DeezerCatalog.plain(t.title)};
+      return [t, ...more.where((x) => seen.add(DeezerCatalog.plain(x.title)))];
+    }
+    final songs = await _catalog.songsOf(album.id);
+    final pool = [...await search('$artist ${album.title}'), ...await search(artist)];
+    Track? pick(CatalogSong song, List<Track> from) {
+      final title = DeezerCatalog.plain(song.title);
+      bool fits(Track x) =>
+          DeezerCatalog.plain(x.title) == title &&
+          DeezerCatalog.artistOf(x.artist) == DeezerCatalog.artistOf(song.artist) &&
+          DeezerCatalog.sameLength(x.duration, song.length);
+      // The upload you came from, for its own song.
+      if (fits(t)) return t;
+      int off(Track x) => x.duration == null ? 1 << 30 : (x.duration! - song.length).abs().inMilliseconds;
+      return (from.where(fits).toList()..sort((a, b) => off(a) - off(b))).firstOrNull;
+    }
+
+    final found = await Future.wait([
+      for (final song in songs)
+        () async {
+          return pick(song, pool) ?? pick(song, await search('$artist ${song.title}'));
+        }(),
+    ]);
+    final out = [
+      for (final (i, x) in found.indexed)
+        if (x != null) x.copyWith(album: album.title, artUrl: album.cover, trackNumber: i + 1),
+    ];
+    if (out.every((x) => x.id != t.id)) out.insert(0, t.copyWith(album: album.title, artUrl: album.cover));
+    return out;
+  }
   @override
   String get id => 'mailru';
   @override
@@ -64,7 +120,12 @@ class MailRuSource extends OnlineSource {
   }
 
   @override
-  Future<List<OnlineResult>> search(String query) async {
+  Future<List<OnlineResult>> search(String query) async => [
+    for (final t in await _songs(query))
+      OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t),
+  ];
+
+  Future<List<Track>> _songs(String query) async {
     const limit = 40;
     final uri = Uri.https('my.mail.ru', '/cgi-bin/my/ajax', {
       'ajax_call': '1',
@@ -83,9 +144,6 @@ class MailRuSource extends OnlineSource {
       'Referer': 'https://my.mail.ru/music/search/${Uri.encodeComponent(query)}',
     });
     if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
-    return [
-      for (final t in tracksOf(jsonDecode(utf8.decode(res.bodyBytes))))
-        OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t),
-    ];
+    return tracksOf(jsonDecode(utf8.decode(res.bodyBytes)));
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../sources/musify.dart';
 import '../sources/source.dart';
+import 'deezer_catalog.dart';
 
 /// Musify's search rows and many Mail.ru uploads don't name the album, and
 /// for those Mail.ru shows a picture of the artist. Before such a song is
@@ -12,7 +13,10 @@ import '../sources/source.dart';
 /// knows is kept, and so is whatever can't be found.
 class SongDetails {
   SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3)})
-    : _get = get ?? getText;
+    : _get = get ?? getText,
+      _deezer = get == null ? DeezerCatalog.shared : DeezerCatalog(get: get);
+
+  final DeezerCatalog _deezer;
 
   final MusifySource? musify;
   final Future<String> Function(Uri) _get;
@@ -44,12 +48,15 @@ class SongDetails {
     } catch (e) {
       debugPrint('No release for this song: ${e.runtimeType}');
     }
+    var found = t;
     try {
-      return await _fromCatalog(t) ?? t;
+      found = await _fromCatalog(t) ?? t;
     } catch (e) {
       debugPrint('Could not look up the album: ${e.runtimeType}');
-      return t;
     }
+    if (found.origin != TrackOrigin.mailru || _ownCover(found)) return found;
+    final other = await _deezer.albumOf(found);
+    return other == null ? found : found.copyWith(album: _unnamed(found) ? other.title : found.album, artUrl: other.cover);
   }
 
   /// Guests are credited in too many ways to compare.

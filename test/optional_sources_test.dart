@@ -1,3 +1,4 @@
+import 'package:arion/services/deezer_catalog.dart';
 import 'package:arion/core/external_track.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/settings.dart';
@@ -8,12 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('Bandcamp, Audius, Mail.ru and Lucida are off until switched on', () async {
+  test('Bandcamp, Audius and Lucida are off until switched on', () async {
     SharedPreferences.setMockInitialValues({'disabledSources': ['musify']});
     final settings = SettingsService(await SharedPreferences.getInstance());
-    for (final id in ['bandcamp', 'audius', 'mailru', 'lucida']) {
+    for (final id in ['bandcamp', 'audius', 'lucida']) {
       expect(settings.sourceEnabled(id), isFalse, reason: id);
     }
+    expect(settings.sourceEnabled('mailru'), isTrue);
     expect(settings.sourceEnabled('saavn'), isTrue);
     expect(settings.sourceEnabled('musify'), isFalse);
     settings.setSourceEnabled('audius', true);
@@ -47,6 +49,42 @@ void main() {
     ]);
     final t = tracks.single;
     expect([t.title, t.album, t.uri], ['Song & Dance', 'Song & Dance', 'https://moosic.my.mail.ru/file/abc1.mp3']);
+  });
+
+  Track upload(String id, String title, int seconds, {String? album}) => Track(
+    id: 'mailru:$id',
+    title: title,
+    artist: 'XXXTENTACION',
+    album: album ?? title,
+    origin: TrackOrigin.mailru,
+    duration: Duration(seconds: seconds),
+    uri: 'https://moosic.my.mail.ru/file/$id.mp3',
+  );
+
+  Future<String> deezer(Uri uri) async => uri.path == '/search'
+      ? '{"data":[{"title":"Revenge","duration":120,"artist":{"name":"XXXTentacion"},'
+            '"album":{"id":7,"title":"17","cover_xl":"https://cdn.example/17.jpg"}}]}'
+      : '{"data":[{"title":"Jocelyn Flores","duration":119,"artist":{"name":"XXXTentacion"}},'
+            '{"title":"Revenge","duration":120,"artist":{"name":"XXXTentacion"}},'
+            '{"title":"Nobody Has This","duration":100,"artist":{"name":"XXXTentacion"}}]}';
+
+  test('a Mail.ru cover is only taken from the same artist and title', () async {
+    final catalog = DeezerCatalog(get: deezer);
+    expect((await catalog.albumOf(upload('a', 'Revenge', 121)))?.cover, 'https://cdn.example/17.jpg');
+    expect(await catalog.albumOf(upload('b', 'Something else', 120)), isNull);
+    expect(await catalog.albumOf(upload('c', 'Revenge', 200)), isNull);
+  });
+
+  test('a Mail.ru album is the catalog list filled with uploads', () async {
+    final clicked = upload('r', 'Revenge', 120, album: '17');
+    final source = MailRuSource(
+      catalog: DeezerCatalog(get: deezer),
+      find: (query) async => [upload('x', 'Jocelyn Flores', 150), upload('j', 'Jocelyn Flores', 119), upload('r2', 'Revenge', 120)],
+    );
+    final album = await source.albumOf(clicked);
+    expect([for (final t in album) t.id], ['mailru:j', 'mailru:r']);
+    expect([for (final t in album) t.trackNumber], [1, 2]);
+    expect(album.every((t) => t.album == '17' && t.artUrl == 'https://cdn.example/17.jpg'), isTrue);
   });
 
   test('Audius leaves out songs that must be bought', () {

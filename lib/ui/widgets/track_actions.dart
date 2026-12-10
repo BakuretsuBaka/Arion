@@ -175,12 +175,15 @@ bool openPodcastOf(BuildContext context, Track t) {
 void openAlbumOf(BuildContext context, Track t) {
   if (openPodcastOf(context, t)) return;
   final lib = context.read<LibraryService>();
-  final local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
+  var local = lib.albums.where((a) => a.tracks.first.albumKey == t.albumKey).firstOrNull;
   final offline = context.read<SettingsService>().offlineMode;
   final loader = offline ? null : fullAlbumLoader(context.read<List<OnlineSource>>(), t);
+  // A Mail.ru song's album is Mail.ru's, not your copy from another source
+  // that happens to have the same name.
+  if (loader != null && t.origin == TrackOrigin.mailru) local = null;
   openOnce(
     Navigator.of(context),
-    albumPageKey(t.albumKey),
+    loader != null && t.origin == TrackOrigin.mailru ? 'mailru:${albumPageKey(t.albumKey)}' : albumPageKey(t.albumKey),
     (_) => CollectionPage(
         title: t.album,
         subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
@@ -188,7 +191,7 @@ void openAlbumOf(BuildContext context, Track t) {
         artPath: local?.artPath ?? t.artPath,
         artUrl: local?.artUrl ?? t.artUrl,
         tracks: local?.tracks ?? [t],
-        useLoadedAlbumTitle: t.origin == TrackOrigin.musify && loader != null,
+        useLoadedAlbumTitle: (t.origin == TrackOrigin.musify || t.origin == TrackOrigin.mailru) && loader != null,
         loader: loader,
         isAlbum: true,
     ),

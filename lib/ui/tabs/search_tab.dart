@@ -1034,7 +1034,7 @@ class _SearchTabState extends State<SearchTab>
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
-                      Artwork(url: top.artUrl, size: 64, radius: 4),
+                      Artwork(track: top, url: top.artUrl, size: 64, radius: 4),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(

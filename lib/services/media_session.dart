@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
 import '../core/track.dart';
+import 'deezer_catalog.dart';
 import 'player.dart';
 
 /// Tells the system what's playing and listens to its controls: the Android
@@ -47,7 +48,8 @@ Uri? _artUri(PlayerService player, Track t) {
   if (saved != null) return File(saved).uri;
   final bytes = t.artBytes;
   if (bytes == null || bytes.isEmpty) {
-    final url = t.artUrl;
+    // Many Mail.ru uploads have no picture; the lists look one up.
+    final url = t.artUrl ?? (t.origin == TrackOrigin.mailru ? DeezerCatalog.shared.knownCover(t) : null);
     return !player.offlineMode && url != null && url.startsWith('http') ? Uri.tryParse(url) : null;
   }
   try {
@@ -72,7 +74,9 @@ class _MediaArtwork {
   Uri? _uri;
 
   Uri? forTrack(PlayerService player, Track? track) {
-    if (!identical(_track, track) || _wasOffline != player.offlineMode || _coverVersion != player.coverVersion) {
+    // A looked-up cover can arrive after the song started.
+    final waiting = _uri == null && track?.origin == TrackOrigin.mailru;
+    if (waiting || !identical(_track, track) || _wasOffline != player.offlineMode || _coverVersion != player.coverVersion) {
       _track = track;
       _wasOffline = player.offlineMode;
       _coverVersion = player.coverVersion;
