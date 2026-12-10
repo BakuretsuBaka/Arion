@@ -1,0 +1,94 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import 'settings.dart';
+
+/// Writes a backup into a folder you picked, at most once a day and only when
+/// something changed. The last [keep] are kept; other files there are never
+/// touched.
+class AutoBackup extends ChangeNotifier {
+  AutoBackup(this.settings, this.data, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  static const keep = 7;
+  static final _own = RegExp(r'^arion-auto-backup-\d{4}-\d{2}-\d{2}\.json$');
+
+  final SettingsService settings;
+
+  /// What goes into a backup, without the time it was made.
+  final Future<Map<String, dynamic>> Function() data;
+  final DateTime Function() _now;
+  Timer? _timer;
+  Future<bool>? _running;
+
+  /// The last attempt couldn't write the file.
+  bool failed = false;
+
+  void start() {
+    _timer ??= Timer.periodic(const Duration(hours: 1), (_) => unawaited(run()));
+    unawaited(run());
+  }
+
+  /// False only when a backup was due and couldn't be written.
+  Future<bool> run({bool force = false}) => _running ??= _run(force).whenComplete(() => _running = null);
+
+  Future<bool> _run(bool force) async {
+    final folder = settings.autoBackupFolder;
+    if (folder.isEmpty) return true;
+    final now = _now();
+    final since = now.millisecondsSinceEpoch - settings.autoBackupAt;
+    if (!force && since >= 0 && since < const Duration(hours: 24).inMilliseconds) return true;
+    try {
+      final content = await data();
+      final hash = sha256.convert(utf8.encode(jsonEncode(content))).toString();
+      if (force || hash != settings.autoBackupHash || _backups(folder).isEmpty) {
+        String two(int n) => n.toString().padLeft(2, '0');
+        final file = p.join(folder, 'arion-auto-backup-${now.year}-${two(now.month)}-${two(now.day)}.json');
+        final part = File('$file.part');
+        await part.writeAsString(
+          const JsonEncoder.withIndent(' ').convert({...content, 'exportedAt': now.toIso8601String()}),
+          flush: true,
+        );
+        await part.rename(file);
+        final all = _backups(folder);
+        for (final old in all.take(all.length > keep ? all.length - keep : 0)) {
+          await old.delete();
+        }
+        settings.autoBackupHash = hash;
+      }
+      settings.autoBackupAt = now.millisecondsSinceEpoch;
+      _setFailed(false);
+      return true;
+    } on FileSystemException catch (error) {
+      debugPrint('Could not write the automatic backup: ${error.osError?.errorCode}');
+      _setFailed(true);
+      return false;
+    }
+  }
+
+  /// Oldest first; the date is in the name.
+  List<File> _backups(String folder) {
+    final dir = Directory(folder);
+    if (!dir.existsSync()) return [];
+    return [
+      for (final f in dir.listSync().whereType<File>())
+        if (_own.hasMatch(p.basename(f.path))) f,
+    ]..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+  }
+
+  void _setFailed(bool value) {
+    if (failed == value) return;
+    failed = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}

@@ -193,6 +193,15 @@ class SettingsService extends ChangeNotifier {
   Set<String> get addedToMusic => (_prefs.getStringList('addedToMusic') ?? const []).toSet();
   set addedToMusic(Set<String> v) => _set(() => _prefs.setStringList('addedToMusic', v.toList()));
 
+  /// Where automatic backups go; empty = off. About this device, so backups
+  /// leave these out.
+  String get autoBackupFolder => _prefs.getString('autoBackupFolder') ?? '';
+  set autoBackupFolder(String v) => _set(() => _prefs.setString('autoBackupFolder', v));
+  int get autoBackupAt => _prefs.getInt('autoBackupAt') ?? 0;
+  set autoBackupAt(int v) => _prefs.setInt('autoBackupAt', v);
+  String get autoBackupHash => _prefs.getString('autoBackupHash') ?? '';
+  set autoBackupHash(String v) => _prefs.setString('autoBackupHash', v);
+
   /// Whether clicking a song in Search also queues the other results.
   bool get queueSearchResults => _prefs.getBool('queueSearchResults') ?? false;
   set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));

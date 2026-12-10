@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/auto_backup.dart';
 import '../services/music_app.dart';
 import '../services/archive_account.dart';
 import '../services/file_sync.dart' show formatBytes;
@@ -420,6 +421,34 @@ class SettingsPage extends StatelessWidget {
           subtitle: Text(tr('Adds the backup’s songs and playlists; nothing is removed')),
           onTap: () => importBackup(context),
         ),
+        Builder(builder: (context) {
+          final backup = context.watch<AutoBackup>();
+          final on = s.autoBackupFolder.isNotEmpty;
+          return SwitchListTile(
+            secondary: const Icon(Icons.backup_outlined),
+            title: Text(tr('Automatic backups')),
+            subtitle: Text(!on
+                ? tr('Saves a copy once a day when something changed. The last 7 are kept.')
+                : backup.failed
+                    ? tr('Couldn’t write to {0}', [s.autoBackupFolder])
+                    : s.autoBackupFolder),
+            value: on,
+            onChanged: (v) async {
+              if (!v) {
+                s.autoBackupFolder = '';
+                return;
+              }
+              final dir = await FilePicker.getDirectoryPath();
+              if (dir == null) return;
+              s.autoBackupFolder = dir;
+              // Write one now, so a folder Arion can't use shows at once.
+              if (!await backup.run(force: true)) {
+                s.autoBackupFolder = '';
+                if (context.mounted) toast(context, tr('Couldn’t write to {0}', [dir]));
+              }
+            },
+          );
+        }),
 
         header(tr('Privacy & storage')),
         ListTile(

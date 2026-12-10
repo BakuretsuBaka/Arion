@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
 import 'services/archive_account.dart';
+import 'services/auto_backup.dart';
+import 'services/sharing.dart' show backupData;
 import 'services/artist_images.dart';
 import 'services/artwork_cache.dart';
 import 'services/app_shutdown.dart';
@@ -250,6 +252,7 @@ Future<void> main(List<String> args) async {
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
   ]);
+  final autoBackup = AutoBackup(settings, () => backupData(user, settings));
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
@@ -280,6 +283,7 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: artwork),
         Provider.value(value: coverBackfill),
         Provider.value(value: musicApp),
+        ChangeNotifierProvider.value(value: autoBackup),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: lyrics),
@@ -329,6 +333,7 @@ Future<void> main(List<String> args) async {
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     albumFolders.schedule();
+    autoBackup.start();
     unawaited(tagOldDownloads());
     coverBackfill.start();
     unawaited(artistImages.load());

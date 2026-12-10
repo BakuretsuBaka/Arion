@@ -246,15 +246,20 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
 // ---------------------------------------------------------------------------
 // Backup: liked songs, playlists and settings in one file.
 
+/// What a backup file holds.
+Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings) async => {
+  'arion': 'backup',
+  'version': 1,
+  'library': await user.exportData(),
+  'settings': settings.exportPortable(),
+};
+
 Future<void> exportBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final data = {
-    'arion': 'backup',
-    'version': 1,
+    ...await backupData(user, settings),
     'exportedAt': DateTime.now().toIso8601String(),
-    'library': await user.exportData(),
-    'settings': settings.exportPortable(),
   };
   final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
   final d = DateTime.now();
