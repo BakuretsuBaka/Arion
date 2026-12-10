@@ -49,10 +49,15 @@ class _PodcastPageState extends State<PodcastPage> {
   @override
   void initState() {
     super.initState();
-    _feed = context.read<PodcastSource>().feed(widget.show.feedUrl);
+    _feed = _load();
   }
 
-  void _retry() => setState(() => _feed = context.read<PodcastSource>().feed(widget.show.feedUrl));
+  Future<PodcastFeed> _load() async {
+    final feed = await context.read<PodcastSource>().feed(widget.show.feedUrl);
+    return feed.preferArt(widget.show.artUrl);
+  }
+
+  void _retry() => setState(() => _feed = _load());
 
   @override
   Widget build(BuildContext context) {

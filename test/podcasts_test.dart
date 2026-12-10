@@ -18,6 +18,20 @@ const _feed = '''<?xml version="1.0"?>
 </channel></rss>''';
 
 void main() {
+  test('the picture a show was opened with outlasts a feed naming another', () {
+    const show = PodcastShow(feedUrl: 'https://example.com/f', title: 'S', artUrl: 'https://example.com/gone.jpg');
+    PodcastEpisode episode(String id, String? art) =>
+        PodcastEpisode(id: id, title: id, audioUrl: 'https://example.com/$id.mp3', show: show, artUrl: art);
+    final feed = PodcastFeed(show, [episode('a', show.artUrl), episode('b', 'https://example.com/own.jpg')]);
+    final kept = feed.preferArt('https://example.com/apple.jpg');
+    expect(kept.show.artUrl, 'https://example.com/apple.jpg');
+    expect(kept.episodes.first.toTrack().artUrl, 'https://example.com/apple.jpg');
+    expect(kept.episodes.last.toTrack().artUrl, 'https://example.com/own.jpg');
+    // Coming from an episode with its own picture, the show keeps its own.
+    expect(feed.preferArt('https://example.com/own.jpg'), same(feed));
+    expect(feed.preferArt(null), same(feed));
+  });
+
   test('parses a feed and ignores unsafe enclosures', () {
     final feed = PodcastSource.parseFeed(_feed, 'https://example.com/feed')!;
     expect(feed.show.title, 'Test Show');

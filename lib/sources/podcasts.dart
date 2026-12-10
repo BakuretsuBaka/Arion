@@ -87,6 +87,34 @@ class PodcastEpisode {
 
 class PodcastFeed {
   const PodcastFeed(this.show, this.episodes);
+
+  /// This feed with [art] as the show's picture: the one the show was opened
+  /// with, normally from Apple's directory. Feeds often name pictures that no
+  /// longer exist. A single episode's own picture doesn't count.
+  PodcastFeed preferArt(String? art) {
+    if (art == null || art == show.artUrl || episodes.any((e) => e.artUrl == art)) return this;
+    final better = PodcastShow(
+      feedUrl: show.feedUrl,
+      title: show.title,
+      author: show.author,
+      artUrl: art,
+      description: show.description,
+    );
+    return PodcastFeed(better, [
+      for (final e in episodes)
+        PodcastEpisode(
+          id: e.id,
+          title: e.title,
+          description: e.description,
+          published: e.published,
+          duration: e.duration,
+          audioUrl: e.audioUrl,
+          extension: e.extension,
+          artUrl: e.artUrl == show.artUrl ? null : e.artUrl,
+          show: better,
+        ),
+    ]);
+  }
   final PodcastShow show;
 
   /// Newest first, as feeds list them.
