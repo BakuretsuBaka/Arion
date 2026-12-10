@@ -1,3 +1,4 @@
+import 'widgets/skip_icon.dart';
 import '../services/lyrics.dart';
 import 'widgets/reload.dart';
 import 'dart:io';
@@ -112,7 +113,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   // Artist and album are separate links, like Spotify.
                   Builder(builder: (context) {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
-                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album';
+                    // A podcast's episodes carry the show as artist and album both.
+                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && t.album != t.artist;
                     // One line for both, so a short artist leaves the album its room.
                     return ScrollingLine(
                       key: ValueKey(t.id),
@@ -159,7 +161,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               IconButton(
                 tooltip: tr('Back 15 seconds'),
                 onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
-                icon: const _SkipIcon(Icons.replay_rounded, 15),
+                icon: const SkipIcon(seconds: 15, forward: false),
               ),
               const SizedBox(width: 4),
             ],
@@ -188,7 +190,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               IconButton(
                 tooltip: tr('Forward 15 seconds'),
                 onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
-                icon: const _SkipIcon(Icons.refresh_rounded, 15),
+                icon: const SkipIcon(seconds: 15),
               ),
             ],
             const SizedBox(width: 12),
@@ -348,23 +350,4 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
     ));
   }
-}
-
-/// A circular arrow with the number of seconds inside (Flutter only ships 5, 10 and 30).
-class _SkipIcon extends StatelessWidget {
-  const _SkipIcon(this.icon, this.seconds);
-  final IconData icon;
-  final int seconds;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    alignment: Alignment.center,
-    children: [
-      Icon(icon, size: 32),
-      Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('$seconds', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
-      ),
-    ],
-  );
 }
