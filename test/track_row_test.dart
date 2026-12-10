@@ -3,6 +3,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/ui/widgets/artist_links.dart';
 import 'package:arion/ui/widgets/text_link.dart';
 import 'package:arion/ui/widgets/track_table.dart';
 import 'package:arion/ui/widgets/track_tile.dart';
@@ -94,5 +95,9 @@ void main() {
     expect(tester.getSize(link).width, lessThan(200));
     await tester.tapAt(tester.getTopRight(link) + const Offset(40, 8));
     expect(played, 1);
+    // So is each artist under the title; beside the name, the row plays.
+    final artist = find.byType(ArtistLinks);
+    expect(tester.widget<ArtistLinks>(artist).onTap, isNotNull);
+    expect(find.text(' • Saavn'), findsOneWidget);
   });
 }

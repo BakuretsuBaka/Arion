@@ -8,6 +8,7 @@ import '../../services/downloads.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
 import '../../services/user_library.dart';
+import 'artist_links.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
 import 'text_link.dart';
@@ -264,14 +265,23 @@ class TrackTile extends StatelessWidget {
                 child: ExplicitBadge(),
               ),
             Expanded(
-              child: Text(
-                unavailable
-                    ? tr('Unavailable offline')
-                    // A table has the album in its own column.
-                    : subtitleFor(track, showAlbum: showAlbum && columns == null),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              // As a table each artist is a link; the album has its own column.
+              child: columns != null && !unavailable && !track.isPodcast && track.artist != 'Unknown artist'
+                  ? Row(children: [
+                      Flexible(
+                        child: ArtistLinks(
+                          artists: track.artist,
+                          style: const TextStyle(),
+                          onTap: (name) => openArtistOf(context, track, named: name),
+                        ),
+                      ),
+                      if (!track.isLocal) Text(' • ${track.origin.label}', maxLines: 1),
+                    ])
+                  : Text(
+                      unavailable ? tr('Unavailable offline') : subtitleFor(track, showAlbum: showAlbum && columns == null),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
             ),
           ],
         )),
