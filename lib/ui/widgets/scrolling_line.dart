@@ -17,8 +17,16 @@ class ScrollingLine extends StatefulWidget {
   State<ScrollingLine> createState() => _ScrollingLineState();
 }
 
-class _ScrollingLineState extends State<ScrollingLine> {
+class _ScrollingLineState extends State<ScrollingLine> with SingleTickerProviderStateMixin {
   final _controller = ScrollController();
+  /// Moves the line with jumps. (While a scroll view animates itself, taps
+  /// don't reach what's in it, and the text here is made of links.)
+  late final AnimationController _roller = AnimationController(vsync: this)
+    ..addListener(() {
+      if (_controller.hasClients) _controller.jumpTo(_roller.value * _distance);
+    });
+  double _distance = 0;
+  bool _hovered = false;
   final _first = GlobalKey();
   Timer? _timer;
   bool _overflows = false;
@@ -32,6 +40,7 @@ class _ScrollingLineState extends State<ScrollingLine> {
   @override
   void dispose() {
     _timer?.cancel();
+    _roller.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -45,17 +54,27 @@ class _ScrollingLineState extends State<ScrollingLine> {
     if (!mounted) return;
     final width = _first.currentContext?.size?.width;
     // Not for people who turned animations off.
+    if (_hovered) return; // goes on when the pointer leaves
     if (_overflows && width != null && _controller.hasClients && !MediaQuery.disableAnimationsOf(context)) {
       // To where the second copy sits exactly where the first one started.
-      final distance = width + ScrollingLine.gap;
-      await _controller.animateTo(
-        distance,
-        duration: Duration(milliseconds: (distance * 1000 / ScrollingLine.pixelsPerSecond).round()),
-        curve: Curves.linear,
-      );
-      if (mounted && _controller.hasClients) _controller.jumpTo(0);
+      _distance = width + ScrollingLine.gap;
+      _roller.duration = Duration(milliseconds: (_distance * 1000 / ScrollingLine.pixelsPerSecond).round());
+      await _roller.forward(from: _roller.value).orCancel.catchError((Object _) {});
+      if (!mounted || !_roller.isCompleted) return;
+      _roller.value = 0;
     }
     if (mounted) _wait();
+  }
+
+  /// Holds still under the mouse, so a link can be aimed at.
+  void _hover(bool over) {
+    _hovered = over;
+    if (over) {
+      _timer?.cancel();
+      _roller.stop();
+    } else {
+      _wait();
+    }
   }
 
   bool _measure(ScrollMetricsNotification n) {
@@ -64,7 +83,10 @@ class _ScrollingLineState extends State<ScrollingLine> {
     final overflows = width > n.metrics.viewportDimension + 0.5;
     if (overflows != _overflows) {
       setState(() => _overflows = overflows);
-      if (!overflows) _controller.jumpTo(0);
+      if (!overflows) {
+        _roller.value = 0;
+        _controller.jumpTo(0);
+      }
     }
     return false;
   }
@@ -91,7 +113,7 @@ class _ScrollingLineState extends State<ScrollingLine> {
       ),
     );
     // Soft edges where text runs out of sight.
-    return AnimatedBuilder(
+    return MouseRegion(onEnter: (_) => _hover(true), onExit: (_) => _hover(false), child: AnimatedBuilder(
       animation: _controller,
       child: line,
       builder: (context, child) {
@@ -110,6 +132,6 @@ class _ScrollingLineState extends State<ScrollingLine> {
           child: child,
         );
       },
-    );
+    ));
   }
 }

@@ -115,23 +115,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
                     // A podcast's episodes carry the show as artist and album both.
                     final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && t.album != t.artist;
-                    // One line for both, so a short artist leaves the album its room.
-                    return ScrollingLine(
-                      key: ValueKey(t.id),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (t.explicit)
-                          const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
-                        TextLink(
+                    // The artist stays put; a long album name scrolls in what's left.
+                    return LayoutBuilder(builder: (context, box) => Row(children: [
+                      if (t.explicit)
+                        const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth * (hasAlbum ? 0.65 : 0.9)),
+                        child: TextLink(
                           text: t.artist,
                           style: style,
                           onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
                         ),
-                        if (hasAlbum) ...[
-                          Text(' • ', style: style),
-                          TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
-                        ],
-                      ]),
-                    );
+                      ),
+                      if (hasAlbum) ...[
+                        Text(' • ', style: style),
+                        Expanded(
+                          child: ScrollingLine(
+                            key: ValueKey(t.id),
+                            child: TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
+                          ),
+                        ),
+                      ],
+                    ]));
                   }),
                 ],
               ),

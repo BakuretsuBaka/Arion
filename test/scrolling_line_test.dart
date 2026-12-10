@@ -36,4 +36,26 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(left(), start);
   });
+
+  testWidgets('what scrolls can still be tapped while it moves', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 100,
+          child: ScrollingLine(
+            child: GestureDetector(onTap: () => taps++, child: const Text('A very long album name that has to scroll', maxLines: 1)),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(ScrollingLine.pause);
+    await tester.pump(const Duration(seconds: 1));
+    final position = tester.state<ScrollableState>(find.byType(Scrollable)).position;
+    expect(position.pixels, greaterThan(0));
+    await tester.tapAt(tester.getCenter(find.byType(ScrollingLine)));
+    expect(taps, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
