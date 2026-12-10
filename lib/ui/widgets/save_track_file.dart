@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/errors.dart';
 import '../../core/track.dart';
 import '../../l10n/tr.dart';
+import '../../services/mp4_defragment.dart';
 import '../../services/downloads.dart';
 import '../../services/user_library.dart';
 import 'track_actions.dart' show toast;
@@ -36,6 +37,7 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
     source = downloaded
         ? (await File(source).copy(p.join(staging.path, p.basename(source)))).path
         : (await downloads.fetchCopy(track, staging)).path;
+    await defragmentMp4(source);
     await downloads.tagFile(track, source);
     var extension = p.extension(source);
     if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';

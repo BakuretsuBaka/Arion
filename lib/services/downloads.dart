@@ -15,6 +15,7 @@ import '../core/track.dart';
 import '../sources/resolver.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
+import 'mp4_defragment.dart';
 import 'track_metadata.dart';
 import 'ytdlp.dart' show YtDlpException;
 import '../core/errors.dart';
@@ -487,6 +488,8 @@ class DownloadService extends ChangeNotifier {
       }
       // Tagged while still in the staging folder, so a complete file appears.
       final full = await details;
+      // Streamed audio arrives in pieces; save it as an ordinary file.
+      await defragmentMp4(staged.path);
       await tagFile(full, staged.path);
       final file = await _place(staged, folder, full, record);
       try {

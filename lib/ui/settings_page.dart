@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/music_app.dart';
 import '../services/archive_account.dart';
 import '../services/file_sync.dart' show formatBytes;
 import '../services/hls.dart' show hlsCacheDirectory;
@@ -273,6 +274,31 @@ class SettingsPage extends StatelessWidget {
             if (dir != null) s.downloadFolder = dir;
           },
         ),
+        if (Platform.isMacOS) ...[
+          SwitchListTile(
+            secondary: const Icon(Icons.library_music_rounded),
+            title: Text(tr('Add downloads to Apple Music')),
+            subtitle: Text(tr('New downloads also appear in the Music app, using almost no extra space.')),
+            value: s.addToMusicApp,
+            onChanged: (v) {
+              if (v && context.read<MusicApp>().folder == null) {
+                toast(context, tr('Open the Music app once first, then try again.'));
+                return;
+              }
+              s.addToMusicApp = v;
+            },
+          ),
+          if (s.addToMusicApp)
+            ListTile(
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: Text(tr('Add earlier downloads to Apple Music')),
+              onTap: () async {
+                final user = context.read<UserLibrary>();
+                final added = await context.read<MusicApp>().add([for (final e in user.downloadEntries) (e.key, e.value)]);
+                if (context.mounted) toast(context, tr('Songs added: {0}', [added]));
+              },
+            ),
+        ],
         SwitchListTile(
           secondary: const Icon(Icons.offline_pin_rounded),
           title: Text(tr('Download Liked Songs')),

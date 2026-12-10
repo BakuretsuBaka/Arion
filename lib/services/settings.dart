@@ -186,6 +186,13 @@ class SettingsService extends ChangeNotifier {
 
   set eqGains(List<int> v) => _set(() => _prefs.setStringList('eqGains', [for (final x in v) '$x']));
 
+  /// Mac: hand downloads to Apple's Music app. Both are about this computer,
+  /// so backups leave them out.
+  bool get addToMusicApp => _prefs.getBool('addToMusicApp') ?? false;
+  set addToMusicApp(bool v) => _set(() => _prefs.setBool('addToMusicApp', v));
+  Set<String> get addedToMusic => (_prefs.getStringList('addedToMusic') ?? const []).toSet();
+  set addedToMusic(Set<String> v) => _set(() => _prefs.setStringList('addedToMusic', v.toList()));
+
   /// Whether clicking a song in Search also queues the other results.
   bool get queueSearchResults => _prefs.getBool('queueSearchResults') ?? false;
   set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));

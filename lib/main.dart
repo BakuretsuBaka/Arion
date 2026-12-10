@@ -23,6 +23,7 @@ import 'services/open_files.dart';
 import 'services/podcast_library.dart';
 import 'sources/podcasts.dart';
 import 'services/offline_mode.dart';
+import 'services/music_app.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
@@ -107,6 +108,7 @@ Future<void> main(List<String> args) async {
     journal: Directory(p.join(support.path, 'download_jobs')),
   );
   offlineMode.bind((v) => downloads.offline = v);
+  final musicApp = MusicApp(settings);
   user.downloadRoot = () => settings.downloadFolder;
   final updater = UpdateService();
   offlineMode.bind((v) => updater.offline = v);
@@ -136,6 +138,7 @@ Future<void> main(List<String> args) async {
     ..onDownloaded = (track, path) {
       user.applyDetails(track);
       user.markDownloaded(track, path);
+      if (Platform.isMacOS && settings.addToMusicApp) unawaited(musicApp.add([(track.id, path)]));
     }
     ..onRecorded = user.flush
     ..shouldRestore = user.wantsDownload
@@ -271,6 +274,7 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: artistImages),
         ChangeNotifierProvider.value(value: artwork),
         Provider.value(value: coverBackfill),
+        Provider.value(value: musicApp),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: lyrics),
