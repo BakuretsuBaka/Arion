@@ -1,4 +1,5 @@
 import '../saved_episodes.dart';
+import '../widgets/findable.dart';
 import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -36,9 +37,11 @@ class LibraryTab extends StatefulWidget {
 class _LibraryTabState extends State<LibraryTab> {
   LibraryView view = LibraryView.playlists;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -87,10 +90,16 @@ class _LibraryTabState extends State<LibraryTab> {
             child: Row(
               children: [
                 Expanded(
-                  child: SizedBox(
+                  child: Findable(
+                    onFind: () {
+                      _searchFocus.requestFocus();
+                      _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+                    },
+                    child: SizedBox(
                     height: 40,
                     child: TextField(
                       controller: _search,
+                      focusNode: _searchFocus,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: tr('Search in your library'),
@@ -109,7 +118,7 @@ class _LibraryTabState extends State<LibraryTab> {
                         ),
                       ),
                     ),
-                  ),
+                  )),
                 ),
                 if (shown == LibraryView.albums) ...[
                   const SizedBox(width: 8),

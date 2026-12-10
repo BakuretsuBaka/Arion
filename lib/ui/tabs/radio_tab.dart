@@ -1,3 +1,4 @@
+import '../widgets/findable.dart';
 import '../widgets/reload.dart';
 import 'dart:async';
 
@@ -40,6 +41,7 @@ class RadioTab extends StatefulWidget {
 
 class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
+  final _searchFocus = FocusNode();
   Timer? _debounce;
   String _query = '';
   Future<List<Track>>? _results;
@@ -74,6 +76,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchFocus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -122,8 +125,14 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
     return Reloadable(onReload: _reload, child: Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+        child: Findable(
+        onFind: () {
+          _searchFocus.requestFocus();
+          _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
+        },
         child: SearchBar(
           controller: _controller,
+          focusNode: _searchFocus,
           hintText: tr('Search radio stations'),
           leading: const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.search_rounded)),
           trailing: [
@@ -143,7 +152,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
           onSubmitted: _search,
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
-        ),
+        )),
       ),
       Expanded(
         child: _query.isNotEmpty

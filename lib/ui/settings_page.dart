@@ -1,3 +1,4 @@
+import 'widgets/findable.dart';
 import 'widgets/settings_search.dart';
 import 'dart:io';
 
@@ -43,9 +44,11 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -56,10 +59,16 @@ class _SettingsPageState extends State<SettingsPage> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Findable(
+        onFind: () {
+          _searchFocus.requestFocus();
+          _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+        },
         child: CallbackShortcuts(
           bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => setState(_search.clear)},
           child: TextField(
             controller: _search,
+            focusNode: _searchFocus,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: tr('Search settings'),
@@ -76,7 +85,7 @@ class _SettingsPageState extends State<SettingsPage> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
             ),
           ),
-        ),
+        )),
       ),
       Expanded(
         child: shown.isEmpty

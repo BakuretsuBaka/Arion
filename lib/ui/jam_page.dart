@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
 import 'queue_page.dart';
+import 'widgets/findable.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show toast;
 import 'widgets/mini_player.dart';
@@ -220,12 +221,14 @@ class _Guest extends StatefulWidget {
 
 class _GuestState extends State<_Guest> {
   final _query = TextEditingController();
+  final _queryFocus = FocusNode();
   List<JamTrack>? _results;
   bool _searching = false;
   final Set<String> _added = {};
 
   @override
   void dispose() {
+    _queryFocus.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -279,8 +282,14 @@ class _GuestState extends State<_Guest> {
         ),
       ),
       const SizedBox(height: 12),
-      TextField(
+      Findable(
+        onFind: () {
+          _queryFocus.requestFocus();
+          _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
+        },
+        child: TextField(
         controller: _query,
+        focusNode: _queryFocus,
         textInputAction: TextInputAction.search,
         onSubmitted: (_) => _search(jam),
         decoration: InputDecoration(
@@ -291,7 +300,7 @@ class _GuestState extends State<_Guest> {
               ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
               : null,
         ),
-      ),
+      )),
       if (_results != null) ...[
         const SizedBox(height: 8),
         if (_results!.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(tr('No results'))),

@@ -80,6 +80,20 @@ void main() {
     expect(settings.podcasts, isTrue);
   });
 
+  testWidgets('the back button goes back a question', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await _open(tester, phone: true);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 6'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Arion'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupDialog), findsOneWidget);
+  });
+
   testWidgets('finishing the setup saves the answers', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = await _open(tester, phone: true);

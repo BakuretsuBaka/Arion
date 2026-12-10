@@ -339,6 +339,10 @@ class _SetupDialogState extends State<SetupDialog> {
     );
     return PopScope(
       canPop: false,
+      // The phone's Back button goes back a question.
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _step > 0 && !done) setState(() => _step--);
+      },
       child: narrow
           ? Dialog.fullscreen(child: SafeArea(child: body))
           : Dialog(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640), child: body)),
