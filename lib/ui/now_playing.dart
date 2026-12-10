@@ -9,6 +9,7 @@ import '../services/settings.dart';
 import '../sources/musify.dart';
 import 'lyrics_view.dart';
 import 'queue_page.dart';
+import 'widgets/scrolling_line.dart';
 import 'widgets/sleep_timer.dart';
 import 'widgets/artwork.dart';
 import 'widgets/explicit_badge.dart';
@@ -110,23 +111,23 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   Builder(builder: (context) {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
                     final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album';
-                    return Row(children: [
-                      if (t.explicit)
-                        const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
-                      Flexible(
-                        child: TextLink(
+                    // One line for both, so a short artist leaves the album its room.
+                    return ScrollingLine(
+                      key: ValueKey(t.id),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (t.explicit)
+                          const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
+                        TextLink(
                           text: t.artist,
                           style: style,
                           onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
                         ),
-                      ),
-                      if (hasAlbum) ...[
-                        Text(' • ', style: style),
-                        Flexible(
-                          child: TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
-                        ),
-                      ],
-                    ]);
+                        if (hasAlbum) ...[
+                          Text(' • ', style: style),
+                          TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
+                        ],
+                      ]),
+                    );
                   }),
                 ],
               ),
