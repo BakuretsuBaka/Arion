@@ -34,6 +34,10 @@ def package(name):
 
 def macos():
     folder = package('media_kit_libs_macos_audio') / 'macos'
+    global MACOS_SHA256
+    url = 'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.6.0/libmpv-xcframeworks_v0.6.0_macos-universal-audio-encodersgpl.tar.gz'
+    MACOS_SHA256 = hashlib.sha256(urllib.request.urlopen(url).read()).hexdigest()
+    print('MACOS_SHA256', MACOS_SHA256)
     makefile = folder / 'Makefile'
     text = makefile.read_text().replace('audio-default', 'audio-encodersgpl')
     text, n = re.subn(r'(MPV_XCFRAMEWORKS_SHA256SUM=)\w*', r'\g<1>' + MACOS_SHA256, text)
