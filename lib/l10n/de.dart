@@ -32,6 +32,8 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Search settings': 'Einstellungen durchsuchen',
+  'No settings found': 'Keine Einstellungen gefunden',
   'Album order': 'Album-Reihenfolge',
   'Find in album': 'Im Album suchen',
   'Gapless playback': 'Nahtlose Wiedergabe',

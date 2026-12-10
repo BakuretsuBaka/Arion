@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Search settings': 'Buscar en los ajustes',
+  'No settings found': 'No se encontraron ajustes',
   'Album order': 'Orden del álbum',
   'Find in album': 'Buscar en el álbum',
   'Gapless playback': 'Reproducción sin pausas',

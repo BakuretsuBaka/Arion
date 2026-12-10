@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Search settings': 'Поиск в настройках',
+  'No settings found': 'Настройки не найдены',
   'Album order': 'Порядок альбома',
   'Find in album': 'Найти в альбоме',
   'Gapless playback': 'Воспроизведение без пауз',

@@ -1,7 +1,9 @@
+import 'widgets/settings_search.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -32,8 +34,62 @@ import '../l10n/tr.dart';
 import '../core/errors.dart';
 import '../services/folder_size.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// The search box, and under it the settings it finds.
+  Widget _page(List<Widget> all) {
+    final shown = searchSettings(all, _search.text);
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => setState(_search.clear)},
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: tr('Search settings'),
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: tr('Clear search'),
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => setState(_search.clear),
+                    ),
+              isDense: true,
+              filled: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+      ),
+      Expanded(
+        child: shown.isEmpty
+            ? Center(child: Text(tr('No settings found')))
+            : ListView(
+                // A new list per search, so it starts at the top.
+                key: ValueKey(_search.text),
+                padding: const EdgeInsets.only(bottom: 32),
+                children: shown,
+              ),
+      ),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,19 +97,14 @@ class SettingsPage extends StatelessWidget {
     final lib = context.read<LibraryService>();
     final scheme = Theme.of(context).colorScheme;
 
-    Widget header(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-          child: Text(t, style: TextStyle(color: scheme.onSurface, fontSize: 16, fontWeight: FontWeight.w700)),
-        );
-
     final sources = context.read<List<OnlineSource>>();
     final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Settings'))),
-      body: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-        header(tr('Appearance')),
+      body: _page([
+        SettingsHeader(tr('Appearance')),
         ListTile(
           leading: const Icon(Icons.brightness_6_rounded),
           title: Text(tr('Theme')),
@@ -111,7 +162,7 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         // Which pages get a place in the bar; the rest are in the ⋯ menu.
-        Builder(builder: (context) {
+        SettingsWords([tr('In the sidebar'), tr('In the bottom bar'), for (final page in pageInfo.values) tr(page.$3)], Builder(builder: (context) {
           final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
           final bar = s.barPages(wide: wide);
           return Column(children: [
@@ -156,9 +207,9 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ]);
-        }),
+        })),
 
-        header(tr('Playback')),
+        SettingsHeader(tr('Playback')),
         SwitchListTile(
           title: Text(tr('Offline mode')),
           subtitle: Text(tr('Play music stored on this device')),
@@ -191,7 +242,7 @@ class SettingsPage extends StatelessWidget {
           title: Text(tr('Fade between songs')),
           subtitle: Text(s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} seconds'),
         ),
-        Padding(
+        SettingsWords([tr('Fade between songs')], Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Slider(
             value: s.fadeSeconds.toDouble(),
@@ -200,7 +251,7 @@ class SettingsPage extends StatelessWidget {
             label: s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} s',
             onChanged: (v) => s.fadeSeconds = v.round(),
           ),
-        ),
+        )),
         ListTile(
           leading: const Icon(Icons.equalizer_rounded),
           title: Text(tr('Equalizer')),
@@ -243,7 +294,7 @@ class SettingsPage extends StatelessWidget {
             onTap: () => _showShortcuts(context),
           ),
 
-        header(tr('Library')),
+        SettingsHeader(tr('Library')),
         for (final f in s.libraryFolders)
           ListTile(
             leading: const Icon(Icons.folder_rounded),
@@ -273,7 +324,7 @@ class SettingsPage extends StatelessWidget {
           onTap: () => lib.scan([...s.libraryFolders, s.downloadFolder]),
         ),
 
-        header(tr('Downloads')),
+        SettingsHeader(tr('Downloads')),
         ListTile(
           leading: const Icon(Icons.download_rounded),
           title: Text(tr('Download folder')),
@@ -324,13 +375,13 @@ class SettingsPage extends StatelessWidget {
           onChanged: (value) => s.autoEmbedCovers = value,
         ),
 
-        header(tr('Sources')),
+        SettingsHeader(tr('Sources')),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
           child: Text(tr('Switched-off sources are left out of Search and Discover.'),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
         ),
-        Builder(builder: (context) {
+        SettingsWords([tr('Searched by default')], Builder(builder: (context) {
           final on = sources.where((x) => s.sourceEnabled(x.id)).toList();
           final picked = [
             for (final x in on)
@@ -343,7 +394,7 @@ class SettingsPage extends StatelessWidget {
             subtitle: Text(picked.length == on.length + (s.podcasts ? 1 : 0) ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
             onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: on)),
           );
-        }),
+        })),
         for (final src in sources)
           SwitchListTile(
             secondary: Icon(src.icon),
@@ -352,7 +403,7 @@ class SettingsPage extends StatelessWidget {
             value: s.sourceEnabled(src.id),
             onChanged: (v) => s.setSourceEnabled(src.id, v),
           ),
-        Builder(builder: (context) {
+        SettingsWords([tr('archive.org account')], Builder(builder: (context) {
           final a = context.watch<ArchiveAccount>();
           return ListTile(
             leading: const Icon(Icons.account_circle_outlined),
@@ -365,7 +416,7 @@ class SettingsPage extends StatelessWidget {
                 : const Icon(Icons.chevron_right_rounded),
             onTap: a.signedIn ? null : () => showDialog<void>(context: context, builder: (_) => const _ArchiveSignInDialog()),
           );
-        }),
+        })),
         ListTile(
           leading: const Icon(Icons.high_quality_rounded),
           title: Text(tr('Saavn quality')),
@@ -386,7 +437,7 @@ class SettingsPage extends StatelessWidget {
           subtitle: Text(s.saavnHost.isEmpty ? tr('Default ({0})', [SaavnSource.defaultHost]) : s.saavnHost),
           onTap: () => _editSaavnHost(context, s),
         ),
-        Builder(builder: (context) {
+        SettingsWords([tr('yt-dlp (YouTube Music, SoundCloud)')], Builder(builder: (context) {
           final y = context.watch<YtDlp>();
           return ListTile(
             leading: const Icon(Icons.smart_display_rounded),
@@ -397,9 +448,9 @@ class SettingsPage extends StatelessWidget {
                 : const Icon(Icons.refresh_rounded),
             onTap: y.busy ? null : () => y.update(force: true),
           );
-        }),
+        })),
 
-        header(tr('Sharing')),
+        SettingsHeader(tr('Sharing')),
         ListTile(
           leading: const Icon(Icons.badge_outlined),
           title: Text(tr('Your name')),
@@ -416,7 +467,7 @@ class SettingsPage extends StatelessWidget {
           onChanged: (v) => s.shortenLinks = v,
         ),
 
-        header(tr('Backup')),
+        SettingsHeader(tr('Backup')),
         ListTile(
           leading: const Icon(Icons.upload_file_rounded),
           title: Text(tr('Export library and settings')),
@@ -429,7 +480,7 @@ class SettingsPage extends StatelessWidget {
           subtitle: Text(tr('Adds the backup’s songs and playlists; nothing is removed')),
           onTap: () => importBackup(context),
         ),
-        Builder(builder: (context) {
+        SettingsWords([tr('Automatic backups'), tr('Saves a copy once a day when something changed. The last 7 are kept.')], Builder(builder: (context) {
           final backup = context.watch<AutoBackup>();
           final on = s.autoBackupFolder.isNotEmpty;
           return SwitchListTile(
@@ -456,9 +507,9 @@ class SettingsPage extends StatelessWidget {
               }
             },
           );
-        }),
+        })),
 
-        header(tr('Privacy & storage')),
+        SettingsHeader(tr('Privacy & storage')),
         SwitchListTile(
           secondary: const Icon(Icons.timeline_rounded),
           title: Text(tr('Listening history')),
@@ -515,16 +566,16 @@ class SettingsPage extends StatelessWidget {
             value: s.wifiOnlyDownloads,
             onChanged: (v) => s.wifiOnlyDownloads = v,
           ),
-        const _CacheTile(),
+        SettingsWords([tr('Clear cache'), tr('Storage')], const _CacheTile()),
 
-        header(tr('Updates')),
+        SettingsHeader(tr('Updates')),
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
           title: Text(tr('Check for updates on launch')),
           value: s.autoUpdate,
           onChanged: (v) => s.autoUpdate = v,
         ),
-        Builder(builder: (context) {
+        SettingsWords([tr('Check for updates')], Builder(builder: (context) {
           final u = context.watch<UpdateService>();
           return ListTile(
             leading: const Icon(Icons.system_update_rounded),
@@ -542,9 +593,9 @@ class SettingsPage extends StatelessWidget {
               if (context.mounted && u.state == UpdateState.available) showUpdateDialog(context);
             },
           );
-        }),
+        })),
 
-        header(tr('About')),
+        SettingsHeader(tr('About')),
         ListTile(
           leading: const Icon(Icons.info_outline_rounded),
           title: Text(tr('Arion')),
