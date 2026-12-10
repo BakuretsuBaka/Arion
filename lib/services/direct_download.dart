@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../core/request_cancellation.dart';
+import 'archive_account.dart';
 import '../sources/resolver.dart';
 import '../sources/source.dart' show httpClient, userAgent;
 
@@ -28,8 +29,9 @@ Future<File> downloadDirect(
   Directory staging,
   String extension,
   RequestCancellation cancellation,
-  void Function(double) progress,
-) async {
+  void Function(double) progress, {
+  http.Client? client,
+}) async {
   final complete = File(p.join(staging.path, 'audio.$extension'));
   if (await complete.exists()) return complete;
   final part = File(p.join(staging.path, 'direct.part'));
@@ -51,22 +53,47 @@ Future<File> downloadDirect(
     if (cancellation.isCancelled) {
       throw const SocketException('Download paused');
     }
-    Future<http.StreamedResponse> request(int from) => httpClient
-        .send(
-          http.AbortableRequest('GET', uri, abortTrigger: abort)
-            ..headers.addAll(stream.headers ?? const {})
-            ..headers['User-Agent'] = userAgent
-            ..headers['Accept-Encoding'] = 'identity'
-            ..headers.addAll(
-              from == 0
-                  ? const {}
-                  : {
-                      HttpHeaders.rangeHeader: 'bytes=$from-',
-                      HttpHeaders.ifRangeHeader: saved!.validator,
-                    },
-            ),
-        )
-        .timeout(const Duration(seconds: 25));
+    // Dart drops cookies when a redirect leaves the host, and archive.org
+    // always sends a download on to one of its servers: follow those here,
+    // keeping the login as long as the address is still archive.org's.
+    final signedIn =
+        (stream.headers?.containsKey('Cookie') ?? false) &&
+        ArchiveAccount.isArchiveUrl(stream.url);
+    Future<http.StreamedResponse> request(int from) async {
+      var target = uri;
+      for (var hop = 0; ; hop++) {
+        final get = http.AbortableRequest('GET', target, abortTrigger: abort)
+          ..headers.addAll(stream.headers ?? const {})
+          ..headers['User-Agent'] = userAgent
+          ..headers['Accept-Encoding'] = 'identity'
+          ..headers.addAll(
+            from == 0
+                ? const {}
+                : {
+                    HttpHeaders.rangeHeader: 'bytes=$from-',
+                    HttpHeaders.ifRangeHeader: saved!.validator,
+                  },
+          );
+        if (signedIn) {
+          get.followRedirects = false;
+          if (!ArchiveAccount.isArchiveUrl('$target')) {
+            get.headers.remove('Cookie');
+          }
+        }
+        final response = await (client ?? httpClient)
+            .send(get)
+            .timeout(const Duration(seconds: 25));
+        final location = response.headers['location'];
+        if (!signedIn ||
+            hop >= 5 ||
+            location == null ||
+            !const [301, 302, 303, 307, 308].contains(response.statusCode)) {
+          return response;
+        }
+        await response.stream.listen(null).cancel();
+        target = target.resolve(location);
+      }
+    }
 
     var response = await request(offset);
     if (offset > 0) {
