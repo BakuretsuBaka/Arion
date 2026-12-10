@@ -1,4 +1,5 @@
 import 'package:arion/services/deezer_catalog.dart';
+import 'package:arion/services/song_details.dart';
 import 'package:arion/core/external_track.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/settings.dart';
@@ -72,7 +73,27 @@ void main() {
     final catalog = DeezerCatalog(get: deezer);
     expect((await catalog.albumOf(upload('a', 'Revenge', 121)))?.cover, 'https://cdn.example/17.jpg');
     expect(await catalog.albumOf(upload('b', 'Something else', 120)), isNull);
-    expect(await catalog.albumOf(upload('c', 'Revenge', 200)), isNull);
+    // A cut or padded upload still gets the cover.
+    expect((await catalog.albumOf(upload('c', 'Revenge', 200)))?.id, 7);
+  });
+
+  test('list covers fall back from Deezer to Apple, then keep what Mail.ru sent', () async {
+    final asked = <String>[];
+    final details = SongDetails(
+      spacing: Duration.zero,
+      get: (uri) async {
+        asked.add(uri.host);
+        if (uri.host == 'api.deezer.com') return '{"data":[]}';
+        return '{"results":[{"trackName":"Revenge","artistName":"XXXTENTACION","collectionName":"17",'
+            '"trackTimeMillis":120000,"artworkUrl100":"https://a.example/100x100bb.jpg"}]}';
+      },
+    );
+    final photo = upload('p', 'Revenge', 120).copyWith(artUrl: 'https://filed.my.mail.ru/x/_avatarbig');
+    expect(SongDetails.needsCover(photo), isTrue);
+    expect(await details.listCover(photo), 'https://a.example/600x600bb.jpg');
+    expect(asked, ['api.deezer.com', 'itunes.apple.com']);
+    expect(details.knownCover(photo), 'https://a.example/600x600bb.jpg');
+    expect(await details.listCover(upload('q', 'Unknown song', 100)), isNull);
   });
 
   test('a Mail.ru album is the catalog list filled with uploads', () async {

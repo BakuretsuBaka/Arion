@@ -21,13 +21,9 @@ class DeezerCatalog {
   final bool _injected;
   final _slots = TaskSlots(4);
   final _found = <String, Future<CatalogAlbum?>>{};
-  final _covers = <String, String>{};
 
   static String _key(Track t) =>
       '${artistOf(t.artist)}|${plain(t.album)}|${plain(t.title)}|${(t.duration?.inSeconds ?? 0) ~/ 5}';
-
-  /// The cover already found for [t], without asking.
-  String? knownCover(Track t) => _covers[_key(t)];
 
   static final _guests = RegExp(r'\s*[\(\[]\s*(feat|ft)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$', caseSensitive: false);
 
@@ -49,7 +45,7 @@ class DeezerCatalog {
   }
 
   /// The release [t] is on: the one named like its album when it names one.
-  /// Only an exact artist and title count, so a wrong cover never shows.
+  /// Only an exact artist and title count, so another song's cover never shows.
   Future<CatalogAlbum?> albumOf(Track t) {
     if (t.artist == 'Unknown artist' || (!_injected && httpClient.offline)) return Future.value(null);
     final key = _key(t);
@@ -59,20 +55,19 @@ class DeezerCatalog {
     return _found[key] = _slots.run(() async {
       try {
         final term = '${Track.primaryArtist(t.artist)} ${t.title.replaceAll(_guests, '')}';
-        final hits = [
+        final named = [
           for (final r in await _data(Uri.https('api.deezer.com', '/search', {'q': term, 'limit': '25'})))
-            if (plain('${r['title']}') == plain(t.title) &&
-                artistOf('${(r['artist'] as Map?)?['name']}') == artistOf(t.artist) &&
-                sameLength(t.duration, Duration(seconds: r['duration'] as int? ?? 0)) &&
-                r['album'] is Map)
-              r['album'] as Map,
+            if (plain('${r['title']}') == plain(t.title) && artistOf('${(r['artist'] as Map?)?['name']}') == artistOf(t.artist) && r['album'] is Map) r,
         ];
+        // The same length first; uploads are often cut or padded, so
+        // artist and title are enough when no length fits.
+        final close = named.where((r) => sameLength(t.duration, Duration(seconds: r['duration'] as int? ?? 0))).toList();
+        final hits = [for (final r in close.isEmpty ? named : close) r['album'] as Map];
         final album = hits.where((a) => plain('${a['title']}') == plain(t.album)).firstOrNull ?? hits.firstOrNull;
         final id = album?['id'];
         if (album == null || id is! int) return null;
         final cover = album['cover_xl'] ?? album['cover_big'];
         final url = cover is String && cover.startsWith('https://') ? cover : null;
-        if (url != null) _covers[key] = url;
         return (id: id, title: '${album['title']}', cover: url);
       } catch (_) {
         // Offline or refused: ask again next time.

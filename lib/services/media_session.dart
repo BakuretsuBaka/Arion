@@ -10,7 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
 import '../core/track.dart';
-import 'deezer_catalog.dart';
+import 'song_details.dart';
 import 'player.dart';
 
 /// Tells the system what's playing and listens to its controls: the Android
@@ -49,7 +49,7 @@ Uri? _artUri(PlayerService player, Track t) {
   final bytes = t.artBytes;
   if (bytes == null || bytes.isEmpty) {
     // Many Mail.ru uploads have no picture; the lists look one up.
-    final url = t.artUrl ?? (t.origin == TrackOrigin.mailru ? DeezerCatalog.shared.knownCover(t) : null);
+    final url = (SongDetails.needsCover(t) ? SongDetails.shared.knownCover(t) : null) ?? t.artUrl;
     return !player.offlineMode && url != null && url.startsWith('http') ? Uri.tryParse(url) : null;
   }
   try {
@@ -69,15 +69,17 @@ Uri? _artUri(PlayerService player, Track t) {
 
 class _MediaArtwork {
   Track? _track;
+  String? _found;
   bool? _wasOffline;
   int? _coverVersion;
   Uri? _uri;
 
   Uri? forTrack(PlayerService player, Track? track) {
     // A looked-up cover can arrive after the song started.
-    final waiting = _uri == null && track?.origin == TrackOrigin.mailru;
-    if (waiting || !identical(_track, track) || _wasOffline != player.offlineMode || _coverVersion != player.coverVersion) {
+    final found = track != null && SongDetails.needsCover(track) ? SongDetails.shared.knownCover(track) : null;
+    if (found != _found || !identical(_track, track) || _wasOffline != player.offlineMode || _coverVersion != player.coverVersion) {
       _track = track;
+      _found = found;
       _wasOffline = player.offlineMode;
       _coverVersion = player.coverVersion;
       _uri = track == null ? null : _artUri(player, track);

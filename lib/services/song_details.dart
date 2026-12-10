@@ -14,12 +14,58 @@ import 'deezer_catalog.dart';
 class SongDetails {
   SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3)})
     : _get = get ?? getText,
+      _injected = get != null,
       _deezer = get == null ? DeezerCatalog.shared : DeezerCatalog(get: get);
 
   final DeezerCatalog _deezer;
 
+  /// For the covers shown in lists and the player.
+  static final shared = SongDetails();
+
+  /// A Mail.ru song with no picture, or only the artist's profile picture.
+  static bool needsCover(Track t) => t.origin == TrackOrigin.mailru && !_ownCover(t);
+
+  final _listCovers = <String, Future<String?>>{};
+  final _knownCovers = <String, String>{};
+
+  static String _coverKey(Track t) => '${t.id}|${t.artist}|${t.title}';
+
+  /// The cover already found for [t], without asking.
+  String? knownCover(Track t) => _knownCovers[_coverKey(t)];
+
+  /// What to show for a song that [needsCover]: Deezer's, else Apple's.
+  /// Null when neither has this artist and title, which leaves whatever the
+  /// source sent.
+  Future<String?> listCover(Track t) {
+    final key = _coverKey(t);
+    final known = _listCovers[key];
+    if (known != null) return known;
+    if (_listCovers.length >= 500) {
+      _knownCovers.remove(_listCovers.keys.first);
+      _listCovers.remove(_listCovers.keys.first);
+    }
+    return _listCovers[key] = () async {
+      try {
+        final url = (await _deezer.albumOf(t))?.cover ?? await _appleCover(t);
+        if (url != null) _knownCovers[key] = url;
+        return url;
+      } catch (_) {
+        // Offline or refused: ask again next time.
+        _listCovers.remove(key);
+        return null;
+      }
+    }();
+  }
+
+  Future<String?> _appleCover(Track t) async {
+    if (!_injected && httpClient.offline) return null;
+    final url = (await _fromCatalog(t))?.artUrl;
+    return url == t.artUrl ? null : url;
+  }
+
   final MusifySource? musify;
   final Future<String> Function(Uri) _get;
+  final bool _injected;
 
   /// Apple's search refuses bursts, so lookups go one at a time, apart.
   final Duration spacing;
