@@ -193,6 +193,8 @@ Future<void> main(List<String> args) async {
   applyAudio();
   downloads.wifiOnly = settings.wifiOnlyDownloads;
   watch(() => settings.wifiOnlyDownloads, (v) => downloads.wifiOnly = v);
+  downloads.albumFolders = settings.albumFolders;
+  watch(() => settings.albumFolders, (v) => downloads.albumFolders = v);
   watch(() => settings.offlineMode, (v) => offlineMode.value = v);
   watch(
     () => (settings.fadeSeconds, settings.normalizeVolume, settings.eqOn, settings.eqGains.join(',')),

@@ -89,6 +89,8 @@ void main() {
 
   test('albums get a folder, singles do not', () {
     expect(DownloadService.albumFolder('m', _song()), p.join('m', 'Record'));
+    expect(DownloadService.albumFolder('m', _song(album: 'Aux')), p.join('m', '_Aux'));
+    expect(DownloadService.albumFolder('m', _song(album: 'Auxiliary')), p.join('m', 'Auxiliary'));
     // A compilation stays together.
     expect(DownloadService.albumFolder('m', _song(artist: 'Someone else')), p.join('m', 'Record'));
     expect(DownloadService.albumFolder('m', _song(album: 'Unknown album')), 'm');

@@ -72,6 +72,9 @@ class DownloadService extends ChangeNotifier {
 
   final Map<String, DownloadJob> jobs = {};
 
+  /// Sort album songs into folders (off unless chosen in Settings).
+  bool albumFolders = false;
+
   /// Android: only download over Wi-Fi (or a cable); wait otherwise.
   bool wifiOnly = false;
   bool _offline = false;
@@ -162,7 +165,7 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        final directory = await albumFolderFor(folder, track, staged.path);
+        final directory = albumFolders ? await albumFolderFor(folder, track, staged.path) : folder;
         await Directory(directory).create(recursive: true);
         var taken = _takenNames[directory];
         if (taken == null) {
@@ -213,6 +216,8 @@ class DownloadService extends ChangeNotifier {
     if (name.length > 100) name = name.substring(0, 100);
     // Windows refuses trailing dots and spaces; a leading dot hides a folder.
     name = name.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
+    // Windows keeps these names for devices.
+    if (RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)', caseSensitive: false).hasMatch(name)) name = '_$name';
     return name.isEmpty ? root : p.join(root, name);
   }
 
