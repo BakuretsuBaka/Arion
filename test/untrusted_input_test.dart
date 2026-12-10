@@ -84,7 +84,6 @@ void main() {
         song('khinsider:x', 'khinsider', 'khinsider:https://attacker.example/'),
         song('saavn:x', 'saavn', 'file:///etc/passwd'),
         song('local:/a.mp3', 'local', null, {'path': '/a.mp3'}),
-        song('yt:x', 'lucida', null),
         song('local:/a.mp3', 'youtube', null), // id from another source
         song('yt:x', 'nonsense', null),
         {'id': 5, 'origin': 'youtube'},

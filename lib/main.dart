@@ -48,7 +48,6 @@ import 'sources/archive.dart';
 import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
 import 'sources/mailru.dart';
-import 'sources/lucida.dart';
 import 'sources/khinsider.dart';
 import 'sources/musify.dart';
 import 'sources/saavn.dart';
@@ -247,7 +246,6 @@ Future<void> main(List<String> args) async {
     ArchiveSource(),
     musify,
     khinsider,
-    LucidaSource(),
     BandcampSource(),
     AudiusSource(),
     MailRuSource(),

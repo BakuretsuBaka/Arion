@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
 import '../../core/request_cancellation.dart';
@@ -47,7 +46,6 @@ enum SearchFilter {
   bandcamp,
   audius,
   mailru,
-  web,
   podcasts,
 }
 
@@ -57,7 +55,6 @@ typedef _CachedSearch = ({
   List<_AlbumHit> albums,
   List<_AlbumHit> artists,
   List<_AlbumHit> playlists,
-  List<(OnlineResult, OnlineSource)> web,
 });
 
 class _AlbumHit {
@@ -92,7 +89,6 @@ class _SearchTabState extends State<SearchTab>
   List<_AlbumHit> _albums = [];
   List<_AlbumHit> _artists = [];
   List<_AlbumHit> _playlists = [];
-  List<(OnlineResult, OnlineSource)> _web = [];
   final Map<String, String> _errors = {};
 
   /// Requests still running per source id, so an empty source reads
@@ -131,7 +127,6 @@ class _SearchTabState extends State<SearchTab>
     SearchFilter.albums ||
     SearchFilter.playlists ||
     SearchFilter.podcasts => null,
-    SearchFilter.web => 'lucida',
     _ => f.name,
   };
 
@@ -222,12 +217,9 @@ class _SearchTabState extends State<SearchTab>
       albums: [],
       artists: [],
       playlists: [],
-      web: [],
     );
     _errors.remove(source.name);
-    final kinds = source.streamable
-        ? ['songs', 'albums', 'artists', 'playlists']
-        : ['web'];
+    const kinds = ['songs', 'albums', 'artists', 'playlists'];
     setState(() => _outstanding[source.id] = kinds.length);
     await Future.wait(
       kinds.map((kind) async {
@@ -257,9 +249,6 @@ class _SearchTabState extends State<SearchTab>
             albums: kind == 'albums' ? hits() : previous.albums,
             artists: kind == 'artists' ? hits() : previous.artists,
             playlists: kind == 'playlists' ? hits() : previous.playlists,
-            web: kind == 'web'
-                ? [for (final item in results) (item, source)]
-                : previous.web,
           );
           _outstanding.update(source.id, (count) => count - 1);
         });
@@ -378,7 +367,6 @@ class _SearchTabState extends State<SearchTab>
         _albums = [];
         _artists = [];
         _playlists = [];
-        _web = [];
         _errors.clear();
       });
       return;
@@ -390,7 +378,6 @@ class _SearchTabState extends State<SearchTab>
       _albums = [];
       _artists = [];
       _playlists = [];
-      _web = [];
       _errors.clear();
     });
 
@@ -417,40 +404,28 @@ class _SearchTabState extends State<SearchTab>
         _albums = cached.albums;
         _artists = cached.artists;
         _playlists = cached.playlists;
-        _web = cached.web;
         _loading = false;
       });
       return;
     }
 
-    final streamable = sources.where((s) => s.streamable).toList();
-    final web = sources.where((s) => !s.streamable).toList();
     _outstanding
       ..removeWhere((id, _) => !_extra.containsKey(id))
-      ..addAll({
-        for (final s in streamable) s.id: 4,
-        for (final s in web) s.id: 1,
-      });
+      ..addAll({for (final s in sources) s.id: 4});
     // One slot per source and kind; null until that source answers.
-    final songSlots = List<List<Track>?>.filled(streamable.length, null);
-    final albumSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
-    final artistSlots = List<List<_AlbumHit>?>.filled(streamable.length, null);
+    final songSlots = List<List<Track>?>.filled(sources.length, null);
+    final albumSlots = List<List<_AlbumHit>?>.filled(sources.length, null);
+    final artistSlots = List<List<_AlbumHit>?>.filled(sources.length, null);
     final playlistSlots = List<List<_AlbumHit>?>.filled(
-      streamable.length,
+      sources.length,
       null,
     );
-    final webSlots = List<List<(OnlineResult, OnlineSource)>?>.filled(
-      web.length,
-      null,
-    );
-
     // Show results as each source answers instead of waiting for the slowest
     // one (SoundCloud through yt-dlp and archive.org take a few seconds;
     // Saavn and YouTube Music answer in well under one).
     Timer? pendingPublish;
     void publish({bool done = false}) {
       if (!mounted || gen != _generation) return;
-      List<T> got<T>(List<List<T>?> slots) => [for (final l in slots) ...?l];
       List<List<T>> each<T>(List<List<T>?> slots) => [
         for (final l in slots) l ?? <T>[],
       ];
@@ -473,13 +448,11 @@ class _SearchTabState extends State<SearchTab>
         (a) => (a.result.title, ''),
       );
       final playlists = interleave(each(playlistSlots));
-      final webHits = got(webSlots);
       setState(() {
         _songs = songs;
         _albums = albums;
         _artists = artists;
         _playlists = playlists;
-        _web = webHits;
         _loading = !done;
       });
       if (done && _errors.isEmpty) {
@@ -489,7 +462,6 @@ class _SearchTabState extends State<SearchTab>
           albums: albums,
           artists: artists,
           playlists: playlists,
-          web: webHits,
         );
         if (_cache.length > 30) _cache.remove(_cache.keys.first);
       }
@@ -526,10 +498,10 @@ class _SearchTabState extends State<SearchTab>
       for (final x in r) _AlbumHit(x, s),
     ];
     await Future.wait([
-      for (var i = 0; i < streamable.length; i++) ...[
+      for (var i = 0; i < sources.length; i++) ...[
         fill(
-          streamable[i],
-          _request(streamable[i], q, 'songs', gen).then(
+          sources[i],
+          _request(sources[i], q, 'songs', gen).then(
             (r) => [
               for (final x in r)
                 if (x.kind == ResultKind.track && x.track != null) x.track!,
@@ -539,51 +511,39 @@ class _SearchTabState extends State<SearchTab>
           i,
         ),
         fill(
-          streamable[i],
+          sources[i],
           _request(
-            streamable[i],
+            sources[i],
             q,
             'albums',
             gen,
-          ).then((r) => hits(streamable[i], r)),
+          ).then((r) => hits(sources[i], r)),
           albumSlots,
           i,
         ),
         fill(
-          streamable[i],
+          sources[i],
           _request(
-            streamable[i],
+            sources[i],
             q,
             'artists',
             gen,
-          ).then((r) => hits(streamable[i], r)),
+          ).then((r) => hits(sources[i], r)),
           artistSlots,
           i,
         ),
         fill(
-          streamable[i],
+          sources[i],
           _request(
-            streamable[i],
+            sources[i],
             q,
             'playlists',
             gen,
-          ).then((r) => hits(streamable[i], r)),
+          ).then((r) => hits(sources[i], r)),
           playlistSlots,
           i,
         ),
       ],
-      for (var i = 0; i < web.length; i++)
-        fill(
-          web[i],
-          _request(
-            web[i],
-            q,
-            'web',
-            gen,
-          ).then((r) => [for (final x in r) (x, web[i])]),
-          webSlots,
-          i,
-        ),
     ]);
     pendingPublish?.cancel();
     publish(done: true);
@@ -698,7 +658,6 @@ class _SearchTabState extends State<SearchTab>
                     (SearchFilter.bandcamp, 'Bandcamp'),
                     (SearchFilter.audius, 'Audius'),
                     (SearchFilter.mailru, 'Mail.ru'),
-                    (SearchFilter.web, 'Lucida'),
                   ], (chip) => _sourceOf(chip.$1)!),
                   (SearchFilter.podcasts, 'Podcasts'),
                 ])
@@ -845,8 +804,7 @@ class _SearchTabState extends State<SearchTab>
         _songs.isEmpty &&
         _albums.isEmpty &&
         _artists.isEmpty &&
-        _playlists.isEmpty &&
-        _web.isEmpty;
+        _playlists.isEmpty;
     final combined = _sourceOf(filter) == null && filter != SearchFilter.podcasts;
     if (combined && _loading && nothing) return _searching();
     if (combined &&
@@ -854,8 +812,7 @@ class _SearchTabState extends State<SearchTab>
         _songs.isEmpty &&
         _albums.isEmpty &&
         _artists.isEmpty &&
-        _playlists.isEmpty &&
-        _web.isEmpty) {
+        _playlists.isEmpty) {
       final none = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -897,7 +854,6 @@ class _SearchTabState extends State<SearchTab>
             : _loading
             ? _searching()
             : Center(child: Text(tr('No playlists found'))),
-      SearchFilter.web => _webList(context),
       SearchFilter.podcasts => PodcastSearchResults(query: _query),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
@@ -1129,13 +1085,6 @@ class _SearchTabState extends State<SearchTab>
           for (final t in inLibrary)
             TrackTile(track: t, onTap: () => _playSong(t, inLibrary)),
         ],
-        if (_web.isNotEmpty)
-          ListTile(
-            leading: const Icon(Icons.public_rounded),
-            title: Text(tr('Search on Lucida (Qobuz, Tidal, Deezer…)')),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => setState(() => _filter = SearchFilter.web),
-          ),
       ],
     );
   }
@@ -1262,47 +1211,4 @@ class _SearchTabState extends State<SearchTab>
       source: _playlists[i].source,
     ),
   );
-
-  Widget _webList(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          child: Text(
-            tr('These open on the source website.'),
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-          ),
-        ),
-        if (_web.isEmpty && (_extra['lucida']?.web.isEmpty ?? true))
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Center(
-              child: (_outstanding['lucida'] ?? 0) > 0
-                  ? _searching('Searching Lucida…')
-                  : Text(tr('No results on this source')),
-            ),
-          ),
-        for (final (r, s) in [..._web, ...?_extra['lucida']?.web])
-          ListTile(
-            leading: r.artUrl == null
-                ? CircleAvatar(radius: 24, child: Icon(s.icon))
-                : Artwork(url: r.artUrl, size: 48, radius: 10),
-            title: Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              [s.name, r.subtitle].where((x) => x.isNotEmpty).join(' • '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.open_in_new_rounded),
-            onTap: r.pageUrl == null
-                ? null
-                : () => launchUrl(
-                    Uri.parse(r.pageUrl!),
-                    mode: LaunchMode.externalApplication,
-                  ),
-          ),
-      ],
-    );
-  }
 }

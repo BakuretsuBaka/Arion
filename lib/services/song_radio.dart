@@ -36,7 +36,7 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
   // The artist isn't on YouTube Music (or it's unreachable): same artist elsewhere.
   if (seed.artist != 'Unknown artist') {
     final lists = await Future.wait([
-      for (final s in sources.where((s) => s.streamable))
+      for (final s in sources)
         s
             .search(seed.artist)
             .timeout(const Duration(seconds: 12))

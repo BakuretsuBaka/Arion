@@ -4,7 +4,6 @@ library;
 
 import 'package:arion/sources/archive.dart';
 import 'package:arion/sources/khinsider.dart';
-import 'package:arion/sources/lucida.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/saavn.dart';
 import 'package:arion/sources/source.dart';
@@ -49,11 +48,6 @@ void main() {
     expect(r, isNotEmpty);
     // ignore: avoid_print
     print('musify: ${r.length} • ${r.first.title} — ${r.first.subtitle} • ${r.first.pageUrl}');
-  });
-
-  test('lucida links', () async {
-    final r = await LucidaSource().search('believer');
-    expect(r.first.pageUrl, startsWith('https://lucida.to/search?'));
   });
 
   test('youtube music search + album', () async {

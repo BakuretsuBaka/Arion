@@ -91,7 +91,7 @@ class _SaveOnAirState extends State<_SaveOnAir> {
       return;
     }
     final settings = context.read<SettingsService>();
-    final sources = context.read<List<OnlineSource>>().where((s) => s.streamable && settings.sourceEnabled(s.id));
+    final sources = context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id));
     setState(() => _busy = true);
     final t = await findOnAirSong(widget.title, sources);
     if (!mounted) return;

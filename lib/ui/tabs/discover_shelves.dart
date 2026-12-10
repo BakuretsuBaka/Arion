@@ -62,7 +62,7 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
     final settings = context.read<SettingsService>();
     final sources = context
         .read<List<OnlineSource>>()
-        .where((s) => s.streamable && settings.sourceEnabled(s.id))
+        .where((s) => settings.sourceEnabled(s.id))
         .toList();
     final perSource = List<List<DiscoverShelf>>.filled(
       sources.length,

@@ -112,7 +112,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       final use = [
         for (final id in const ['youtube', 'saavn', 'musify', 'soundcloud'])
           for (final s in sources)
-            if (s.id == id && s.streamable && settings.sourceEnabled(id)) s,
+            if (s.id == id && settings.sourceEnabled(id)) s,
       ];
       setState(() {
         _stage = tr('Finding songs…');

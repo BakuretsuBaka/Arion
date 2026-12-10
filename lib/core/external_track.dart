@@ -83,7 +83,7 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.mailru => _https(uri, const ['mail.ru']),
   // Plain stream addresses fetched with no cookies or credentials.
   TrackOrigin.saavn || TrackOrigin.radio || TrackOrigin.podcast => _webUrl(uri) != null,
-  TrackOrigin.local || TrackOrigin.lucida => false,
+  TrackOrigin.local => false,
 };
 
 /// An https address on one of [domains] or a subdomain of one.

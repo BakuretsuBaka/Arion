@@ -61,7 +61,6 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **Internet Archive** | Items as albums. Sign in under Settings → Sources to play members-only items |
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
-| **Lucida** (off by default) | A search filter that opens results on lucida.to |
 
 You can turn each source off, or limit it to its own filter chip, in **Settings → Sources**. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
 

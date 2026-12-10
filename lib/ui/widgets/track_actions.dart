@@ -219,8 +219,8 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   // Opt-in sources are only asked while switched on (or for their own songs).
   bool usable(OnlineSource s) => !SettingsService.optionalSources.contains(s.id) || settings.sourceEnabled(s.id) || s.id == t.origin.name;
   final ordered = settings.offlineMode ? <OnlineSource>[] : [
-    ...sources.where((s) => s.streamable && s.id == t.origin.name),
-    ...sources.where((s) => s.streamable && s.id != t.origin.name && usable(s)),
+    ...sources.where((s) => s.id == t.origin.name),
+    ...sources.where((s) => s.id != t.origin.name && usable(s)),
   ];
   for (final s in ordered) {
     try {
@@ -366,7 +366,7 @@ Future<void> startSongRadio(BuildContext context, Track track) async {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
   final sources = context.read<List<OnlineSource>>()
-      .where((s) => s.streamable && (!SettingsService.optionalSources.contains(s.id) || settings.sourceEnabled(s.id)))
+      .where((s) => !SettingsService.optionalSources.contains(s.id) || settings.sourceEnabled(s.id))
       .toList();
   final user = context.read<UserLibrary>();
   toast(context, tr('Starting radio…'));

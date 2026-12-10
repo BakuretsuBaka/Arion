@@ -16,7 +16,7 @@ import 'musify.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
 
-enum ResultKind { track, collection, artist, link }
+enum ResultKind { track, collection, artist }
 
 class OnlineResult {
   OnlineResult({
@@ -64,8 +64,6 @@ abstract class OnlineSource {
   Future<ArtistPageData> artist(OnlineResult artist) async =>
       ArtistPageData(const [], const []);
 
-  /// Whether results play inside Arion (vs. opening the source's website).
-  bool get streamable => true;
 
   /// Discover shelves on Home (trending, new releases, …). Defaults to none.
   Future<List<DiscoverShelf>> discover() async => const [];

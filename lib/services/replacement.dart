@@ -12,7 +12,7 @@ Future<Track?> findReplacement(Track song, Iterable<OnlineSource> sources) async
   final query = '$artist - ${song.title}';
   final found = await findSong(
     query,
-    [for (final s in sources) if (s.streamable && s.id != song.origin.name) s],
+    [for (final s in sources) if (s.id != song.origin.name) s],
     duration: song.duration,
   );
   if (found == null || found.uri == song.uri) return null;
