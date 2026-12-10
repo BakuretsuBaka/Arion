@@ -39,6 +39,7 @@ class _SetupDialogState extends State<SetupDialog> {
   late final List<OnlineSource> _sources = _settings.inSourceOrder(context.read<List<OnlineSource>>(), (s) => s.id);
   late final _on = {for (final s in _sources) if (_settings.sourceEnabled(s.id)) s.id};
   late bool _podcasts = _settings.podcasts;
+  late bool _radio = _settings.barPages(wide: !_phone).contains('radio');
   late bool _history = _settings.recordHistory;
   late ThemeMode _theme = _settings.themeMode;
   late Color _accent = _settings.accent;
@@ -46,30 +47,43 @@ class _SetupDialogState extends State<SetupDialog> {
   int _step = 0;
 
   bool get _phone => widget.phone ?? (Platform.isAndroid || Platform.isIOS);
-  static const _steps = 4;
+  static const _steps = 5;
 
   /// Nothing is saved until the end, so skipping really keeps the defaults.
-  void _finish({required bool save}) {
-    if (save) {
-      for (final s in _sources) {
-        if (_on.contains(s.id) != _settings.sourceEnabled(s.id)) _settings.setSourceEnabled(s.id, _on.contains(s.id));
-      }
-      _settings.podcasts = _podcasts;
-      _settings.recordHistory = _history;
-      _settings.smartPlaylists = _history;
-      if (_theme != _settings.themeMode) _settings.themeMode = _theme;
-      if (_accent != _settings.accent) _settings.accent = _accent;
-      if (_phone) _settings.wifiOnlyDownloads = _wifiOnly;
+  void _save() {
+    for (final s in _sources) {
+      if (_on.contains(s.id) != _settings.sourceEnabled(s.id)) _settings.setSourceEnabled(s.id, _on.contains(s.id));
     }
+    _settings.podcasts = _podcasts;
+    // Phone and wide windows each have their own bar.
+    for (final wide in [false, true]) {
+      if (_radio != _settings.barPages(wide: wide).contains('radio')) _settings.setInBar('radio', _radio, wide: wide);
+    }
+    _settings.recordHistory = _history;
+    _settings.smartPlaylists = _history;
+    if (_theme != _settings.themeMode) _settings.themeMode = _theme;
+    if (_accent != _settings.accent) _settings.accent = _accent;
+    if (_phone) _settings.wifiOnlyDownloads = _wifiOnly;
+    _settings.setupPending = false;
+  }
+
+  void _skip() {
     _settings.setupPending = false;
     Navigator.pop(context);
+  }
+
+  void _next() {
+    if (_step == _steps - 1) _save();
+    setState(() => _step++);
   }
 
   String get _title => switch (_step) {
     0 => tr('Where should Arion look for music?'),
     1 => tr('Do you listen to podcasts?'),
-    2 => tr('Should Arion remember what you play?'),
-    _ => tr('How should it look?'),
+    2 => tr('Do you listen to the radio?'),
+    3 => tr('Should Arion remember what you play?'),
+    4 => tr('How should it look?'),
+    _ => tr('You’re all set'),
   };
 
   /// A grey card; the accent only marks the one picked, like the rest of Arion.
@@ -127,6 +141,22 @@ class _SetupDialogState extends State<SetupDialog> {
       ],
       2 => [
         _choice(
+          selected: _radio,
+          icon: Icons.radio_rounded,
+          title: tr('Yes, keep Radio at hand'),
+          subtitle: tr('Live stations from around the world, one tap away.'),
+          onTap: () => setState(() => _radio = true),
+        ),
+        _choice(
+          selected: !_radio,
+          icon: Icons.more_horiz_rounded,
+          title: tr('Not really'),
+          subtitle: tr('Radio moves out of the way, into the menu at the top right.'),
+          onTap: () => setState(() => _radio = false),
+        ),
+      ],
+      3 => [
+        _choice(
           selected: _history,
           icon: Icons.auto_awesome_rounded,
           title: tr('Yes, remember it'),
@@ -141,7 +171,7 @@ class _SetupDialogState extends State<SetupDialog> {
           onTap: () => setState(() => _history = false),
         ),
       ],
-      _ => [
+      4 => [
         SegmentedButton<ThemeMode>(
           showSelectedIcon: false,
           segments: [
@@ -181,6 +211,24 @@ class _SetupDialogState extends State<SetupDialog> {
           ),
         ],
       ],
+      // Where to go to change any of it.
+      _ => [
+        Text(tr('To change any of this, open the menu at the top right and choose Settings.')),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.adaptive.more_rounded),
+            const SizedBox(width: 10),
+            const Icon(Icons.arrow_forward_rounded, size: 18),
+            const SizedBox(width: 10),
+            const Icon(Icons.settings_rounded),
+            const SizedBox(width: 8),
+            Text(tr('Settings'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+        const SizedBox(height: 8),
+      ],
     };
   }
 
@@ -189,12 +237,12 @@ class _SetupDialogState extends State<SetupDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final last = _step == _steps - 1;
+    final done = _step == _steps;
     final body = Column(
       mainAxisSize: narrow ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
+        if (!done) Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
           child: Text(
             _step == 0 ? tr('Welcome to Arion') : '${_step + 1} / $_steps',
@@ -202,10 +250,10 @@ class _SetupDialogState extends State<SetupDialog> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+          padding: EdgeInsets.fromLTRB(24, done ? 24 : 0, 24, done ? 12 : 4),
           child: Text(_title, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         ),
-        Padding(
+        if (!done) Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
           child: Text(tr('You can change all of this later in Settings.'), style: TextStyle(color: scheme.onSurfaceVariant)),
         ),
@@ -220,19 +268,19 @@ class _SetupDialogState extends State<SetupDialog> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 16, 16),
           child: OverflowBar(
-            alignment: MainAxisAlignment.spaceBetween,
+            alignment: done ? MainAxisAlignment.end : MainAxisAlignment.spaceBetween,
             overflowAlignment: OverflowBarAlignment.end,
             children: [
-              TextButton(onPressed: () => _finish(save: false), child: Text(tr('Skip setup'))),
+              if (!done) TextButton(onPressed: _skip, child: Text(tr('Skip setup'))),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_step > 0) TextButton(onPressed: () => setState(() => _step--), child: Text(tr('Back'))),
+                  if (_step > 0 && !done) TextButton(onPressed: () => setState(() => _step--), child: Text(tr('Back'))),
                   const SizedBox(width: 8),
                   FilledButton(
                     // With no source at all there would be nothing to search.
-                    onPressed: _step == 0 && _on.isEmpty ? null : () => last ? _finish(save: true) : setState(() => _step++),
-                    child: Text(last ? tr('Done') : tr('Next')),
+                    onPressed: _step == 0 && _on.isEmpty ? null : (done ? () => Navigator.pop(context) : _next),
+                    child: Text(done ? tr('Start listening') : tr('Next')),
                   ),
                 ],
               ),

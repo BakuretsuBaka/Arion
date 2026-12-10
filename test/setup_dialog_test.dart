@@ -74,17 +74,25 @@ void main() {
     await tap(find.text('Next'));
     await tap(find.text('No, just music'));
     await tap(find.text('Next'));
+    await tap(find.text('Not really'));
+    await tap(find.text('Next'));
     await tap(find.text('No, don’t keep it'));
     await tap(find.text('Next'));
     await tap(find.text('Light'));
     await tap(find.text('Download on Wi-Fi only'));
     // Nothing is saved before the end.
     expect(settings.podcasts, isTrue);
-    await tap(find.text('Done'));
+    await tap(find.text('Next'));
+    expect(find.text('You’re all set'), findsOneWidget);
+    expect(find.text('Skip setup'), findsNothing);
+    await tap(find.text('Start listening'));
+    expect(find.byType(SetupDialog), findsNothing);
     expect(settings.setupPending, isFalse);
     expect(settings.sourceEnabled('mailru'), isFalse);
     expect(settings.sourceEnabled('saavn'), isTrue);
     expect(settings.podcasts, isFalse);
+    expect(settings.barPages(wide: false), isNot(contains('radio')));
+    expect(settings.barPages(wide: true), isNot(contains('radio')));
     expect(settings.recordHistory, isFalse);
     expect(settings.smartPlaylists, isFalse);
     expect(settings.themeMode, ThemeMode.light);
