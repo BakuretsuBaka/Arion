@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
 import '../services/downloads.dart';
@@ -13,6 +14,7 @@ import '../services/user_library.dart';
 import '../services/sharing.dart';
 import '../sources/source.dart';
 import 'playlist_actions.dart';
+import 'widgets/artist_links.dart';
 import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
@@ -149,6 +151,12 @@ class _CollectionPageState extends State<CollectionPage> {
     }
     return _downloadedCount;
   }
+
+  static final _year = RegExp(r'^(\d{4})?$');
+
+  /// Nothing about who: empty, a year, or just the source's name.
+  bool _bareSubtitle(BuildContext context, String about) =>
+      _year.hasMatch(about.trim()) || context.read<List<OnlineSource>>().any((s) => s.name == about.trim());
 
   String _title(List<Track> tracks) => widget.useLoadedAlbumTitle
       ? tracks.firstOrNull?.album ?? widget.title
@@ -373,6 +381,8 @@ class _CollectionPageState extends State<CollectionPage> {
         .split(' • ')
         .where((part) => loading || !_songCount.hasMatch(part.trim()))
         .join(' • ');
+    // An album that was opened with only a year (or nothing) to show.
+    final by = widget.isAlbum && !loading && _bareSubtitle(context, about) ? albumArtists(list) : null;
 
     return CustomScrollView(
       slivers: [
@@ -422,9 +432,15 @@ class _CollectionPageState extends State<CollectionPage> {
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 4),
+                      if (by != null)
+                        ArtistLinks(
+                          artists: by,
+                          style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w700),
+                          onTap: (name) => openArtistOf(context, list.first, named: name),
+                        ),
                       Text(
                         [
-                          about,
+                          about == by ? '' : about,
                           if (!loading) songCountText(list.length),
                           if (totalDuration > Duration.zero)
                             formatDuration(totalDuration),
