@@ -381,6 +381,7 @@ class _CollectionPageState extends State<CollectionPage> {
         .split(' • ')
         .where((part) => loading || !_songCount.hasMatch(part.trim()))
         .join(' • ');
+    final link = widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null);
     // An album that was opened with only a year (or nothing) to show.
     final by = widget.isAlbum && !loading && _bareSubtitle(context, about) ? albumArtists(list) : null;
 
@@ -623,7 +624,7 @@ class _CollectionPageState extends State<CollectionPage> {
                             );
                           },
                         ),
-                      if (widget.pageUrl != null)
+                      if (link != null)
                         IconButton(
                           tooltip: isPhone ? tr('Share') : tr('Copy link'),
                           icon: Icon(
@@ -631,7 +632,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           ),
                           onPressed: () => shareText(
                             context,
-                            widget.pageUrl!,
+                            link,
                             copied: widget.isAlbum
                                 ? tr('Album link copied')
                                 : tr('Link copied'),

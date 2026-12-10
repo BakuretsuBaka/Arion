@@ -251,6 +251,26 @@ Future<List<Track>> Function()? fullAlbumLoader(
   };
 }
 
+/// The web address of the album [tracks] are all from, for "Copy link" on a
+/// page that was opened from a song or from your library. Null when they
+/// aren't one source's album, or the source has no address for it.
+String? albumLink(List<Track> tracks) {
+  final first = tracks.firstOrNull;
+  if (first == null) return null;
+  final id = first.albumId ?? (first.origin == TrackOrigin.archive ? ArchiveSource.itemOf(first) : null);
+  if (id == null || id.isEmpty || tracks.any((t) => t.origin != first.origin || t.albumId != first.albumId)) return null;
+  String? web(String url) => url.startsWith('https://') ? url : null;
+  return switch (first.origin) {
+    TrackOrigin.youtube => id.startsWith('MPRE') ? YouTubeMusicSource.browseUrl(id) : null,
+    // A number is JioSaavn's internal id, which has no page.
+    TrackOrigin.saavn => RegExp(r'^\d+$').hasMatch(id) ? null : 'https://www.jiosaavn.com/album/album/$id',
+    TrackOrigin.archive => 'https://archive.org/details/$id',
+    TrackOrigin.bandcamp || TrackOrigin.khinsider => web(id),
+    TrackOrigin.musify => web(id.startsWith('/') ? '${MusifySource.base}$id' : id),
+    _ => null,
+  };
+}
+
 extension _Let<T extends Object> on T? {
   R? let<R>(R Function(T) f) => this == null ? null : f(this as T);
 }
