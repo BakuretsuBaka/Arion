@@ -16,6 +16,7 @@ import '../sources/resolver.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'mp4_defragment.dart';
+import 'song_details.dart';
 import 'track_metadata.dart';
 import 'ytdlp.dart' show YtDlpException;
 import '../core/errors.dart';
@@ -593,6 +594,10 @@ class DownloadService extends ChangeNotifier {
     ),
   );
 
+  /// For a Mail.ru song without a cover: the one found for it, else the
+  /// artist's photo.
+  Future<String?> Function(Track track)? standInCover;
+
   /// The picture you gave a song that had none.
   String? Function(String id)? ownCover;
 
@@ -634,8 +639,12 @@ class DownloadService extends ChangeNotifier {
         final archive = cache?.archivePathFor(track);
         if (archive != null) return File(archive).readAsBytes();
       }
-      await cache?.cache(track.artUrl);
-      final cached = cache?.pathFor(track.artUrl);
+      var url = track.artUrl;
+      // What the app shows for a song that came without a cover goes into the
+      // file too.
+      if (SongDetails.needsCover(track)) url = await standInCover?.call(track) ?? url;
+      await cache?.cache(url);
+      final cached = cache?.pathFor(url);
       return track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
   }
 
