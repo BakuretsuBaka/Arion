@@ -42,6 +42,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final visible = _view.apply(
       tracks,
       onDevice: (track) => user.playableFileForDisplay(track) != null,
+      addedAt: (track) => playlist.addedAt(track.id),
     );
     final offline = context.select(
       (PlayerService service) => service.offlineMode,
@@ -186,10 +187,13 @@ class _PlaylistPageState extends State<PlaylistPage> {
             SliverToBoxAdapter(
               child: PlaylistTrackTools(
                 view: _view,
+                sortMenu: !TrackColumns.fits(context),
                 onChanged: (value) => setState(() => _view = value),
               ),
             ),
-          if (table && visible.isNotEmpty) const SliverToBoxAdapter(child: TrackTableHeader()),
+          if (table && visible.isNotEmpty) SliverToBoxAdapter(
+              child: TrackTableHeader(view: _view, onChanged: (value) => setState(() => _view = value)),
+            ),
           if (visible.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,

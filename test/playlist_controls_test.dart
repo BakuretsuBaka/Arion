@@ -142,15 +142,9 @@ void main() {
     await tester.enterText(find.byType(TextField), 'same artist');
     await tester.pumpAndSettle();
     expect(find.text('Orange'), findsNothing);
-    await tester.tap(find.byTooltip('Sort by Recently liked'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CheckedPopupMenuItem<PlaylistTrackOrder> &&
-            widget.value == PlaylistTrackOrder.title,
-      ),
-    );
+    // On a wide window the column headers sort; there is no sort button.
+    expect(find.byTooltip('Sort by Recently liked'), findsNothing);
+    await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Zebra'));
     expect(player.played, ['b', 'a']);
@@ -209,4 +203,23 @@ void main() {
       expect(reopened.orderedPlaylists.first.pinned, isTrue);
     },
   );
+
+  test('column headers sort, reverse, then go back', () {
+    var view = const PlaylistTrackView();
+    String click(PlaylistTrackOrder column) {
+      view = view.clicked(column);
+      return '${view.order.name}${view.descending ? ' down' : ''}';
+    }
+
+    expect(
+      [for (var i = 0; i < 5; i++) click(PlaylistTrackOrder.title)],
+      ['title', 'title down', 'artist', 'artist down', 'original'],
+    );
+    expect(
+      [for (var i = 0; i < 3; i++) click(PlaylistTrackOrder.added)],
+      ['added', 'added down', 'original'],
+    );
+    expect(click(PlaylistTrackOrder.album), 'album');
+    expect(click(PlaylistTrackOrder.original), 'original');
+  });
 }

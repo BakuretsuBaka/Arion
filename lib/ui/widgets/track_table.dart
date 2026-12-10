@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/tr.dart';
+import 'playlist_track_tools.dart';
 
 /// Spotify's table layout for a song list on wide windows: number, title,
 /// album, when it was added, and length.
@@ -35,32 +36,72 @@ String addedAgo(BuildContext context, DateTime added, {DateTime? now}) {
   return MaterialLocalizations.of(context).formatMediumDate(added) + (added.year == today.year ? '' : ' ${added.year}');
 }
 
+/// The column titles; clicking one sorts by it.
 class TrackTableHeader extends StatelessWidget {
-  const TrackTableHeader({super.key});
+  const TrackTableHeader({super.key, required this.view, required this.onChanged});
+  final PlaylistTrackView view;
+  final ValueChanged<PlaylistTrackView> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
-    Widget label(String text, int flex) => Expanded(
-      flex: flex,
-      child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-    );
+
+    Widget column(PlaylistTrackOrder order, Widget child, {PlaylistTrackOrder? also, String? tooltip}) {
+      final active = view.order == order || (also != null && view.order == also);
+      final cell = InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: () => onChanged(view.clicked(order)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: child),
+              if (active && order != PlaylistTrackOrder.original)
+                Icon(view.descending ? Icons.arrow_drop_down_rounded : Icons.arrow_drop_up_rounded, size: 20, color: scheme.primary),
+            ],
+          ),
+        ),
+      );
+      return tooltip == null ? cell : Tooltip(message: tooltip, child: cell);
+    }
+
+    Widget text(String label) => Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    Widget flexed(int flex, Widget child) => Expanded(flex: flex, child: Align(alignment: AlignmentDirectional.centerStart, child: child));
+
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 0, 6),
+        padding: const EdgeInsets.fromLTRB(16, 0, 0, 2),
         child: Row(children: [
-          SizedBox(width: TrackColumns.numberWidth, child: Text('#', style: style)),
+          SizedBox(
+            width: TrackColumns.numberWidth,
+            child: Align(alignment: AlignmentDirectional.centerStart, child: column(PlaylistTrackOrder.original, text('#'))),
+          ),
+          flexed(
+            TrackColumns.titleFlex,
+            column(
+              PlaylistTrackOrder.title,
+              text(view.order == PlaylistTrackOrder.artist ? tr('Artist') : tr('Title')),
+              also: PlaylistTrackOrder.artist,
+            ),
+          ),
           // The cover and the gap after it.
-          label(tr('Title'), TrackColumns.titleFlex),
           const SizedBox(width: 60),
-          label(tr('Album'), TrackColumns.albumFlex),
-          label(tr('Date added'), TrackColumns.addedFlex),
+          flexed(TrackColumns.albumFlex, column(PlaylistTrackOrder.album, text(tr('Album')))),
+          flexed(TrackColumns.addedFlex, column(PlaylistTrackOrder.added, text(tr('Date added')))),
           // Like and menu buttons around the length.
           const SizedBox(width: TrackColumns.buttonWidth + 16),
           SizedBox(
             width: TrackColumns.durationWidth,
-            child: Icon(Icons.schedule_rounded, size: 18, color: scheme.onSurfaceVariant),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: column(
+                PlaylistTrackOrder.duration,
+                Icon(Icons.schedule_rounded, size: 18, color: scheme.onSurfaceVariant),
+                tooltip: tr('Duration'),
+              ),
+            ),
           ),
           const SizedBox(width: TrackColumns.buttonWidth),
         ]),

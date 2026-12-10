@@ -113,6 +113,7 @@ class _CollectionPageState extends State<CollectionPage> {
     _visible = _view.apply(
       list,
       onDevice: (track) => user.playableFileForDisplay(track) != null,
+      addedAt: user.likedAt,
     );
     _playable = !offline && identical(list, _visible)
         ? _sourceTracks
@@ -598,6 +599,7 @@ class _CollectionPageState extends State<CollectionPage> {
             child: PlaylistTrackTools(
               view: _view,
               likedSongs: true,
+              sortMenu: !TrackColumns.fits(context),
               onChanged: (value) => setState(() => _view = value),
             ),
           ),
@@ -611,7 +613,9 @@ class _CollectionPageState extends State<CollectionPage> {
             ),
           ),
         if (widget.isLikedSongs && TrackColumns.fits(context) && visible.isNotEmpty)
-          const SliverToBoxAdapter(child: TrackTableHeader()),
+          SliverToBoxAdapter(
+            child: TrackTableHeader(view: _view, onChanged: (value) => setState(() => _view = value)),
+          ),
         WhenSettled(
           builder: (context, settled) => SliverList.builder(
             itemCount: settled ? visible.length : 0,
