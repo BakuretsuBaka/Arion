@@ -392,7 +392,7 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.manage_search_rounded),
             title: Text(tr('Searched by default')),
             subtitle: Text(picked.length == on.length + (s.podcasts ? 1 : 0) ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
-            onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: on)),
+            onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: sources)),
           );
         })),
         for (final src in sources)
@@ -779,8 +779,12 @@ class _DefaultSearchDialog extends StatelessWidget {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 secondary: Icon(src.icon),
                 title: Text(src.name),
-                value: s.inAllSearch(src.id),
-                onChanged: (v) => s.setInAllSearch(src.id, v ?? true),
+                subtitle: s.sourceEnabled(src.id) ? null : Text(tr('Switched off. Ticking it switches it on.')),
+                value: s.sourceEnabled(src.id) && s.inAllSearch(src.id),
+                onChanged: (v) {
+                  if (v == true) s.setSourceEnabled(src.id, true);
+                  s.setInAllSearch(src.id, v ?? true);
+                },
               ),
             if (s.podcasts)
               CheckboxListTile(
