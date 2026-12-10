@@ -123,8 +123,52 @@ class UserLibrary extends ChangeNotifier {
   /// downloaded when you turn on their download.
   final List<Playlist> savedAlbums = [];
 
-  /// Playlists and saved albums (both can be kept offline).
-  Iterable<Playlist> get _collections => [...playlists, ...savedAlbums];
+  /// Podcast episodes saved to Your Episodes: a list of its own, so it can be
+  /// kept offline like a playlist without showing among your playlists.
+  final Playlist savedEpisodes = Playlist(
+    id: episodesId,
+    name: 'Your Episodes',
+    created: DateTime.fromMillisecondsSinceEpoch(0),
+  );
+  static const episodesId = 'your-episodes';
+
+  /// Newest episodes downloaded by themselves (see NewEpisodes). Always kept
+  /// offline, and removed once heard.
+  final Playlist newEpisodes = Playlist(
+    id: 'new-episodes',
+    name: 'New episodes',
+    created: DateTime.fromMillisecondsSinceEpoch(0),
+  );
+
+  /// Playlists, saved albums and episodes (all can be kept offline).
+  Iterable<Playlist> get _collections => [...playlists, ...savedAlbums, savedEpisodes, newEpisodes];
+
+  void keepNewEpisode(Track t) {
+    if (_offline.add(newEpisodes.id)) _offlineTrackIdsCache = null;
+    addToPlaylist(newEpisodes, t);
+  }
+
+  void dropNewEpisode(String id) {
+    newEpisodes.added.remove(id);
+    removeFromPlaylist(newEpisodes, id);
+  }
+
+  /// What Your Episodes shows: downloaded new ones first, then the saved ones,
+  /// latest first.
+  List<Track> get yourEpisodes => [
+    for (final id in {...newEpisodes.trackIds.reversed, ...savedEpisodes.trackIds.reversed}) ?stored(id),
+  ];
+
+  bool isEpisodeSaved(Track t) => savedEpisodes.trackIds.contains(t.id);
+
+  void toggleSavedEpisode(Track t) {
+    if (isEpisodeSaved(t)) {
+      savedEpisodes.added.remove(t.id);
+      removeFromPlaylist(savedEpisodes, t.id);
+    } else {
+      addToPlaylist(savedEpisodes, t);
+    }
+  }
   final Map<String, String> _downloads = {};
   final _editedTags = <String>{};
 
@@ -314,6 +358,15 @@ class UserLibrary extends ChangeNotifier {
           j['folders'],
           (f) => lib.folders.add(PlaylistFolder.fromJson((f as Map).cast())),
         );
+        for (final (key, list) in [('episodes', lib.savedEpisodes), ('newEpisodes', lib.newEpisodes)]) {
+          part(() {
+            if (j![key] case final Map<dynamic, dynamic> m) {
+              final saved = Playlist.fromJson(m.cast());
+              list.trackIds.addAll(saved.trackIds);
+              list.added.addAll(saved.added);
+            }
+          });
+        }
         each(
           j['albums'],
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
@@ -439,6 +492,8 @@ class UserLibrary extends ChangeNotifier {
           },
           'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+          if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
+          if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
           if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
           'downloads': Map.of(_downloads),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
@@ -540,6 +595,7 @@ class UserLibrary extends ChangeNotifier {
       ],
       'stations': [for (final t in stations) t.toJson()],
       if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
+      if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
     };
   }
 
@@ -587,6 +643,14 @@ class UserLibrary extends ChangeNotifier {
     ];
 
     importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
+    if (j['episodes'] case final Map<dynamic, dynamic> m) {
+      final incoming = Playlist.fromJson(m.cast());
+      for (final id in incoming.trackIds) {
+        if (_tracks[id]?.isPodcast != true || savedEpisodes.trackIds.contains(id)) continue;
+        savedEpisodes.trackIds.add(id);
+        if (incoming.added[id] case final ms?) savedEpisodes.added[id] = ms;
+      }
+    }
     for (final f in importedFolders) {
       if (!folders.any((x) => x.id == f.id)) folders.add(f);
     }
@@ -830,7 +894,8 @@ class UserLibrary extends ChangeNotifier {
       ..._liked.keys,
       for (final pl in _collections) ...pl.trackIds,
     })
-      if (_tracks[id] case final t? when !t.isLocal) t,
+      // Episodes aren't songs: they stay out of the song library.
+      if (_tracks[id] case final t? when !t.isLocal && !t.isPodcast) t,
   ];
 
   List<String> get likedIds =>

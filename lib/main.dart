@@ -34,6 +34,7 @@ import 'services/file_sync.dart';
 import 'services/jam.dart';
 import 'services/media_session.dart';
 import 'ui/mini_window.dart';
+import 'services/new_episodes.dart';
 import 'services/player.dart';
 import 'services/replacement.dart';
 import 'services/settings.dart';
@@ -142,7 +143,7 @@ Future<void> main(List<String> args) async {
     ..onDownloaded = (track, path) {
       user.applyDetails(track);
       user.markDownloaded(track, path);
-      if (Platform.isMacOS && settings.addToMusicApp) unawaited(musicApp.add([(track.id, path)]));
+      if (Platform.isMacOS && settings.addToMusicApp && !track.isPodcast) unawaited(musicApp.add([(track.id, path)]));
     }
     ..onRecorded = user.flush
     ..shouldRestore = user.wantsDownload
@@ -261,6 +262,14 @@ Future<void> main(List<String> args) async {
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
+  final podcastSource = PodcastSource();
+  NewEpisodes(
+    podcasts: podcasts,
+    user: user,
+    settings: settings,
+    fetch: podcastSource.feed,
+    playingId: () => player.current?.id,
+  ).start(player);
   final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
   await windowReady;
@@ -282,7 +291,7 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: jam),
         ChangeNotifierProvider.value(value: fileSync),
         ChangeNotifierProvider.value(value: podcasts),
-        Provider(create: (_) => PodcastSource()),
+        Provider.value(value: podcastSource),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: ytdlp),
         ChangeNotifierProvider.value(value: artistImages),

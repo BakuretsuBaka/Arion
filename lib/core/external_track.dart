@@ -61,6 +61,7 @@ const _idPrefix = {
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
   TrackOrigin.radio: 'radio:',
+  TrackOrigin.podcast: 'pod:',
 };
 
 bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
@@ -81,9 +82,8 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.audius => _https(uri, const ['api.audius.co']),
   TrackOrigin.mailru => _https(uri, const ['mail.ru']),
   // Plain stream addresses fetched with no cookies or credentials.
-  TrackOrigin.saavn || TrackOrigin.radio => _webUrl(uri) != null,
-  // Podcast episodes aren't shared inside playlists.
-  TrackOrigin.local || TrackOrigin.lucida || TrackOrigin.podcast => false,
+  TrackOrigin.saavn || TrackOrigin.radio || TrackOrigin.podcast => _webUrl(uri) != null,
+  TrackOrigin.local || TrackOrigin.lucida => false,
 };
 
 /// An https address on one of [domains] or a subdomain of one.

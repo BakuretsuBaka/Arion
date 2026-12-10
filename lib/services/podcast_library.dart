@@ -22,6 +22,8 @@ class PodcastLibrary extends ChangeNotifier {
   // The episodes behind _positions, for "Continue listening".
   final _started = <String, Map<String, dynamic>>{};
   final _lastSaved = <String, int>{};
+  // Followed shows whose newest episode is downloaded by itself.
+  final _auto = <String>{};
 
   /// Positions kept at most; older ones are forgotten.
   static const maxPositions = 1000;
@@ -57,6 +59,9 @@ class PodcastLibrary extends ChangeNotifier {
             }
           }
         }
+        for (final url in json['auto'] as List? ?? const []) {
+          if (url is String) library._auto.add(url);
+        }
         for (final id in json['played'] as List? ?? const []) {
           if (id is String) library._played.add(id);
         }
@@ -80,8 +85,17 @@ class PodcastLibrary extends ChangeNotifier {
   void unfollow(String feedUrl) {
     if (_shows.any((s) => s.feedUrl == feedUrl)) {
       _shows.removeWhere((s) => s.feedUrl == feedUrl);
+      _auto.remove(feedUrl);
       _changed();
     }
+  }
+
+  bool autoDownloads(String feedUrl) => _auto.contains(feedUrl);
+
+  Set<String> get autoDownloadFeeds => Set.of(_auto);
+
+  void setAutoDownload(String feedUrl, bool on) {
+    if (on ? isFollowing(feedUrl) && _auto.add(feedUrl) : _auto.remove(feedUrl)) _changed();
   }
 
   Duration? positionOf(Track t) {
@@ -173,6 +187,7 @@ class PodcastLibrary extends ChangeNotifier {
       'positions': _positions,
       'started': {for (final id in _positions.keys) if (_started[id] != null) id: _started[id]},
       'played': _played.toList(),
+      if (_auto.isNotEmpty) 'auto': _auto.toList(),
     });
   }
 

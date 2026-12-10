@@ -1,9 +1,13 @@
+import 'saved_episodes.dart';
 import 'widgets/reload.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/user_library.dart';
+import '../services/downloads.dart';
+import '../core/track.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
 import '../services/player.dart';
@@ -13,7 +17,7 @@ import '../sources/podcasts.dart';
 import 'widgets/artwork.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart' show CardRow;
-import 'widgets/track_actions.dart' show showTrackActions, toast;
+import 'widgets/track_actions.dart' show showTrackActions, toast, toggleEpisode;
 import 'widgets/when_settled.dart';
 import 'widgets/mini_player.dart';
 
@@ -110,10 +114,23 @@ class _PodcastPageState extends State<PodcastPage> {
                     child: Builder(builder: (context) {
                       final podcasts = context.watch<PodcastLibrary>();
                       final following = podcasts.isFollowing(show.feedUrl);
-                      return OutlinedButton(
-                        onPressed: () => following ? podcasts.unfollow(show.feedUrl) : podcasts.follow(show),
-                        child: Text(following ? tr('Following') : tr('Follow')),
-                      );
+                      return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        OutlinedButton(
+                          onPressed: () => following ? podcasts.unfollow(show.feedUrl) : podcasts.follow(show),
+                          child: Text(following ? tr('Following') : tr('Follow')),
+                        ),
+                        if (following)
+                          Tooltip(
+                            message: tr('Downloads the newest episode and removes it once you’ve heard it'),
+                            child: FilterChip(
+                              avatar: const Icon(Icons.download_rounded, size: 18),
+                              label: Text(tr('Download new episodes')),
+                              showCheckmark: false,
+                              selected: podcasts.autoDownloads(show.feedUrl),
+                              onSelected: (on) => podcasts.setAutoDownload(show.feedUrl, on),
+                            ),
+                          ),
+                      ]);
                     }),
                   ),
                 ),
@@ -179,24 +196,47 @@ class _PodcastPageState extends State<PodcastPage> {
 }
 
 class EpisodeTile extends StatelessWidget {
-  const EpisodeTile({super.key, required this.episode, required this.onPlay});
-  final PodcastEpisode episode;
-  final VoidCallback onPlay;
+  EpisodeTile({super.key, required PodcastEpisode episode, required this.onPlay})
+      : track = episode.toTrack(),
+        published = episode.published,
+        description = episode.description,
+        withShow = false;
+
+  /// A saved episode, outside its show's page: with the show's name and cover.
+  EpisodeTile.saved({super.key, required this.track, required this.onPlay})
+      : published = track.addedAt,
+        description = '',
+        withShow = true;
+
+  final Track track;
+  final DateTime? published;
+  final String description;
+  final bool withShow;
+
+  /// Null when it can't be played now.
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final track = episode.toTrack();
     final podcasts = context.watch<PodcastLibrary>();
     final (current, playing) = context.select<PlayerService, (bool, bool)>((p) => (p.current?.id == track.id, p.playing));
+    final (saved, onDevice) = context.select<UserLibrary?, (bool, bool)>(
+      (u) => (u?.isEpisodeSaved(track) ?? false, u?.playableFileForDisplay(track) != null),
+    );
+    final downloading = context.select<DownloadService?, bool>((d) {
+      final job = d?.jobFor(track);
+      return job != null && !job.done && job.error == null;
+    });
     final played = podcasts.isPlayed(track);
     final progress = podcasts.progress(track);
     final left = podcasts.remaining(track);
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
-    final date = episode.published == null ? null : MaterialLocalizations.of(context).formatShortDate(episode.published!);
+    final date = published == null ? null : MaterialLocalizations.of(context).formatShortDate(published!);
     final meta = [
+      if (withShow) track.album,
       ?date,
-      if (left != null && !played) tr('{0} left', [_length(left)]) else if (episode.duration != null) _length(episode.duration!),
+      if (left != null && !played) tr('{0} left', [_length(left)]) else if (track.duration != null) _length(track.duration!),
     ].join(' • ');
     return InkWell(
       onTap: onPlay,
@@ -205,24 +245,41 @@ class EpisodeTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              episode.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-                color: current ? scheme.primary : (played ? scheme.onSurfaceVariant : null),
+            Row(children: [
+              if (withShow) ...[
+                Artwork(url: track.artUrl, size: 48, radius: 6, icon: Icons.podcasts_rounded),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Text(
+                  track.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: current ? scheme.primary : (played ? scheme.onSurfaceVariant : null),
+                  ),
+                ),
               ),
-            ),
-            if (episode.description.isNotEmpty) ...[
+            ]),
+            if (description.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(episode.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
+              Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
             ],
             const SizedBox(height: 8),
             Row(children: [
               if (played) Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.check_circle_rounded, size: 16, color: scheme.primary)),
+              if (onDevice)
+                Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.download_done_rounded, size: 16, color: scheme.primary))
+              else if (downloading)
+                const Padding(padding: EdgeInsets.only(right: 8), child: SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 2))),
               Expanded(child: Text(played ? [tr('Played'), ?date].join(' • ') : meta, style: muted)),
+              IconButton(
+                tooltip: saved ? tr('Remove from Your Episodes') : tr('Save to Your Episodes'),
+                icon: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined, color: saved ? scheme.primary : null),
+                onPressed: () => toggleEpisode(context, track),
+              ),
               IconButton(
                 tooltip: tr('Add to queue'),
                 icon: const Icon(Icons.add_to_queue_rounded),
@@ -232,7 +289,7 @@ class EpisodeTile extends StatelessWidget {
                 },
               ),
               IconButton(
-                tooltip: tr('More options for {0}', [episode.title]),
+                tooltip: tr('More options for {0}', [track.title]),
                 icon: const Icon(Icons.more_horiz_rounded),
                 onPressed: () => showTrackActions(context, track),
               ),
@@ -400,19 +457,25 @@ class PodcastsLibraryView extends StatelessWidget {
     final shows = context.watch<PodcastLibrary>().shows;
     final scheme = Theme.of(context).colorScheme;
     if (shows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(children: [
-          Text(tr('Follow podcasts from Search to see them here.'), style: TextStyle(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 12),
-          FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: Text(tr('Find podcasts'))),
-        ]),
-      );
+      return ListView(children: [
+        const SavedEpisodesTile(),
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(children: [
+            Text(tr('Follow podcasts from Search to see them here.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(onPressed: onGoSearch, icon: const Icon(Icons.search_rounded), label: Text(tr('Find podcasts'))),
+          ]),
+        ),
+      ]);
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: shows.length,
-      itemBuilder: (context, i) => ListTile(
+      itemCount: shows.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) return const SavedEpisodesTile();
+        final i = index - 1;
+        return ListTile(
         leading: Artwork(url: shows[i].artUrl, size: 56, radius: 6, icon: Icons.podcasts_rounded),
         title: Text(shows[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
@@ -421,7 +484,8 @@ class PodcastsLibraryView extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         onTap: () => openPodcastShow(context, shows[i]),
-      ),
+        );
+      },
     );
   }
 }

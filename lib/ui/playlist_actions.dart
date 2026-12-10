@@ -262,7 +262,7 @@ Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) asyn
     if (ok != true) return;
   }
   user.setOffline(pl, on);
-  if (on && context.mounted) toast(context, tr('Downloading “{0}”', [pl.name]));
+  if (on && context.mounted) toast(context, tr('Downloading “{0}”', [pl.id == UserLibrary.episodesId ? tr('Your Episodes') : pl.name]));
 }
 
 /// Spotify's "Edit details": photo, name and description.

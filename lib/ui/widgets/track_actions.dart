@@ -37,6 +37,13 @@ String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
   return offline ? tr('Removed from Liked Songs — download deleted') : tr('Removed from Liked Songs');
 }
 
+/// Saves an episode to Your Episodes, or takes it out.
+void toggleEpisode(BuildContext context, Track track) {
+  final user = context.read<UserLibrary>();
+  user.toggleSavedEpisode(track);
+  toast(context, user.isEpisodeSaved(track) ? tr('Saved to Your Episodes') : tr('Removed from Your Episodes'));
+}
+
 class LikeButton extends StatelessWidget {
   const LikeButton({super.key, required this.track, this.size});
   final Track track;
@@ -293,6 +300,12 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           user.toggleLike(track);
           toast(context, likeMessage(context, track, nowLiked: !liked));
         }),
+      if (track.isPodcast)
+        _TrackAction(
+          user.isEpisodeSaved(track) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+          user.isEpisodeSaved(track) ? tr('Remove from Your Episodes') : tr('Save to Your Episodes'),
+          () => toggleEpisode(context, track),
+        ),
       if (player.canPlay(track))
         _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
           player.addToQueue(user.resolve(track), next: true);

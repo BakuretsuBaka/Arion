@@ -1,3 +1,4 @@
+import '../saved_episodes.dart';
 import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -247,6 +248,7 @@ class _Playlists extends StatelessWidget {
           ),
         ),
         SliverToBoxAdapter(child: SmartPlaylistTiles(query: q)),
+        if (q.isEmpty) const SliverToBoxAdapter(child: SavedEpisodesTile(whenEmpty: false)),
         // Folders first. A search lists every matching playlist, foldered or not.
         if (q.isEmpty)
           SliverList.builder(

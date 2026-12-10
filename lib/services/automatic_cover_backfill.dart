@@ -20,6 +20,7 @@ Iterable<CoverFile> coverBackfillFiles(
 }) sync* {
   final downloads = user.downloadedPaths;
   for (final track in user.downloadedTracksForDisplay) {
+    if (track.isPodcast) continue;
     final path = user.downloadedPathForDisplay(track);
     if (path == null || !TrackMetadata.supports(path)) continue;
     if (skipKnownCovers) {

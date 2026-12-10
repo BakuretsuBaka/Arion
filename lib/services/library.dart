@@ -176,7 +176,7 @@ class LibraryService extends ChangeNotifier {
         if (!_offlineMode || user.playableFileForDisplay(t) != null)
           resolveForDisplay(t).withAddedAt(user.likedAt(t)),
       for (final t in user.downloadedTracksForDisplay)
-        if (!savedIds.contains(t.id)) resolveForDisplay(t),
+        if (!savedIds.contains(t.id) && !t.isPodcast) resolveForDisplay(t),
     ];
   }();
 
