@@ -1,0 +1,106 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/track.dart';
+import '../sources/musify.dart';
+import '../sources/source.dart';
+
+/// Musify's search rows and Mail.ru's uploads rarely name the album, and
+/// Mail.ru's pictures are of the artist. Before such a song is saved, this
+/// looks up the real album and cover. What it can't find stays as it was.
+class SongDetails {
+  SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3)})
+    : _get = get ?? getText;
+
+  final MusifySource? musify;
+  final Future<String> Function(Uri) _get;
+
+  /// Apple's search refuses bursts, so lookups go one at a time, apart.
+  final Duration spacing;
+  Future<void> _queue = Future.value();
+  DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
+
+  static bool _unnamed(Track t) => t.album.isEmpty || t.album == 'Unknown album' || t.album == t.title;
+
+  Future<Track> complete(Track t) async {
+    if (t.origin != TrackOrigin.musify && t.origin != TrackOrigin.mailru) return t;
+    try {
+      // Musify itself knows: the song's page links to its release.
+      if (t.origin == TrackOrigin.musify) {
+        if (!_unnamed(t)) return t;
+        final release = await musify?.albumOf(t).timeout(const Duration(seconds: 15));
+        final found = release?.where((x) => x.id == t.id).firstOrNull;
+        if (found != null) {
+          return t.copyWith(album: found.album, artUrl: found.artUrl, year: found.year, trackNumber: found.trackNumber);
+        }
+      }
+    } catch (e) {
+      debugPrint('No release for this song: ${e.runtimeType}');
+    }
+    try {
+      return await _fromCatalog(t) ?? t;
+    } catch (e) {
+      debugPrint('Could not look up the album: ${e.runtimeType}');
+      return t;
+    }
+  }
+
+  /// Guests are credited in too many ways to compare.
+  static final _guests = RegExp(r'\s*[\(\[]\s*(feat|ft)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$', caseSensitive: false);
+
+  static String _name(Object? s) => '${s ?? ''}'.replaceAll(_guests, '').trim();
+
+  /// Lowercase letters and digits only; other brackets stay, so a remix is
+  /// not taken for the original.
+  static String _plain(Object? s) => _name(s).toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+  static String _artist(Object? s) => _plain(Track.primaryArtist(_name(s)));
+
+  Future<Track?> _fromCatalog(Track t) async {
+    if (t.artist == 'Unknown artist') return null;
+    final turn = _queue;
+    final request = turn.then((_) async {
+      final wait = spacing - DateTime.now().difference(_last);
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+      _last = DateTime.now();
+      final term = '${Track.primaryArtist(_name(t.artist))} ${_name(t.title)}';
+      return _get(Uri.https('itunes.apple.com', '/search', {'term': term, 'entity': 'song', 'limit': '25'}));
+    });
+    _queue = request.then((_) {}, onError: (Object _) {});
+    final body = jsonDecode(await request) as Map<String, dynamic>;
+    return match(t, (body['results'] as List? ?? const []).whereType<Map>().toList());
+  }
+
+  /// The same song by title, artist and length; the artist's own release
+  /// before a compilation, then the oldest. When only the length differs
+  /// (another edit), just the cover is taken.
+  static Track? match(Track t, List<Map> results) {
+    final named = [
+      for (final r in results)
+        if (_plain(r['trackName']) == _plain(t.title) && _artist(r['artistName']) == _artist(t.artist) && r['collectionName'] is String) r,
+    ];
+    int compilation(Map r) => r['collectionArtistName'] == null ? 0 : 1;
+    named.sort((a, b) {
+      final own = compilation(a) - compilation(b);
+      return own != 0 ? own : '${a['releaseDate']}'.compareTo('${b['releaseDate']}');
+    });
+    String? art(Map r) => (r['artworkUrl100'] as String?)?.replaceFirst('100x100bb', '600x600bb');
+    final same = named.where((r) =>
+        t.duration == null || r['trackTimeMillis'] is! int || ((r['trackTimeMillis'] as int) - t.duration!.inMilliseconds).abs() <= 5000);
+    if (same.isEmpty) {
+      // Mail.ru's own picture is of the artist; Musify's is a real cover.
+      final stand = t.origin == TrackOrigin.mailru || t.artUrl == null;
+      return named.isEmpty || !stand ? null : t.copyWith(artUrl: art(named.first));
+    }
+    // A real album name the song already has picks the matching release.
+    final best = same.firstWhere((r) => !_unnamed(t) && _plain(r['collectionName']) == _plain(t.album), orElse: () => same.first);
+    final name = (best['collectionName'] as String).replaceFirst(RegExp(r' - (Single|EP)$'), '');
+    return t.copyWith(
+      album: _unnamed(t) ? name : t.album,
+      artUrl: art(best),
+      year: DateTime.tryParse('${best['releaseDate']}')?.year,
+      trackNumber: _unnamed(t) || _plain(name) == _plain(t.album) ? best['trackNumber'] as int? : null,
+    );
+  }
+}

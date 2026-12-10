@@ -129,6 +129,9 @@ class DownloadService extends ChangeNotifier {
   /// Called with the track and the saved file path.
   void Function(Track track, String path)? onDownloaded;
 
+  /// Fills in a song's album and cover before it is saved. Never throws.
+  Future<Track> Function(Track track)? completeDetails;
+
   DownloadJob? jobFor(Track t) => jobs[t.id];
 
   void forget(Track t) {
@@ -270,7 +273,7 @@ class DownloadService extends ChangeNotifier {
             await File(path).exists()) {
           await indexArtwork?.call(path);
           final job = jobs[track.id] = DownloadJob(track);
-          await _finish(job, path, entry);
+          await _finish(job, job.track, path, entry);
           continue;
         }
         final job = jobs[track.id] = DownloadJob(track);
@@ -451,6 +454,8 @@ class DownloadService extends ChangeNotifier {
       await _waitForWifi(job, cancellation);
       final isYtDlp = StreamResolver.usesYtDlp(track);
       final slots = isYtDlp ? _ytdlpSlots : _httpSlots;
+      // Looked up while the audio downloads.
+      final details = completeDetails?.call(track) ?? Future.value(track);
       final staged = await slots.run(() async {
         for (var attempt = 0; ; attempt++) {
           if (cancellation.isCancelled) {
@@ -481,14 +486,15 @@ class DownloadService extends ChangeNotifier {
         throw const SocketException('Download paused');
       }
       // Tagged while still in the staging folder, so a complete file appears.
-      await tagFile(track, staged.path);
-      final file = await _place(staged, folder, track, record);
+      final full = await details;
+      await tagFile(full, staged.path);
+      final file = await _place(staged, folder, full, record);
       try {
         await indexArtwork?.call(file.path);
       } catch (_) {
         // A cover is optional once the audio file is complete.
       }
-      await _finish(job, file.path, record);
+      await _finish(job, full, file.path, record);
       try {
         await staging.delete(recursive: true);
       } on FileSystemException {
@@ -532,12 +538,12 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  Future<void> _finish(DownloadJob job, String path, File? record) async {
+  Future<void> _finish(DownloadJob job, Track track, String path, File? record) async {
     job
       ..progress = 1
       ..path = path;
     _pending.remove(job.track.id);
-    onDownloaded?.call(job.track, path);
+    onDownloaded?.call(track, path);
     // The app can flush the library's write before dropping its recovery record.
     await onRecorded?.call();
     if (record != null && await record.exists()) await record.delete();

@@ -32,6 +32,7 @@ import 'services/media_session.dart';
 import 'ui/mini_window.dart';
 import 'services/player.dart';
 import 'services/settings.dart';
+import 'services/song_details.dart';
 import 'services/updater.dart';
 import 'services/url_scheme.dart';
 import 'services/user_library.dart';
@@ -131,7 +132,11 @@ Future<void> main(List<String> args) async {
       ..host = v.$2,
   );
   downloads
-    ..onDownloaded = user.markDownloaded
+    ..completeDetails = SongDetails(musify: musify).complete
+    ..onDownloaded = (track, path) {
+      user.applyDetails(track);
+      user.markDownloaded(track, path);
+    }
     ..onRecorded = user.flush
     ..shouldRestore = user.wantsDownload
     ..indexArtwork = library.indexDownloadArtwork

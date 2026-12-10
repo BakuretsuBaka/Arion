@@ -926,6 +926,15 @@ class UserLibrary extends ChangeNotifier {
 
   /// Records a finished download. If the song was unliked while it was
   /// downloading, the file is removed again.
+  /// A download found the song's real album and cover.
+  void applyDetails(Track full) {
+    final stored = _tracks[full.id];
+    if (stored == null) return;
+    if (stored.album == full.album && stored.artUrl == full.artUrl) return;
+    _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
+    _changed();
+  }
+
   void markDownloaded(Track t, String path) {
     if (!_wanted(t.id)) {
       _deleteQuietly(path);
