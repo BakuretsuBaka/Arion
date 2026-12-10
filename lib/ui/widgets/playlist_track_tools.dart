@@ -91,6 +91,7 @@ class PlaylistTrackTools extends StatefulWidget {
     required this.onChanged,
     this.likedSongs = false,
     this.compact = false,
+    this.inline = false,
     this.isAlbum = false,
     this.dates = true,
   });
@@ -99,6 +100,9 @@ class PlaylistTrackTools extends StatefulWidget {
   /// own to offer twice, and some lists have no dates.
   final bool isAlbum;
   final bool dates;
+
+  /// Part of the action row, so without room of its own around it.
+  final bool inline;
 
   /// On wide windows: right-aligned, the search folded into a magnifier.
   final bool compact;
@@ -191,11 +195,13 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
     final compact = widget.compact;
     final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : widget.isAlbum ? 'Find in album' : 'Find in playlist');
     return Align(
+      widthFactor: widget.inline ? 1 : null,
+      heightFactor: widget.inline ? 1 : null,
       alignment: compact ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 12, 8),
+          padding: widget.inline ? EdgeInsets.zero : const EdgeInsetsDirectional.fromSTEB(16, 4, 12, 8),
           child: Row(
             mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
             children: [
@@ -220,9 +226,9 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
                       : 'Songs on this device only',
                 ),
                 isSelected: view.downloadedOnly,
-                icon: const Icon(Icons.download_for_offline_outlined),
+                icon: const Icon(Icons.devices_rounded),
                 selectedIcon: Icon(
-                  Icons.download_done_rounded,
+                  Icons.devices_rounded,
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 onPressed: () => widget.onChanged(

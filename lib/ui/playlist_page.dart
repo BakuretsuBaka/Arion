@@ -77,6 +77,23 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ),
     );
 
+    final playRow = PlayRow(
+                    playFirst: table,
+                    onPlay: playable.isEmpty
+                        ? null
+                        : () => player.playQueue(
+                            playable,
+                            from: playlist.name,
+                            context: playContext,
+                          ),
+                  );
+    final tools = PlaylistTrackTools(
+      view: _view,
+      compact: table,
+      inline: table,
+      onChanged: (value) => setState(() => _view = value),
+    );
+
     return Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
@@ -136,9 +153,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
+              padding: EdgeInsets.fromLTRB(table ? 20 : 12, 0, table ? 12 : 20, 8),
               child: Row(
                 children: [
+                  if (table) ...[playRow, const SizedBox(width: 12)],
                   Expanded(
                     child: Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -171,27 +189,16 @@ class _PlaylistPageState extends State<PlaylistPage> {
                       ],
                     ),
                   ),
-                  PlayRow(
-                    onPlay: playable.isEmpty
-                        ? null
-                        : () => player.playQueue(
-                            playable,
-                            from: playlist.name,
-                            context: playContext,
-                          ),
-                  ),
+                  if (!table)
+                    playRow
+                  else if (tracks.isNotEmpty || _view.filtered)
+                    tools,
                 ],
               ),
             ),
           ),
-          if (tracks.isNotEmpty || _view.filtered)
-            SliverToBoxAdapter(
-              child: PlaylistTrackTools(
-                view: _view,
-                compact: TrackColumns.fits(context),
-                onChanged: (value) => setState(() => _view = value),
-              ),
-            ),
+          if (!table && (tracks.isNotEmpty || _view.filtered))
+            SliverToBoxAdapter(child: tools),
           if (table && visible.isNotEmpty) SliverToBoxAdapter(
               child: TrackTableHeader(view: _view, onChanged: (value) => setState(() => _view = value)),
             ),

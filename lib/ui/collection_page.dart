@@ -384,6 +384,35 @@ class _CollectionPageState extends State<CollectionPage> {
     // An album that was opened with only a year (or nothing) to show.
     final by = widget.isAlbum && !loading && _bareSubtitle(context, about) ? albumArtists(list) : null;
 
+    final tools = PlaylistTrackTools(
+      view: _view,
+      likedSongs: widget.isLikedSongs,
+      isAlbum: widget.isAlbum,
+      dates: dateColumn,
+      compact: table,
+      inline: table,
+      onChanged: (value) => setState(() => _view = value),
+    );
+    final playRow = PlayRow(
+                  playFirst: table,
+                  shuffleOn: widget.isAlbum ? albumShuffle : null,
+                  onToggleShuffle: widget.isAlbum
+                      ? () {
+                          setState(() => _albumShuffle = !albumShuffle);
+                          if (playingThis) player.toggleQueueShuffle();
+                        }
+                      : null,
+                  onPlay: playable.isEmpty
+                      ? null
+                      : () => player.playQueue(
+                          playable,
+                          // An album's play button plays it in order.
+                          shuffled: widget.isAlbum ? albumShuffle : null,
+                          from: title,
+                          context: _playContext(playable),
+                        ),
+                );
+
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -464,9 +493,11 @@ class _CollectionPageState extends State<CollectionPage> {
         // Spotify's action row: actions on the left, shuffle + big round play on the right.
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 20, 8),
+            // One row on a wide window: play at the left, search and sort at the right.
+            padding: EdgeInsets.fromLTRB(table ? 20 : 12, 0, table ? 12 : 20, 8),
             child: Row(
               children: [
+                if (table) ...[playRow, const SizedBox(width: 12)],
                 Expanded(
                   child: Wrap(
                     spacing: 0,
@@ -615,38 +646,17 @@ class _CollectionPageState extends State<CollectionPage> {
                     ],
                   ),
                 ),
-                PlayRow(
-                  shuffleOn: widget.isAlbum ? albumShuffle : null,
-                  onToggleShuffle: widget.isAlbum
-                      ? () {
-                          setState(() => _albumShuffle = !albumShuffle);
-                          if (playingThis) player.toggleQueueShuffle();
-                        }
-                      : null,
-                  onPlay: playable.isEmpty
-                      ? null
-                      : () => player.playQueue(
-                          playable,
-                          // An album's play button plays it in order.
-                          shuffled: widget.isAlbum ? albumShuffle : null,
-                          from: title,
-                          context: _playContext(playable),
-                        ),
-                ),
+                if (!table)
+                  playRow
+                else if (list.isNotEmpty || _view.filtered)
+                  tools,
               ],
             ),
           ),
         ),
-        if (list.isNotEmpty || _view.filtered)
+        if (!table && (list.isNotEmpty || _view.filtered))
           SliverToBoxAdapter(
-            child: PlaylistTrackTools(
-              view: _view,
-              likedSongs: widget.isLikedSongs,
-              isAlbum: widget.isAlbum,
-              dates: dateColumn,
-              compact: table,
-              onChanged: (value) => setState(() => _view = value),
-            ),
+            child: tools,
           ),
         if (visible.isEmpty && !loading)
           SliverFillRemaining(

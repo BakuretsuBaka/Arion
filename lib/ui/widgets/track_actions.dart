@@ -474,7 +474,10 @@ Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position,
 /// start unshuffled).
 
 class PlayRow extends StatelessWidget {
-  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle});
+  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle, this.playFirst = false});
+
+  /// Play before shuffle, for the left end of a wide window's action row.
+  final bool playFirst;
   final VoidCallback? onPlay;
   final bool? shuffleOn;
   final VoidCallback? onToggleShuffle;
@@ -484,8 +487,7 @@ class PlayRow extends StatelessWidget {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
     final on = shuffleOn ?? context.select<PlayerService, bool>((player) => player.shuffleSetting);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      IconButton(
+    final shuffle = IconButton(
         tooltip: on ? tr('Disable shuffle') : tr('Enable shuffle'),
         iconSize: 28,
         onPressed: onToggleShuffle ?? player.toggleShuffleSetting,
@@ -498,9 +500,8 @@ class PlayRow extends StatelessWidget {
             decoration: BoxDecoration(shape: BoxShape.circle, color: on ? scheme.primary : Colors.transparent),
           ),
         ]),
-      ),
-      const SizedBox(width: 8),
-      SizedBox(
+      );
+    final play = SizedBox(
         width: 56,
         height: 56,
         child: Tooltip(
@@ -516,8 +517,11 @@ class PlayRow extends StatelessWidget {
             child: const Icon(Icons.play_arrow_rounded, size: 34),
           ),
         ),
-      ),
-    ]);
+      );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: playFirst ? [play, const SizedBox(width: 8), shuffle] : [shuffle, const SizedBox(width: 8), play],
+    );
   }
 }
 
