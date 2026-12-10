@@ -17,7 +17,7 @@ import tempfile
 import wave
 
 EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
-NORMALIZE = 'format=format=floatp:srate=48000,lavfi=[loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000]'
+NORMALIZE = 'format=format=floatp:srate=48000,lavfi=[loudnorm=I=-14:TP=-1.5:LRA=11,aresample=osr=48000]'
 
 
 class Event(ctypes.Structure):

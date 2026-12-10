@@ -32,7 +32,8 @@ String audioFilterGraph({required bool normalize, List<int>? eq}) {
         if (eq[i] != 0)
           'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
     // loudnorm works at 192 kHz; bring its output back down.
-    if (normalize) ...['loudnorm=I=-14:TP=-1.5:LRA=11', 'aresample=48000'],
+    // The setting is named: newer FFmpeg refuses a bare `aresample=48000`.
+    if (normalize) ...['loudnorm=I=-14:TP=-1.5:LRA=11', 'aresample=osr=48000'],
   ];
   return parts.isEmpty
       ? ''
