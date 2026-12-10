@@ -24,12 +24,19 @@ class SmartPlaylist {
 /// The lists Arion makes by itself; empty ones aren't shown.
 List<SmartPlaylist> smartPlaylists(UserLibrary user, ListeningHistory history, SettingsService settings, [DateTime? now]) {
   if (!settings.smartPlaylists) return const [];
+  final record = settings.recordHistory;
+  // A downloaded list stays while it has nothing new to show (say, after the
+  // history was cleared), so its download can still be switched off.
+  List<Track> shown(String key, List<Track> made) {
+    final mix = user.mix(key);
+    if (made.isNotEmpty || mix == null || !user.isOffline(mix)) return made;
+    return [for (final id in mix.trackIds) ?user.stored(id)];
+  }
+
   return [
     for (final list in [
-      if (settings.recordHistory) ...[
-        SmartPlaylist('onRepeat', tr('On Repeat'), history.onRepeat(now), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
-        SmartPlaylist('repeatRewind', tr('Repeat Rewind'), history.repeatRewind(now), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
-      ],
+      SmartPlaylist('onRepeat', tr('On Repeat'), shown('onRepeat', record ? history.onRepeat(now) : const []), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
+      SmartPlaylist('repeatRewind', tr('Repeat Rewind'), shown('repeatRewind', record ? history.repeatRewind(now) : const []), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
     ])
       if (list.tracks.isNotEmpty) list,
   ];

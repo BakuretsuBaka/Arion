@@ -1,8 +1,12 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/ui/smart_playlists.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Track _song(String id) => Track(id: 'saavn:$id', title: id, artist: 'A', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
 
@@ -29,6 +33,15 @@ void main() {
     // An empty list (say, cleared history) doesn't delete what was downloaded.
     user.updateMix('onRepeat', const []);
     expect(mix.trackIds, hasLength(2));
+
+    // With nothing to list (history cleared or off) it is still there, so the
+    // download can be switched off.
+    SharedPreferences.setMockInitialValues({'recordHistory': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final history = await ListeningHistory.load(File('${dir.path}/history.json'));
+    final shown = smartPlaylists(user, history, settings);
+    expect(shown.map((l) => l.key), ['onRepeat']);
+    expect(shown.single.tracks, hasLength(2));
 
     await user.flush();
     final again = await UserLibrary.load(directory: dir);
