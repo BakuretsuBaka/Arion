@@ -48,8 +48,7 @@ Track? trackFromExternalJson(Object? raw) {
   );
 }
 
-/// The id each source gives its songs (see lib/sources). Lucida only links
-/// to searches and never makes songs; local files can't come from outside.
+/// The id each source gives its songs (see lib/sources).
 const _idPrefix = {
   TrackOrigin.saavn: 'saavn:',
   TrackOrigin.archive: 'archive:',
