@@ -64,7 +64,7 @@ const Map<String, String> de = {
   'Listening history': 'Hörverlauf',
   'Remembers what you play, on this device and in your backups.': 'Merkt sich, was du abspielst, auf diesem Gerät und in deinen Backups.',
   'Smart playlists': 'Intelligente Playlists',
-  'On Repeat, Repeat Rewind and Recently liked in your library. The first two need listening history.': 'On Repeat, Repeat Rewind und „Kürzlich geliked“ in deiner Bibliothek. Die ersten beiden brauchen den Hörverlauf.',
+  'On Repeat and Repeat Rewind in your library. Both need listening history.': 'On Repeat und Repeat Rewind in deiner Bibliothek. Beide brauchen den Hörverlauf.',
   'Clear listening history': 'Hörverlauf löschen',
   'Listening history cleared': 'Hörverlauf gelöscht',
   'Automatic backups': 'Automatische Backups',

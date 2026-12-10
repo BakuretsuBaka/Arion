@@ -543,7 +543,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.auto_awesome_rounded),
           title: Text(tr('Smart playlists')),
-          subtitle: Text(tr('On Repeat, Repeat Rewind and Recently liked in your library. The first two need listening history.')),
+          subtitle: Text(tr('On Repeat and Repeat Rewind in your library. Both need listening history.')),
           value: s.smartPlaylists,
           onChanged: (v) => s.smartPlaylists = v,
         ),

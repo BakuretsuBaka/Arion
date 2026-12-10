@@ -65,7 +65,7 @@ const Map<String, String> ru = {
   'Listening history': 'История прослушивания',
   'Remembers what you play, on this device and in your backups.': 'Запоминает, что вы слушаете, на этом устройстве и в резервных копиях.',
   'Smart playlists': 'Умные плейлисты',
-  'On Repeat, Repeat Rewind and Recently liked in your library. The first two need listening history.': 'On Repeat, Repeat Rewind и «Недавно понравившиеся» в вашей медиатеке. Первым двум нужна история прослушивания.',
+  'On Repeat and Repeat Rewind in your library. Both need listening history.': 'On Repeat и Repeat Rewind в вашей медиатеке. Обеим нужна история прослушивания.',
   'Clear listening history': 'Очистить историю прослушивания',
   'Listening history cleared': 'История прослушивания очищена',
   'Automatic backups': 'Автоматические резервные копии',

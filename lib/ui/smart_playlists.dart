@@ -21,18 +21,12 @@ class SmartPlaylist {
 /// The lists Arion makes by itself; empty ones aren't shown.
 List<SmartPlaylist> smartPlaylists(UserLibrary user, ListeningHistory history, SettingsService settings, [DateTime? now]) {
   if (!settings.smartPlaylists) return const [];
-  final since = (now ?? DateTime.now()).subtract(const Duration(days: 30));
-  final liked = [
-    for (final id in user.likedIds)
-      if (user.stored(id) case final t? when user.likedAt(t)?.isAfter(since) ?? false) t,
-  ]..sort((a, b) => user.likedAt(b)!.compareTo(user.likedAt(a)!));
   return [
     for (final list in [
       if (settings.recordHistory) ...[
         SmartPlaylist(tr('On Repeat'), history.onRepeat(now), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
         SmartPlaylist(tr('Repeat Rewind'), history.repeatRewind(now), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
       ],
-      SmartPlaylist(tr('Recently liked'), liked, Icons.favorite_border_rounded, const [Color(0xFF8E3B8F), Color(0xFFE68AC0)]),
     ])
       if (list.tracks.isNotEmpty) list,
   ];
