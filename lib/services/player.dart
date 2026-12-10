@@ -18,7 +18,12 @@ import 'user_library.dart' show UserLibrary;
 
 enum LoopMode { off, all, one }
 
-/// Resampling keeps the five EQ bands valid for low sample rate files.
+/// The equalizer and volume levelling as an mpv filter chain.
+///
+/// The first step gives the filters one format and rate, which keeps the five
+/// EQ bands valid for low sample rate files (the top one is above Nyquist for
+/// some radio). It is mpv's own filter, as are only a few of FFmpeg's in the
+/// libraries media_kit ships; see tool/audio_libs.py for loudnorm.
 String audioFilterGraph({required bool normalize, List<int>? eq}) {
   final bands = const [60, 230, 910, 3600, 14000];
   final parts = [
@@ -26,12 +31,12 @@ String audioFilterGraph({required bool normalize, List<int>? eq}) {
       for (var i = 0; i < 5; i++)
         if (eq[i] != 0)
           'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
-    if (normalize) 'loudnorm=I=-14:TP=-1.5:LRA=11',
+    // loudnorm works at 192 kHz; bring its output back down.
+    if (normalize) ...['loudnorm=I=-14:TP=-1.5:LRA=11', 'aresample=48000'],
   ];
-  // The top band is above Nyquist for some radio and low-rate audio.
   return parts.isEmpty
       ? ''
-      : 'lavfi=[aresample=48000,${parts.join(',')},aresample=48000]';
+      : 'format=format=floatp:srate=48000,lavfi=[${parts.join(',')}]';
 }
 
 /// Playback and the play queue.

@@ -25,8 +25,32 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
-  android:
+  # media_kit's Android libmpv has no volume levelling; build it with. Cached,
+  # so this only takes long when tool/build_android_audio.sh changes.
+  android-audio:
     needs: test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: jars
+        with:
+          path: libmpv-android
+          key: libmpv-android-${{ hashFiles('tool/build_android_audio.sh') }}
+      - if: steps.jars.outputs.cache-hit != 'true'
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.jars.outputs.cache-hit != 'true'
+        run: tool/build_android_audio.sh libmpv-android
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: libmpv-android
+          path: libmpv-android/*.jar
+
+  android:
+    needs: android-audio
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -44,6 +68,11 @@ jobs:
         # Tags like v1.2.3 set the app version the in-app updater compares against.
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: libmpv-android
+          path: libmpv-android
+      - run: python3 tool/audio_libs.py android libmpv-android
       - name: Release signing key
         shell: bash
         env:
@@ -73,6 +102,8 @@ jobs:
         run: |
           flutter build apk --release $BUILD_ARGS
           flutter build apk --release --split-per-abi $BUILD_ARGS
+          unzip -p build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libmpv.so > libmpv.so
+          python3 tool/check_audio_filters.py --names libmpv.so
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/Arion-android-universal.apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
@@ -98,8 +129,10 @@ jobs:
         # Tags like v1.2.3 set the app version the in-app updater compares against.
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
+      - run: python3 tool/audio_libs.py macos
       - name: Build universal app (Intel + Apple Silicon)
         run: flutter build macos --release $BUILD_ARGS
+      - run: python3 tool/check_audio_filters.py build/macos/Build/Products/Release/Arion.app/Contents/Frameworks
       - name: Sign with Arion's stable certificate
         # A fixed signature lets macOS remember permissions (like Music folder
         # access) across launches and updates. Skipped if the secret is missing.
@@ -156,6 +189,7 @@ jobs:
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: flutter build linux --release $BUILD_ARGS
+      - run: python3 tool/check_audio_filters.py "$(ldconfig -p | grep -m1 -o '/.*libmpv\.so\.[0-9]*$')"
       - name: Package
         run: |
           mkdir -p dist
@@ -194,6 +228,7 @@ jobs:
         run: echo "BUILD_ARGS=--build-name=${GITHUB_REF_NAME#v} --build-number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: flutter build windows --release ${{ env.BUILD_ARGS }}
+      - run: python tool/check_audio_filters.py build/windows/x64/runner/Release/libmpv-2.dll
       - name: Package portable zip and installer
         shell: pwsh
         run: |
@@ -222,6 +257,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
+          pattern: Arion-*
           merge-multiple: true
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
