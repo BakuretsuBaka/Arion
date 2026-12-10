@@ -34,7 +34,7 @@ const Map<String, String> ru = {
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
   'Queue search results': 'Добавлять результаты в очередь',
-  'Clicking a song in Search plays the other results next. Off: similar songs follow it.': 'После песни из поиска играют остальные результаты. Выключено: следом идут похожие песни.',
+  'Clicking a song in Search plays the other results next. Off: only that song plays.': 'После песни из поиска играют остальные результаты. Выключено: играет только эта песня.',
   'Edit metadata': 'Изменить метаданные',
   'Short playlist links': 'Короткие ссылки на плейлисты',
   'Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.': 'Отправляет ссылку на плейлист в spoo.me, где она сохраняется. У очень длинных плейлистов остаётся полная ссылка.',

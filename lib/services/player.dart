@@ -500,9 +500,25 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     }
     if (repeat == LoopMode.one) {
       _playAt(index);
+    } else if (repeat == LoopMode.off && _order.length == 1) {
+      unawaited(_rest());
     } else {
       next();
     }
+  }
+
+  /// Like Spotify when a song played on its own ends: back at its start,
+  /// paused. Play opens it again.
+  Future<void> _rest() async {
+    _needsOpen = true;
+    _resumeAt = null;
+    position = Duration.zero;
+    playing = false;
+    buffering = false;
+    _updateSessionTimer();
+    _saveSession();
+    notifyListeners();
+    await _player.stop();
   }
 
   String _explain(Track track) {
@@ -663,19 +679,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }
 
   Future<void> playOne(Track t) => playQueue([t]);
-
-  /// Follows [seed], played on its own, with [songs] once they've been found.
-  /// Does nothing if something else was started meanwhile.
-  void continueWith(Track seed, List<Track> songs) {
-    if (_queue.original.length != 1 || _queue.original.first.id != seed.id) return;
-    final more = songs.where((t) => t.id != seed.id).map(user.resolveForDisplay).where(canPlay).toList();
-    if (more.isEmpty) return;
-    _queue.append(more);
-    _savedQueue = null;
-    _saveSession();
-    _prefetch();
-    notifyListeners();
-  }
 
   /// Adds songs to the queue like Spotify: after anything already added to
   /// the queue but before the rest of the album/playlist. [next] puts them

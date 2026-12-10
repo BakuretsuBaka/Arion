@@ -35,6 +35,8 @@ class _QuietPlayer extends PlatformPlayer {
 
   @override
   Future<void> seek(Duration duration) async {}
+
+  void finish() => completedController.add(true);
 }
 
 void main() {
@@ -155,6 +157,20 @@ void main() {
       expect(player.shuffle, isFalse);
     });
 
+    test('a song on its own ends paused at its start, unless repeating', () async {
+      final quiet = _QuietPlayer();
+      final lone = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: quiet));
+      addTearDown(lone.dispose);
+      await lone.playQueue([song('a')]);
+      lone.position = const Duration(seconds: 90);
+      quiet.finish();
+      await pumpEventQueue();
+      expect([lone.current!.title, lone.playing, lone.position], ['a', false, Duration.zero]);
+      await lone.toggle();
+      await pumpEventQueue();
+      expect(lone.playing, isTrue);
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');
@@ -182,17 +198,5 @@ void main() {
       player.clearUpNext();
       expect(ids(player.queue), ['a', 'q']);
     });
-  });
-
-  test('songs found later join the end of what was started', () {
-    Track song(String id) => Track(id: id, title: id, artist: 'a', album: 'b', origin: TrackOrigin.youtube);
-    final queue = PlayQueue()
-      ..replace([song('seed')], [song('seed')])
-      ..index = 0
-      ..addToQueue([song('mine')])
-      ..append([song('x'), song('y')]);
-    expect([for (final t in queue.order) t.id], ['seed', 'mine', 'x', 'y']);
-    expect([for (final t in queue.original) t.id], ['seed', 'x', 'y']);
-    expect(queue.queuedCount, 1);
   });
 }

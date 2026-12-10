@@ -201,7 +201,7 @@ class SettingsPage extends StatelessWidget {
         SwitchListTile(
           secondary: const Icon(Icons.queue_music_rounded),
           title: Text(tr('Queue search results')),
-          subtitle: Text(tr('Clicking a song in Search plays the other results next. Off: similar songs follow it.')),
+          subtitle: Text(tr('Clicking a song in Search plays the other results next. Off: only that song plays.')),
           value: s.queueSearchResults,
           onChanged: (v) => s.queueSearchResults = v,
         ),

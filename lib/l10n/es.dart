@@ -34,7 +34,7 @@ const Map<String, String> es = {
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
   'Queue search results': 'Poner los resultados en cola',
-  'Clicking a song in Search plays the other results next. Off: similar songs follow it.': 'Al pulsar una canción en Buscar, después suenan los demás resultados. Desactivado: le siguen canciones parecidas.',
+  'Clicking a song in Search plays the other results next. Off: only that song plays.': 'Al pulsar una canción en Buscar, después suenan los demás resultados. Desactivado: solo suena esa canción.',
   'Edit metadata': 'Editar metadatos',
   'Short playlist links': 'Enlaces de playlist cortos',
   'Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.': 'Envía el enlace de la playlist a spoo.me, que lo guarda. Las playlists muy largas conservan el enlace completo.',

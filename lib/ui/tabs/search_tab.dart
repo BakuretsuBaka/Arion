@@ -30,8 +30,6 @@ import '../playlist_import_page.dart';
 import '../../core/errors.dart';
 import '../search_request.dart';
 import '../../services/search_ranking.dart';
-import '../../services/user_library.dart';
-import '../../services/song_radio.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -904,12 +902,8 @@ class _SearchTabState extends State<SearchTab>
       player.playQueue(list, start: list.indexOf(t), from: from);
       return;
     }
-    // Like Spotify: this song, then similar ones, not the other results.
+    // Like Spotify: only this song, not the other results.
     player.playQueue([t], from: from);
-    if (settings.offlineMode) return;
-    final sources = _sources.where((s) => s.streamable).toList();
-    final user = context.read<UserLibrary>();
-    buildSongRadio(t, sources).then((songs) => player.continueWith(t, songs.map(user.resolve).toList()));
   }
 
   Widget _songList(List<Track> songs) => ListView.builder(
