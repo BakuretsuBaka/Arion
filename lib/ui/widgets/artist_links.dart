@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// One part of an artist line: a name, or what stands between two names.
 typedef CreditPart = ({String text, bool isName});
@@ -54,14 +55,30 @@ class ArtistLinks extends StatefulWidget {
 }
 
 class _ArtistLinksState extends State<ArtistLinks> {
-  final _taps = <TapGestureRecognizer>[];
+  /// One per name, kept between builds. A span counts as the same only with
+  /// the same handlers; new ones on each build made a resting mouse leave and
+  /// enter it on every frame, and the click got lost in between.
+  final _links = <int, ({TapGestureRecognizer tap, PointerEnterEventListener enter, PointerExitEventListener exit})>{};
   int? _hovered;
 
   void _clear() {
-    for (final tap in _taps) {
-      tap.dispose();
+    for (final link in _links.values) {
+      link.tap.dispose();
     }
-    _taps.clear();
+    _links.clear();
+  }
+
+  void _hover(int? i) {
+    if (mounted && _hovered != i) setState(() => _hovered = i);
+  }
+
+  @override
+  void didUpdateWidget(ArtistLinks old) {
+    super.didUpdateWidget(old);
+    if (old.artists != widget.artists || (old.onTap == null) != (widget.onTap == null)) {
+      _clear();
+      _hovered = null;
+    }
   }
 
   @override
@@ -72,20 +89,19 @@ class _ArtistLinksState extends State<ArtistLinks> {
 
   @override
   Widget build(BuildContext context) {
-    _clear();
-    final onTap = widget.onTap;
     TextSpan span(int i, CreditPart part) {
-      if (!part.isName || onTap == null) return TextSpan(text: part.text);
-      final tap = TapGestureRecognizer()..onTap = () => onTap(part.text);
-      _taps.add(tap);
+      if (!part.isName || widget.onTap == null) return TextSpan(text: part.text);
+      final link = _links[i] ??= (
+        tap: TapGestureRecognizer()..onTap = () => widget.onTap?.call(part.text),
+        enter: (_) => _hover(i),
+        exit: (_) => _hover(null),
+      );
       return TextSpan(
         text: part.text,
-        recognizer: tap,
+        recognizer: link.tap,
         mouseCursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = i),
-        onExit: (_) {
-          if (mounted) setState(() => _hovered = null);
-        },
+        onEnter: link.enter,
+        onExit: link.exit,
         style: _hovered == i ? const TextStyle(decoration: TextDecoration.underline) : null,
       );
     }
