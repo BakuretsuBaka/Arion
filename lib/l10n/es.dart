@@ -385,7 +385,7 @@ const Map<String, String> es = {
   'Search songs, albums and artists': 'Busca canciones, álbumes y artistas',
   'Search your library': 'Buscar en tu biblioteca',
   'Search: {0}': 'Búsqueda: {0}',
-  'Searched by default': 'Se busca por defecto',
+  'Main search': 'Búsqueda principal',
   'See all': 'Ver todo',
   'See more': 'Ver más',
   'Settings': 'Ajustes',

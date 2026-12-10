@@ -388,7 +388,7 @@ const Map<String, String> ru = {
   'Search songs, albums and artists': 'Поиск песен, альбомов и исполнителей',
   'Search your library': 'Поиск в медиатеке',
   'Search: {0}': 'Поиск: {0}',
-  'Searched by default': 'Искать по умолчанию',
+  'Main search': 'Основной поиск',
   'See all': 'Показать все',
   'See more': 'Показать ещё',
   'Settings': 'Настройки',

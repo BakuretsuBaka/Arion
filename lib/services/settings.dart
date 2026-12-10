@@ -102,7 +102,7 @@ class SettingsService extends ChangeNotifier {
 
   /// The app's pages, in navigation order.
   static const pages = ['home', 'search', 'radio', 'library'];
-  static const _phoneBar = ['home', 'search', 'library'];
+  static const _phoneBar = ['home', 'search', 'radio', 'library'];
 
   static String _currentPage(String page) => page == 'discover' ? 'home' : page;
 
@@ -117,8 +117,7 @@ class SettingsService extends ChangeNotifier {
   set startPage(String v) => _set(() => _prefs.setString('startPage', v));
 
   /// Pages shown in the bottom bar (phone) or sidebar (desktop); the others
-  /// are in the ⋯ menu. Phones leave Radio out by default to keep the bar
-  /// uncrowded; the desktop sidebar has room for all.
+  /// are in the ⋯ menu.
   List<String> barPages({required bool wide}) {
     final stored = _prefs.getStringList(wide ? 'barPagesDesktop' : 'barPagesPhone');
     final shown = (stored ?? (wide ? pages : _phoneBar)).map(_currentPage).toSet();

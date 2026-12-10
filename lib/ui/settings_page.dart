@@ -381,7 +381,7 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Text(tr('Switched-off sources are left out of Search and Discover.'),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
         ),
-        SettingsWords([tr('Searched by default')], Builder(builder: (context) {
+        SettingsWords([tr('Main search')], Builder(builder: (context) {
           final on = sources.where((x) => s.sourceEnabled(x.id)).toList();
           final picked = [
             for (final x in on)
@@ -390,7 +390,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ];
           return ListTile(
             leading: const Icon(Icons.manage_search_rounded),
-            title: Text(tr('Searched by default')),
+            title: Text(tr('Main search')),
             subtitle: Text(picked.length == on.length + (s.podcasts ? 1 : 0) ? tr('All sources') : (picked.isEmpty ? tr('None') : picked.join(', '))),
             onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: sources)),
           );
@@ -761,7 +761,7 @@ class _DefaultSearchDialog extends StatelessWidget {
     final s = context.watch<SettingsService>();
     final scheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: Text(tr('Searched by default')),
+      title: Text(tr('Main search')),
       contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
       content: SizedBox(
         width: 380,

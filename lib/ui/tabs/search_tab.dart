@@ -109,13 +109,13 @@ class _SearchTabState extends State<SearchTab>
   }
 
   /// Whether All also shows podcasts (Settings → Podcasts, and ticked under
-  /// Searched by default).
+  /// Main search).
   bool get _podcastsInAll {
     final settings = context.read<SettingsService>();
     return settings.podcasts && settings.inAllSearch('podcasts');
   }
 
-  /// The sources the normal search asks (Settings → Sources → Searched by default).
+  /// The sources the normal search asks (Settings → Sources → Main search).
   List<OnlineSource> get _defaultSources {
     final settings = context.read<SettingsService>();
     return _sources.where((s) => settings.inAllSearch(s.id)).toList();

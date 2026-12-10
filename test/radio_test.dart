@@ -93,7 +93,7 @@ void main() {
   test('bar pages: Radio is in the menu on phones, everything in the desktop sidebar', () async {
     SharedPreferences.setMockInitialValues({});
     final s = SettingsService(await SharedPreferences.getInstance());
-    expect(s.barPages(wide: false), ['home', 'search', 'library']);
+    expect(s.barPages(wide: false), ['home', 'search', 'radio', 'library']);
     expect(s.barPages(wide: true), SettingsService.pages);
     s.setInBar('radio', true, wide: false);
     expect(s.barPages(wide: false), ['home', 'search', 'radio', 'library']);
@@ -159,7 +159,7 @@ void main() {
     expect(s.pageOrder, SettingsService.pages);
     s.movePage(3, 0); // Your Library to the top
     expect(s.pageOrder, ['library', 'home', 'search', 'radio']);
-    expect(s.barPages(wide: false), ['library', 'home', 'search']);
+    expect(s.barPages(wide: false), ['library', 'home', 'search', 'radio']);
     s.movePage(0, 2); // dropped after Home, like ReorderableListView reports
     expect(s.pageOrder, ['home', 'library', 'search', 'radio']);
     s.setInBar('radio', true, wide: false);
