@@ -119,8 +119,8 @@ class TrackTile extends StatelessWidget {
           flex: TrackColumns.titleFlex,
           child: Padding(padding: const EdgeInsets.only(right: 12), child: left),
         ),
-        cell(track.album == 'Unknown album' ? '' : track.album, TrackColumns.albumFlex),
-        cell(c.added == null ? '' : addedAgo(context, c.added!), TrackColumns.addedFlex),
+        if (c.album) cell(track.album == 'Unknown album' ? '' : track.album, TrackColumns.albumFlex),
+        if (c.dates) cell(c.added == null ? '' : addedAgo(context, c.added!), TrackColumns.addedFlex),
       ],
     );
   }

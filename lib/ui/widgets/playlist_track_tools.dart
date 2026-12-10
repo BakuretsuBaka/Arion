@@ -91,7 +91,14 @@ class PlaylistTrackTools extends StatefulWidget {
     required this.onChanged,
     this.likedSongs = false,
     this.compact = false,
+    this.isAlbum = false,
+    this.dates = true,
   });
+
+  /// What the list can be sorted by: an album page has no album order of its
+  /// own to offer twice, and some lists have no dates.
+  final bool isAlbum;
+  final bool dates;
 
   /// On wide windows: right-aligned, the search folded into a magnifier.
   final bool compact;
@@ -173,16 +180,16 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
     final view = widget.view;
     final labels = {
       PlaylistTrackOrder.original: tr(
-        widget.likedSongs ? 'Recently liked' : 'Playlist order',
+        widget.likedSongs ? 'Recently liked' : widget.isAlbum ? 'Album order' : 'Playlist order',
       ),
       PlaylistTrackOrder.title: tr('Title'),
       PlaylistTrackOrder.artist: tr('Artist'),
-      PlaylistTrackOrder.album: tr('Album'),
-      PlaylistTrackOrder.added: tr('Date added'),
+      if (!widget.isAlbum) PlaylistTrackOrder.album: tr('Album'),
+      if (widget.dates) PlaylistTrackOrder.added: tr('Date added'),
       PlaylistTrackOrder.duration: tr('Duration'),
     };
     final compact = widget.compact;
-    final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : 'Find in playlist');
+    final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : widget.isAlbum ? 'Find in album' : 'Find in playlist');
     return Align(
       alignment: compact ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: ConstrainedBox(

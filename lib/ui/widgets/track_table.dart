@@ -6,9 +6,14 @@ import 'playlist_track_tools.dart';
 /// Spotify's table layout for a song list on wide windows: number, title,
 /// album, when it was added, and length.
 class TrackColumns {
-  const TrackColumns({required this.number, this.added});
+  const TrackColumns({required this.number, this.added, this.album = true, this.dates = true});
   final int number;
   final DateTime? added;
+
+  /// An album's own page has no album column, and only Liked Songs and your
+  /// playlists know when a song was added.
+  final bool album;
+  final bool dates;
 
   /// From this window width on, lists are tables.
   static const minWidth = 800.0;
@@ -38,7 +43,9 @@ String addedAgo(BuildContext context, DateTime added, {DateTime? now}) {
 
 /// The column titles; clicking one sorts by it.
 class TrackTableHeader extends StatelessWidget {
-  const TrackTableHeader({super.key, required this.view, required this.onChanged});
+  const TrackTableHeader({super.key, required this.view, required this.onChanged, this.album = true, this.dates = true});
+  final bool album;
+  final bool dates;
   final PlaylistTrackView view;
   final ValueChanged<PlaylistTrackView> onChanged;
 
@@ -88,8 +95,8 @@ class TrackTableHeader extends StatelessWidget {
           ),
           // The cover and the gap after it.
           const SizedBox(width: 60),
-          flexed(TrackColumns.albumFlex, column(PlaylistTrackOrder.album, text(tr('Album')))),
-          flexed(TrackColumns.addedFlex, column(PlaylistTrackOrder.added, text(tr('Date added')))),
+          if (album) flexed(TrackColumns.albumFlex, column(PlaylistTrackOrder.album, text(tr('Album')))),
+          if (dates) flexed(TrackColumns.addedFlex, column(PlaylistTrackOrder.added, text(tr('Date added')))),
           // Like and menu buttons around the length.
           const SizedBox(width: TrackColumns.buttonWidth + 16),
           SizedBox(

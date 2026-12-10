@@ -76,6 +76,8 @@ class CollectionPage extends StatefulWidget {
   State<CollectionPage> createState() => _CollectionPageState();
 }
 
+final _songCount = RegExp(r'^\d+\s+(songs?|tracks?)$', caseSensitive: false);
+
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
   PlaylistTrackView _view = const PlaylistTrackView();
@@ -351,6 +353,14 @@ class _CollectionPageState extends State<CollectionPage> {
     final saveKey = _saveKey(list);
     final saved = saveKey == null ? null : _saved(user, saveKey);
     final totalDuration = _totalDuration;
+    // Lists are tables on wide windows, like Spotify.
+    final table = TrackColumns.fits(context);
+    final albumColumn = !widget.isAlbum, dateColumn = widget.isLikedSongs;
+    // Some sources say how many songs there are, which is added here anyway.
+    final about = widget.subtitle
+        .split(' • ')
+        .where((part) => loading || !_songCount.hasMatch(part.trim()))
+        .join(' • ');
 
     return CustomScrollView(
       slivers: [
@@ -402,7 +412,7 @@ class _CollectionPageState extends State<CollectionPage> {
                       const SizedBox(height: 4),
                       Text(
                         [
-                          widget.subtitle,
+                          about,
                           if (!loading) songCountText(list.length),
                           if (totalDuration > Duration.zero)
                             formatDuration(totalDuration),
@@ -599,12 +609,14 @@ class _CollectionPageState extends State<CollectionPage> {
             ),
           ),
         ),
-        if (widget.isLikedSongs && (list.isNotEmpty || _view.filtered))
+        if (list.isNotEmpty || _view.filtered)
           SliverToBoxAdapter(
             child: PlaylistTrackTools(
               view: _view,
-              likedSongs: true,
-              compact: TrackColumns.fits(context),
+              likedSongs: widget.isLikedSongs,
+              isAlbum: widget.isAlbum,
+              dates: dateColumn,
+              compact: table,
               onChanged: (value) => setState(() => _view = value),
             ),
           ),
@@ -617,9 +629,14 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
             ),
           ),
-        if (widget.isLikedSongs && TrackColumns.fits(context) && visible.isNotEmpty)
+        if (table && visible.isNotEmpty)
           SliverToBoxAdapter(
-            child: TrackTableHeader(view: _view, onChanged: (value) => setState(() => _view = value)),
+            child: TrackTableHeader(
+              view: _view,
+              album: albumColumn,
+              dates: dateColumn,
+              onChanged: (value) => setState(() => _view = value),
+            ),
           ),
         WhenSettled(
           builder: (context, settled) => SliverList.builder(
@@ -629,8 +646,13 @@ class _CollectionPageState extends State<CollectionPage> {
               return TrackTile(
                 track: track,
                 showAlbum: !widget.isAlbum,
-                columns: widget.isLikedSongs && TrackColumns.fits(context)
-                    ? TrackColumns(number: i + 1, added: context.read<UserLibrary>().likedAt(track))
+                columns: table
+                    ? TrackColumns(
+                        number: i + 1,
+                        added: dateColumn ? context.read<UserLibrary>().likedAt(track) : null,
+                        album: albumColumn,
+                        dates: dateColumn,
+                      )
                     : null,
                 onTap: !offline && !track.isPlayable
                     ? null
