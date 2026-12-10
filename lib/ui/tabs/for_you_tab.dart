@@ -1,3 +1,4 @@
+import '../widgets/reload.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -57,7 +58,7 @@ class _ForYouTabState extends State<ForYouTab> {
   @override
   Widget build(BuildContext context) {
     if (!TickerMode.valuesOf(context).enabled && _visiblePage != null) return _visiblePage!;
-    return _visiblePage = _buildPage(context);
+    return _visiblePage = Reloadable(onReload: () => rescanLibrary(context), child: _buildPage(context));
   }
 
   Widget _buildPage(BuildContext context) {

@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -265,9 +266,20 @@ class _CollectionPageState extends State<CollectionPage> {
     setState(() => _future = loader());
   }
 
+  /// An online list is fetched again; one made of your own songs follows
+  /// the files.
+  void _reload() {
+    final loader = widget.loader;
+    if (loader != null && !context.read<SettingsService>().offlineMode) {
+      setState(() => _future = loader());
+    } else {
+      rescanLibrary(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Reloadable(onReload: _reload, child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: _future == null
@@ -299,7 +311,7 @@ class _CollectionPageState extends State<CollectionPage> {
                 );
               },
             ),
-    );
+    ));
   }
 
   Widget _body(

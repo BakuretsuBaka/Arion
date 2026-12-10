@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -76,7 +77,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ),
     );
 
-    return Scaffold(
+    return Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: CustomScrollView(
@@ -239,7 +240,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 

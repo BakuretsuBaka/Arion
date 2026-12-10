@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -56,7 +57,7 @@ class _PodcastPageState extends State<PodcastPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
+    return Reloadable(onReload: _retry, child: Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(),
       body: FutureBuilder<PodcastFeed>(
@@ -168,7 +169,7 @@ class _PodcastPageState extends State<PodcastPage> {
           );
         },
       ),
-    );
+    ));
   }
 }
 

@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -121,9 +122,15 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
-  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search. Ignored while typing in a text field.
+  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search,
+  /// ⌘/Ctrl+R reload. Ignored while typing in a text field.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
+    // Reload works from a text field too; it types nothing.
+    final keys = HardwareKeyboard.instance;
+    if ((keys.isMetaPressed || keys.isControlPressed) && e.logicalKey == LogicalKeyboardKey.keyR) {
+      return reloadPage();
+    }
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus != null &&
         (focus.widget is EditableText ||

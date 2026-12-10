@@ -1,3 +1,4 @@
+import '../widgets/reload.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -58,6 +59,15 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
     return f;
   }
 
+  void _reload() {
+    if (context.read<SettingsService>().offlineMode) return;
+    final radio = context.read<RadioBrowser>();
+    setState(() {
+      if (_country case final country?) _popular = radio.popular(country);
+    });
+    if (_query.isNotEmpty) _search(_query);
+  }
+
   @override
   bool get wantKeepAlive => true;
 
@@ -109,7 +119,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
     final user = context.watch<UserLibrary>();
     final country = _country ?? 'US';
 
-    return Column(children: [
+    return Reloadable(onReload: _reload, child: Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
         child: SearchBar(
@@ -180,7 +190,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
                 ),
               ]),
       ),
-    ]);
+    ]));
   }
 
   Widget _heading(String s, {Widget? trailing}) => Padding(

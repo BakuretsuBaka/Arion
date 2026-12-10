@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -313,7 +314,13 @@ class _LyricsPageState extends State<LyricsPage> {
       );
     }
 
-    return Scaffold(
+    return Reloadable(onReload: () {
+      final player = context.read<PlayerService>();
+      final song = player.current;
+      if (song != null) context.read<LyricsService>().retry(song).ignore();
+      player.refreshArtwork();
+      player.reload();
+    }, child: Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
         backgroundColor: bg,
@@ -384,7 +391,7 @@ class _LyricsPageState extends State<LyricsPage> {
             ),
         ],
       ),
-    );
+    ));
   }
 }
 

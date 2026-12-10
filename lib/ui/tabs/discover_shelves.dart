@@ -1,3 +1,4 @@
+import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -92,7 +93,9 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Reloadable(onReload: _load, child: _shelvesView(context));
+
+  Widget _shelvesView(BuildContext context) {
     final shelves = _shelves;
     final scheme = Theme.of(context).colorScheme;
     return SliverMainAxisGroup(

@@ -123,6 +123,20 @@ class LyricsService extends ChangeNotifier {
   static String _fileName(String id) => '${sha256.convert(utf8.encode(id))}.json';
   static String _legacyFileName(String id) => '${id.hashCode.toUnsigned(32).toRadixString(16)}-${id.length}.json';
 
+  /// Asks again for a song that had no lyrics. Lyrics already found are
+  /// kept, so reloading offline can't lose them.
+  Future<void> retry(Track t) async {
+    if (_memory[t.id] != null) return;
+    _memory.remove(t.id);
+    _offlineMissing.remove(t.id);
+    final folder = await _folder();
+    for (final name in [_fileName(t.id), _legacyFileName(t.id)]) {
+      final file = File(p.join(folder.path, name));
+      if (await file.exists()) await file.delete();
+    }
+    notifyListeners();
+  }
+
   Future<Lyrics?> get(Track t) {
     if (!enabled || _offlineMissing.contains(t.id)) return Future.value(null);
     if (_memory.containsKey(t.id)) return Future.value(_memory[t.id]);

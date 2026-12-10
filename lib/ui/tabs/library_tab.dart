@@ -1,3 +1,4 @@
+import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -55,7 +56,7 @@ class _LibraryTabState extends State<LibraryTab> {
     final podcasts = context.select<SettingsService, bool>((s) => s.podcasts);
     // Switched off while showing: fall back to the first list.
     final shown = !podcasts && view == LibraryView.podcasts ? LibraryView.playlists : view;
-    return Column(
+    return Reloadable(onReload: () => rescanLibrary(context), child: Column(
       children: [
         SizedBox(
           height: 52,
@@ -139,7 +140,7 @@ class _LibraryTabState extends State<LibraryTab> {
           },
         ),
       ],
-    );
+    ));
   }
 }
 

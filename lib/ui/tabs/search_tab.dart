@@ -1,3 +1,4 @@
+import '../widgets/reload.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -282,6 +283,14 @@ class _SearchTabState extends State<SearchTab>
     if (q != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _searchFor(q));
     }
+  }
+
+  /// ⌘R: the same search again, asking the sources rather than the cache.
+  void _reload() {
+    if (_query.isEmpty) return;
+    _cache.removeWhere((key, _) => key.$1 == _query);
+    _sourceCache.removeWhere((key, _) => key.$2 == _query);
+    _run(_query, force: true);
   }
 
   List<StreamSubscription<void>> _requestSubscriptions = const [];
@@ -587,6 +596,10 @@ class _SearchTabState extends State<SearchTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return Reloadable(onReload: _reload, child: _searchPage(context));
+  }
+
+  Widget _searchPage(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;

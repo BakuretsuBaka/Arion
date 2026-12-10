@@ -920,6 +920,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   Future<void> jumpTo(int i) => _playAt(i);
 
+  /// ⌘R in Now Playing: fetches the current song again, from its own source,
+  /// and carries on where it was.
+  Future<void> reload() async {
+    final song = current;
+    if (song == null || _needsOpen || _loading) return;
+    _links.remove(song.id);
+    _replacements.remove(song.id);
+    _resumeAt = song.isRadio ? null : position;
+    await _playAt(index, fresh: true, play: playing);
+  }
+
   Future<void> toggle() async {
     if (current == null) return;
     if (_needsOpen) {

@@ -1,3 +1,4 @@
+import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -21,12 +22,12 @@ class ArtistPage extends StatefulWidget {
 }
 
 class _ArtistPageState extends State<ArtistPage> {
-  late final Future<ArtistPageData> _future = widget.source.artist(widget.artist);
+  late Future<ArtistPageData> _future = widget.source.artist(widget.artist);
   bool _allSongs = false;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return Reloadable(onReload: () => setState(() => _future = widget.source.artist(widget.artist)), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: FutureBuilder<ArtistPageData>(
@@ -37,7 +38,7 @@ class _ArtistPageState extends State<ArtistPage> {
           return _body(context, snap.data!);
         },
       ),
-    );
+    ));
   }
 
   Widget _heading(String s) => Padding(

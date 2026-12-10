@@ -1,3 +1,5 @@
+import '../services/lyrics.dart';
+import 'widgets/reload.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -237,7 +239,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ],
     );
 
-    return Scaffold(
+    return Reloadable(onReload: () {
+      final player = context.read<PlayerService>();
+      final song = player.current;
+      if (song != null) context.read<LyricsService>().retry(song).ignore();
+      player.refreshArtwork();
+      player.reload();
+    }, child: Scaffold(
       appBar: AppBar(
         leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
         // "Playing from Liked Songs", like Spotify.
@@ -338,7 +346,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         }),
       ),
       ),
-    );
+    ));
   }
 }
 
