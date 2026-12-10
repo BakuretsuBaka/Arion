@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 # The macOS build with every filter, from the same release media_kit uses.
-MACOS_SHA256 = ''
+MACOS_SHA256 = '56b83f14b795a9c7557f5469ea1903e53c94380bd8631180c47de33134397731'
 
 
 WINDOWS_SHA256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
@@ -38,10 +38,6 @@ def package(name):
 
 def macos():
     folder = package('media_kit_libs_macos_audio') / 'macos'
-    global MACOS_SHA256
-    url = 'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.6.0/libmpv-xcframeworks_v0.6.0_macos-universal-audio-encodersgpl.tar.gz'
-    MACOS_SHA256 = hashlib.sha256(urllib.request.urlopen(url).read()).hexdigest()
-    print('MACOS_SHA256', MACOS_SHA256)
     makefile = folder / 'Makefile'
     text = makefile.read_text().replace('audio-default', 'audio-encodersgpl')
     text, n = re.subn(r'(MPV_XCFRAMEWORKS_SHA256SUM=)\w*', r'\g<1>' + MACOS_SHA256, text)
