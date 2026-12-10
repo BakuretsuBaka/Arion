@@ -10,6 +10,7 @@ import '../../services/player.dart';
 import '../../services/user_library.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
+import 'text_link.dart';
 import 'track_actions.dart';
 import 'track_table.dart';
 import '../../l10n/tr.dart';
@@ -101,25 +102,23 @@ class TrackTile extends StatelessWidget {
       children: [title, named],
     );
     if (c == null) return left;
-    Widget cell(String text, int flex) => Expanded(
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13);
+    Widget cell(String text, int flex, {VoidCallback? onTap}) => Expanded(
       flex: flex,
       child: Padding(
         padding: const EdgeInsets.only(right: 12),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-        ),
+        // Only the words are the link; the rest of the cell plays the song.
+        child: Align(alignment: AlignmentDirectional.centerStart, child: TextLink(text: text, style: muted, onTap: onTap)),
       ),
     );
+    final album = track.album == 'Unknown album' ? '' : track.album;
     return Row(
       children: [
         Expanded(
           flex: TrackColumns.titleFlex,
           child: Padding(padding: const EdgeInsets.only(right: 12), child: left),
         ),
-        if (c.album) cell(track.album == 'Unknown album' ? '' : track.album, TrackColumns.albumFlex),
+        if (c.album) cell(album, TrackColumns.albumFlex, onTap: album.isEmpty ? null : () => openAlbumOf(context, track)),
         if (c.dates) cell(c.added == null ? '' : addedAgo(context, c.added!), TrackColumns.addedFlex),
       ],
     );

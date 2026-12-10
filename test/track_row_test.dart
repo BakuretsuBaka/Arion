@@ -3,6 +3,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/ui/widgets/text_link.dart';
 import 'package:arion/ui/widgets/track_table.dart';
 import 'package:arion/ui/widgets/track_tile.dart';
 import 'package:flutter/foundation.dart';
@@ -63,5 +64,35 @@ void main() {
     // 48 px covers need room around them, also without the table's columns.
     expect(tester.getSize(find.byType(ListTile).first).height, TrackColumns.rowHeight);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the album in a table row is a link of its own', (tester) async {
+    tester.view.physicalSize = const Size(1200, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var played = 0;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: _P()),
+        ChangeNotifierProvider<DownloadService>.value(value: _D()),
+        ChangeNotifierProvider<UserLibrary>.value(value: _U()),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: TrackTile(
+            track: Track(id: '1', title: 'Schwarz zu blau', artist: 'Peter Fox', album: 'Stadtaffe', uri: 'https://example.com/1', origin: TrackOrigin.saavn),
+            columns: const TrackColumns(number: 1),
+            onTap: () => played++,
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    final link = find.widgetWithText(TextLink, 'Stadtaffe');
+    expect(tester.widget<TextLink>(link).onTap, isNotNull);
+    // Only as wide as the words, so the rest of the cell still plays the song.
+    expect(tester.getSize(link).width, lessThan(200));
+    await tester.tapAt(tester.getTopRight(link) + const Offset(40, 8));
+    expect(played, 1);
   });
 }
