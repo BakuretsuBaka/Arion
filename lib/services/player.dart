@@ -924,7 +924,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   /// and carries on where it was.
   Future<void> reload() async {
     final song = current;
-    if (song == null || _needsOpen || _loading) return;
+    if (song == null || _loading) return;
+    if (_needsOpen) {
+      // A song that failed is tried again; a paused, restored one stays put.
+      if (lastError != null) await toggle();
+      return;
+    }
     _links.remove(song.id);
     _replacements.remove(song.id);
     _resumeAt = song.isRadio ? null : position;

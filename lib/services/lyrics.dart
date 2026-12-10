@@ -132,7 +132,12 @@ class LyricsService extends ChangeNotifier {
     final folder = await _folder();
     for (final name in [_fileName(t.id), _legacyFileName(t.id)]) {
       final file = File(p.join(folder.path, name));
-      if (await file.exists()) await file.delete();
+      try {
+        // Only a remembered "none": saved lyrics may just not be loaded yet.
+        if (await file.exists() && (jsonDecode(await file.readAsString()) as Map)['none'] == true) await file.delete();
+      } catch (e) {
+        debugPrint('Could not read saved lyrics: $e');
+      }
     }
     notifyListeners();
   }
