@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Gapless playback': 'Воспроизведение без пауз',
+  'Songs run into each other without a pause': 'Песни переходят одна в другую без паузы',
   'Create': 'Создать',
   'Folder': 'Папка',
   'New folder': 'Новая папка',

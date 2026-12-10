@@ -202,6 +202,10 @@ class SettingsService extends ChangeNotifier {
   String get autoBackupHash => _prefs.getString('autoBackupHash') ?? '';
   set autoBackupHash(String v) => _prefs.setString('autoBackupHash', v);
 
+  /// One song runs into the next without a pause, like Spotify.
+  bool get gapless => _prefs.getBool('gapless') ?? true;
+  set gapless(bool v) => _set(() => _prefs.setBool('gapless', v));
+
   /// Both off unless switched on.
   bool get recordHistory => _prefs.getBool('recordHistory') ?? false;
   set recordHistory(bool v) => _set(() => _prefs.setBool('recordHistory', v));
@@ -255,7 +259,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -291,7 +295,7 @@ class SettingsService extends ChangeNotifier {
   /// What each portable setting accepts; null means "skip this value".
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
-      'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
+      'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'downloadLiked', 'autoEmbedCovers',
       'lyricsEnabled', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     ])
       k: (v) => v is bool ? v : null,

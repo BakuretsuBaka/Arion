@@ -79,7 +79,21 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         notifyListeners();
       }),
       _player.stream.completed.listen((done) {
-        if (done && !_loading && !_needsOpen) _onCompleted();
+        if (!done || _loading || _needsOpen) return;
+        if (_appended == null) return _onCompleted();
+        // The next song is already queued in the engine, which reports the
+        // end of this one just before it moves on. Step in only if it doesn't.
+        final generation = _generation;
+        _handover?.cancel();
+        _handover = Timer(const Duration(milliseconds: 700), () {
+          if (generation != _generation || _appended == null) return;
+          _appended = null;
+          _wantedNext = null;
+          _onCompleted();
+        });
+      }),
+      _player.stream.playlist.listen((list) {
+        if (list.index == 1) _onAdvanced();
       }),
       _player.stream.error.listen(_onError),
     ]);
@@ -183,7 +197,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       buffering = false;
       _resumeAt = position;
       _needsOpen = true;
-      unawaited(_player.stop());
+      unawaited(_stopPlayer());
       if (user.playableFile(track) == null) {
         lastError = _unavailableOffline;
       } else if (wasPlaying) {
@@ -247,6 +261,133 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     if (keep != null && _backgroundResolution?.$1 == keep) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
+  }
+
+  // Gapless playback: the next song is handed to the engine while this one
+  // still plays, and it moves on by itself without a pause.
+  bool _gapless = false;
+  set gapless(bool value) {
+    if (_gapless == value) return;
+    _gapless = value;
+    _syncNext();
+  }
+
+  /// The song queued in the engine behind the current one: id, media, format.
+  (String, Media, String?)? _appended;
+  String? _wantedNext;
+  Future<void> _appending = Future.value();
+  Timer? _handover;
+
+  /// The song ran to its end and nothing else was loaded. Queueing one now
+  /// would make the engine carry on by itself.
+  bool _ended = false;
+  Map<String, String>? _openHeaders;
+
+  Future<void> _stopPlayer() {
+    _ended = false;
+    _appended = null;
+    _wantedNext = null;
+    _handover?.cancel();
+    return _player.stop();
+  }
+
+  /// What should follow without a pause; null when the usual way is needed.
+  Track? get _gaplessNext {
+    final song = current;
+    if (!_gapless || song == null || _loading || _needsOpen || _ended) return null;
+    if (sleepAfterSong || repeat == LoopMode.one || song.isRadio || song.isPodcast) return null;
+    final i = _nextPlayable();
+    if (i == null) return null;
+    final next = _order[i];
+    return next.isRadio || next.isPodcast ? null : next;
+  }
+
+  /// Keeps the engine's queued song in step with ours.
+  void _syncNext() {
+    final id = _gaplessNext?.id;
+    if (id == _wantedNext) return;
+    _wantedNext = id;
+    _appending = _appending.then((_) => _updateNext()).catchError((Object error) {
+      debugPrint('Could not queue the next song: ${error.runtimeType}');
+    });
+  }
+
+  Future<void> _updateNext() async {
+    final generation = _generation;
+    final track = _gaplessNext;
+    if (track?.id == _appended?.$1) return;
+    if (_appended != null) {
+      _appended = null;
+      await _player.remove(1);
+    }
+    if (track == null || generation != _generation) return;
+    if (_backgroundResolution case (final id, _, final done) when id == track.id) await done;
+    final cancellation = RequestCancellation();
+    final (Media, String?) resolved;
+    try {
+      resolved = await _media(track, cancellation: cancellation);
+    } finally {
+      cancellation.cancel();
+    }
+    if (generation != _generation || _gaplessNext?.id != track.id) return;
+    final (media, formatId) = resolved;
+    // Reading ahead reuses this song's request headers, so only when the
+    // next one wants the same.
+    final native = _player.platform;
+    if (native is NativePlayer) {
+      await native.setProperty('prefetch-playlist', mapEquals(_openHeaders, media.httpHeaders) ? 'yes' : 'no');
+    }
+    _appended = (track.id, media, formatId);
+    await _player.add(media);
+  }
+
+  /// The engine moved on to the queued song: catch our state up with it.
+  void _onAdvanced() {
+    final appended = _appended;
+    if (appended == null || _loading || _needsOpen) return;
+    _handover?.cancel();
+    _appended = null;
+    _wantedNext = null;
+    final i = _nextPlayable();
+    // The queue changed in the same instant: do it the usual way.
+    if (sleepAfterSong || i == null) {
+      sleepAfterSong = false;
+      unawaited(_rest());
+      return;
+    }
+    if (_order[i].id != appended.$1 || repeat == LoopMode.one) {
+      unawaited(_playAt(repeat == LoopMode.one ? index : i));
+      return;
+    }
+    ++_generation;
+    index = i;
+    final track = _order[i];
+    _openHeaders = appended.$2.httpHeaders;
+    _playingFormat = appended.$3;
+    _playingFile = user.playableFile(track) != null;
+    _retried = false;
+    _failuresInARow = 0;
+    _resumeAt = null;
+    lastError = null;
+    liveTitle = null;
+    position = Duration.zero;
+    duration = _player.state.duration > Duration.zero ? _player.state.duration : (track.duration ?? Duration.zero);
+    // Drop the finished song so the current one is first again.
+    _appending = _appending.then((_) => _player.remove(0)).catchError((Object _) {});
+    _recordRecent(track);
+    notifyListeners();
+    _prefetch();
+  }
+
+  void _recordRecent(Track t) {
+    final ctx = playingContext;
+    if (t.isRadio) {
+      user.addRecentStation(t);
+    } else if (ctx != null && !(index < _queued.length && _queued[index])) {
+      user.addRecentContext(ctx, _original);
+    } else {
+      user.addRecent(t);
+    }
   }
 
   /// Looks for the same recording elsewhere when a song won't play.
@@ -375,7 +516,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     // Silence the old song now instead of when the new link is ready.
     final t = _order[i];
     try {
-      await _player.stop();
+      await _stopPlayer();
       if (gen != _generation) return;
       _playingFile = user.playableFile(t) != null;
       if (_backgroundResolution case (final id, _, final done) when id == t.id && !fresh) {
@@ -400,6 +541,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       final (media, formatId) = resolved;
       if (gen != _generation) return;
       _playingFormat = formatId;
+      _openHeaders = media.httpHeaders;
       _openingMedia = true;
       await _player.open(media, play: play);
       if (gen != _generation) return;
@@ -414,15 +556,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _loading = false;
       _failuresInARow = 0;
       buffering = _player.state.buffering;
-      final ctx = playingContext;
+      _recordRecent(t);
       if (t.isRadio) {
-        user.addRecentStation(t);
         onStationStarted?.call(t);
         _watchLiveTitle(gen);
-      } else if (ctx != null && !(i < _queued.length && _queued[i])) {
-        user.addRecentContext(ctx, _original);
-      } else {
-        user.addRecent(t);
       }
       _prefetch();
     } catch (e) {
@@ -505,6 +642,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   }
 
   void _onCompleted() {
+    _ended = true;
     if (sleepAfterSong) {
       sleepAfterSong = false;
       notifyListeners();
@@ -530,7 +668,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _updateSessionTimer();
     _saveSession();
     notifyListeners();
-    await _player.stop();
+    await _stopPlayer();
   }
 
   String _explain(Track track) {
@@ -590,7 +728,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     notifyListeners();
     Track? other;
     try {
-      await _player.stop();
+      await _stopPlayer();
       other = await find(track).timeout(const Duration(seconds: 25));
     } catch (_) {
       // Nothing to fall back on.
@@ -619,7 +757,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _updateSessionTimer();
     notifyListeners();
     try {
-      await _player.stop();
+      await _stopPlayer();
     } catch (_) {
       // The failed track can still be reopened from its saved position.
     }
@@ -640,6 +778,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
 
   /// Refresh a failed stream once before reporting the failure.
   Future<void> _onError(String error) async {
+    // Trouble reading ahead isn't this song's: it is dealt with when its
+    // turn comes.
+    if (_appended case (_, final next, _) when error.contains(next.uri)) return;
     final track = current;
     final generation = _generation;
     if (track == null || _needsOpen) return;
@@ -1111,6 +1252,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
   @override
   void notifyListeners() {
     super.notifyListeners();
+    _syncNext();
     // Cheap: only writes when the song or queue shape changed.
     final key =
         '$index/${_order.length}/${current?.id}/$playing/$shuffle/$repeat';
@@ -1129,6 +1271,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
     _sleepTimer?.cancel();
     _sessionTimer?.cancel();
     _sessionSave?.cancel();
+    _handover?.cancel();
     _liveTimer?.cancel();
     for (final s in _subs) {
       s.cancel();

@@ -32,6 +32,8 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Gapless playback': 'Nahtlose Wiedergabe',
+  'Songs run into each other without a pause': 'Titel gehen ohne Pause ineinander über',
   'Create': 'Erstellen',
   'Folder': 'Ordner',
   'New folder': 'Neuer Ordner',

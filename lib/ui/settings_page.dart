@@ -173,6 +173,13 @@ class SettingsPage extends StatelessWidget {
           onChanged: (v) => s.resumeSession = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.all_inclusive_rounded),
+          title: Text(tr('Gapless playback')),
+          subtitle: Text(tr('Songs run into each other without a pause')),
+          value: s.gapless,
+          onChanged: (v) => s.gapless = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),
           title: Text(tr('Normalize volume')),
           subtitle: Text(tr('Keeps loud and quiet songs at a similar level')),

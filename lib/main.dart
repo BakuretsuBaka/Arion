@@ -173,6 +173,7 @@ Future<void> main(List<String> args) async {
             ? artwork.pathFor(track.artUrl, verify: false)
             : null))
     ..autoSkip = settings.skipUnplayable
+    ..gapless = settings.gapless
     ..onStationStarted = radio.countClick;
   offlineMode.bind(player.setOfflineMode);
   String? lastCover;
@@ -216,6 +217,7 @@ Future<void> main(List<String> args) async {
   );
   watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
+  watch(() => settings.gapless, (v) => player.gapless = v);
   watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));
   // Fetch lyrics in the background as each song starts, so they're ready
   // when you open them (and saved for offline).
