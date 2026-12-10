@@ -331,28 +331,33 @@ class _HomePageState extends State<HomePage> {
             }
             if (v.startsWith('page:')) _openPage(v.substring(5));
           },
-          itemBuilder: (_) => [
-            // Pages that aren't in the bar (Settings → Appearance).
-            for (final id in menuPages)
-              PopupMenuItem(
-                value: 'page:$id',
-                child: Row(
-                  children: [
-                    Icon(pageInfo[id]!.$1, size: 20),
-                    const SizedBox(width: 12),
-                    Text(tr(pageInfo[id]!.$3)),
-                  ],
-                ),
+          itemBuilder: (context) {
+            final accent = Theme.of(context).colorScheme.primary;
+            PopupMenuItem<String> item(String value, IconData icon, String label, {Color? color}) => PopupMenuItem(
+              value: value,
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: color),
+                  const SizedBox(width: 12),
+                  Text(label, style: color == null ? null : TextStyle(color: color)),
+                ],
               ),
-            if (menuPages.isNotEmpty) const PopupMenuDivider(),
-            CheckedPopupMenuItem(
-              value: 'offline',
-              checked: offline,
-              child: Text(tr('Offline mode')),
-            ),
-            PopupMenuItem(value: 'rescan', child: Text(tr('Rescan library'))),
-            PopupMenuItem(value: 'settings', child: Text(tr('Settings'))),
-          ],
+            );
+            return [
+              // Pages that aren't in the bar (Settings → Appearance).
+              for (final id in menuPages) item('page:$id', pageInfo[id]!.$1, tr(pageInfo[id]!.$3)),
+              if (menuPages.isNotEmpty) const PopupMenuDivider(),
+              // A cut cloud in the accent colour while offline.
+              item(
+                'offline',
+                offline ? Icons.cloud_off_rounded : Icons.cloud_queue_rounded,
+                tr('Offline mode'),
+                color: offline ? accent : null,
+              ),
+              item('rescan', Icons.refresh_rounded, tr('Rescan library')),
+              item('settings', Icons.settings_rounded, tr('Settings')),
+            ];
+          },
         ),
       ],
     );
