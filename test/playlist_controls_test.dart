@@ -139,6 +139,10 @@ void main() {
     // The song list is added once the page has settled.
     await tester.pump();
     expect(find.text('Orange'), findsOneWidget);
+    // The wide window starts with just a magnifier.
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byTooltip('Find in Liked Songs'));
+    await tester.pump();
     await tester.enterText(find.byType(TextField), 'same artist');
     await tester.pumpAndSettle();
     expect(find.text('Orange'), findsNothing);
@@ -162,6 +166,8 @@ void main() {
     // The test window is wide enough for the table: its rows keep their height.
     expect(find.byType(TrackTableHeader), findsOneWidget);
     expect(tester.getSize(find.byType(ListTile).first).height, TrackColumns.rowHeight);
+    await tester.tap(find.byTooltip('Find in playlist'));
+    await tester.pump();
     await tester.enterText(find.byType(TextField), 'other orange');
     await tester.pumpAndSettle();
     expect(find.byType(SliverReorderableList), findsNothing);

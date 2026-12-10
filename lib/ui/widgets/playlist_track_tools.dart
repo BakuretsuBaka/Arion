@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/track.dart';
 import '../../core/track_query.dart';
@@ -104,13 +105,69 @@ class PlaylistTrackTools extends StatefulWidget {
 
 class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
   late final _search = TextEditingController(text: widget.view.query);
+  final _focus = FocusNode();
+
+  /// Wide windows show only a magnifier until it is clicked, like Spotify.
+  bool _open = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _search.text.isEmpty && _open) setState(() => _open = false);
+    });
+  }
 
   @override
   void dispose() {
     _search.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
+  void _clear() {
+    _search.clear();
+    widget.onChanged(widget.view.copyWith(query: ''));
+  }
+
+  Widget _field(BuildContext context, String hint) {
+    final scheme = Theme.of(context).colorScheme;
+    final shape = OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none);
+    const iconBox = BoxConstraints(minWidth: 36, minHeight: 36);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          _clear();
+          _focus.unfocus();
+        },
+      },
+      child: TextField(
+        controller: _search,
+        focusNode: _focus,
+        style: const TextStyle(fontSize: 14),
+        textAlignVertical: TextAlignVertical.center,
+        onChanged: (value) => widget.onChanged(widget.view.copyWith(query: value)),
+        onTapOutside: (_) => _focus.unfocus(),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: scheme.surfaceContainerHighest,
+          border: shape,
+          enabledBorder: shape,
+          focusedBorder: shape,
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          hintText: hint,
+          hintStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+          prefixIcon: const Icon(Icons.search_rounded, size: 18),
+          prefixIconConstraints: iconBox,
+          suffixIcon: widget.view.query.isEmpty
+              ? null
+              : IconButton(tooltip: tr('Clear search'), iconSize: 16, padding: EdgeInsets.zero, constraints: iconBox, icon: const Icon(Icons.close_rounded), onPressed: _clear),
+          suffixIconConstraints: iconBox,
+        ),
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final view = widget.view;
@@ -124,42 +181,30 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
       PlaylistTrackOrder.added: tr('Date added'),
       PlaylistTrackOrder.duration: tr('Duration'),
     };
+    final compact = !widget.sortMenu;
+    final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : 'Find in playlist');
     return Align(
-      alignment: AlignmentDirectional.centerStart,
+      alignment: compact ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 620),
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 12, 8),
           child: Row(
+            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  onChanged: (value) =>
-                      widget.onChanged(view.copyWith(query: value)),
-                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    hintText: tr(
-                      widget.likedSongs
-                          ? 'Find in Liked Songs'
-                          : 'Find in playlist',
-                    ),
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: view.query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: tr('Clear search'),
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () {
-                              _search.clear();
-                              widget.onChanged(view.copyWith(query: ''));
-                            },
-                          ),
-                  ),
+              if (!compact)
+                Expanded(child: _field(context, hint))
+              else if (_open || view.query.isNotEmpty)
+                SizedBox(width: 260, child: _field(context, hint))
+              else
+                IconButton(
+                  tooltip: hint,
+                  icon: const Icon(Icons.search_rounded),
+                  onPressed: () {
+                    setState(() => _open = true);
+                    _focus.requestFocus();
+                  },
                 ),
-              ),
               const SizedBox(width: 4),
               IconButton(
                 tooltip: tr(
