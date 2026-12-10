@@ -66,9 +66,23 @@ class _ArtistPageState extends State<ArtistPage> {
         leading: SizedBox(
           width: 56,
           height: 56,
-          child: Stack(children: [
+          child: Stack(clipBehavior: Clip.none, children: [
             ClipOval(child: Artwork(url: image, size: 56, radius: 0, icon: Icons.person_rounded)),
-            Positioned(right: 0, bottom: 0, child: Icon(Icons.favorite_rounded, size: 22, color: scheme.primary)),
+            // Ringed in the page's colour, so it stands clear of any photo.
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.surface, width: 3),
+                ),
+                child: Icon(Icons.favorite_rounded, size: 12, color: scheme.onPrimary),
+              ),
+            ),
           ]),
         ),
         title: Text(tr('You liked')),
