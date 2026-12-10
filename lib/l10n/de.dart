@@ -32,6 +32,8 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Artist profile': 'Künstlerprofil',
+  'No artist page found': 'Keine Künstlerseite gefunden',
   'You liked': 'Dir gefällt',
   'Switched off. Ticking it switches it on.': 'Ausgeschaltet. Ein Häkchen schaltet sie ein.',
   'Download new episodes': 'Neue Folgen herunterladen',

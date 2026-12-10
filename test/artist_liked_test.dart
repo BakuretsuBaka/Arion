@@ -15,6 +15,7 @@ import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/artist_page.dart';
+import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/widgets/artist_links.dart';
 import 'package:arion/ui/widgets/track_tile.dart';
 import 'package:flutter/material.dart';
@@ -165,5 +166,35 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('You liked'), findsNothing);
+  });
+
+  testWidgets('your songs by an artist link to their online profile', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-library-artist');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => _library(dir)))!;
+    final library = LibraryService(user);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
+          ChangeNotifierProvider<PlayerService>.value(value: _RecordingPlayer()),
+          ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+          Provider<List<OnlineSource>>.value(value: const []),
+        ],
+        child: MaterialApp(home: CollectionPage(title: 'Same Artist', subtitle: '2 songs', tracks: library.liked.take(2).toList(), artistName: 'Same Artist')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Artist profile'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    // No source knows them here, so it says so instead of reopening this page.
+    expect(find.text('No artist page found'), findsOneWidget);
   });
 }

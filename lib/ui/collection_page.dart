@@ -641,6 +641,13 @@ class _CollectionPageState extends State<CollectionPage> {
                                 : tr('Link copied'),
                           ),
                         ),
+                      // Your songs by an artist: their online page is one step on.
+                      if (widget.artistName != null && !widget.generated && !offline && list.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: () => openArtistOf(context, list.first, named: widget.artistName, online: true),
+                          icon: const Icon(Icons.person_search_rounded),
+                          label: Text(tr('Artist profile')),
+                        ),
                       if (fullAlbumRef != null)
                         TextButton.icon(
                           onPressed: () => _loadFullAlbum(fullAlbumRef),

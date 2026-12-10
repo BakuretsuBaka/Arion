@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Artist profile': 'Профиль исполнителя',
+  'No artist page found': 'Страница исполнителя не найдена',
   'You liked': 'Вам нравится',
   'Switched off. Ticking it switches it on.': 'Выключен. Отметьте, чтобы включить.',
   'Download new episodes': 'Скачивать новые выпуски',

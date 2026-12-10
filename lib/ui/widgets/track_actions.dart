@@ -203,15 +203,17 @@ final _openingArtists = <String>{};
 
 /// Opens the artist [named], else the first one of [t]: their page on the platform the song is
 /// from when it has one, else on another source with that exact artist,
-/// otherwise their songs in your library.
-Future<void> openArtistOf(BuildContext context, Track t, {String? named}) async {
+/// otherwise their songs in your library. [online] is the "Artist profile"
+/// button on that last page: only their page will do.
+Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool online = false}) async {
   if (openPodcastOf(context, t)) return;
   final name = named?.trim() ?? t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
   String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-  final page = artistPageKey(name);
+  // Their online page is a step on from your songs by them, not the same page.
+  final page = online ? 'profile:${artistPageKey(name)}' : artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
   if (isOnTop(nav, page) || !_openingArtists.add(page)) return;
   // The platform the song comes from first, then the others.
@@ -237,6 +239,10 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named}) async 
   }
   final local = lib.artists.where((a) => norm(a.name) == norm(name)).firstOrNull;
   _openingArtists.remove(page);
+  if (online) {
+    if (nav.mounted) toast(nav.context, tr('No artist page found'));
+    return;
+  }
   openOnce(
     nav,
     page,
