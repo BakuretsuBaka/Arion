@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -215,6 +216,28 @@ class UserLibrary extends ChangeNotifier {
   }
   final Map<String, String> _downloads = {};
   final _editedTags = <String>{};
+
+  /// Covers given to songs that had none: song id → file in [_coverFolder].
+  final _covers = <String, String>{};
+  Directory get _coverFolder => Directory(p.join(_file.parent.path, 'song_covers'));
+
+  String? coverPath(String id) {
+    final name = _covers[id];
+    return name == null ? null : p.join(_coverFolder.path, name);
+  }
+
+  Future<void> setCover(String id, Uint8List jpg) async {
+    await _coverFolder.create(recursive: true);
+    final name = '${sha256.convert(utf8.encode(id))}.jpg';
+    await File(p.join(_coverFolder.path, name)).writeAsBytes(jpg, flush: true);
+    _covers[id] = name;
+    _changed();
+  }
+
+  Track _withCover(Track t) {
+    final path = coverPath(t.id);
+    return path == null ? t : t.copyWith(artPath: path);
+  }
 
   /// Called when songs are liked (used to download them).
   void Function(List<Track> tracks)? onLiked;
@@ -432,6 +455,15 @@ class UserLibrary extends ChangeNotifier {
           (t) => lib.recentStations.add(Track.fromJson((t as Map).cast())),
         );
         each(j['editedTags'], (t) => lib._editedTags.add(t as String));
+        part(
+          () => ((j!['songCovers'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is String && p.basename(v) == v) {
+              lib._covers[k] = v;
+            } else {
+              problems++;
+            }
+          }),
+        );
         each(j['offline'], (t) => lib._offline.add(t as String));
         final downloads = <String, String>{};
         part(
@@ -546,6 +578,7 @@ class UserLibrary extends ChangeNotifier {
           if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
           'downloads': Map.of(_downloads),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
+          if (_covers.isNotEmpty) 'songCovers': {..._covers},
           'offline': _offline.toList(),
           // Recently played lives in library-history.json only (it changes
           // with every song; the library doesn't need rewriting for that).
@@ -954,7 +987,7 @@ class UserLibrary extends ChangeNotifier {
 
   /// Plays downloaded copies from disk instead of streaming.
   Track resolve(Track t) {
-    final track = _withEditedTags(t);
+    final track = _withCover(_withEditedTags(t));
     final path = downloadedPath(track);
     return path == null ? track : track.copyWith(uri: path, path: path);
   }
@@ -989,7 +1022,7 @@ class UserLibrary extends ChangeNotifier {
       (track.isLocal ? _pathForDisplay(track.path ?? track.uri) : null);
 
   Track resolveForDisplay(Track t) {
-    final track = _withEditedTags(t);
+    final track = _withCover(_withEditedTags(t));
     final path = downloadedPathForDisplay(track);
     if (path == null || (track.uri == path && track.path == path)) return track;
     return track.copyWith(uri: path, path: path);

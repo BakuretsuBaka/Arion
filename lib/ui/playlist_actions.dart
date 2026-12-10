@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,6 +11,8 @@ import '../services/downloads.dart';
 import '../services/settings.dart';
 import '../services/sharing.dart';
 import '../services/user_library.dart';
+import '../services/square_cover.dart';
+import 'crop_dialog.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
@@ -300,11 +302,14 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
     try {
       final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo'));
       if (f == null) return;
-      final bytes = await f.readAsBytes();
+      final picture = await compute(readPicture, await f.readAsBytes());
+      if (picture == null) throw const FormatException();
       if (!mounted) return;
+      final bytes = await cropPicture(context, picture);
+      if (bytes == null || !mounted) return;
       setState(() {
         _newPhoto = bytes;
-        _newExt = (f.extension ?? 'jpg').toLowerCase();
+        _newExt = 'jpg';
         _removePhoto = false;
       });
     } catch (e) {

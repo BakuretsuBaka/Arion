@@ -2,11 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/track.dart';
+import '../../services/artist_names.dart';
+
 /// One part of an artist line: a name, or what stands between two names.
 typedef CreditPart = ({String text, bool isName});
-
-/// Names that have a comma or "&" of their own.
-const _wholeNames = ['Tyler, The Creator', 'Earth, Wind & Fire', 'Crosby, Stills & Nash', 'Simon & Garfunkel', 'Hall & Oates', 'Above & Beyond', 'Chase & Status'];
 
 /// "&" before "the", "his", "her" or "Sons" belongs to a band's name.
 final _between = RegExp(
@@ -18,8 +18,8 @@ final _between = RegExp(
 List<CreditPart> creditParts(String artists) {
   final lower = artists.toLowerCase();
   final whole = [
-    for (final name in _wholeNames)
-      for (var i = lower.indexOf(name.toLowerCase()); i >= 0; i = lower.indexOf(name.toLowerCase(), i + 1)) (i, i + name.length),
+    for (final name in Track.wholeArtistNames)
+      for (var i = lower.indexOf(name); i >= 0; i = lower.indexOf(name, i + 1)) (i, i + name.length),
   ];
   final parts = <CreditPart>[];
   var start = 0;
@@ -68,6 +68,20 @@ class _ArtistLinksState extends State<ArtistLinks> {
     _links.clear();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    // Find out before a click which names belong together.
+    ArtistNames.shared?.addListener(_namesLearned);
+    ArtistNames.shared?.check(widget.artists);
+  }
+
+  void _namesLearned() {
+    if (!mounted) return;
+    _clear();
+    setState(() => _hovered = null);
+  }
+
   void _hover(int? i) {
     if (mounted && _hovered != i) setState(() => _hovered = i);
   }
@@ -75,6 +89,7 @@ class _ArtistLinksState extends State<ArtistLinks> {
   @override
   void didUpdateWidget(ArtistLinks old) {
     super.didUpdateWidget(old);
+    if (old.artists != widget.artists) ArtistNames.shared?.check(widget.artists);
     if (old.artists != widget.artists || (old.onTap == null) != (widget.onTap == null)) {
       _clear();
       _hovered = null;
@@ -83,6 +98,7 @@ class _ArtistLinksState extends State<ArtistLinks> {
 
   @override
   void dispose() {
+    ArtistNames.shared?.removeListener(_namesLearned);
     _clear();
     super.dispose();
   }

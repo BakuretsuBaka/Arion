@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
+import 'services/artist_names.dart';
 import 'services/archive_account.dart';
 import 'services/auto_backup.dart';
 import 'services/sharing.dart' show backupData;
@@ -143,6 +144,8 @@ Future<void> main(List<String> args) async {
       ..host = v.$2,
   );
   downloads
+    ..ownCover = user.coverPath
+    ..standInCover = SongDetails.shared.listCover
     ..completeDetails = SongDetails(musify: musify, sharpCover: MusifySource.sharperCover).complete
     ..onDownloaded = (track, path) {
       user.applyDetails(track);
@@ -259,6 +262,9 @@ Future<void> main(List<String> args) async {
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
   ]);
+  final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
+  await names.load();
+  ArtistNames.shared = names;
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   // Downloaded Arion playlists follow what is in them now.
@@ -340,6 +346,14 @@ Future<void> main(List<String> args) async {
     await prefs.setBool('downloadsTagged', true);
   }
 
+  // Once: coverless Mail.ru downloads get the picture Arion shows for them.
+  Future<void> coverOldDownloads() async {
+    if (prefs.getBool('standInCovers') == true || settings.offlineMode) return;
+    await Future<void>.delayed(const Duration(seconds: 25));
+    await downloads.tagExisting(user.downloadedTracksForDisplay.where(SongDetails.needsCover).toList(), user.downloadedPath);
+    await prefs.setBool('standInCovers', true);
+  }
+
   // Saved albums keep their downloads in a folder of their own.
   final albumFolders = AlbumFolders(
     user,
@@ -361,7 +375,7 @@ Future<void> main(List<String> args) async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     albumFolders.schedule();
     autoBackup.start();
-    unawaited(tagOldDownloads());
+    unawaited(tagOldDownloads().then((_) => coverOldDownloads()));
     coverBackfill.start();
     unawaited(artistImages.load());
     unawaited(restoreDownloads());

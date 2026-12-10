@@ -41,6 +41,19 @@ class SongDetails {
   /// The cover already found for [t], without asking.
   String? knownCover(Track t) => _knownCovers[_coverKey(t)];
 
+  /// Songs whose [knownCover] is only the artist's photo, not a cover.
+  final _photos = <String>{};
+  bool showsArtistPhoto(Track t) => _photos.contains(_coverKey(t));
+
+  /// "A x B" is two artists too, but a name may have an x of its own, so the
+  /// whole credit is asked for first.
+  Future<String?> _photoFor(String artist) async {
+    final name = Track.primaryArtist(artist);
+    final url = await _artistPhoto?.call(name);
+    final first = name.split(RegExp(r' [x×] ', caseSensitive: false)).first.trim();
+    return url != null || first == name ? url : _artistPhoto?.call(first);
+  }
+
   /// What to show for a song that [needsCover]: Deezer's, else Apple's, else,
   /// when the source sent no picture at all, the artist's photo. Null when
   /// there is none of these, which leaves whatever the source sent.
@@ -57,7 +70,8 @@ class SongDetails {
         var url = (await _deezer.albumOf(t))?.cover ?? await _appleCover(t);
         // Last of all, and never instead of the source's own picture.
         if (url == null && t.artUrl == null && t.artist != 'Unknown artist') {
-          url = await _artistPhoto?.call(Track.primaryArtist(t.artist));
+          url = await _photoFor(t.artist);
+          if (url != null) _photos.add(key);
         }
         if (url != null) _knownCovers[key] = url;
         return url;
