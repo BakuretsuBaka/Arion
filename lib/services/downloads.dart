@@ -593,6 +593,9 @@ class DownloadService extends ChangeNotifier {
     ),
   );
 
+  /// The picture you gave a song that had none.
+  String? Function(String id)? ownCover;
+
   /// Puts the song's details and cover into its file. Never fails: the audio
   /// is what matters.
   Future<void> tagFile(Track track, String path) async {
@@ -624,6 +627,8 @@ class DownloadService extends ChangeNotifier {
 
   Future<Uint8List?> _coverBytes(Track track, String path) async {
       final cache = artwork;
+      final own = ownCover?.call(track.id);
+      if (own != null && await File(own).exists()) return File(own).readAsBytes();
       if (track.origin == TrackOrigin.archive) {
         await cache?.cacheArchiveCover(track, localPath: path);
         final archive = cache?.archivePathFor(track);

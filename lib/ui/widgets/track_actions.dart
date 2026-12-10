@@ -5,7 +5,10 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/track.dart';
+import '../../services/artwork_cache.dart';
 import '../../services/downloads.dart';
+import '../../services/song_details.dart';
+import '../cover_dialog.dart';
 import '../../services/library.dart';
 import '../../services/podcast_library.dart';
 import '../../sources/podcasts.dart';
@@ -266,6 +269,19 @@ class _TrackAction {
   final VoidCallback run;
 }
 
+/// Whether any picture shows for [t].
+bool _hasCover(BuildContext context, Track t) {
+  final shown = context.read<LibraryService?>()?.resolveForDisplay(t) ?? context.read<UserLibrary>().resolveForDisplay(t);
+  // An artist's photo standing in (Mail.ru) is not a cover.
+  final details = SongDetails.shared;
+  return shown.artPath != null ||
+      shown.artBytes != null ||
+      (SongDetails.needsCover(t)
+          ? details.knownCover(t) != null && !details.showsArtistPhoto(t)
+          : shown.artUrl != null) ||
+      context.read<ArtworkCache?>()?.archivePathFor(t, verify: false) != null;
+}
+
 /// What you can do with a song, in groups (the right-click menu draws a line
 /// between groups, like Spotify's).
 List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist, {bool nowPlaying = false}) {
@@ -336,6 +352,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
     ],
     [
+      if (!track.isPodcast && !_hasCover(context, track))
+        _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track)),
       if (file != null && TrackMetadata.supports(file))
         _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, file)),
       if (nowPlaying)
