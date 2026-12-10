@@ -2,11 +2,16 @@ import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/track.dart';
+import '../services/library.dart';
 import '../services/player.dart';
 import '../sources/source.dart';
+import 'collection_page.dart';
+import 'widgets/artist_links.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show PlayRow;
 import 'widgets/mini_player.dart';
+import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
@@ -46,6 +51,48 @@ class _ArtistPageState extends State<ArtistPage> {
         child: Text(s, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
       );
 
+  /// Your liked songs by this artist, like Spotify's "You liked" row.
+  List<Track> _likedBy(LibraryService library) =>
+      [for (final t in library.likedForView) if (!t.isPodcast && credits(t.artist, widget.artist.title)) t];
+
+  Widget _youLiked(BuildContext context, String? image) {
+    final name = widget.artist.title;
+    final count = context.select((LibraryService? library) => library == null ? 0 : _likedBy(library).length);
+    if (count == 0) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: ListTile(
+        leading: SizedBox(
+          width: 56,
+          height: 56,
+          child: Stack(children: [
+            ClipOval(child: Artwork(url: image, size: 56, radius: 0, icon: Icons.person_rounded)),
+            Positioned(right: 0, bottom: 0, child: Icon(Icons.favorite_rounded, size: 22, color: scheme.primary)),
+          ]),
+        ),
+        title: Text(tr('You liked')),
+        subtitle: Text('${songCountText(count)} • $name'),
+        onTap: () => openOnce(
+          Navigator.of(context),
+          'liked-by:$name',
+          // Follows along when a song is unliked on that page.
+          (_) => Consumer<LibraryService>(
+            builder: (context, library, _) => CollectionPage(
+              title: tr('You liked'),
+              subtitle: name,
+              tracks: _likedBy(library),
+              artistName: name,
+              artUrl: image,
+              icon: Icons.person_rounded,
+              generated: true,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _body(BuildContext context, ArtistPageData data) {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
@@ -75,6 +122,9 @@ class _ArtistPageState extends State<ArtistPage> {
             onPlay: () => player.playQueue(songs, from: widget.artist.title),
           ),
         ),
+      ],
+      _youLiked(context, data.image ?? widget.artist.artUrl),
+      if (songs.isNotEmpty) ...[
         _heading('Popular'),
         for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
         if (songs.length > 5)

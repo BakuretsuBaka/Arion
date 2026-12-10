@@ -33,6 +33,7 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'You liked': 'Te gusta',
   'Switched off. Ticking it switches it on.': 'Desactivada. Al marcarla se activa.',
   'Download new episodes': 'Descargar episodios nuevos',
   'Downloads the newest episode and removes it once you’ve heard it': 'Descarga el último episodio y lo borra cuando lo hayas escuchado',

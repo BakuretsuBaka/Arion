@@ -32,6 +32,14 @@ List<CreditPart> creditParts(String artists) {
   return parts;
 }
 
+/// Whether [name] is one of the artists credited in [artists], however
+/// either one is written ("Zillakami" == "ZillaKami").
+bool credits(String artists, String name) {
+  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  final wanted = norm(name);
+  return wanted.isNotEmpty && (norm(artists) == wanted || creditParts(artists).any((p) => p.isName && norm(p.text) == wanted));
+}
+
 /// The credited artists on one line, each name its own link.
 class ArtistLinks extends StatefulWidget {
   const ArtistLinks({super.key, required this.artists, required this.style, this.onTap});

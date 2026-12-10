@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'You liked': 'Vous avez aimé',
   'Switched off. Ticking it switches it on.': 'Désactivée. La cocher l’active.',
   'Download new episodes': 'Télécharger les nouveaux épisodes',
   'Downloads the newest episode and removes it once you’ve heard it': 'Télécharge le dernier épisode et le supprime une fois écouté',
