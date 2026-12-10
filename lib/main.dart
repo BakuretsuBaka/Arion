@@ -139,7 +139,7 @@ Future<void> main(List<String> args) async {
       ..host = v.$2,
   );
   downloads
-    ..completeDetails = SongDetails(musify: musify).complete
+    ..completeDetails = SongDetails(musify: musify, sharpCover: MusifySource.sharperCover).complete
     ..onDownloaded = (track, path) {
       user.applyDetails(track);
       user.markDownloaded(track, path);

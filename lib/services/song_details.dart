@@ -13,7 +13,7 @@ import 'deezer_catalog.dart';
 /// saved, this looks up the real album and cover. What a source already
 /// knows is kept, and so is whatever can't be found.
 class SongDetails {
-  SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3), Future<String?> Function(String)? artistPhoto})
+  SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3), Future<String?> Function(String)? artistPhoto, this.sharpCover})
     : _get = get ?? getText,
       _artistPhoto = artistPhoto,
       _injected = get != null,
@@ -25,6 +25,10 @@ class SongDetails {
   static final shared = SongDetails(artistPhoto: YouTubeMusicSource().artistImage);
 
   final Future<String?> Function(String)? _artistPhoto;
+
+  /// The large copy of a Musify cover, by artist and title: the same one the
+  /// Now Playing screen shows.
+  final Future<String?> Function(String artist, String title)? sharpCover;
 
   /// A Mail.ru song with no picture, or only the artist's profile picture.
   static bool needsCover(Track t) => t.origin == TrackOrigin.mailru && !_ownCover(t);
@@ -87,6 +91,18 @@ class SongDetails {
   static bool _ownCover(Track t) => t.artUrl != null && !(t.origin == TrackOrigin.mailru && t.artUrl!.contains('_avatar'));
 
   Future<Track> complete(Track t) async {
+    final full = await _details(t);
+    if (t.origin != TrackOrigin.musify) return full;
+    try {
+      // Musify's own are about 250 px; without a match it stays.
+      final url = await sharpCover?.call(t.artist, t.title);
+      return url == null ? full : full.copyWith(artUrl: url);
+    } catch (_) {
+      return full;
+    }
+  }
+
+  Future<Track> _details(Track t) async {
     if (t.origin != TrackOrigin.musify && t.origin != TrackOrigin.mailru) return t;
     if (t.origin == TrackOrigin.mailru && _ownCover(t) && !_unnamed(t)) return t;
     try {

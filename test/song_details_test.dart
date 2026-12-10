@@ -42,6 +42,15 @@ void main() {
     expect(full.artUrl, 'https://is1.mzstatic.com/Random Access Memories/600x600bb.jpg');
   });
 
+  test('a Musify download gets the large cover, or keeps its own', () async {
+    const own = 'https://musify.club/small.jpg';
+    final track = Track(id: 'm', title: 'Get Lucky', artist: 'Daft Punk', album: 'Random Access Memories', origin: TrackOrigin.musify, artUrl: own);
+    final sharp = SongDetails(sharpCover: (artist, title) async => 'https://example.com/$title/1000x1000bb.jpg');
+    expect((await sharp.complete(track)).artUrl, 'https://example.com/Get Lucky/1000x1000bb.jpg');
+    final none = SongDetails(sharpCover: (_, _) async => null);
+    expect((await none.complete(track)).artUrl, own);
+  });
+
   test("Mail.ru's own album cover is kept", () async {
     const own = 'https://content-1.foto.my.mail.ru/community/x/_musicplaylistcover/i-1.jpg';
     var asked = 0;
