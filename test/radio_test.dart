@@ -90,7 +90,7 @@ void main() {
     expect(SettingsService.localeCountry('fr'), 'US');
   });
 
-  test('bar pages: Radio is in the menu on phones, everything in the desktop sidebar', () async {
+  test('bar pages: every page is in the phone bar and the desktop sidebar by default', () async {
     SharedPreferences.setMockInitialValues({});
     final s = SettingsService(await SharedPreferences.getInstance());
     expect(s.barPages(wide: false), ['home', 'search', 'radio', 'library']);
