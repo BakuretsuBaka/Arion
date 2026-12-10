@@ -11,7 +11,7 @@ final song = Track(
   album: 'Get Lucky',
   origin: TrackOrigin.mailru,
   duration: Duration(seconds: 369),
-  artUrl: 'https://avt.mail.ru/artist',
+  artUrl: 'https://avt-8.foto.mail.ru/community/daft_punk/_avatarbig',
 );
 
 Map<String, Object?> release(String album, {String? by, String date = '2013-05-17', int ms = 369000, String title = 'Get Lucky'}) => {
@@ -40,6 +40,21 @@ void main() {
     final full = await details.complete(song);
     expect([full.album, full.year, full.trackNumber], ['Random Access Memories', 2013, 8]);
     expect(full.artUrl, 'https://is1.mzstatic.com/Random Access Memories/600x600bb.jpg');
+  });
+
+  test("Mail.ru's own album cover is kept", () async {
+    const own = 'https://content-1.foto.my.mail.ru/community/x/_musicplaylistcover/i-1.jpg';
+    var asked = 0;
+    final details = SongDetails(spacing: Duration.zero, get: (_) async {
+      asked++;
+      return jsonEncode({'results': [release('Random Access Memories')]});
+    });
+    final complete = song.copyWith(album: 'Random Access Memories', artUrl: own);
+    expect(await details.complete(complete), same(complete));
+    expect(asked, 0);
+    // No album named: it is looked up, the cover still stays.
+    final full = await details.complete(song.copyWith(artUrl: own));
+    expect([full.album, full.artUrl], ['Random Access Memories', own]);
   });
 
   test('guest credits written differently still match', () {

@@ -6,9 +6,10 @@ import '../core/track.dart';
 import '../sources/musify.dart';
 import '../sources/source.dart';
 
-/// Musify's search rows and Mail.ru's uploads rarely name the album, and
-/// Mail.ru's pictures are of the artist. Before such a song is saved, this
-/// looks up the real album and cover. What it can't find stays as it was.
+/// Musify's search rows and many Mail.ru uploads don't name the album, and
+/// for those Mail.ru shows a picture of the artist. Before such a song is
+/// saved, this looks up the real album and cover. What a source already
+/// knows is kept, and so is whatever can't be found.
 class SongDetails {
   SongDetails({this.musify, Future<String> Function(Uri)? get, this.spacing = const Duration(seconds: 3)})
     : _get = get ?? getText;
@@ -23,8 +24,13 @@ class SongDetails {
 
   static bool _unnamed(Track t) => t.album.isEmpty || t.album == 'Unknown album' || t.album == t.title;
 
+  /// A real cover from the source itself. Mail.ru uses the artist's profile
+  /// picture (…/_avatarbig) when it has none.
+  static bool _ownCover(Track t) => t.artUrl != null && !(t.origin == TrackOrigin.mailru && t.artUrl!.contains('_avatar'));
+
   Future<Track> complete(Track t) async {
     if (t.origin != TrackOrigin.musify && t.origin != TrackOrigin.mailru) return t;
+    if (t.origin == TrackOrigin.mailru && _ownCover(t) && !_unnamed(t)) return t;
     try {
       // Musify itself knows: the song's page links to its release.
       if (t.origin == TrackOrigin.musify) {
@@ -89,16 +95,15 @@ class SongDetails {
     final same = named.where((r) =>
         t.duration == null || r['trackTimeMillis'] is! int || ((r['trackTimeMillis'] as int) - t.duration!.inMilliseconds).abs() <= 5000);
     if (same.isEmpty) {
-      // Mail.ru's own picture is of the artist; Musify's is a real cover.
-      final stand = t.origin == TrackOrigin.mailru || t.artUrl == null;
-      return named.isEmpty || !stand ? null : t.copyWith(artUrl: art(named.first));
+      return named.isEmpty || _ownCover(t) ? null : t.copyWith(artUrl: art(named.first));
     }
     // A real album name the song already has picks the matching release.
     final best = same.firstWhere((r) => !_unnamed(t) && _plain(r['collectionName']) == _plain(t.album), orElse: () => same.first);
     final name = (best['collectionName'] as String).replaceFirst(RegExp(r' - (Single|EP)$'), '');
     return t.copyWith(
       album: _unnamed(t) ? name : t.album,
-      artUrl: art(best),
+      // Mail.ru's own album cover stays; a Musify release is only guessed here.
+      artUrl: t.origin == TrackOrigin.mailru && _ownCover(t) ? null : art(best),
       year: DateTime.tryParse('${best['releaseDate']}')?.year,
       trackNumber: _unnamed(t) || _plain(name) == _plain(t.album) ? best['trackNumber'] as int? : null,
     );
