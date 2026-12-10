@@ -175,8 +175,12 @@ void main() {
     expect(audioFilterGraph(normalize: false), isEmpty);
     expect(
       audioFilterGraph(normalize: false, eq: [0, 0, 0, 0, 6]),
-      'lavfi=[aresample=48000,equalizer=f=14000:t=o:w=1.5:g=6,aresample=48000]',
+      'format=format=floatp:srate=48000,lavfi=[equalizer=f=14000:t=o:w=1.5:g=6]',
     );
+    // The same text CI plays through each platform's library.
+    final check = File('tool/check_audio_filters.py').readAsStringSync();
+    expect(check, contains("'${audioFilterGraph(normalize: false, eq: [0, 12, 0, 0, 0])}'"));
+    expect(check, contains("'${audioFilterGraph(normalize: true)}'"));
   });
 
   test(
