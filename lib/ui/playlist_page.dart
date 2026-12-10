@@ -187,7 +187,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
             SliverToBoxAdapter(
               child: PlaylistTrackTools(
                 view: _view,
-                sortMenu: !TrackColumns.fits(context),
+                compact: TrackColumns.fits(context),
                 onChanged: (value) => setState(() => _view = value),
               ),
             ),

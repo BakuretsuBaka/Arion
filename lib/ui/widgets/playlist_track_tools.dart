@@ -90,11 +90,11 @@ class PlaylistTrackTools extends StatefulWidget {
     required this.view,
     required this.onChanged,
     this.likedSongs = false,
-    this.sortMenu = true,
+    this.compact = false,
   });
 
-  /// Off where the table's column headers do the sorting.
-  final bool sortMenu;
+  /// On wide windows: right-aligned, the search folded into a magnifier.
+  final bool compact;
   final PlaylistTrackView view;
   final ValueChanged<PlaylistTrackView> onChanged;
   final bool likedSongs;
@@ -181,7 +181,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
       PlaylistTrackOrder.added: tr('Date added'),
       PlaylistTrackOrder.duration: tr('Duration'),
     };
-    final compact = !widget.sortMenu;
+    final compact = widget.compact;
     final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : 'Find in playlist');
     return Align(
       alignment: compact ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
@@ -222,7 +222,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
                   view.copyWith(downloadedOnly: !view.downloadedOnly),
                 ),
               ),
-              if (widget.sortMenu) PopupMenuButton<PlaylistTrackOrder>(
+              PopupMenuButton<PlaylistTrackOrder>(
                 tooltip: tr('Sort by {0}', [labels[view.order]]),
                 icon: const Icon(Icons.sort_rounded),
                 onSelected: (order) =>

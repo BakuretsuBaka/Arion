@@ -599,7 +599,7 @@ class _CollectionPageState extends State<CollectionPage> {
             child: PlaylistTrackTools(
               view: _view,
               likedSongs: true,
-              sortMenu: !TrackColumns.fits(context),
+              compact: TrackColumns.fits(context),
               onChanged: (value) => setState(() => _view = value),
             ),
           ),

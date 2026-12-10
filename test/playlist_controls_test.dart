@@ -146,8 +146,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'same artist');
     await tester.pumpAndSettle();
     expect(find.text('Orange'), findsNothing);
-    // On a wide window the column headers sort; there is no sort button.
-    expect(find.byTooltip('Sort by Recently liked'), findsNothing);
+    // On a wide window the column headers sort too, besides the sort button.
+    expect(find.byTooltip('Sort by Recently liked'), findsOneWidget);
     await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Zebra'));
