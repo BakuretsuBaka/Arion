@@ -201,12 +201,12 @@ void openAlbumOf(BuildContext context, Track t) {
 /// Artist pages being looked up, so a double click opens one.
 final _openingArtists = <String>{};
 
-/// Opens the (first) artist of [t]: their page on the platform the song is
+/// Opens the artist [named], else the first one of [t]: their page on the platform the song is
 /// from when it has one, else on another source with that exact artist,
 /// otherwise their songs in your library.
-Future<void> openArtistOf(BuildContext context, Track t) async {
+Future<void> openArtistOf(BuildContext context, Track t, {String? named}) async {
   if (openPodcastOf(context, t)) return;
-  final name = t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
+  final name = named?.trim() ?? t.artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first.trim();
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);

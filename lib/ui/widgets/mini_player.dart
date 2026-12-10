@@ -11,6 +11,7 @@ import '../queue_page.dart';
 import 'artwork.dart';
 import 'playback_position.dart';
 import 'live_badge.dart';
+import 'artist_links.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 import '../../l10n/tr.dart';
@@ -179,11 +180,14 @@ class _PlayerBar extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.w600),
             onTap: () => _openNowPlaying(context),
           ),
-          TextLink(
-            text: t.artist,
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-            onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
-          ),
+          if (t.isPodcast)
+            TextLink(text: t.artist, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12), onTap: () => openArtistOf(context, t))
+          else
+            ArtistLinks(
+              artists: t.artist,
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+              onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => openArtistOf(context, t, named: name),
+            ),
         ]),
       ),
       if (t.isPlayable) LikeButton(track: t, size: 20),

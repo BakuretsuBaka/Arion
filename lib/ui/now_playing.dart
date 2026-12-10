@@ -1,3 +1,4 @@
+import 'widgets/artist_links.dart';
 import 'widgets/skip_icon.dart';
 import '../services/lyrics.dart';
 import 'widgets/reload.dart';
@@ -121,11 +122,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: box.maxWidth * (hasAlbum ? 0.65 : 0.9)),
-                        child: TextLink(
-                          text: t.artist,
-                          style: style,
-                          onTap: t.artist == 'Unknown artist' || t.isRadio ? null : () => openArtistOf(context, t),
-                        ),
+                        child: t.isPodcast
+                            ? TextLink(text: t.artist, style: style, onTap: () => openArtistOf(context, t))
+                            : ArtistLinks(
+                                artists: t.artist,
+                                style: style,
+                                onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => openArtistOf(context, t, named: name),
+                              ),
                       ),
                       if (hasAlbum) ...[
                         Text(' • ', style: style),
