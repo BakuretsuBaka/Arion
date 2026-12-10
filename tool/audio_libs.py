@@ -24,6 +24,9 @@ import urllib.request
 MACOS_SHA256 = ''
 
 
+WINDOWS_SHA256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
+
+
 def package(name):
     config = pathlib.Path('.dart_tool/package_config.json').resolve()
     for p in json.loads(config.read_text())['packages']:
@@ -50,13 +53,21 @@ def macos():
 
 
 def windows():
-    # media_kit's video build of libmpv: the same library with FFmpeg's filters.
-    cmake = package('media_kit_libs_windows_audio') / 'windows' / 'CMakeLists.txt'
+    # media_kit's builds for Windows, audio and video, leave loudnorm out. These
+    # are the full builds that mpv.io links to for Windows.
+    url = ('https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/'
+           'mpv-dev-x86_64-20261210-git-afd386480c.7z')
+    data = urllib.request.urlopen(url).read()
+    assert hashlib.sha256(data).hexdigest() == WINDOWS_SHA256, 'the Windows library is not the one expected'
+    folder = package('media_kit_libs_windows_audio') / 'windows'
+    archive = (folder / url.rsplit('/', 1)[1]).resolve()
+    archive.write_bytes(data)
+    cmake = folder / 'CMakeLists.txt'
     text = cmake.read_text(encoding='utf-8')
     for pattern, new in [
-        (r'(set\(LIBMPV ")[^"]*', 'mpv-dev-x86_64-20241021-git-0f78584.7z'),
-        (r'(set\(LIBMPV_URL ")[^"]*', 'https://github.com/media-kit/libmpv-win32-video-cmake/releases/download/20241021/${LIBMPV}'),
-        (r'(set\(LIBMPV_MD5 ")[^"]*', '6ecf18e85b093c3f7edb16f3ee6603f3'),
+        (r'(set\(LIBMPV ")[^"]*', archive.name),
+        (r'(set\(LIBMPV_URL ")[^"]*', archive.as_uri()),
+        (r'(set\(LIBMPV_MD5 ")[^"]*', hashlib.md5(data).hexdigest()),
     ]:
         text, n = re.subn(pattern, lambda m: m[1] + new, text)
         assert n == 1, 'media_kit changed its CMakeLists.txt'
