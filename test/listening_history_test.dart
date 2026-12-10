@@ -88,14 +88,27 @@ void main() {
     play(song('new'), 2, 3);
     play(song('once'), 1, 1);
     play(song('mine', origin: TrackOrigin.local), 200, 3);
+    // Enough others that both lists are long enough to be shown.
+    for (var i = 0; i < 8; i++) {
+      play(song('recent $i'), 5, 2);
+      play(song('past $i'), 100, 3);
+    }
 
     List<String> titles(List<Track> l) => [for (final t in l) t.title];
-    expect(titles(history.onRepeat(now)), ['new', 'still on']);
-    expect(titles(history.repeatRewind(now)), ['old favourite', 'mine']);
+    expect(titles(history.onRepeat(now)).take(2), ['new', 'still on']);
+    expect(history.onRepeat(now), hasLength(10));
+    expect(titles(history.repeatRewind(now)).first, 'old favourite');
+    expect(titles(history.repeatRewind(now)).last, 'mine');
+
+    // The list stays for five days, then catches up.
+    play(song('fresh'), 0, 9);
+    expect(titles(history.onRepeat(now.add(const Duration(days: 4)))), isNot(contains('fresh')));
+    expect(titles(history.onRepeat(now.add(const Duration(days: 5)))).first, 'fresh');
     await history.flush();
     final again = await ListeningHistory.load(file);
     expect(again.length, history.length);
-    expect(titles(again.repeatRewind(now)), ['old favourite', 'mine']);
+    expect(titles(again.repeatRewind(now)).first, 'old favourite');
+    expect(titles(again.onRepeat(now.add(const Duration(days: 6)))).first, 'fresh', reason: 'the list was saved');
 
     final other = await ListeningHistory.load(File(p.join(dir.path, 'other.json')));
     final backup = history.toBackup();
@@ -107,5 +120,27 @@ void main() {
     history.clear();
     await history.flush();
     expect((await ListeningHistory.load(file)).isEmpty, isTrue);
+  });
+
+  test('a smart list waits for ten songs', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_few');
+    final history = await ListeningHistory.load(File(p.join(dir.path, 'history.json')));
+    addTearDown(() async {
+      await history.flush();
+      await dir.delete(recursive: true);
+    });
+    final now = DateTime(2026, 6, 1);
+    void twice(int n) {
+      for (var i = 0; i < 2; i++) {
+        history.record(song('$n'), now.subtract(Duration(days: 1, minutes: n * 2 + i)));
+      }
+    }
+
+    for (var n = 0; n < 9; n++) {
+      twice(n);
+    }
+    expect(history.onRepeat(now), isEmpty);
+    twice(9);
+    expect(history.onRepeat(now), hasLength(10), reason: 'shown at once, not five days later');
   });
 }

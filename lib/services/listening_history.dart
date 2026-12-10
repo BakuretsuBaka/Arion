@@ -18,12 +18,21 @@ class ListeningHistory extends ChangeNotifier {
   static const _maxPlays = 20000;
   static const smartSize = 30;
 
+  /// A smart list appears once it has this many songs…
+  static const smartMin = 10;
+
+  /// …and then stays as it is this long, like Spotify's.
+  static const _smartFor = Duration(days: 5);
+
   final File _file;
   final _writer = SnapshotWriter();
   final _tracks = <String, Track>{};
 
   /// Oldest first.
   final _plays = <(String, int)>[];
+
+  /// The smart lists as last made: name → (when, song ids).
+  final _smart = <String, (int, List<String>)>{};
 
   bool get isEmpty => _plays.isEmpty;
   int get length => _plays.length;
@@ -48,6 +57,7 @@ class ListeningHistory extends ChangeNotifier {
   void clear() {
     _tracks.clear();
     _plays.clear();
+    _smart.clear();
     _save();
   }
 
@@ -68,10 +78,21 @@ class ListeningHistory extends ChangeNotifier {
   void merge(Map<String, dynamic> j) {
     _add(j, external: true);
     _trim(DateTime.now());
+    _smart.clear(); // make the lists again from what is here now
     _save();
   }
 
   void _add(Map<String, dynamic> j, {bool external = false}) {
+    // Only from this device's own file; a backup's lists aren't taken over.
+    if (!external && j['smart'] is Map) {
+      for (final MapEntry(:key, :value) in (j['smart'] as Map).entries) {
+        if (key is String && value is List && value.length == 2) {
+          if ((value[0], value[1]) case (final int at, final List<dynamic> ids)) {
+            _smart[key] = (at, ids.whereType<String>().toList());
+          }
+        }
+      }
+    }
     if (j['tracks'] case final Map<dynamic, dynamic> tracks) {
       for (final MapEntry(:key, :value) in tracks.entries) {
         try {
@@ -106,9 +127,16 @@ class ListeningHistory extends ChangeNotifier {
 
   void _save() {
     notifyListeners();
+    _write();
+  }
+
+  /// Saves without telling listeners: a list can be remade while the
+  /// screen is being built.
+  void _write() {
     _writer.saveLatestJson(_file, {
       'tracks': {for (final t in _tracks.values) t.id: t.toJson()},
       'plays': [for (final (id, at) in _plays) [id, at]],
+      'smart': {for (final MapEntry(:key, :value) in _smart.entries) key: [value.$1, value.$2]},
     }, background: _plays.length > 500);
   }
 
@@ -116,15 +144,38 @@ class ListeningHistory extends ChangeNotifier {
 
   /// Played most in the last 30 days.
   List<Track> onRepeat([DateTime? now]) {
-    final from = (now ?? DateTime.now()).subtract(const Duration(days: 30)).millisecondsSinceEpoch;
-    return _top(_count((at) => at >= from), atLeast: 2);
+    final time = now ?? DateTime.now();
+    final from = time.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+    return _kept('onRepeat', time, () => _top(_count((at) => at >= from), atLeast: 2));
   }
 
   /// Played a lot before, not at all in the last 30 days.
   List<Track> repeatRewind([DateTime? now]) {
-    final from = (now ?? DateTime.now()).subtract(const Duration(days: 30)).millisecondsSinceEpoch;
-    final recent = {for (final (id, at) in _plays) if (at >= from) id};
-    return _top(_count((at) => at < from)..removeWhere((id, _) => recent.contains(id)), atLeast: 3);
+    final time = now ?? DateTime.now();
+    final from = time.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+    final list = _kept('repeatRewind', time, () {
+      final recent = {for (final (id, at) in _plays) if (at >= from) id};
+      return _top(_count((at) => at < from)..removeWhere((id, _) => recent.contains(id)), atLeast: 3);
+    });
+    // The two were maybe made on different days; no song is in both.
+    final current = {for (final t in onRepeat(time)) t.id};
+    return [for (final t in list) if (!current.contains(t.id)) t];
+  }
+
+  /// The list made in the last five days, or a new one from [make] if that
+  /// has enough songs. Until it does, an older list stays.
+  List<Track> _kept(String name, DateTime now, List<Track> Function() make) {
+    final last = _smart[name];
+    final age = last == null ? null : now.millisecondsSinceEpoch - last.$1;
+    if (age == null || age < 0 || age >= _smartFor.inMilliseconds) {
+      final fresh = make();
+      if (fresh.length >= smartMin) {
+        _smart[name] = (now.millisecondsSinceEpoch, [for (final t in fresh) t.id]);
+        _write();
+        return fresh;
+      }
+    }
+    return [for (final id in last?.$2 ?? const <String>[]) ?_tracks[id]];
   }
 
   /// id → (plays, latest).
