@@ -602,9 +602,12 @@ class DownloadService extends ChangeNotifier {
   }
 
   /// Fills in what songs downloaded by earlier versions are missing.
-  Future<void> tagExisting(Iterable<(Track, String)> files) async {
-    for (final (track, path) in files) {
+  /// [pathOf] is asked just before each one: a file may have moved meanwhile.
+  Future<void> tagExisting(Iterable<Track> tracks, String? Function(Track) pathOf) async {
+    for (final track in tracks) {
       if (_disposed) return;
+      final path = pathOf(track);
+      if (path == null) continue;
       await tagFile(track, path);
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }

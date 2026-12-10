@@ -285,10 +285,7 @@ Future<void> main(List<String> args) async {
   Future<void> tagOldDownloads() async {
     if (prefs.getBool('downloadsTagged') == true) return;
     await Future<void>.delayed(const Duration(seconds: 15));
-    await downloads.tagExisting([
-      for (final track in user.downloadedTracksForDisplay.toList())
-        if (user.downloadedPath(track) case final path?) (track, path),
-    ]);
+    await downloads.tagExisting(user.downloadedTracksForDisplay.toList(), user.downloadedPath);
     await prefs.setBool('downloadsTagged', true);
   }
 
