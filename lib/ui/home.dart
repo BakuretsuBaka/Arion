@@ -255,13 +255,15 @@ class _HomePageState extends State<HomePage> {
       (s) => s.pageOrder,
     );
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
+    final inMenu = context.select<SettingsService, bool>((s) => s.pagesInMenu);
     // The page you opened stays if it was taken out of the bar; it's then
     // reached from the menu. A start page that's only in the menu opens on
     // top of the first page.
     final page = bar.contains(_page) ? _page : bar.first;
     if (!_startChecked) {
       _startChecked = true;
-      if (page != _page) {
+      // A hidden page can't be the start page.
+      if (page != _page && inMenu) {
         final start = _page;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _openPage(start);
@@ -270,7 +272,7 @@ class _HomePageState extends State<HomePage> {
     }
     final menuPages = [
       for (final p in pageOrder)
-        if (!bar.contains(p)) p,
+        if (inMenu && !bar.contains(p)) p,
     ];
 
     _visited.add(page);

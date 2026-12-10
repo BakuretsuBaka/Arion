@@ -102,6 +102,11 @@ void main() {
       s.setInBar(p, false, wide: true);
     }
     expect(s.barPages(wide: true), ['library']); // the last one stays
+    // Pages left out stay in the menu unless that is switched off.
+    expect(s.pagesInMenu, isTrue);
+    s.pagesInMenu = false;
+    expect(s.pagesInMenu, isFalse);
+    expect(s.exportPortable()['pagesInMenu'], isFalse);
   });
 
   test('start page carries over the old tab number', () async {

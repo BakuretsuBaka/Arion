@@ -121,8 +121,12 @@ class SettingsService extends ChangeNotifier {
 
   set startPage(String v) => _set(() => _prefs.setString('startPage', v));
 
-  /// Pages shown in the bottom bar (phone) or sidebar (desktop); the others
-  /// are in the ⋯ menu.
+  /// Whether pages left out of the bar can still be opened from the ⋯ menu.
+  /// When off they are hidden altogether.
+  bool get pagesInMenu => _prefs.getBool('pagesInMenu') ?? true;
+  set pagesInMenu(bool v) => _set(() => _prefs.setBool('pagesInMenu', v));
+
+  /// Pages shown in the bottom bar (phone) or sidebar (desktop).
   List<String> barPages({required bool wide}) {
     final stored = _prefs.getStringList(wide ? 'barPagesDesktop' : 'barPagesPhone');
     final shown = (stored ?? (wide ? pages : _phoneBar)).map(_currentPage).toSet();
@@ -273,7 +277,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
-    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
+    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {
@@ -308,7 +312,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
+      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

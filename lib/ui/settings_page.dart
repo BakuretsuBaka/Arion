@@ -161,15 +161,16 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => s.startPage = v ?? 'home',
           ),
         ),
-        // Which pages get a place in the bar; the rest are in the ⋯ menu.
-        SettingsWords([tr('In the sidebar'), tr('In the bottom bar'), for (final page in pageInfo.values) tr(page.$3)], Builder(builder: (context) {
+        // Which pages get a place in the bar; the rest are in the ⋯ menu,
+        // or hidden.
+        SettingsWords([tr('In the sidebar'), tr('In the bottom bar'), tr('Keep other pages in the ⋯ menu'), for (final page in pageInfo.values) tr(page.$3)], Builder(builder: (context) {
           final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
           final bar = s.barPages(wide: wide);
           return Column(children: [
             ListTile(
               leading: const Icon(Icons.view_sidebar_rounded),
               title: Text(wide ? tr('In the sidebar') : tr('In the bottom bar')),
-              subtitle: Text(tr('The other pages are in the ⋯ menu at the top right')),
+              subtitle: Text(s.pagesInMenu ? tr('The other pages are in the ⋯ menu at the top right') : tr('The other pages are hidden')),
             ),
             // Drag a page by its handle to change the order.
             ReorderableListView(
@@ -205,6 +206,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: bar.length == 1 && bar.contains(id) ? null : () => s.setInBar(id, !bar.contains(id), wide: wide),
                   ),
               ],
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.more_horiz_rounded),
+              title: Text(tr('Keep other pages in the ⋯ menu')),
+              subtitle: Text(tr('Turn off to hide them altogether')),
+              value: s.pagesInMenu,
+              onChanged: (v) => s.pagesInMenu = v,
             ),
           ]);
         })),
