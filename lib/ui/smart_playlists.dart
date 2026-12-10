@@ -9,16 +9,53 @@ import '../services/user_library.dart';
 import 'collection_page.dart';
 
 class SmartPlaylist {
-  const SmartPlaylist(this.key, this.name, this.tracks, this.icon, this.colors);
+  const SmartPlaylist(this.key, this.name, this.tracks, this.art);
 
   /// Stays the same in every language; its download is stored under this.
   final String key;
   final String name;
   final List<Track> tracks;
-  final IconData icon;
-  final List<Color> colors;
 
-  LinearGradient get gradient => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors);
+  /// Its cover picture, without the title.
+  final String art;
+}
+
+/// A smart list's cover: the picture, with the name written on it in the
+/// app's language when there is room to read it.
+class SmartCover extends StatelessWidget {
+  const SmartCover({super.key, required this.name, required this.art, required this.size, required this.radius});
+  final String name;
+  final String art;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: SizedBox.square(
+      dimension: size,
+      child: Stack(fit: StackFit.expand, children: [
+        Image.asset(art, fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round()),
+        if (size >= 100)
+          Positioned(
+            left: size * .075,
+            right: size * .075,
+            bottom: size * .11,
+            height: size * .26,
+            // A long word in another language gets smaller instead of cut.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomLeft,
+              child: Text(
+                name.replaceFirst(' ', '\n'),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(color: Colors.white, fontSize: size * .115, fontWeight: FontWeight.w800, height: 1.08),
+              ),
+            ),
+          ),
+      ]),
+    ),
+  );
 }
 
 /// The lists Arion makes by itself; empty ones aren't shown.
@@ -35,8 +72,8 @@ List<SmartPlaylist> smartPlaylists(UserLibrary user, ListeningHistory history, S
 
   return [
     for (final list in [
-      SmartPlaylist('onRepeat', tr('On Repeat'), shown('onRepeat', record ? history.onRepeat(now) : const []), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
-      SmartPlaylist('repeatRewind', tr('Repeat Rewind'), shown('repeatRewind', record ? history.repeatRewind(now) : const []), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
+      SmartPlaylist('onRepeat', tr('On Repeat'), shown('onRepeat', record ? history.onRepeat(now) : const []), 'assets/on_repeat.jpg'),
+      SmartPlaylist('repeatRewind', tr('Repeat Rewind'), shown('repeatRewind', record ? history.repeatRewind(now) : const []), 'assets/repeat_rewind.jpg'),
     ])
       if (list.tracks.isNotEmpty) list,
   ];
@@ -59,12 +96,7 @@ class SmartPlaylistTiles extends StatelessWidget {
           if (query.isEmpty || list.name.toLowerCase().contains(query))
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              leading: Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(gradient: list.gradient, borderRadius: BorderRadius.circular(12)),
-                child: Icon(list.icon, color: Colors.white),
-              ),
+              leading: SmartCover(name: list.name, art: list.art, size: 48, radius: 6),
               title: Text(list.name, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(tr('Playlist • {0}', [songCountText(list.tracks.length)])),
               onTap: () => Navigator.push(
@@ -74,8 +106,7 @@ class SmartPlaylistTiles extends StatelessWidget {
                     title: list.name,
                     subtitle: tr('Made by Arion'),
                     tracks: [for (final t in list.tracks) user.resolveForDisplay(t)],
-                    icon: list.icon,
-                    gradient: list.gradient,
+                    cover: SmartCover(name: list.name, art: list.art, size: 180, radius: 8),
                     mixKey: list.key,
                     generated: true,
                   ),

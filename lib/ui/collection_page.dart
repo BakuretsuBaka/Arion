@@ -39,6 +39,7 @@ class CollectionPage extends StatefulWidget {
     this.isAlbum = false,
     this.icon = Icons.album_rounded,
     this.gradient,
+    this.cover,
     this.isLikedSongs = false,
     this.artistName,
     this.pageUrl,
@@ -78,6 +79,9 @@ class CollectionPage extends StatefulWidget {
   final bool useLoadedAlbumTitle;
   final IconData icon;
   final Gradient? gradient;
+
+  /// Shown as the page's picture instead of one made from the fields above.
+  final Widget? cover;
 
   @override
   State<CollectionPage> createState() => _CollectionPageState();
@@ -440,7 +444,9 @@ class _CollectionPageState extends State<CollectionPage> {
               runSpacing: 16,
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
-                widget.gradient != null
+                widget.cover != null
+                    ? widget.cover!
+                    : widget.gradient != null
                     ? Container(
                         width: 180,
                         height: 180,

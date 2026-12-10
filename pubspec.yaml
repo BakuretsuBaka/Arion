@@ -48,6 +48,8 @@ flutter:
   assets:
     - assets/tray_icon.png
     - assets/icon_foreground.png
+    - assets/on_repeat.jpg
+    - assets/repeat_rewind.jpg
 
 flutter_launcher_icons:
   image_path: assets/icon.png
