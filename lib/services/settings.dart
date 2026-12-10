@@ -197,7 +197,7 @@ class SettingsService extends ChangeNotifier {
   /// Online sources the user switched off (ids), left out of Search and Discover.
   Set<String> get disabledSources => (_prefs.getStringList('disabledSources') ?? const []).toSet();
   /// Sources that stay off until you switch them on.
-  static const optionalSources = {'bandcamp', 'audius', 'mailru'};
+  static const optionalSources = {'bandcamp', 'audius', 'mailru', 'lucida'};
   Set<String> get enabledSources => (_prefs.getStringList('enabledSources') ?? const []).toSet();
   bool sourceEnabled(String id) => optionalSources.contains(id) ? enabledSources.contains(id) : !disabledSources.contains(id);
   void setSourceEnabled(String id, bool on) {

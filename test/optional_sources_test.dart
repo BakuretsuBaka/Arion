@@ -8,10 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('Bandcamp, Audius and Mail.ru are off until switched on', () async {
+  test('Bandcamp, Audius, Mail.ru and Lucida are off until switched on', () async {
     SharedPreferences.setMockInitialValues({'disabledSources': ['musify']});
     final settings = SettingsService(await SharedPreferences.getInstance());
-    for (final id in ['bandcamp', 'audius', 'mailru']) {
+    for (final id in ['bandcamp', 'audius', 'mailru', 'lucida']) {
       expect(settings.sourceEnabled(id), isFalse, reason: id);
     }
     expect(settings.sourceEnabled('saavn'), isTrue);
