@@ -1,3 +1,4 @@
+import 'widgets/findable.dart';
 import 'widgets/reload.dart';
 import 'dart:async';
 import 'dart:io';
@@ -128,7 +129,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
-  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search,
+  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search (the
+  /// page's own box when it has one),
   /// ⌘/Ctrl+R reload. Ignored while typing in a text field.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
@@ -158,6 +160,8 @@ class _HomePageState extends State<HomePage> {
     } else if (mod && k == LogicalKeyboardKey.arrowDown) {
       player.setVolume(player.volume - 10);
     } else if (mod && k == LogicalKeyboardKey.keyF) {
+      // A page with its own search box gets the cursor there.
+      if (findOnPage()) return true;
       _openPage('search');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _searchRequests.focusSearchBox();

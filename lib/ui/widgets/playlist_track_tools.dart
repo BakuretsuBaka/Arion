@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/track.dart';
 import '../../core/track_query.dart';
 import '../../l10n/tr.dart';
+import 'findable.dart';
 
 enum PlaylistTrackOrder { original, title, artist, album, added, duration }
 
@@ -136,6 +137,13 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
     super.dispose();
   }
 
+  /// The magnifier or ⌘F: shows the box and puts the cursor in it.
+  void _find() {
+    setState(() => _open = true);
+    _focus.requestFocus();
+    _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
+  }
+
   void _clear() {
     _search.clear();
     widget.onChanged(widget.view.copyWith(query: ''));
@@ -194,7 +202,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
     };
     final compact = widget.compact;
     final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : widget.isAlbum ? 'Find in album' : 'Find in playlist');
-    return Align(
+    return Findable(onFind: _find, child: Align(
       widthFactor: widget.inline ? 1 : null,
       heightFactor: widget.inline ? 1 : null,
       alignment: compact ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
@@ -213,10 +221,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
                 IconButton(
                   tooltip: hint,
                   icon: const Icon(Icons.search_rounded),
-                  onPressed: () {
-                    setState(() => _open = true);
-                    _focus.requestFocus();
-                  },
+                  onPressed: _find,
                 ),
               const SizedBox(width: 4),
               IconButton(
@@ -253,6 +258,6 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
