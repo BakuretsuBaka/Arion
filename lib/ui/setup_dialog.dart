@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/library.dart';
 import '../services/settings.dart';
 import '../sources/source.dart';
 import '../l10n/tr.dart';
@@ -38,6 +40,7 @@ class _SetupDialogState extends State<SetupDialog> {
   late final SettingsService _settings = context.read<SettingsService>();
   late final List<OnlineSource> _sources = _settings.inSourceOrder(context.read<List<OnlineSource>>(), (s) => s.id);
   late final _on = {for (final s in _sources) if (_settings.sourceEnabled(s.id)) s.id};
+  late var _folders = _settings.libraryFolders;
   late bool _podcasts = _settings.podcasts;
   late bool _radio = _settings.barPages(wide: !_phone).contains('radio');
   late bool _history = _settings.recordHistory;
@@ -47,12 +50,16 @@ class _SetupDialogState extends State<SetupDialog> {
   int _step = 0;
 
   bool get _phone => widget.phone ?? (Platform.isAndroid || Platform.isIOS);
-  static const _steps = 5;
+  static const _steps = 6;
 
   /// Nothing is saved until the end, so skipping really keeps the defaults.
   void _save() {
     for (final s in _sources) {
       if (_on.contains(s.id) != _settings.sourceEnabled(s.id)) _settings.setSourceEnabled(s.id, _on.contains(s.id));
+    }
+    if (_folders.join('\n') != _settings.libraryFolders.join('\n')) {
+      _settings.libraryFolders = _folders;
+      context.read<LibraryService>().scan([..._folders, _settings.downloadFolder]);
     }
     _settings.podcasts = _podcasts;
     // Phone and wide windows each have their own bar.
@@ -77,13 +84,20 @@ class _SetupDialogState extends State<SetupDialog> {
     setState(() => _step++);
   }
 
+  Future<void> _addFolder() async {
+    final dir = await FilePicker.getDirectoryPath();
+    if (dir == null || !mounted) return;
+    setState(() => _folders = {..._folders, dir}.toList());
+  }
+
   String get _title => switch (_step) {
     0 => tr('Where should Arion look for music?'),
-    1 => tr('Do you listen to podcasts?'),
-    2 => tr('Do you listen to the radio?'),
-    3 => tr('Should Arion remember what you play?'),
-    4 => tr('How should it look?'),
-    _ => tr('You’re all set'),
+    1 => tr('Where is your own music?'),
+    2 => tr('Do you listen to podcasts?'),
+    3 => tr('Do you listen to the radio?'),
+    4 => tr('Should Arion remember what you play?'),
+    5 => tr('How should it look?'),
+    _ => '${tr('You’re all set')} :)',
   };
 
   /// A grey card; the accent only marks the one picked, like the rest of Arion.
@@ -124,6 +138,27 @@ class _SetupDialogState extends State<SetupDialog> {
           ),
       ],
       1 => [
+        Text(tr('Arion plays the songs it finds in these folders.')),
+        const SizedBox(height: 8),
+        for (final f in _folders)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.folder_rounded),
+            title: Text(f),
+            trailing: IconButton(
+              tooltip: tr('Remove folder'),
+              icon: const Icon(Icons.remove_circle_outline_rounded),
+              onPressed: () => setState(() => _folders = [..._folders]..remove(f)),
+            ),
+          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.create_new_folder_rounded),
+          title: Text(tr('Add music folder')),
+          onTap: _addFolder,
+        ),
+      ],
+      2 => [
         _choice(
           selected: _podcasts,
           icon: Icons.podcasts_rounded,
@@ -139,7 +174,7 @@ class _SetupDialogState extends State<SetupDialog> {
           onTap: () => setState(() => _podcasts = false),
         ),
       ],
-      2 => [
+      3 => [
         _choice(
           selected: _radio,
           icon: Icons.radio_rounded,
@@ -155,7 +190,7 @@ class _SetupDialogState extends State<SetupDialog> {
           onTap: () => setState(() => _radio = false),
         ),
       ],
-      3 => [
+      4 => [
         _choice(
           selected: _history,
           icon: Icons.auto_awesome_rounded,
@@ -171,7 +206,7 @@ class _SetupDialogState extends State<SetupDialog> {
           onTap: () => setState(() => _history = false),
         ),
       ],
-      4 => [
+      5 => [
         SegmentedButton<ThemeMode>(
           showSelectedIcon: false,
           segments: [
@@ -211,24 +246,7 @@ class _SetupDialogState extends State<SetupDialog> {
           ),
         ],
       ],
-      // Where to go to change any of it.
-      _ => [
-        Text(tr('To change any of this, open the menu at the top right and choose Settings.')),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.adaptive.more_rounded),
-            const SizedBox(width: 10),
-            const Icon(Icons.arrow_forward_rounded, size: 18),
-            const SizedBox(width: 10),
-            const Icon(Icons.settings_rounded),
-            const SizedBox(width: 8),
-            Text(tr('Settings'), style: const TextStyle(fontWeight: FontWeight.w700)),
-          ],
-        ),
-        const SizedBox(height: 8),
-      ],
+      _ => const [],
     };
   }
 
@@ -257,13 +275,43 @@ class _SetupDialogState extends State<SetupDialog> {
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
           child: Text(tr('You can change all of this later in Settings.'), style: TextStyle(color: scheme.onSurfaceVariant)),
         ),
+        // Where to go to change any of it.
+        if (done) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(tr('To change any of this, open the menu at the top right and choose Settings.')),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.adaptive.more_rounded),
+                const SizedBox(width: 10),
+                const Icon(Icons.arrow_forward_rounded, size: 18),
+                const SizedBox(width: 10),
+                const Icon(Icons.settings_rounded),
+                const SizedBox(width: 8),
+                Flexible(child: Text(tr('Settings'), style: const TextStyle(fontWeight: FontWeight.w700))),
+              ],
+            ),
+          ),
+        ],
         Flexible(
           fit: narrow ? FlexFit.tight : FlexFit.loose,
-          child: SingleChildScrollView(
-            key: ValueKey(_step),
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _page()),
-          ),
+          child: done
+              ? Center(
+                  heightFactor: narrow ? null : 1,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Image.asset('assets/icon_foreground.png', height: 240, cacheHeight: 720),
+                  ),
+                )
+              : SingleChildScrollView(
+                  key: ValueKey(_step),
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _page()),
+                ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 16, 16),

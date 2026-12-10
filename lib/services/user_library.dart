@@ -141,7 +141,51 @@ class UserLibrary extends ChangeNotifier {
   );
 
   /// Playlists, saved albums and episodes (all can be kept offline).
-  Iterable<Playlist> get _collections => [...playlists, ...savedAlbums, savedEpisodes, newEpisodes];
+  Iterable<Playlist> get _collections => [...playlists, ...savedAlbums, ..._mixes, savedEpisodes, newEpisodes];
+
+  /// Arion's own lists (On Repeat, …) while they are kept downloaded. Not
+  /// shown among your playlists.
+  final List<Playlist> _mixes = [];
+
+  Playlist? mix(String key) => _mixes.where((m) => m.id == 'mix:$key').firstOrNull;
+
+  Playlist createMix(String key, String name, List<Track> tracks) {
+    for (final t in tracks) {
+      _remember(t);
+    }
+    final m = Playlist(id: 'mix:$key', name: name, created: DateTime.now(), trackIds: [for (final t in tracks) t.id]);
+    _mixes.add(m);
+    _changed();
+    return m;
+  }
+
+  void removeMix(Playlist m) {
+    _mixes.remove(m);
+    _offline.remove(m.id);
+    _prune();
+    _changed();
+  }
+
+  /// The list changed: download what is new and drop what left it, like songs
+  /// added to or removed from an offline playlist. An empty list is ignored,
+  /// so clearing the history doesn't delete files.
+  void updateMix(String key, List<Track> tracks) {
+    final m = mix(key);
+    if (m == null || tracks.isEmpty) return;
+    final ids = [for (final t in tracks) t.id];
+    if (ids.join('\n') == m.trackIds.join('\n')) return;
+    final old = m.trackIds.toSet();
+    for (final t in tracks) {
+      _remember(t);
+    }
+    m.trackIds
+      ..clear()
+      ..addAll(ids);
+    _prune();
+    _changed();
+    final added = [for (final t in tracks) if (!old.contains(t.id)) t];
+    if (isOffline(m) && added.isNotEmpty) onWantOffline?.call(added);
+  }
 
   void keepNewEpisode(Track t) {
     if (_offline.add(newEpisodes.id)) _offlineTrackIdsCache = null;
@@ -372,6 +416,10 @@ class UserLibrary extends ChangeNotifier {
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
         );
         each(
+          j['mixes'],
+          (m) => lib._mixes.add(Playlist.fromJson((m as Map).cast())),
+        );
+        each(
           j['recent'],
           (t) => lib._recent.add(RecentItem.fromJson((t as Map).cast())),
         );
@@ -492,6 +540,7 @@ class UserLibrary extends ChangeNotifier {
           },
           'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+          if (_mixes.isNotEmpty) 'mixes': [for (final m in _mixes) _playlistSnapshot(m)],
           if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
           if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],

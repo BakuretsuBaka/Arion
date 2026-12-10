@@ -9,7 +9,10 @@ import '../services/user_library.dart';
 import 'collection_page.dart';
 
 class SmartPlaylist {
-  const SmartPlaylist(this.name, this.tracks, this.icon, this.colors);
+  const SmartPlaylist(this.key, this.name, this.tracks, this.icon, this.colors);
+
+  /// Stays the same in every language; its download is stored under this.
+  final String key;
   final String name;
   final List<Track> tracks;
   final IconData icon;
@@ -24,8 +27,8 @@ List<SmartPlaylist> smartPlaylists(UserLibrary user, ListeningHistory history, S
   return [
     for (final list in [
       if (settings.recordHistory) ...[
-        SmartPlaylist(tr('On Repeat'), history.onRepeat(now), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
-        SmartPlaylist(tr('Repeat Rewind'), history.repeatRewind(now), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
+        SmartPlaylist('onRepeat', tr('On Repeat'), history.onRepeat(now), Icons.repeat_rounded, const [Color(0xFFD9473F), Color(0xFFF59E6B)]),
+        SmartPlaylist('repeatRewind', tr('Repeat Rewind'), history.repeatRewind(now), Icons.fast_rewind_rounded, const [Color(0xFF1F6F78), Color(0xFF6BCBB8)]),
       ],
     ])
       if (list.tracks.isNotEmpty) list,
@@ -66,6 +69,7 @@ class SmartPlaylistTiles extends StatelessWidget {
                     tracks: [for (final t in list.tracks) user.resolveForDisplay(t)],
                     icon: list.icon,
                     gradient: list.gradient,
+                    mixKey: list.key,
                     generated: true,
                   ),
                 ),

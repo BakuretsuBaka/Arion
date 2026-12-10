@@ -46,6 +46,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/tray_icon.png
+    - assets/icon_foreground.png
 
 flutter_launcher_icons:
   image_path: assets/icon.png

@@ -261,6 +261,14 @@ Future<void> main(List<String> args) async {
   ]);
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
+  // Downloaded Arion playlists follow what is in them now.
+  void followMixes() {
+    user.updateMix('onRepeat', history.onRepeat());
+    user.updateMix('repeatRewind', history.repeatRewind());
+  }
+
+  history.addListener(followMixes);
+  followMixes();
   final autoBackup = AutoBackup(settings, () => backupData(user, settings, history));
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);

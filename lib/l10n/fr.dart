@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Where is your own music?': 'Où se trouve votre musique ?',
+  'Arion plays the songs it finds in these folders.': 'Arion lit les titres trouvés dans ces dossiers.',
   'Keep other pages in the ⋯ menu': 'Garder les autres pages dans le menu ⋯',
   'Turn off to hide them altogether': 'Désactivez pour les masquer complètement',
   'The other pages are hidden': 'Les autres pages sont masquées',

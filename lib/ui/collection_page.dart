@@ -43,6 +43,7 @@ class CollectionPage extends StatefulWidget {
     this.artistName,
     this.pageUrl,
     this.playlistKey,
+    this.mixKey,
     this.generated = false,
   });
 
@@ -56,6 +57,9 @@ class CollectionPage extends StatefulWidget {
   /// Set for a playlist from an online source: the heart saves it as one of
   /// your playlists (like Spotify) instead of liking every song.
   final String? playlistKey;
+
+  /// Set for one of Arion's own playlists, which can be kept downloaded.
+  final String? mixKey;
 
   /// Set for an artist page: the header shows the artist's photo.
   final String? artistName;
@@ -256,6 +260,15 @@ class _CollectionPageState extends State<CollectionPage> {
     final user = context.read<UserLibrary>();
     final saved = _saved(user, key) ?? _save(user, tracks);
     await setPlaylistOffline(context, saved, !user.isOffline(saved));
+  }
+
+  /// The download button on one of Arion's playlists: the same switch as on
+  /// yours, without saving or liking anything.
+  Future<void> _toggleMixDownload(String key, List<Track> tracks) async {
+    final user = context.read<UserLibrary>();
+    final mix = user.mix(key) ?? user.createMix(key, widget.title, tracks);
+    await setPlaylistOffline(context, mix, !user.isOffline(mix));
+    if (!user.isOffline(mix)) user.removeMix(mix);
   }
 
   @override
@@ -603,6 +616,24 @@ class _CollectionPageState extends State<CollectionPage> {
                               total: _downloadableTracks.length,
                               offTooltip: tr('Download Liked Songs'),
                               onPressed: () => setLikedDownloads(context, !on),
+                            );
+                          },
+                        )
+                      else if (!offline &&
+                          widget.mixKey != null &&
+                          _downloadableTracks.isNotEmpty)
+                        Builder(
+                          builder: (context) {
+                            final mix = user.mix(widget.mixKey!);
+                            final (done, total) = mix == null
+                                ? (0, 0)
+                                : user.offlineProgress(mix, forDisplay: true);
+                            return DownloadButton(
+                              on: mix != null && user.isOffline(mix),
+                              done: done,
+                              total: total,
+                              onPressed: () => _toggleMixDownload(
+                                  widget.mixKey!, sourceTracks),
                             );
                           },
                         )

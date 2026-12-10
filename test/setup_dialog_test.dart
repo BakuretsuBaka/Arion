@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:arion/services/library.dart';
 import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/archive.dart';
 import 'package:arion/sources/audius.dart';
@@ -16,18 +20,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<SettingsService> _open(WidgetTester tester, {required bool phone, Key? boundary, SettingsService? existing}) async {
+/// Notes what it was asked to scan instead of reading the disk.
+class _Library extends LibraryService {
+  _Library(super.user);
+
+  List<String>? scanned;
+
+  @override
+  Future<void> scan(List<String> folders) async => scanned = folders;
+}
+
+Future<_Library> _library(WidgetTester tester) async => _Library((await tester.runAsync(
+    () => UserLibrary.load(directory: Directory.systemTemp.createTempSync('arion_setup'))))!);
+
+Future<SettingsService> _open(WidgetTester tester, {required bool phone, Key? boundary, SettingsService? existing, LibraryService? library}) async {
   final settings = existing ?? SettingsService(await SharedPreferences.getInstance())..setupPending = true;
   final ytdlp = YtDlp();
   final sources = <OnlineSource>[
     SaavnSource(), YouTubeMusicSource(), SoundCloudSource(ytdlp), ArchiveSource(), MusifySource(),
     KhinsiderSource(), BandcampSource(), AudiusSource(), MailRuSource(),
   ];
+  library ??= await _library(tester);
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
         Provider<List<OnlineSource>>.value(value: sources),
+        ChangeNotifierProvider<LibraryService>.value(value: library),
       ],
       child: RepaintBoundary(
         key: boundary,
@@ -72,6 +91,8 @@ void main() {
 
     await tap(find.text('Mail.ru'));
     await tap(find.text('Next'));
+    expect(find.text('Add music folder'), findsOneWidget);
+    await tap(find.text('Next'));
     await tap(find.text('No, just music'));
     await tap(find.text('Next'));
     await tap(find.text('Not really'));
@@ -83,7 +104,8 @@ void main() {
     // Nothing is saved before the end.
     expect(settings.podcasts, isTrue);
     await tap(find.text('Next'));
-    expect(find.text('You’re all set'), findsOneWidget);
+    expect(find.text('You’re all set :)'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
     expect(find.text('Skip setup'), findsNothing);
     await tap(find.text('Start listening'));
     expect(find.byType(SetupDialog), findsNothing);
@@ -97,5 +119,23 @@ void main() {
     expect(settings.smartPlaylists, isFalse);
     expect(settings.themeMode, ThemeMode.light);
     expect(settings.wifiOnlyDownloads, isTrue);
+  });
+
+  testWidgets('a changed music folder list is saved and scanned', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final library = await _library(tester);
+    final settings = await _open(tester, phone: false, library: library);
+    final folder = settings.libraryFolders.single;
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Remove folder'));
+    await tester.pumpAndSettle();
+    expect(settings.libraryFolders, [folder]); // not before the end
+    for (var step = 1; step < 6; step++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(settings.libraryFolders, isEmpty);
+    expect(library.scanned, [settings.downloadFolder]);
   });
 }

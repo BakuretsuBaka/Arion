@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Where is your own music?': 'Где ваша собственная музыка?',
+  'Arion plays the songs it finds in these folders.': 'Arion играет песни, найденные в этих папках.',
   'Keep other pages in the ⋯ menu': 'Оставлять другие страницы в меню ⋯',
   'Turn off to hide them altogether': 'Выключите, чтобы скрыть их совсем',
   'The other pages are hidden': 'Остальные страницы скрыты',
