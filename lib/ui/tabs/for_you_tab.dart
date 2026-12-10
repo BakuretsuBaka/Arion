@@ -154,119 +154,33 @@ class _ForYouTabState extends State<ForYouTab> {
                     );
                   }
                   final t = items[i].track!;
-                  return SizedBox(
-                    width: 140,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => player.playQueue(
-                        played,
-                        start: played.indexOf(t),
-                        from: tr('Recently played'),
-                      ),
-                      onLongPress: () => showTrackActions(context, t),
-                      onSecondaryTapUp: (d) =>
-                          showTrackMenuAt(context, t, d.globalPosition),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Artwork(
-                            track: t,
-                            bytes: t.artBytes,
-                            url: t.artUrl,
-                            size: 140,
-                            radius: 16,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            t.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            t.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: scheme.onSurfaceVariant,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
+                  return _SongCard(
+                    t,
+                    onTap: () => player.playQueue(
+                      played,
+                      start: played.indexOf(t),
+                      from: tr('Recently played'),
                     ),
                   );
                 },
               ),
             ],
             if (recent.isNotEmpty) heading('Recently added'),
-            _HomeShelf(
+            if (recent.isNotEmpty)
+              _HomeShelf(
               section: 'recently-added',
-              height: 150,
-              cardWidth: 280,
-              spacing: 12,
+              height: 196,
+              cardWidth: 140,
+              spacing: 14,
               itemCount: recent.length,
-              itemBuilder: (context, i) {
-                final t = recent[i];
-                return InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => player.playQueue(
-                    recent,
-                    start: i,
-                    from: tr('Recently added'),
-                  ),
-                  child: SizedBox(
-                    width: 280,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Artwork(
-                          track: t,
-                          bytes: t.artBytes,
-                          url: t.artUrl,
-                          radius: 20,
-                        ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            gradient: const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.black87],
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: 14,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                t.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
-                                ),
-                              ),
-                              Text(
-                                t.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white70),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+              itemBuilder: (context, i) => _SongCard(
+                recent[i],
+                onTap: () => player.playQueue(
+                  recent,
+                  start: i,
+                  from: tr('Recently added'),
+                ),
+              ),
             ),
             if (albums.isNotEmpty) heading('Suggested albums'),
             SliverPadding(
@@ -304,7 +218,8 @@ class _ForYouTabState extends State<ForYouTab> {
               ),
             ),
             if (artists.isNotEmpty) heading('Suggested artists'),
-            _HomeShelf(
+            if (artists.isNotEmpty)
+              _HomeShelf(
               section: 'suggested-artists',
               height: 130,
               cardWidth: 96,
@@ -356,6 +271,43 @@ class _ForYouTabState extends State<ForYouTab> {
       },
     );
   }
+}
+
+/// A square cover with the title and artist under it.
+class _SongCard extends StatelessWidget {
+  const _SongCard(this.track, {required this.onTap});
+  final Track track;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 140,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      onLongPress: () => showTrackActions(context, track),
+      onSecondaryTapUp: (d) => showTrackMenuAt(context, track, d.globalPosition),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Artwork(track: track, bytes: track.artBytes, url: track.artUrl, size: 140, radius: 16),
+          const SizedBox(height: 8),
+          Text(
+            track.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          Text(
+            track.artist,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _HomeShelf extends StatelessWidget {
