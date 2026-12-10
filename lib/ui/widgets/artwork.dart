@@ -11,6 +11,7 @@ import '../../services/settings.dart';
 import '../../services/song_details.dart';
 import '../../services/library.dart';
 import '../../sources/musify.dart';
+import 'cover_image.dart';
 
 class Artwork extends StatelessWidget {
   const Artwork({
@@ -121,19 +122,10 @@ class Artwork extends StatelessWidget {
         cached != null ||
         (url != null && !offline && cache == null);
     Widget imageAt(double side) {
-      final pixels = side.isFinite && side > 0
-          ? ((side.ceil() + 31) ~/ 32) * 32
-          : null;
-      Widget cover(ImageProvider<Object> source, Widget Function() fallback) =>
+      final pixels = side.isFinite && side > 0 ? CoverImage.sideFor(side) : null;
+      Widget cover<T extends Object>(ImageProvider<T> source, Widget Function() fallback) =>
           Image(
-            image: pixels == null
-                ? source
-                : ResizeImage(
-                    source,
-                    width: pixels,
-                    height: pixels,
-                    policy: ResizeImagePolicy.fit,
-                  ),
+            image: pixels == null ? source : CoverImage<T>(source, pixels),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback(),
