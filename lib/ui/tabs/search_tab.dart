@@ -102,10 +102,10 @@ class _SearchTabState extends State<SearchTab>
   List<OnlineSource> get _sources {
     final settings = context.read<SettingsService>();
     if (settings.offlineMode) return const [];
-    return context
-        .read<List<OnlineSource>>()
-        .where((s) => settings.sourceEnabled(s.id))
-        .toList();
+    return settings.inSourceOrder(
+      context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id)),
+      (s) => s.id,
+    );
   }
 
   /// Whether All also shows podcasts (Settings → Podcasts, and ticked under
@@ -602,6 +602,7 @@ class _SearchTabState extends State<SearchTab>
   Widget _searchPage(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
+    context.select<SettingsService, String>((s) => s.sourceOrderKey);
     final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;
     if (_wasOffline != null && _wasOffline != offline && _query.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -686,16 +687,19 @@ class _SearchTabState extends State<SearchTab>
                   (SearchFilter.songs, 'Songs'),
                   (SearchFilter.albums, 'Albums'),
                   (SearchFilter.playlists, 'Playlists'),
-                  (SearchFilter.saavn, 'Saavn'),
-                  (SearchFilter.youtube, 'YouTube Music'),
-                  (SearchFilter.soundcloud, 'SoundCloud'),
-                  (SearchFilter.musify, 'Musify'),
-                  (SearchFilter.archive, 'Archive'),
-                  (SearchFilter.khinsider, 'KHInsider'),
-                  (SearchFilter.bandcamp, 'Bandcamp'),
-                  (SearchFilter.audius, 'Audius'),
-                  (SearchFilter.mailru, 'Mail.ru'),
-                  (SearchFilter.web, 'Lucida'),
+                  // The sources, in the order you arranged them in Settings.
+                  ...context.read<SettingsService>().inSourceOrder(const [
+                    (SearchFilter.saavn, 'Saavn'),
+                    (SearchFilter.youtube, 'YouTube Music'),
+                    (SearchFilter.soundcloud, 'SoundCloud'),
+                    (SearchFilter.musify, 'Musify'),
+                    (SearchFilter.archive, 'Archive'),
+                    (SearchFilter.khinsider, 'KHInsider'),
+                    (SearchFilter.bandcamp, 'Bandcamp'),
+                    (SearchFilter.audius, 'Audius'),
+                    (SearchFilter.mailru, 'Mail.ru'),
+                    (SearchFilter.web, 'Lucida'),
+                  ], (chip) => _sourceOf(chip.$1)!),
                   (SearchFilter.podcasts, 'Podcasts'),
                 ])
                   if (_filterEnabled(f))

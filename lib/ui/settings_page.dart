@@ -97,7 +97,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final lib = context.read<LibraryService>();
     final scheme = Theme.of(context).colorScheme;
 
-    final sources = context.read<List<OnlineSource>>();
+    final sources = s.inSourceOrder(context.read<List<OnlineSource>>(), (x) => x.id);
     final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
     return Scaffold(
@@ -395,14 +395,37 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => showDialog<void>(context: context, builder: (_) => _DefaultSearchDialog(sources: sources)),
           );
         })),
-        for (final src in sources)
-          SwitchListTile(
-            secondary: Icon(src.icon),
-            title: Text(src.name),
-            subtitle: Text(src.description),
-            value: s.sourceEnabled(src.id),
-            onChanged: (v) => s.setSourceEnabled(src.id, v),
-          ),
+        // Drag a source by its handle to change the order of Search's chips and results.
+        SettingsWords([for (final src in sources) '${src.name} ${src.description}'], ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          onReorderItem: (from, to) {
+            final ids = [for (final x in sources) x.id];
+            s.setSourceOrder(ids..insert(to, ids.removeAt(from)));
+          },
+          children: [
+            for (final (i, src) in sources.indexed)
+              SwitchListTile(
+                key: ValueKey(src.id),
+                secondary: Row(mainAxisSize: MainAxisSize.min, children: [
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: const MouseRegion(
+                      cursor: SystemMouseCursors.grab,
+                      child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator_rounded, size: 20)),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(src.icon),
+                ]),
+                title: Text(src.name),
+                subtitle: Text(src.description),
+                value: s.sourceEnabled(src.id),
+                onChanged: (v) => s.setSourceEnabled(src.id, v),
+              ),
+          ],
+        )),
         SettingsWords([tr('archive.org account')], Builder(builder: (context) {
           final a = context.watch<ArchiveAccount>();
           return ListTile(

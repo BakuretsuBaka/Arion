@@ -247,6 +247,22 @@ class SettingsService extends ChangeNotifier {
     _set(() => _prefs.setStringList('notInAllSearch', s.toList()));
   }
 
+  /// [all] in the order you arranged the sources (Settings → Sources).
+  /// Sources you haven't moved (added by an update) go at the end.
+  List<T> inSourceOrder<T>(Iterable<T> all, String Function(T) id) {
+    final saved = _prefs.getStringList('sourceOrder') ?? const <String>[];
+    final list = all.toList();
+    final place = {
+      for (final (i, x) in list.indexed) id(x): saved.contains(id(x)) ? saved.indexOf(id(x)) : saved.length + i,
+    };
+    return list..sort((a, b) => place[id(a)]!.compareTo(place[id(b)]!));
+  }
+
+  /// Changes when the order does, for widgets that only need to know that.
+  String get sourceOrderKey => (_prefs.getStringList('sourceOrder') ?? const []).join(',');
+
+  void setSourceOrder(List<String> ids) => _set(() => _prefs.setStringList('sourceOrder', ids));
+
   List<String> get recentSearches => _prefs.getStringList('recentSearches') ?? const [];
   void addRecentSearch(String q) {
     final list = [q, ...recentSearches.where((s) => s.toLowerCase() != q.toLowerCase())].take(12).toList();
@@ -260,7 +276,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
-    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
+    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {
@@ -313,6 +329,7 @@ class SettingsService extends ChangeNotifier {
     'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
     'eqGains': (v) => _strings(v, (x) => (int.tryParse(x)?.abs() ?? 99) <= 12, length: 5),
     'disabledSources': (v) => _strings(v, (x) => x.length <= 40),
+    'sourceOrder': (v) => _strings(v, (x) => x.length <= 40),
     'enabledSources': (v) => _strings(v, (x) => x.length <= 40),
     'notInAllSearch': (v) => _strings(v, (x) => x.length <= 40),
     'barPagesPhone': (v) => _strings(v, pages.contains),
