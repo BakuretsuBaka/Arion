@@ -63,7 +63,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         position = v;
         if (podcasts case final library?) {
           final playing = current;
-          if (playing != null && playing.isPodcast) library.report(playing, v, duration);
+          // Not while the next one loads: the position is still the old one's.
+          if (playing != null && playing.isPodcast && !_loading) library.report(playing, v, duration);
         }
         if (fadeSeconds > 0 || _fade != 1) _updateFade();
       }),
@@ -543,11 +544,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
-      await _player.open(media, play: play);
+      // Podcast episodes pick up where you stopped. The engine is told where
+      // to start as it opens: a seek sent before a stream has loaded can be
+      // dropped, and the episode then began again and lost your place.
+      final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
+      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: play);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
-      // Podcast episodes pick up where you stopped.
-      final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
