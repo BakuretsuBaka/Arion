@@ -8,6 +8,8 @@ import '../core/track.dart';
 import '../core/request_cancellation.dart';
 import '../services/snapshot_writer.dart' show decodeJsonMap;
 import 'archive.dart';
+import 'audius.dart';
+import 'bandcamp.dart';
 import 'khinsider.dart';
 import 'musify.dart';
 import 'saavn.dart';
@@ -227,6 +229,14 @@ Future<List<Track>> Function()? fullAlbumLoader(
         (s) =>
             () => s.album(id),
       ),
+    TrackOrigin.bandcamp => sources.whereType<BandcampSource>().firstOrNull.let(
+      (s) =>
+          () => s.album(id),
+    ),
+    TrackOrigin.audius => sources.whereType<AudiusSource>().firstOrNull.let(
+      (s) =>
+          () => s.album(id, t.album),
+    ),
     TrackOrigin.khinsider =>
       sources.whereType<KhinsiderSource>().firstOrNull.let(
         (s) =>

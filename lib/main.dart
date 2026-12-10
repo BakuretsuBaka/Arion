@@ -38,6 +38,9 @@ import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/radio_browser.dart';
 import 'sources/archive.dart';
+import 'sources/audius.dart';
+import 'sources/bandcamp.dart';
+import 'sources/mailru.dart';
 import 'sources/lucida.dart';
 import 'sources/khinsider.dart';
 import 'sources/musify.dart';
@@ -230,6 +233,9 @@ Future<void> main(List<String> args) async {
     musify,
     khinsider,
     LucidaSource(),
+    BandcampSource(),
+    AudiusSource(),
+    MailRuSource(),
   ];
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);

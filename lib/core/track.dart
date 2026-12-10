@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'names.dart';
 
-enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider, radio, podcast }
+enum TrackOrigin { local, saavn, archive, musify, lucida, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -13,6 +13,9 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.lucida => 'Lucida',
         TrackOrigin.youtube => 'YouTube Music',
         TrackOrigin.soundcloud => 'SoundCloud',
+        TrackOrigin.bandcamp => 'Bandcamp',
+        TrackOrigin.audius => 'Audius',
+        TrackOrigin.mailru => 'Mail.ru',
         TrackOrigin.khinsider => 'KHInsider',
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',
@@ -165,7 +168,8 @@ class Track {
 
   bool get isLocal => origin == TrackOrigin.local;
   bool get isPlayable => uri != null;
-  bool get isDownloadable => !isLocal && !isRadio && uri != null;
+  // Bandcamp artists sell their downloads, so those songs only stream.
+  bool get isDownloadable => !isLocal && !isRadio && origin != TrackOrigin.bandcamp && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,
   /// no lyrics; ♡ saves it to Your stations.

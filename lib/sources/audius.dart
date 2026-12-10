@@ -1,0 +1,131 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../core/track.dart';
+import 'source.dart';
+
+/// Audius, through its open API: search and full songs without an account.
+class AudiusSource extends OnlineSource {
+  static const _api = 'https://api.audius.co/v1';
+
+  @override
+  String get id => 'audius';
+  @override
+  String get name => 'Audius';
+  @override
+  String get description => 'Independent music on audius.co';
+  @override
+  IconData get icon => Icons.graphic_eq_rounded;
+
+  static final _safeId = RegExp(r'^[A-Za-z0-9]+$');
+
+  Future<Object?> _data(String path, Map<String, String> query) async {
+    final uri = Uri.parse('$_api$path').replace(queryParameters: query.isEmpty ? null : query);
+    final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent});
+    if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
+    final j = await parseJsonMap(utf8.decode(res.bodyBytes));
+    return j['data'];
+  }
+
+  Future<List<Map<String, dynamic>>> _get(String path, [Map<String, String> query = const {}]) async =>
+      (await _data(path, query) as List? ?? const []).cast<Map<String, dynamic>>();
+
+  static String? _art(Object? sizes) => sizes is Map ? sizes['480x480'] as String? : null;
+
+  /// A song, or null for one that is paid, followers-only or taken down.
+  static Track? track(Map<String, dynamic> j, {String? album, String? albumId}) {
+    final id = '${j['id']}';
+    if (!_safeId.hasMatch(id) || j['is_stream_gated'] == true || j['is_streamable'] == false || j['is_delete'] == true) {
+      return null;
+    }
+    final seconds = j['duration'] as num?;
+    final title = '${j['title']}';
+    final released = DateTime.tryParse('${j['release_date']}');
+    final permalink = j['permalink'] as String?;
+    return Track(
+      id: 'audius:$id',
+      title: title,
+      artist: '${(j['user'] as Map?)?['name'] ?? 'Unknown artist'}',
+      album: album ?? title,
+      origin: TrackOrigin.audius,
+      artUrl: _art(j['artwork']),
+      duration: seconds == null ? null : Duration(seconds: seconds.round()),
+      uri: '$_api/tracks/$id/stream',
+      pageUrl: permalink == null ? null : 'https://audius.co$permalink',
+      year: released?.year,
+      albumId: albumId,
+      downloadExtension: 'mp3',
+    );
+  }
+
+  static List<OnlineResult> _songs(List<Map<String, dynamic>> list) => [
+    for (final t in list.map(track).nonNulls)
+      OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t, pageUrl: t.pageUrl),
+  ];
+
+  static OnlineResult _collection(Map<String, dynamic> j) => OnlineResult(
+    title: '${j['playlist_name']}',
+    subtitle: '${(j['user'] as Map?)?['name'] ?? ''}',
+    kind: ResultKind.collection,
+    collectionType: j['is_album'] == true ? 'album' : 'playlist',
+    artUrl: _art(j['artwork']),
+    collectionId: '${j['id']}',
+    pageUrl: j['permalink'] == null ? null : 'https://audius.co${j['permalink']}',
+  );
+
+  @override
+  Future<List<OnlineResult>> search(String query) async => _songs(await _get('/tracks/search', {'query': query}));
+
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) async {
+    // The playlist search never returns albums; the combined one does.
+    final data = await _data('/search/full', {'query': query, 'kind': 'albums', 'limit': '20'});
+    return [for (final j in ((data as Map?)?['albums'] as List? ?? const []).cast<Map<String, dynamic>>()) _collection({...j, 'is_album': true})];
+  }
+
+  @override
+  Future<List<OnlineResult>> searchPlaylists(String query) async => [
+    for (final j in await _get('/playlists/search', {'query': query}))
+      if (j['is_album'] != true) _collection(j),
+  ];
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async => [
+    for (final j in (await _get('/users/search', {'query': query})).take(10))
+      if ((j['track_count'] as num? ?? 0) > 0)
+        OnlineResult(
+          title: '${j['name']}',
+          subtitle: 'Artist',
+          kind: ResultKind.artist,
+          artUrl: _art(j['profile_picture']),
+          collectionId: '${j['id']}',
+        ),
+  ];
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final id = artist.collectionId ?? '';
+    if (!_safeId.hasMatch(id)) return ArtistPageData(const [], const []);
+    final songs = await _get('/users/$id/tracks', {'sort': 'plays', 'limit': '20'});
+    final albums = await _get('/users/$id/albums');
+    return ArtistPageData(
+      songs.map(track).nonNulls.toList(),
+      [for (final j in albums) _collection({...j, 'is_album': true})],
+      image: artist.artUrl,
+    );
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) async {
+    final id = result.collectionId ?? '';
+    if (!_safeId.hasMatch(id)) return const [];
+    final isAlbum = result.collectionType == 'album';
+    return [
+      for (final j in await _get('/playlists/$id/tracks'))
+        ?track(j, album: isAlbum ? result.title : null, albumId: isAlbum ? id : null),
+    ];
+  }
+
+  Future<List<Track>> album(String id, String title) => expand(OnlineResult(title: title, subtitle: '', kind: ResultKind.collection, collectionId: id));
+}

@@ -57,6 +57,9 @@ const _idPrefix = {
   TrackOrigin.youtube: 'yt:',
   TrackOrigin.soundcloud: 'sc:',
   TrackOrigin.khinsider: 'khinsider:',
+  TrackOrigin.bandcamp: 'bandcamp:',
+  TrackOrigin.audius: 'audius:',
+  TrackOrigin.mailru: 'mailru:',
   TrackOrigin.radio: 'radio:',
 };
 
@@ -72,6 +75,11 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.soundcloud =>
     uri.startsWith('ytdlp:') &&
         _https(uri.substring(6), const ['soundcloud.com']),
+  TrackOrigin.bandcamp =>
+    uri.startsWith('bandcamp:') &&
+        _https(uri.substring(9), const ['bandcamp.com']),
+  TrackOrigin.audius => _https(uri, const ['api.audius.co']),
+  TrackOrigin.mailru => _https(uri, const ['mail.ru']),
   // Plain stream addresses fetched with no cookies or credentials.
   TrackOrigin.saavn || TrackOrigin.radio => _webUrl(uri) != null,
   // Podcast episodes aren't shared inside playlists.

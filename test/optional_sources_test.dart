@@ -1,0 +1,67 @@
+import 'package:arion/core/external_track.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/sources/audius.dart';
+import 'package:arion/sources/bandcamp.dart';
+import 'package:arion/sources/mailru.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('Bandcamp, Audius and Mail.ru are off until switched on', () async {
+    SharedPreferences.setMockInitialValues({'disabledSources': ['musify']});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    for (final id in ['bandcamp', 'audius', 'mailru']) {
+      expect(settings.sourceEnabled(id), isFalse, reason: id);
+    }
+    expect(settings.sourceEnabled('saavn'), isTrue);
+    expect(settings.sourceEnabled('musify'), isFalse);
+    settings.setSourceEnabled('audius', true);
+    expect(settings.sourceEnabled('audius'), isTrue);
+    settings.setSourceEnabled('audius', false);
+    expect(settings.sourceEnabled('audius'), isFalse);
+  });
+
+  test('a Bandcamp album page gives its streamable songs, which are not downloadable', () {
+    const html = '<script data-tralbum="{&quot;item_type&quot;:&quot;album&quot;,&quot;artist&quot;:&quot;A &amp; B&quot;,'
+        '&quot;art_id&quot;:7,&quot;album_release_date&quot;:&quot;29 Apr 2016 00:00:00 GMT&quot;,&quot;current&quot;:{&quot;title&quot;:&quot;Record&quot;},'
+        '&quot;trackinfo&quot;:[{&quot;title&quot;:&quot;One&quot;,&quot;track_id&quot;:1,&quot;track_num&quot;:1,&quot;duration&quot;:61.5,'
+        '&quot;title_link&quot;:&quot;/track/one&quot;,&quot;file&quot;:{&quot;mp3-128&quot;:&quot;https://t4.bcbits.com/x&quot;}},'
+        '{&quot;title&quot;:&quot;Buy me&quot;,&quot;track_id&quot;:2,&quot;title_link&quot;:&quot;/track/two&quot;,&quot;file&quot;:null}]}"></script>';
+    const page = 'https://band.bandcamp.com/album/record';
+    final tracks = BandcampSource.tracksOf(BandcampSource.pageData(html), page);
+    final t = tracks.single;
+    expect([t.title, t.artist, t.album, t.year, t.uri], ['One', 'A & B', 'Record', 2016, 'bandcamp:https://band.bandcamp.com/track/one']);
+    expect(t.isDownloadable, isFalse);
+    expect(BandcampSource.isPage('https://bandcamp.com.attacker.example/x'), isFalse);
+  });
+
+  test('Mail.ru links are made https and others are dropped', () {
+    final tracks = MailRuSource.tracksOf([
+      {
+        'MusicData': [
+          {'File': 'abc1', 'Name': 'Song &amp; Dance', 'Author': 'X', 'Album': 'None', 'URL': '//moosic.my.mail.ru/file/abc1.mp3', 'DurationInSeconds': '90'},
+          {'File': 'abc2', 'Name': 'Elsewhere', 'Author': 'X', 'URL': 'http://attacker.example/a.mp3'},
+        ],
+      },
+    ]);
+    final t = tracks.single;
+    expect([t.title, t.album, t.uri], ['Song & Dance', 'Song & Dance', 'https://moosic.my.mail.ru/file/abc1.mp3']);
+  });
+
+  test('Audius leaves out songs that must be bought', () {
+    expect(AudiusSource.track({'id': 'a1', 'title': 'Paid', 'is_stream_gated': true}), isNull);
+    expect(AudiusSource.track({'id': 'a1', 'title': 'Free'})?.uri, 'https://api.audius.co/v1/tracks/a1/stream');
+  });
+
+  test('shared songs of the new sources are checked', () {
+    Track? read(String origin, String uri) =>
+        trackFromExternalJson({'id': '$origin:1', 'origin': origin, 'title': 'T', 'uri': uri});
+    expect(read('bandcamp', 'bandcamp:https://band.bandcamp.com/track/x'), isNotNull);
+    expect(read('audius', 'https://api.audius.co/v1/tracks/a1/stream'), isNotNull);
+    expect(read('mailru', 'https://moosic.my.mail.ru/file/a.mp3'), isNotNull);
+    expect(read('bandcamp', 'bandcamp:https://attacker.example/'), isNull);
+    expect(read('audius', 'https://attacker.example/a.mp3'), isNull);
+    expect(read('mailru', 'http://moosic.my.mail.ru/file/a.mp3'), isNull);
+  });
+}

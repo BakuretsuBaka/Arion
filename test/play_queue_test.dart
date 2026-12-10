@@ -183,4 +183,16 @@ void main() {
       expect(ids(player.queue), ['a', 'q']);
     });
   });
+
+  test('songs found later join the end of what was started', () {
+    Track song(String id) => Track(id: id, title: id, artist: 'a', album: 'b', origin: TrackOrigin.youtube);
+    final queue = PlayQueue()
+      ..replace([song('seed')], [song('seed')])
+      ..index = 0
+      ..addToQueue([song('mine')])
+      ..append([song('x'), song('y')]);
+    expect([for (final t in queue.order) t.id], ['seed', 'mine', 'x', 'y']);
+    expect([for (final t in queue.original) t.id], ['seed', 'x', 'y']);
+    expect(queue.queuedCount, 1);
+  });
 }

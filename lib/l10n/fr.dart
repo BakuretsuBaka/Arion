@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Queue search results': 'Mettre les résultats en file',
+  'Clicking a song in Search plays the other results next. Off: similar songs follow it.': 'Cliquer sur un titre dans la recherche joue ensuite les autres résultats. Désactivé : des titres similaires suivent.',
   'Edit metadata': 'Modifier les métadonnées',
   'Short playlist links': 'Liens de playlist courts',
   'Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.': 'Envoie le lien de la playlist à spoo.me, qui le conserve. Les très longues playlists gardent le lien complet.',

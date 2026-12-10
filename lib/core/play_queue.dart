@@ -70,6 +70,13 @@ class PlayQueue {
     _queued = List.filled(order.length, false, growable: true);
   }
 
+  /// Adds [more] to the end of what the queue was started from.
+  void append(List<Track> more) {
+    _original = [..._original, ...more];
+    _order.addAll(more);
+    _queued.addAll(List.filled(more.length, false));
+  }
+
   /// Puts [add] after the current song: after earlier "Add to queue" songs,
   /// or straight after the current one when [next] ("Play next").
   /// Returns where they went.

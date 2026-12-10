@@ -30,6 +30,8 @@ import '../playlist_import_page.dart';
 import '../../core/errors.dart';
 import '../search_request.dart';
 import '../../services/search_ranking.dart';
+import '../../services/user_library.dart';
+import '../../services/song_radio.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -43,6 +45,9 @@ enum SearchFilter {
   musify,
   archive,
   khinsider,
+  bandcamp,
+  audius,
+  mailru,
   web,
   podcasts,
 }
@@ -676,6 +681,9 @@ class _SearchTabState extends State<SearchTab>
                   (SearchFilter.musify, 'Musify'),
                   (SearchFilter.archive, 'Archive'),
                   (SearchFilter.khinsider, 'KHInsider'),
+                  (SearchFilter.bandcamp, 'Bandcamp'),
+                  (SearchFilter.audius, 'Audius'),
+                  (SearchFilter.mailru, 'Mail.ru'),
                   (SearchFilter.web, 'Lucida'),
                   (SearchFilter.podcasts, 'Podcasts'),
                 ])
@@ -881,16 +889,28 @@ class _SearchTabState extends State<SearchTab>
       SearchFilter.soundcloud ||
       SearchFilter.musify ||
       SearchFilter.archive ||
-      SearchFilter.khinsider => _sourceView(context, filter.name),
+      SearchFilter.khinsider ||
+      SearchFilter.bandcamp ||
+      SearchFilter.audius ||
+      SearchFilter.mailru => _sourceView(context, filter.name),
     };
   }
 
-  void _playSong(Track t, List<Track> list) =>
-      context.read<PlayerService>().playQueue(
-        list,
-        start: list.indexOf(t),
-        from: tr('Search: {0}', [_query]),
-      );
+  void _playSong(Track t, List<Track> list) {
+    final player = context.read<PlayerService>();
+    final settings = context.read<SettingsService>();
+    final from = tr('Search: {0}', [_query]);
+    if (settings.queueSearchResults) {
+      player.playQueue(list, start: list.indexOf(t), from: from);
+      return;
+    }
+    // Like Spotify: this song, then similar ones, not the other results.
+    player.playQueue([t], from: from);
+    if (settings.offlineMode) return;
+    final sources = _sources.where((s) => s.streamable).toList();
+    final user = context.read<UserLibrary>();
+    buildSongRadio(t, sources).then((songs) => player.continueWith(t, songs.map(user.resolve).toList()));
+  }
 
   Widget _songList(List<Track> songs) => ListView.builder(
     padding: const EdgeInsets.only(bottom: 16),

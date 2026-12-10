@@ -186,14 +186,27 @@ class SettingsService extends ChangeNotifier {
 
   set eqGains(List<int> v) => _set(() => _prefs.setStringList('eqGains', [for (final x in v) '$x']));
 
+  /// Whether clicking a song in Search also queues the other results.
+  bool get queueSearchResults => _prefs.getBool('queueSearchResults') ?? false;
+  set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));
+
   /// Move on to the next song when one can't be played.
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
 
   /// Online sources the user switched off (ids), left out of Search and Discover.
   Set<String> get disabledSources => (_prefs.getStringList('disabledSources') ?? const []).toSet();
-  bool sourceEnabled(String id) => !disabledSources.contains(id);
+  /// Sources that stay off until you switch them on.
+  static const optionalSources = {'bandcamp', 'audius', 'mailru'};
+  Set<String> get enabledSources => (_prefs.getStringList('enabledSources') ?? const []).toSet();
+  bool sourceEnabled(String id) => optionalSources.contains(id) ? enabledSources.contains(id) : !disabledSources.contains(id);
   void setSourceEnabled(String id, bool on) {
+    if (optionalSources.contains(id)) {
+      final s = enabledSources;
+      on ? s.add(id) : s.remove(id);
+      _set(() => _prefs.setStringList('enabledSources', s.toList()));
+      return;
+    }
     final s = disabledSources;
     on ? s.remove(id) : s.add(id);
     _set(() => _prefs.setStringList('disabledSources', s.toList()));
@@ -220,8 +233,8 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
-    'notInAllSearch', 'pureBlack', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable',
+    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -257,7 +270,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'podcasts', 'pureBlack', 'resumeSession', 'shortenLinks', 'skipUnplayable',
+      'lyricsEnabled', 'podcasts', 'pureBlack', 'queueSearchResults', 'resumeSession', 'shortenLinks', 'skipUnplayable',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,
@@ -275,6 +288,7 @@ class SettingsService extends ChangeNotifier {
     'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
     'eqGains': (v) => _strings(v, (x) => (int.tryParse(x)?.abs() ?? 99) <= 12, length: 5),
     'disabledSources': (v) => _strings(v, (x) => x.length <= 40),
+    'enabledSources': (v) => _strings(v, (x) => x.length <= 40),
     'notInAllSearch': (v) => _strings(v, (x) => x.length <= 40),
     'barPagesPhone': (v) => _strings(v, pages.contains),
     'barPagesDesktop': (v) => _strings(v, pages.contains),

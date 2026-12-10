@@ -199,6 +199,13 @@ class SettingsPage extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EqualizerPage())),
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.queue_music_rounded),
+          title: Text(tr('Queue search results')),
+          subtitle: Text(tr('Clicking a song in Search plays the other results next. Off: similar songs follow it.')),
+          value: s.queueSearchResults,
+          onChanged: (v) => s.queueSearchResults = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.skip_next_rounded),
           title: Text(tr('Skip songs that can’t be played')),
           subtitle: Text(tr('Otherwise playback stops with an error')),

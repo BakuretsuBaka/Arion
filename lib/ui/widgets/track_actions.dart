@@ -205,9 +205,12 @@ Future<void> openArtistOf(BuildContext context, Track t) async {
   // Already there, or still looking them up from an earlier click.
   if (isOnTop(nav, page) || !_openingArtists.add(page)) return;
   // The platform the song comes from first, then the others.
-  final ordered = context.read<SettingsService>().offlineMode ? <OnlineSource>[] : [
+  final settings = context.read<SettingsService>();
+  // Opt-in sources are only asked while switched on (or for their own songs).
+  bool usable(OnlineSource s) => !SettingsService.optionalSources.contains(s.id) || settings.sourceEnabled(s.id) || s.id == t.origin.name;
+  final ordered = settings.offlineMode ? <OnlineSource>[] : [
     ...sources.where((s) => s.streamable && s.id == t.origin.name),
-    ...sources.where((s) => s.streamable && s.id != t.origin.name),
+    ...sources.where((s) => s.streamable && s.id != t.origin.name && usable(s)),
   ];
   for (final s in ordered) {
     try {
@@ -345,7 +348,10 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
 /// itself; the rest is added when found (nothing happens if there's none).
 Future<void> startSongRadio(BuildContext context, Track track) async {
   final player = context.read<PlayerService>();
-  final sources = context.read<List<OnlineSource>>().where((s) => s.streamable).toList();
+  final settings = context.read<SettingsService>();
+  final sources = context.read<List<OnlineSource>>()
+      .where((s) => s.streamable && (!SettingsService.optionalSources.contains(s.id) || settings.sourceEnabled(s.id)))
+      .toList();
   final user = context.read<UserLibrary>();
   toast(context, tr('Starting radio…'));
   final songs = await buildSongRadio(track, sources);

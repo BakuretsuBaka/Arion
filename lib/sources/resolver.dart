@@ -1,6 +1,7 @@
 import '../core/track.dart';
 import '../services/archive_account.dart';
 import '../services/ytdlp.dart';
+import 'bandcamp.dart';
 import 'khinsider.dart';
 import 'musify.dart';
 
@@ -16,7 +17,9 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive});
+  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, BandcampSource? bandcamp})
+    : bandcamp = bandcamp ?? BandcampSource();
+  final BandcampSource bandcamp;
   final MusifySource musify;
 
   /// Signed-in archive.org session, for items only members can play.
@@ -31,6 +34,7 @@ class StreamResolver {
   bool needsResolve(Track t) =>
       (t.uri?.startsWith(MusifySource.scheme) ?? false) ||
       (t.uri?.startsWith(KhinsiderSource.scheme) ?? false) ||
+      (t.uri?.startsWith(BandcampSource.scheme) ?? false) ||
       usesYtDlp(t);
 
   Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
@@ -42,6 +46,7 @@ class StreamResolver {
       return ResolvedStream(s.url, s.headers, s.formatId);
     }
     if (t.uri!.startsWith(KhinsiderSource.scheme)) return khinsider.stream(t);
+    if (t.uri!.startsWith(BandcampSource.scheme)) return bandcamp.stream(t);
     if (t.origin == TrackOrigin.archive &&
         (archive?.signedIn ?? false) &&
         ArchiveAccount.isArchiveUrl(t.uri!)) {
