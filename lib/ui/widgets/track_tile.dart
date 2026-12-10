@@ -268,9 +268,8 @@ class TrackTile extends StatelessWidget {
               child: Text(
                 unavailable
                     ? tr('Unavailable offline')
-                    : columns != null
-                    ? track.artist
-                    : subtitleFor(track, showAlbum: showAlbum),
+                    // A table has the album in its own column.
+                    : subtitleFor(track, showAlbum: showAlbum && columns == null),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
