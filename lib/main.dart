@@ -21,6 +21,7 @@ import 'services/album_folders.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
+import 'services/listening_history.dart';
 import 'services/open_files.dart';
 import 'services/podcast_library.dart';
 import 'sources/podcasts.dart';
@@ -252,7 +253,9 @@ Future<void> main(List<String> args) async {
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
   ]);
-  final autoBackup = AutoBackup(settings, () => backupData(user, settings));
+  final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
+  PlayCounter(player, settings, history);
+  final autoBackup = AutoBackup(settings, () => backupData(user, settings, history));
   final jam = JamService(player, onlineSources);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
@@ -261,6 +264,7 @@ Future<void> main(List<String> args) async {
   await windowReady;
   // Quitting from the tray or for an update waits for these saves first.
   AppShutdown.register(user.flush);
+  AppShutdown.register(history.flush);
   AppShutdown.register(player.flushSession);
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
@@ -283,6 +287,7 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: artwork),
         Provider.value(value: coverBackfill),
         Provider.value(value: musicApp),
+        ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: autoBackup),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: player),

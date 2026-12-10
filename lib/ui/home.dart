@@ -25,6 +25,7 @@ import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart' show askName, toast;
+import 'playlist_actions.dart' show newPlaylistFolder;
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
@@ -282,10 +283,18 @@ class _HomePageState extends State<HomePage> {
       ),
       actions: [
         if (page == 'library')
-          IconButton(
-            tooltip: tr('Create playlist'),
+          PopupMenuButton<String>(
+            tooltip: tr('Create'),
             icon: const Icon(Icons.add_rounded),
-            onPressed: () async {
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'playlist', child: ListTile(leading: const Icon(Icons.queue_music_rounded), title: Text(tr('Playlist')))),
+              PopupMenuItem(value: 'folder', child: ListTile(leading: const Icon(Icons.folder_outlined), title: Text(tr('Folder')))),
+            ],
+            onSelected: (choice) async {
+              if (choice == 'folder') {
+                await newPlaylistFolder(context);
+                return;
+              }
               final user = context.read<UserLibrary>();
               final name = await askName(context);
               if (name != null && name.trim().isNotEmpty) {

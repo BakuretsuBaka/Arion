@@ -16,6 +16,7 @@ import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'link_shortener.dart';
 import 'playlist_file.dart';
+import 'listening_history.dart';
 import 'settings.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
@@ -247,18 +248,19 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
 // Backup: liked songs, playlists and settings in one file.
 
 /// What a backup file holds.
-Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings) async => {
+Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings, ListeningHistory history) async => {
   'arion': 'backup',
   'version': 1,
   'library': await user.exportData(),
   'settings': settings.exportPortable(),
+  if (!history.isEmpty) 'history': history.toBackup(),
 };
 
 Future<void> exportBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final data = {
-    ...await backupData(user, settings),
+    ...await backupData(user, settings, context.read<ListeningHistory>()),
     'exportedAt': DateTime.now().toIso8601String(),
   };
   final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
@@ -280,6 +282,7 @@ Future<void> exportBackup(BuildContext context) async {
 Future<void> importBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
+  final history = context.read<ListeningHistory>();
   try {
     final f = await FilePicker.pickFile(dialogTitle: tr('Choose an Arion backup'), type: FileType.any);
     if (f == null) return;
@@ -302,6 +305,7 @@ Future<void> importBackup(BuildContext context) async {
     if (withSettings == null) return;
     final (liked, playlists) = await user.importData(((j['library'] as Map?) ?? const {}).cast());
     if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
+    if (j['history'] case final Map h) history.merge(h.cast());
     if (context.mounted) toast(context, tr('Imported {0} and {1}', [songCountText(liked), playlistCountText(playlists)]));
   } catch (e) {
     if (context.mounted) toast(context, tr('Couldn’t import: {0}', [friendlyError(e)]));

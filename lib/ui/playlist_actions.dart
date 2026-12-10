@@ -99,6 +99,14 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
               user.setPlaylistPinned(pl, !pl.pinned);
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.drive_file_move_outlined),
+            title: Text(tr('Move to folder')),
+            onTap: () {
+              Navigator.pop(sheet);
+              movePlaylistToFolder(context, pl);
+            },
+          ),
           if (tracks.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.queue_music_rounded),
@@ -146,6 +154,68 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
         ]),
       );
     },
+  );
+}
+
+/// "New folder": asks for a name. Null if cancelled.
+Future<PlaylistFolder?> newPlaylistFolder(BuildContext context) async {
+  final user = context.read<UserLibrary>();
+  final name = await askName(context, title: 'New folder', hint: 'Folder name');
+  return name == null || name.trim().isEmpty ? null : user.createFolder(name);
+}
+
+Future<void> movePlaylistToFolder(BuildContext context, Playlist pl) async {
+  final user = context.read<UserLibrary>();
+  const none = 'none', create = 'new';
+  final choice = await showDialog<Object>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: Text(tr('Move to folder')),
+      children: [
+        for (final f in user.folders)
+          if (f.id != pl.folder)
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(f.name)),
+        if (user.folderOf(pl) != null)
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, none), child: Text(tr('Remove from folder'))),
+        SimpleDialogOption(onPressed: () => Navigator.pop(ctx, create), child: Text(tr('New folder'))),
+      ],
+    ),
+  );
+  if (choice == none) user.moveToFolder(pl, null);
+  if (choice case final PlaylistFolder f) user.moveToFolder(pl, f);
+  if (choice == create && context.mounted) {
+    if (await newPlaylistFolder(context) case final f?) user.moveToFolder(pl, f);
+  }
+}
+
+/// Rename or delete a folder. Deleting keeps its playlists.
+Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder) {
+  final user = context.read<UserLibrary>();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: ListView(shrinkWrap: true, children: [
+        ListTile(
+          leading: const Icon(Icons.edit_outlined),
+          title: Text(tr('Rename folder')),
+          onTap: () async {
+            Navigator.pop(sheet);
+            final name = await askName(context, title: 'Rename folder', hint: 'Folder name', initial: folder.name);
+            if (name != null) user.renameFolder(folder, name);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.delete_outline_rounded),
+          title: Text(tr('Delete folder')),
+          subtitle: Text(tr('Its playlists stay in your library')),
+          onTap: () {
+            Navigator.pop(sheet);
+            user.deleteFolder(folder);
+          },
+        ),
+      ]),
+    ),
   );
 }
 

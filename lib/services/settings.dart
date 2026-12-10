@@ -202,6 +202,12 @@ class SettingsService extends ChangeNotifier {
   String get autoBackupHash => _prefs.getString('autoBackupHash') ?? '';
   set autoBackupHash(String v) => _prefs.setString('autoBackupHash', v);
 
+  /// Both off unless switched on.
+  bool get recordHistory => _prefs.getBool('recordHistory') ?? false;
+  set recordHistory(bool v) => _set(() => _prefs.setBool('recordHistory', v));
+  bool get smartPlaylists => _prefs.getBool('smartPlaylists') ?? false;
+  set smartPlaylists(bool v) => _set(() => _prefs.setBool('smartPlaylists', v));
+
   /// Whether clicking a song in Search also queues the other results.
   bool get queueSearchResults => _prefs.getBool('queueSearchResults') ?? false;
   set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));
@@ -250,7 +256,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'defaultSource', 'disabledSources', 'enabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
-    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable',
+    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pageOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -286,7 +292,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'podcasts', 'pureBlack', 'queueSearchResults', 'resumeSession', 'shortenLinks', 'skipUnplayable',
+      'lyricsEnabled', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

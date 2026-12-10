@@ -77,16 +77,16 @@ class LikeButton extends StatelessWidget {
   }
 }
 
-Future<String?> askName(BuildContext context, {String title = 'New playlist', String initial = ''}) {
+Future<String?> askName(BuildContext context, {String title = 'New playlist', String initial = '', String hint = 'Playlist name'}) {
   final c = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(title),
+      title: Text(tr(title)),
       content: TextField(
         controller: c,
         autofocus: true,
-        decoration: InputDecoration(hintText: tr('Playlist name')),
+        decoration: InputDecoration(hintText: tr(hint)),
         onSubmitted: (v) => Navigator.pop(ctx, v),
       ),
       actions: [

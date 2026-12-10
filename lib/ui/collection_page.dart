@@ -40,7 +40,12 @@ class CollectionPage extends StatefulWidget {
     this.artistName,
     this.pageUrl,
     this.playlistKey,
+    this.generated = false,
   });
+
+  /// A list Arion made itself (On Repeat, …): no "save all" heart, which
+  /// would like or unlike every song in it.
+  final bool generated;
 
   /// The collection's page on its site; shared as is (not as an Arion link).
   final String? pageUrl;
@@ -447,7 +452,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           ),
                           onPressed: () => _toggleSaved(saveKey, sourceTracks),
                         )
-                      else if (sourceTracks.isNotEmpty && !widget.isLikedSongs)
+                      else if (sourceTracks.isNotEmpty && !widget.isLikedSongs && !widget.generated)
                         IconButton(
                           tooltip: allSaved
                               ? tr('Saved to your library')

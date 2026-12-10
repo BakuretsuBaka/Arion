@@ -13,6 +13,19 @@ import '../core/track.dart';
 import 'album_folders.dart';
 import 'snapshot_writer.dart';
 
+/// A named group of playlists in Your Library, like Spotify's folders.
+class PlaylistFolder {
+  PlaylistFolder({required this.id, required this.name});
+
+  final String id;
+  String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  factory PlaylistFolder.fromJson(Map<String, dynamic> j) =>
+      PlaylistFolder(id: j['id'] as String, name: j['name'] as String);
+}
+
 class Playlist {
   Playlist({
     required this.id,
@@ -23,6 +36,7 @@ class Playlist {
     this.description,
     this.savedFrom,
     this.pinned = false,
+    this.folder,
     Map<String, int>? added,
   }) : trackIds = trackIds ?? [],
        added = added ?? {};
@@ -39,6 +53,9 @@ class Playlist {
   final String id;
   String name;
   bool pinned;
+
+  /// The id of the folder it is in, if any.
+  String? folder;
 
   /// Custom cover picked by the user (a file in the app's data folder).
   String? cover;
@@ -60,6 +77,7 @@ class Playlist {
     'description': ?description,
     'savedFrom': ?savedFrom,
     if (pinned) 'pinned': true,
+    'folder': ?folder,
     if (added.isNotEmpty)
       'added': {
         for (final id in trackIds)
@@ -76,6 +94,7 @@ class Playlist {
     description: j['description'] as String?,
     savedFrom: j['savedFrom'] as String?,
     pinned: j['pinned'] == true,
+    folder: j['folder'] as String?,
     added: {
       if (j['added'] case final Map<dynamic, dynamic> m)
         for (final e in m.entries)
@@ -96,6 +115,9 @@ class UserLibrary extends ChangeNotifier {
   final Map<String, Track> _tracks = {};
   final Map<String, DateTime> _liked = {};
   final List<Playlist> playlists = [];
+
+  /// Playlist folders, oldest first.
+  final List<PlaylistFolder> folders = [];
 
   /// Albums saved with their heart, like Spotify: in your library, but only
   /// downloaded when you turn on their download.
@@ -289,6 +311,10 @@ class UserLibrary extends ChangeNotifier {
           (pl) => lib.playlists.add(Playlist.fromJson((pl as Map).cast())),
         );
         each(
+          j['folders'],
+          (f) => lib.folders.add(PlaylistFolder.fromJson((f as Map).cast())),
+        );
+        each(
           j['albums'],
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
         );
@@ -413,6 +439,7 @@ class UserLibrary extends ChangeNotifier {
           },
           'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+          if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
           'downloads': Map.of(_downloads),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           'offline': _offline.toList(),
@@ -512,6 +539,7 @@ class UserLibrary extends ChangeNotifier {
           },
       ],
       'stations': [for (final t in stations) t.toJson()],
+      if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
     };
   }
 
@@ -553,7 +581,15 @@ class UserLibrary extends ChangeNotifier {
         Playlist.fromJson((raw as Map).cast()),
     ];
 
+    final importedFolders = [
+      for (final raw in (j['folders'] as List?) ?? const [])
+        PlaylistFolder.fromJson((raw as Map).cast()),
+    ];
+
     importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
+    for (final f in importedFolders) {
+      if (!folders.any((x) => x.id == f.id)) folders.add(f);
+    }
     final newlyLiked = <Track>[];
     importedLikes.forEach((k, v) {
       if (_liked.containsKey(k) || _tracks[k] == null) return;
@@ -581,6 +617,7 @@ class UserLibrary extends ChangeNotifier {
         description: incoming.description,
         savedFrom: incoming.savedFrom,
         pinned: incoming.pinned,
+        folder: incoming.folder,
         added: incoming.added,
       );
       playlists.add(pl);
@@ -965,6 +1002,38 @@ class UserLibrary extends ChangeNotifier {
   void setPlaylistPinned(Playlist playlist, bool pinned) {
     if (!playlists.contains(playlist) || playlist.pinned == pinned) return;
     playlist.pinned = pinned;
+    _changed(tracksChanged: false);
+  }
+
+  // ---- folders ----
+  /// The folder [pl] is shown in; null for none (or one that's gone).
+  PlaylistFolder? folderOf(Playlist pl) => folders.where((f) => f.id == pl.folder).firstOrNull;
+
+  PlaylistFolder createFolder(String name) {
+    final folder = PlaylistFolder(id: 'fd_${DateTime.now().microsecondsSinceEpoch}', name: name.trim());
+    folders.add(folder);
+    _changed(tracksChanged: false);
+    return folder;
+  }
+
+  void renameFolder(PlaylistFolder folder, String name) {
+    if (name.trim().isEmpty) return;
+    folder.name = name.trim();
+    _changed(tracksChanged: false);
+  }
+
+  /// The folder goes; its playlists stay, outside any folder.
+  void deleteFolder(PlaylistFolder folder) {
+    if (!folders.remove(folder)) return;
+    for (final pl in playlists) {
+      if (pl.folder == folder.id) pl.folder = null;
+    }
+    _changed(tracksChanged: false);
+  }
+
+  void moveToFolder(Playlist pl, PlaylistFolder? folder) {
+    if (pl.folder == folder?.id) return;
+    pl.folder = folder?.id;
     _changed(tracksChanged: false);
   }
 

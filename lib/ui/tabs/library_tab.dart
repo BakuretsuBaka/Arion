@@ -14,6 +14,7 @@ import '../sync_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_import_page.dart';
 import '../playlist_page.dart';
+import '../smart_playlists.dart';
 import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
 import 'radio_tab.dart';
@@ -244,41 +245,25 @@ class _Playlists extends StatelessWidget {
             onTap: () => openLikedSongs(context),
           ),
         ),
-        SliverList.builder(
-          itemCount: playlists.length,
-          itemBuilder: (context, i) {
-            final pl = playlists[i];
-            return GestureDetector(
-              onSecondaryTap: () => showPlaylistMenu(context, pl),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                leading: PlaylistCover(playlist: pl, size: 48),
-                title: Text(
-                  pl.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  tr('Playlist • {0}', [songCountText(pl.trackIds.length)]),
-                ),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)),
-                ),
-                trailing: pl.pinned
-                    ? Icon(
-                        Icons.push_pin_rounded,
-                        size: 18,
-                        color: scheme.primary,
-                        semanticLabel: tr('Pinned'),
-                      )
-                    : null,
-                onLongPress: () => showPlaylistMenu(context, pl),
-              ),
-            );
-          },
+        SliverToBoxAdapter(child: SmartPlaylistTiles(query: q)),
+        // Folders first. A search lists every matching playlist, foldered or not.
+        if (q.isEmpty)
+          SliverList.builder(
+            itemCount: user.folders.length,
+            itemBuilder: (context, i) {
+              final folder = user.folders[i];
+              return _FolderTile(
+                key: ValueKey(folder.id),
+                folder: folder,
+                playlists: [for (final p in playlists) if (p.folder == folder.id) p],
+              );
+            },
+          ),
+        SliverList.list(
+          children: [
+            for (final pl in playlists)
+              if (q.isNotEmpty || user.folderOf(pl) == null) _PlaylistRow(playlist: pl),
+          ],
         ),
         SliverList.list(
           children: [
@@ -393,6 +378,74 @@ class _Playlists extends StatelessWidget {
             const SizedBox(height: 16),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _PlaylistRow extends StatelessWidget {
+  const _PlaylistRow({required this.playlist, this.inFolder = false});
+  final Playlist playlist;
+  final bool inFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    final pl = playlist;
+    return GestureDetector(
+      onSecondaryTap: () => showPlaylistMenu(context, pl),
+      child: ListTile(
+        contentPadding: EdgeInsets.fromLTRB(inFolder ? 40 : 16, 4, 16, 4),
+        leading: PlaylistCover(playlist: pl, size: 48),
+        title: Text(pl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(tr('Playlist • {0}', [songCountText(pl.trackIds.length)])),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl))),
+        trailing: pl.pinned
+            ? Icon(Icons.push_pin_rounded, size: 18, color: Theme.of(context).colorScheme.primary, semanticLabel: tr('Pinned'))
+            : null,
+        onLongPress: () => showPlaylistMenu(context, pl),
+      ),
+    );
+  }
+}
+
+/// A folder row; tapping it shows or hides its playlists.
+class _FolderTile extends StatefulWidget {
+  const _FolderTile({super.key, required this.folder, required this.playlists});
+  final PlaylistFolder folder;
+  final List<Playlist> playlists;
+
+  @override
+  State<_FolderTile> createState() => _FolderTileState();
+}
+
+class _FolderTileState extends State<_FolderTile> {
+  bool open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onSecondaryTap: () => showFolderMenu(context, widget.folder),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              child: const Icon(Icons.folder_rounded),
+            ),
+            title: Text(widget.folder.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text(tr('Folder • {0}', [playlistCountText(widget.playlists.length)])),
+            trailing: Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+            onTap: () => setState(() => open = !open),
+            onLongPress: () => showFolderMenu(context, widget.folder),
+          ),
+        ),
+        if (open)
+          for (final pl in widget.playlists) _PlaylistRow(playlist: pl, inFolder: true),
       ],
     );
   }

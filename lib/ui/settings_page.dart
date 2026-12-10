@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/listening_history.dart';
 import '../services/auto_backup.dart';
 import '../services/music_app.dart';
 import '../services/archive_account.dart';
@@ -451,6 +452,29 @@ class SettingsPage extends StatelessWidget {
         }),
 
         header(tr('Privacy & storage')),
+        SwitchListTile(
+          secondary: const Icon(Icons.timeline_rounded),
+          title: Text(tr('Listening history')),
+          subtitle: Text(tr('Remembers what you play, on this device and in your backups.')),
+          value: s.recordHistory,
+          onChanged: (v) => s.recordHistory = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_awesome_rounded),
+          title: Text(tr('Smart playlists')),
+          subtitle: Text(tr('On Repeat, Repeat Rewind and Recently liked in your library. The first two need listening history.')),
+          value: s.smartPlaylists,
+          onChanged: (v) => s.smartPlaylists = v,
+        ),
+        if (!context.watch<ListeningHistory>().isEmpty)
+          ListTile(
+            leading: const Icon(Icons.auto_delete_outlined),
+            title: Text(tr('Clear listening history')),
+            onTap: () {
+              context.read<ListeningHistory>().clear();
+              toast(context, tr('Listening history cleared'));
+            },
+          ),
         ListTile(
           leading: const Icon(Icons.history_rounded),
           title: Text(tr('Clear recent searches')),
