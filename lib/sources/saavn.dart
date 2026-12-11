@@ -72,7 +72,10 @@ class SaavnSource extends OnlineSource {
       return null;
     }
     var artists = _artists(info['artists'] ?? r['artists']);
-    if (artists.isEmpty) artists = _unescape('${r['subtitle'] ?? ''}').split(' - ').first;
+    // The feed's subtitle is "Artist - Album", or just the title when it
+    // doesn't know the artist; then there is none to read from it.
+    final subtitle = _unescape('${r['subtitle'] ?? ''}');
+    if (artists.isEmpty && subtitle.contains(' - ')) artists = subtitle.split(' - ').first;
     final album = _unescape('${albumTitle ?? info['album'] ?? ''}');
     final secs = int.tryParse('${info['duration'] ?? r['duration'] ?? ''}');
     return Track(
@@ -189,12 +192,15 @@ class SaavnSource extends OnlineSource {
   Future<List<DiscoverShelf>> discover() async {
     final j = await _get('home?lang=${Uri.encodeQueryComponent(language)}');
     final shelves = <DiscoverShelf>[];
+    // Songs the feed doesn't name an artist for; their own page does.
+    final unnamed = <String, Map<String, dynamic>>{};
     for (final m in ((j['modules'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
       final items = <OnlineResult>[];
       for (final r in ((m['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
         switch (r['type']) {
           case 'song':
             if (_song(r) case final t?) {
+              if (t.artist == 'Unknown artist' && r['token'] is String) unnamed[t.id] = r;
               items.add(OnlineResult(
                   title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, track: t, duration: t.duration));
             }
@@ -205,6 +211,23 @@ class SaavnSource extends OnlineSource {
         }
       }
       if (items.length >= 3) shelves.add(DiscoverShelf(_unescape('${m['title'] ?? ''}'), items, this));
+    }
+    if (unnamed.isNotEmpty) {
+      final found = <String, Track>{};
+      await Future.wait([
+        for (final r in unnamed.values.take(24))
+          song(r['token'] as String).timeout(const Duration(seconds: 8)).then<void>((t) {
+            if (t != null && t.artist != 'Unknown artist') found[t.id] = t;
+          }, onError: (Object _) {}),
+      ]);
+      for (final shelf in shelves) {
+        for (var i = 0; i < shelf.items.length; i++) {
+          final item = shelf.items[i], named = item.track == null ? null : found[item.track!.id];
+          if (named == null) continue;
+          shelf.items[i] = OnlineResult(
+              title: item.title, subtitle: named.artist, kind: ResultKind.track, artUrl: item.artUrl, track: item.track!.copyWith(artist: named.artist), duration: item.duration);
+        }
+      }
     }
     return shelves;
   }
