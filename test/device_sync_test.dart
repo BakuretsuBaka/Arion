@@ -184,6 +184,34 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('two different songs with the same file name both end up on both devices', () async {
+    final mac = await _Device.open('same1'), phone = await _Device.open('same2');
+    File(p.join(mac.music.path, 'Intro.mp3')).writeAsStringSync('the Mac intro');
+    File(p.join(phone.music.path, 'Intro.mp3')).writeAsStringSync('the phone intro');
+    await mac.library.scan([mac.music.path]);
+    await phone.library.scan([phone.music.path]);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var i = 0; i < 3; i++) {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow(force: true);
+      await phone.library.scan([phone.music.path]);
+      await mac.library.scan([mac.music.path]);
+    }
+    for (final d in [mac, phone]) {
+      final contents = [
+        for (final f in d.music.listSync(recursive: true).whereType<File>()) f.readAsStringSync(),
+      ]..sort();
+      expect(contents, ['the Mac intro', 'the phone intro'], reason: d.music.path);
+    }
+    for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a song far down a long list of failed downloads is still found', () async {
     final mac = await _Device.open('has2'), phone = await _Device.open('lacks2');
     final song = online('last');

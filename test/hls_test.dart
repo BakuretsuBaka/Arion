@@ -38,4 +38,15 @@ void main() {
     expect(dir.listSync().whereType<File>().where((f) => !f.path.endsWith('.part')), isEmpty);
     expect(dir.listSync().whereType<File>(), isEmpty);
   });
+
+  test('a layout it cannot join is refused instead of made into a broken song', () async {
+    for (final list in [
+      ['#EXTM3U', '#EXT-X-MAP:URI="init.mp4"', '#EXT-X-BYTERANGE:100@0', 'big.m4s', '#EXT-X-BYTERANGE:100@100', 'big.m4s'],
+      ['#EXTM3U', '#EXT-X-MAP:URI="a.mp4"', 'a1.m4s', '#EXT-X-MAP:URI="b.mp4"', 'b1.m4s'],
+    ]) {
+      final client = MockClient((r) async => r.url.path.endsWith('.m3u8') ? http.Response(list.join('\n'), 200) : http.Response.bytes([1], 200));
+      await expectLater(HlsFlattener(dir, client: client).flatten('https://cdn.invalid/c/list.m3u8'), throwsA(isA<HttpException>()));
+    }
+    expect(dir.listSync(), isEmpty);
+  });
 }

@@ -68,7 +68,14 @@ class HlsFlattener {
     if (RegExp(r'#EXT-X-KEY:.*METHOD=(?!NONE)').hasMatch(playlist)) {
       throw const HttpException('This stream is encrypted');
     }
-    final init = RegExp(r'#EXT-X-MAP:.*URI="([^"]+)"').firstMatch(playlist)?.group(1);
+    // Segments that are slices of one file, or an initialisation part that
+    // changes midway, can't be joined by fetching whole files in order: say
+    // so rather than make a broken song.
+    final maps = {for (final m in RegExp(r'#EXT-X-MAP:.*URI="([^"]+)"').allMatches(playlist)) m.group(1)};
+    if (playlist.contains('#EXT-X-BYTERANGE') || maps.length > 1) {
+      throw const HttpException('This stream layout is not supported');
+    }
+    final init = maps.firstOrNull;
     final segments = [for (final l in _lines(playlist)) if (!l.startsWith('#')) base.resolve(l)];
     if (segments.isEmpty) throw const HttpException('Empty HLS playlist');
     final ext = init != null || segments.first.path.endsWith('.m4s') || segments.first.path.endsWith('.mp4') ? 'm4a' : 'ts';

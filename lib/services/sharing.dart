@@ -63,7 +63,10 @@ class SharedPlaylist {
 
 /// Unzips a playlist code, giving up past [limit] bytes: a link is short,
 /// but a hand-made one could unzip to gigabytes and freeze the app.
-List<int> _inflate(List<int> packed, {int limit = 2 << 20}) {
+/// The most a link may unzip to; a longer one is shared as a file instead.
+const playlistCodeLimit = 2 << 20;
+
+List<int> _inflate(List<int> packed, {int limit = playlistCodeLimit}) {
   final out = _CappedSink(limit);
   final input = gzip.decoder.startChunkedConversion(out);
   for (var i = 0; i < packed.length; i += 4096) {
@@ -92,14 +95,21 @@ class PlaylistCode {
   static const prefix = 'https://bakuretsubaka.github.io/Arion/p/#';
 
   /// Builds the link; local files can't be shared and are left out.
-  static String encode(String name, List<Track> tracks, {String? description, String? by}) {
+  static String encode(String name, List<Track> tracks, {String? description, String? by}) =>
+      encodeOrNull(name, tracks, description: description, by: by)!;
+
+  /// Like [encode], but null when the link would be longer than Arion itself
+  /// opens.
+  static String? encodeOrNull(String name, List<Track> tracks, {String? description, String? by}) {
     final j = {
       'n': name,
       if (by != null && by.trim().isNotEmpty) 'b': by.trim(),
       if (description != null && description.isNotEmpty) 'd': description,
       't': [for (final t in tracks) if (!t.isLocal) t.toJson()..remove('path')],
     };
-    final packed = gzip.encode(utf8.encode(jsonEncode(j)));
+    final raw = utf8.encode(jsonEncode(j));
+    if (raw.length > playlistCodeLimit) return null;
+    final packed = gzip.encode(raw);
     return '$prefix${base64Url.encode(packed).replaceAll('=', '')}';
   }
 
@@ -136,8 +146,14 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
     return;
   }
   final settings = context.read<SettingsService>();
-  final code = PlaylistCode.encode(pl.name, shareable,
+  final code = PlaylistCode.encodeOrNull(pl.name, shareable,
       description: pl.description, by: settings.shareName);
+  if (code == null) {
+    // Too long for a link Arion would open: a file has no such limit.
+    toast(context, tr('This playlist is too long for a link, so it is shared as a file'));
+    await sharePlaylistFile(context, pl, tracks);
+    return;
+  }
   final skipped = tracks.length - shareable.length;
   await shareText(context, code,
       copied: (skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied')));

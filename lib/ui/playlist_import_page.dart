@@ -109,11 +109,18 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       final list = await read();
       if (!mounted) return;
       // The sources that find songs by title and artist, best first.
-      final use = [
-        for (final id in const ['youtube', 'saavn', 'musify', 'soundcloud'])
-          for (final s in sources)
-            if (s.id == id && settings.sourceEnabled(id)) s,
-      ];
+      // In the order you arranged your sources.
+      final use = settings.inSourceOrder([
+        for (final s in sources)
+          if (const {'youtube', 'saavn', 'musify', 'soundcloud'}.contains(s.id) && settings.sourceEnabled(s.id)) s,
+      ], (s) => s.id);
+      if (use.isEmpty) {
+        setState(() {
+          _stage = null;
+          _error = tr('Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.');
+        });
+        return;
+      }
       setState(() {
         _stage = tr('Finding songs…');
         _total = list.songs.length;

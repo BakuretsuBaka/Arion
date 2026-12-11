@@ -40,4 +40,14 @@ void main() {
     expect(PlaylistCode.decode('https://bakuretsubaka.github.io/Arion/p/#notgzip'), isNull);
     expect(PlaylistCode.decode('hello'), isNull);
   });
+
+  test('a playlist too big for a link is not turned into one Arion would refuse', () {
+    final big = [
+      for (var i = 0; i < 20000; i++)
+        Track(id: 'saavn:$i', title: 'T$i ${'x' * 80}', artist: 'A', origin: TrackOrigin.saavn, uri: 'https://x.invalid/$i'),
+    ];
+    expect(PlaylistCode.encodeOrNull('Big', big), isNull);
+    final small = PlaylistCode.encodeOrNull('Small', big.take(5).toList())!;
+    expect(PlaylistCode.decode(small)!.tracks, hasLength(5));
+  });
 }

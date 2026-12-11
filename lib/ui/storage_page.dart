@@ -99,7 +99,10 @@ class _StoragePageState extends State<StoragePage> {
       _Part(
           tr('Pictures'),
           Icons.image_outlined,
-          await _dirSize(Directory(p.join(support, 'artist_images'))) + await _dirSize(Directory(p.join(support, 'playlist_covers'))),
+          await _dirSize(Directory(p.join(support, 'artist_images'))) +
+              await _dirSize(Directory(p.join(support, 'playlist_covers'))) +
+              await _dirSize(Directory(p.join(support, 'local_covers'))) +
+              await _dirSize(Directory(p.join(support, 'song_covers'))),
           tr('Artist photos and playlist covers')),
     ];
   }
@@ -107,10 +110,16 @@ class _StoragePageState extends State<StoragePage> {
   Future<void> _clearCache() async {
     await context.read<LyricsService>().clearCache();
     final d = await hlsCacheDirectory();
-    if (await d.exists()) await d.delete(recursive: true);
+    var failed = false;
+    try {
+      if (await d.exists()) await d.delete(recursive: true);
+    } on FileSystemException {
+      // A song that is playing right now holds its file.
+      failed = true;
+    }
     if (!mounted) return;
     setState(() => _parts = _measure());
-    toast(context, tr('Cache cleared'));
+    toast(context, failed ? tr('Some audio is in use and was kept') : tr('Cache cleared'));
   }
 
   static String _fmt(int b) {

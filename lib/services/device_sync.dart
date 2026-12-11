@@ -546,10 +546,16 @@ class DeviceSyncService extends ChangeNotifier {
         if (path == null || _paths.containsKey(file) || base.seen.contains(file)) continue;
         final (root, rest) = _place(path);
         // FileSyncClient wants a folder and a name below the root.
-        final inside = rest.contains('/') ? rest : '${p.basename(root)}/$rest';
+        var inside = rest.contains('/') ? rest : '${p.basename(root)}/$rest';
         final under = rest.contains('/') ? root : p.dirname(root);
-        final entry = SyncEntry(f['i'] as int, inside, f['s'] as int, f['m'] as int, sha);
-        // Something else is there already: leave it.
+        var entry = SyncEntry(f['i'] as int, inside, f['s'] as int, f['m'] as int, sha);
+        // Another song with the same name is there: both stay, this one under
+        // a name of its own (a file of the same song is known by its id).
+        for (var n = 2; await File(FileSyncClient.destination(under, entry)).exists() && n < 100; n++) {
+          final dot = p.extension(rest);
+          inside = '${(rest.contains('/') ? rest : '${p.basename(root)}/$rest').replaceFirst(RegExp('${RegExp.escape(dot)}\$'), '')} ($n)$dot';
+          entry = SyncEntry(f['i'] as int, inside, f['s'] as int, f['m'] as int, sha);
+        }
         if (await File(FileSyncClient.destination(under, entry)).exists()) continue;
         try {
           Directory(under).createSync(recursive: true);
@@ -641,7 +647,13 @@ class DeviceSyncService extends ChangeNotifier {
   Future<String> _stamp(SyncState state) async {
     final session = player?.sessionSnapshot();
     final fetched = '${user.downloadedPaths.length}|${downloads?.failed.map((t) => t.id).join(',')}';
-    return _sha(utf8.encode('$fetched|${jsonEncode(state)}|${session?['at']}|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
+    // What is queued and playing, not the clock: while a song plays its time
+    // changes all the time, and that alone is no reason for a whole round.
+    final order = session?['order'] as List?;
+    final playing = session == null
+        ? ''
+        : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}';
+    return _sha(utf8.encode('$fetched|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 
   /// Brings this device and every paired one that answers up to date.
