@@ -364,11 +364,15 @@ class _LyricsPageState extends State<LyricsPage> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
                   children: [
+                    // Click or drag to jump, like the player's own bar.
                     Expanded(
-                      child: PlaybackProgressBar(
-                        height: 3,
-                        color: fg,
-                        backgroundColor: fg.withValues(alpha: 0.2),
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: fg,
+                          thumbColor: fg,
+                          inactiveTrackColor: fg.withValues(alpha: 0.2),
+                        ),
+                        child: PlaybackSeekBar(key: ValueKey(t.id), compact: true),
                       ),
                     ),
                     const SizedBox(width: 12),
