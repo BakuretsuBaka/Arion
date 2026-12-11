@@ -24,6 +24,7 @@ import 'services/device_sync.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/listening_history.dart';
+import 'services/discord_presence.dart';
 import 'services/recap_playlist.dart';
 import 'services/open_files.dart';
 import 'services/podcast_library.dart';
@@ -277,6 +278,7 @@ Future<void> main(List<String> args) async {
   ArtistNames.shared = names;
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
+  if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
   // The year's Top Songs playlist appears in December.
   void makeRecapPlaylist() => RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);
   makeRecapPlaylist();

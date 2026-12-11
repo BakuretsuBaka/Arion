@@ -554,6 +554,14 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.recordHistory,
           onChanged: (v) => s.recordHistory = v,
         ),
+        if (desktop)
+          SwitchListTile(
+            secondary: const Icon(Icons.forum_outlined),
+            title: Text(tr('Show on Discord')),
+            subtitle: Text(tr('Shows the song you’re playing on your Discord profile, while the Discord app is open. Not for radio or podcasts.')),
+            value: s.discordPresence,
+            onChanged: (v) => s.discordPresence = v,
+          ),
         SwitchListTile(
           secondary: const Icon(Icons.auto_awesome_rounded),
           title: Text(tr('Smart playlists')),

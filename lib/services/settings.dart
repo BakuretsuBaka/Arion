@@ -210,6 +210,10 @@ class SettingsService extends ChangeNotifier {
   set gapless(bool v) => _set(() => _prefs.setBool('gapless', v));
 
   /// Both on until you switch them off; the history can be cleared in Settings.
+  /// Shows what is playing on your Discord profile. Off until you turn it on.
+  bool get discordPresence => _prefs.getBool('discordPresence') ?? false;
+  set discordPresence(bool v) => _set(() => _prefs.setBool('discordPresence', v));
+
   bool get recordHistory => _prefs.getBool('recordHistory') ?? true;
   set recordHistory(bool v) => _set(() => _prefs.setBool('recordHistory', v));
   bool get smartPlaylists => _prefs.getBool('smartPlaylists') ?? true;

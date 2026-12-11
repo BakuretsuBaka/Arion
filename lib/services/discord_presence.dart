@@ -1,0 +1,269 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/track.dart';
+import 'player.dart';
+import 'settings.dart';
+
+/// A way to talk to the Discord app on this computer.
+abstract class DiscordConnection {
+  void send(List<int> bytes);
+
+  /// Completes when Discord closes the connection.
+  Future<void> get closed;
+  void close();
+}
+
+/// Shows what is playing on your Discord profile ("Listening to Arion"), by
+/// talking to the Discord app on the same computer. Off unless you turn it on.
+/// Nothing leaves the computer except through Discord itself.
+class DiscordPresence {
+  DiscordPresence(
+    this.player,
+    this.settings, {
+    this.clientId = applicationId,
+    Future<DiscordConnection?> Function(String clientId)? connect,
+    DateTime Function()? clock,
+  })  : _connect = connect ?? _connectLocal,
+        _now = clock ?? DateTime.now {
+    player.addListener(_changed);
+    settings.addListener(_changed);
+    player.positionListenable.addListener(_tick);
+    _changed();
+  }
+
+  /// Arion's application on Discord's developer portal. Not a secret.
+  static const applicationId = '1581042723467829321';
+
+  final PlayerService player;
+  final SettingsService settings;
+  final String clientId;
+  final Future<DiscordConnection?> Function(String clientId) _connect;
+  final DateTime Function() _now;
+
+  DiscordConnection? _connection;
+  bool _connecting = false;
+  DateTime _retryAfter = DateTime(0);
+  Timer? _debounce;
+  String? _shown;
+  Duration _expected = Duration.zero;
+  DateTime _expectedAt = DateTime(0);
+  int _nonce = 0;
+
+  static const _fallbackArt = 'arion';
+
+  /// What to show for [track], or null for nothing: only a song that is
+  /// playing, and not a station or a podcast.
+  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now}) {
+    if (track == null || !playing || track.isRadio || track.isPodcast) return null;
+    String clip(String s) {
+      final t = s.trim();
+      final out = t.runes.length > 120 ? '${String.fromCharCodes(t.runes.take(119))}…' : t;
+      // Discord wants at least two characters.
+      return out.runes.length < 2 ? '$out ' : out;
+    }
+
+    final art = track.artUrl;
+    final start = now.subtract(position).millisecondsSinceEpoch;
+    return {
+      'type': 2, // Listening
+      'details': clip(track.title),
+      'state': clip(track.artist),
+      'assets': {
+        'large_image': art != null && art.startsWith('https://') && art.length <= 256 ? art : _fallbackArt,
+        if (track.album != 'Unknown album' && track.album.trim().length > 1) 'large_text': clip(track.album),
+      },
+      'timestamps': {
+        'start': start,
+        if (duration > Duration.zero) 'end': start + duration.inMilliseconds,
+      },
+    };
+  }
+
+  /// One message for Discord: [op] and a JSON body.
+  static Uint8List frame(int op, Object body) {
+    final json = utf8.encode(jsonEncode(body));
+    final out = ByteData(8 + json.length)
+      ..setInt32(0, op, Endian.little)
+      ..setInt32(4, json.length, Endian.little);
+    return Uint8List.view(out.buffer)..setRange(8, 8 + json.length, json);
+  }
+
+  void _changed() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), () => _update());
+  }
+
+  /// A jump in the position (seeking) is shown too; plain playing is not.
+  void _tick() {
+    if (_shown == null || !player.playing) return;
+    final expected = _expected + _now().difference(_expectedAt);
+    if ((player.position - expected).abs() > const Duration(seconds: 3)) _changed();
+  }
+
+  Future<void> _update() async {
+    final activity = settings.discordPresence
+        ? activityFor(player.current, playing: player.playing, position: player.position, duration: player.duration, now: _now())
+        : null;
+    if (activity == null && _shown == null && _connection == null) return;
+    final key = activity == null ? null : jsonEncode({...activity}..remove('timestamps'));
+    _expected = player.position;
+    _expectedAt = _now();
+    if (activity == null) {
+      if (_shown != null) _send({'cmd': 'SET_ACTIVITY', 'args': {'pid': pid}});
+      _shown = null;
+      if (!settings.discordPresence) _disconnect();
+      return;
+    }
+    if (!await _ready()) return;
+    _send({'cmd': 'SET_ACTIVITY', 'args': {'pid': pid, 'activity': activity}});
+    _shown = key;
+  }
+
+  Future<bool> _ready() async {
+    if (_connection != null) return true;
+    if (_connecting || _now().isBefore(_retryAfter)) return false;
+    _connecting = true;
+    try {
+      final connection = await _connect(clientId);
+      if (connection == null) {
+        // Discord isn't running: look again later, not on every change.
+        _retryAfter = _now().add(const Duration(seconds: 20));
+        return false;
+      }
+      _connection = connection;
+      connection.send(frame(0, {'v': 1, 'client_id': clientId}));
+      connection.closed.whenComplete(() {
+        if (identical(_connection, connection)) {
+          _connection = null;
+          _shown = null;
+          _retryAfter = _now().add(const Duration(seconds: 5));
+        }
+      });
+      return true;
+    } catch (e) {
+      debugPrint('Could not reach Discord: ${e.runtimeType}');
+      _retryAfter = _now().add(const Duration(seconds: 20));
+      return false;
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  void _send(Map<String, Object?> command) {
+    try {
+      _connection?.send(frame(1, {...command, 'nonce': '${++_nonce}'}));
+    } catch (_) {
+      _disconnect();
+    }
+  }
+
+  void _disconnect() {
+    final c = _connection;
+    _connection = null;
+    _shown = null;
+    c?.close();
+  }
+
+  void dispose() {
+    _debounce?.cancel();
+    player.removeListener(_changed);
+    settings.removeListener(_changed);
+    player.positionListenable.removeListener(_tick);
+    if (_shown != null) _send({'cmd': 'SET_ACTIVITY', 'args': {'pid': pid}});
+    _disconnect();
+  }
+
+  // ---- finding Discord ----
+  /// Where Discord listens on this computer, in the order to try.
+  static List<String> socketPaths(Map<String, String> env, {required bool windows}) {
+    if (windows) return [for (var i = 0; i < 10; i++) r'\\.\pipe\discord-ipc-' '$i'];
+    final bases = <String>{
+      for (final key in const ['XDG_RUNTIME_DIR', 'TMPDIR', 'TMP', 'TEMP'])
+        if (env[key] case final dir? when dir.isNotEmpty) dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir,
+      '/tmp',
+    };
+    return [
+      for (final base in bases)
+        for (final sub in const ['', '/app/com.discordapp.Discord', '/snap.discord'])
+          for (var i = 0; i < 10; i++) '$base$sub/discord-ipc-$i',
+    ];
+  }
+
+  static Future<DiscordConnection?> _connectLocal(String clientId) async {
+    if (Platform.isWindows) {
+      for (final path in socketPaths(const {}, windows: true)) {
+        try {
+          final file = File(path).openSync(mode: FileMode.append);
+          return _PipeConnection(file);
+        } on FileSystemException {
+          continue;
+        }
+      }
+      return null;
+    }
+    for (final path in socketPaths(Platform.environment, windows: false)) {
+      if (!File(path).existsSync()) continue;
+      try {
+        final socket = await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0, timeout: const Duration(seconds: 2));
+        return _SocketConnection(socket);
+      } on Exception {
+        continue;
+      }
+    }
+    return null;
+  }
+}
+
+class _SocketConnection implements DiscordConnection {
+  _SocketConnection(this._socket) {
+    // Discord's answers are not needed, but must be read.
+    _socket.listen((_) {}, onDone: _done.complete, onError: (_) => _done.complete(), cancelOnError: true);
+  }
+  final Socket _socket;
+  final _done = Completer<void>();
+
+  @override
+  void send(List<int> bytes) => _socket.add(bytes);
+  @override
+  Future<void> get closed => _done.future;
+  @override
+  void close() {
+    _socket.destroy();
+    if (!_done.isCompleted) _done.complete();
+  }
+}
+
+/// Windows: Discord listens on a named pipe, written to like a file.
+class _PipeConnection implements DiscordConnection {
+  _PipeConnection(this._file);
+  final RandomAccessFile _file;
+  final _done = Completer<void>();
+
+  @override
+  void send(List<int> bytes) {
+    try {
+      _file
+        ..writeFromSync(bytes)
+        ..flushSync();
+    } on FileSystemException {
+      close();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> get closed => _done.future;
+  @override
+  void close() {
+    try {
+      _file.closeSync();
+    } on FileSystemException {
+      // Already gone.
+    }
+    if (!_done.isCompleted) _done.complete();
+  }
+}
