@@ -39,7 +39,7 @@ void main() {
     expect(again.resolveForDisplay(song).artPath, path);
   });
 
-  test('"A x B" gets the first artist’s photo when the pair has none', () async {
+  test('"A x B" gets the first artist’s photo', () async {
     final asked = <String>[];
     final details = SongDetails(
       get: (_) async => '{"data": [], "results": []}',
@@ -51,7 +51,7 @@ void main() {
     );
     final song = Track(id: 'mailru:1', title: 'Wardog Anthem', artist: 'ZillaKami x SosMula', origin: TrackOrigin.mailru);
     expect(await details.listCover(song), 'https://example.com/z.jpg');
-    expect(asked, ['ZillaKami x SosMula', 'ZillaKami']);
+    expect(asked, ['ZillaKami']);
     expect(details.showsArtistPhoto(song), isTrue);
   });
 

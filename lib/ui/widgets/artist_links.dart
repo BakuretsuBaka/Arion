@@ -8,9 +8,11 @@ import '../../services/artist_names.dart';
 /// One part of an artist line: a name, or what stands between two names.
 typedef CreditPart = ({String text, bool isName});
 
-/// "&" before "the", "his", "her" or "Sons" belongs to a band's name.
+/// "&" before "the", "his", "her" or "Sons" belongs to a band's name, and an
+/// "x" before "&" or "feat" to a person's ("Lil Nas X & …").
 final _between = RegExp(
-  r'\s*,\s*|\s+&\s+(?!(?:the|his|her|sons)\b)|\s+(?:feat|ft)\.?\s+|\s+featuring\s+',
+  r'\s*,\s*|\s+&\s+(?!(?:the|his|her|sons)\b)|\s+(?:feat|ft)\.?\s+|\s+featuring\s+'
+  r'|\s+[x×]\s+(?!&|,|feat\b|ft\b)',
   caseSensitive: false,
 );
 

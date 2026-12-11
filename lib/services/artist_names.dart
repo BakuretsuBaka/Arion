@@ -8,7 +8,7 @@ import '../core/track.dart';
 import '../sources/source.dart';
 import 'snapshot_writer.dart';
 
-/// Whether "A & B" or "A, B" is two artists or one act with such a name.
+/// Whether "A & B", "A, B" or "A x B" is two artists or one act with such a name.
 /// Looked up in Deezer's catalog as soon as a credit is on screen, and
 /// remembered.
 class ArtistNames extends ChangeNotifier {
@@ -40,7 +40,7 @@ class ArtistNames extends ChangeNotifier {
     }
   }
 
-  static final _between = RegExp(r'\s*,\s*|\s+&\s+');
+  static final _between = RegExp(r'\s*,\s*|\s+&\s+|\s+[xX×]\s+(?!&|,|feat\b|ft\b)');
   static final _guests = RegExp(r'\s+(?:feat|ft|featuring)\.?\s+', caseSensitive: false);
 
   /// The stretches of [credit] that could be one artist's name.

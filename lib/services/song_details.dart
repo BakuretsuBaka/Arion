@@ -45,14 +45,7 @@ class SongDetails {
   final _photos = <String>{};
   bool showsArtistPhoto(Track t) => _photos.contains(_coverKey(t));
 
-  /// "A x B" is two artists too, but a name may have an x of its own, so the
-  /// whole credit is asked for first.
-  Future<String?> _photoFor(String artist) async {
-    final name = Track.primaryArtist(artist);
-    final url = await _artistPhoto?.call(name);
-    final first = name.split(RegExp(r' [x×] ', caseSensitive: false)).first.trim();
-    return url != null || first == name ? url : _artistPhoto?.call(first);
-  }
+  Future<String?> _photoFor(String artist) async => _artistPhoto?.call(Track.primaryArtist(artist));
 
   /// What to show for a song that [needsCover]: Deezer's, else Apple's, else,
   /// when the source sent no picture at all, the artist's photo. Null when

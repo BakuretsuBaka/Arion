@@ -56,4 +56,14 @@ void main() {
     await ArtistNames(file, get: get).load();
     expect(Track.primaryArtist('Mel & Kim'), 'Mel & Kim');
   });
+
+  test('"x" and "×" join two artists, unless the X ends a name', () {
+    List<String> names(String credit) => [for (final p in creditParts(credit)) if (p.isName) p.text];
+    expect(names('Zillakami × 6ix9ine'), ['Zillakami', '6ix9ine']);
+    expect(names('Zillakami x SosMula'), ['Zillakami', 'SosMula']);
+    expect(Track.primaryArtist('Zillakami × 6ix9ine'), 'Zillakami');
+    expect(names('Lil Nas X & Cardi B'), ['Lil Nas X', 'Cardi B']);
+    expect(names('Lil Nas X'), ['Lil Nas X']);
+    expect(names('6ix9ine'), ['6ix9ine']);
+  });
 }
