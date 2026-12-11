@@ -592,6 +592,7 @@ class UserLibrary extends ChangeNotifier {
 
   void _changed({bool tracksChanged = true}) {
     _offlineTrackIdsCache = null;
+    _likedIndex = null;
     if (tracksChanged) {
       _tracksRevision++;
       _trackSnapshot = null;
@@ -852,7 +853,35 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- liked songs ----
-  bool isLiked(Track t) => _liked.containsKey(t.id);
+  /// A liked song, found by its title and album: the same song on its album
+  /// page has another id than the one that was liked.
+  Map<String, List<(String, Duration?)>>? _likedIndex;
+
+  static String _songKey(Track t) => '${t.title.trim().toLowerCase()}|${t.albumKey}';
+
+  Map<String, List<(String, Duration?)>> get _likedByName {
+    final index = _likedIndex;
+    if (index != null) return index;
+    final built = <String, List<(String, Duration?)>>{};
+    for (final id in _liked.keys) {
+      final t = _tracks[id];
+      if (t == null || t.isLocal || t.isPodcast || t.album == 'Unknown album') continue;
+      (built[_songKey(t)] ??= []).add((id, t.duration));
+    }
+    return _likedIndex = built;
+  }
+
+  /// Ids of the liked songs that are [t] (itself, or another copy of it).
+  List<String> _likedCopies(Track t) {
+    final ids = [if (_liked.containsKey(t.id)) t.id];
+    if (t.isLocal || t.isPodcast || t.album == 'Unknown album') return ids;
+    for (final (id, _) in _likedByName[_songKey(t)] ?? const <(String, Duration?)>[]) {
+      if (id != t.id && sameSong(t, _tracks[id]!)) ids.add(id);
+    }
+    return ids;
+  }
+
+  bool isLiked(Track t) => _liked.containsKey(t.id) || _likedCopies(t).isNotEmpty;
   DateTime? likedAt(Track t) => _liked[t.id];
 
   void like(Track t) {
@@ -865,10 +894,14 @@ class UserLibrary extends ChangeNotifier {
   /// Unliking removes the song from your library and deletes the copy Arion
   /// downloaded for it (your own music files are never touched).
   void unlike(Track t) {
-    _liked.remove(t.id);
-    if (!_wanted(t.id)) _deleteDownload(t.id);
+    final copies = _likedCopies(t);
+    for (final id in copies.isEmpty ? [t.id] : copies) {
+      final song = _tracks[id] ?? t;
+      _liked.remove(id);
+      if (!_wanted(id)) _deleteDownload(id);
+      onUnliked?.call(song);
+    }
     _changed();
-    onUnliked?.call(t);
   }
 
   /// A download is kept while the song is liked or in an offline playlist.
