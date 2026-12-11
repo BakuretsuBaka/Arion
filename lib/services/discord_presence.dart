@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -11,6 +12,10 @@ import 'settings.dart';
 /// A way to talk to the Discord app on this computer.
 abstract class DiscordConnection {
   void send(List<int> bytes);
+
+  /// Completes when Discord has accepted the handshake: it ignores anything
+  /// sent before.
+  Future<void> get ready;
 
   /// Completes when Discord closes the connection.
   Future<void> get closed;
@@ -134,8 +139,9 @@ class DiscordPresence {
         _retryAfter = _now().add(const Duration(seconds: 20));
         return false;
       }
-      _connection = connection;
       connection.send(frame(0, {'v': 1, 'client_id': clientId}));
+      await connection.ready.timeout(const Duration(seconds: 5));
+      _connection = connection;
       connection.closed.whenComplete(() {
         if (identical(_connection, connection)) {
           _connection = null;
@@ -146,6 +152,7 @@ class DiscordPresence {
       return true;
     } catch (e) {
       debugPrint('Could not reach Discord: ${e.runtimeType}');
+      _disconnect();
       _retryAfter = _now().add(const Duration(seconds: 20));
       return false;
     } finally {
@@ -193,6 +200,11 @@ class DiscordPresence {
     ];
   }
 
+  /// A connection to the Discord socket at [path].
+  @visibleForTesting
+  static Future<DiscordConnection> connectSocket(String path) async =>
+      _SocketConnection(await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0, timeout: const Duration(seconds: 2)));
+
   static Future<DiscordConnection?> _connectLocal(String clientId) async {
     if (Platform.isWindows) {
       for (final path in socketPaths(const {}, windows: true)) {
@@ -208,8 +220,7 @@ class DiscordPresence {
     for (final path in socketPaths(Platform.environment, windows: false)) {
       if (!File(path).existsSync()) continue;
       try {
-        final socket = await Socket.connect(InternetAddress(path, type: InternetAddressType.unix), 0, timeout: const Duration(seconds: 2));
-        return _SocketConnection(socket);
+        return await connectSocket(path);
       } on Exception {
         continue;
       }
@@ -220,11 +231,42 @@ class DiscordPresence {
 
 class _SocketConnection implements DiscordConnection {
   _SocketConnection(this._socket) {
-    // Discord's answers are not needed, but must be read.
-    _socket.listen((_) {}, onDone: _done.complete, onError: (_) => _done.complete(), cancelOnError: true);
+    _socket.listen(_read, onDone: _finish, onError: (_) => _finish(), cancelOnError: true);
   }
   final Socket _socket;
   final _done = Completer<void>();
+  final _ready = Completer<void>();
+  final _buffer = BytesBuilder();
+
+  void _finish() {
+    if (!_ready.isCompleted) _ready.completeError(const SocketException('Discord closed the connection'));
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  /// Discord's messages: only its "ready" is waited for.
+  void _read(List<int> chunk) {
+    _buffer.add(chunk);
+    for (;;) {
+      final bytes = _buffer.toBytes();
+      if (bytes.length < 8) return;
+      final header = ByteData.sublistView(bytes, 0, 8);
+      final length = header.getInt32(4, Endian.little);
+      if (length < 0 || length > 1 << 20) return _finish();
+      if (bytes.length < 8 + length) return;
+      try {
+        final body = jsonDecode(utf8.decode(bytes.sublist(8, 8 + length)));
+        if (body is Map && body['evt'] == 'READY' && !_ready.isCompleted) _ready.complete();
+        if (header.getInt32(0, Endian.little) == 2 && !_ready.isCompleted) _ready.completeError(const SocketException('Discord refused'));
+      } on FormatException {
+        // Not something to wait for.
+      }
+      _buffer.clear();
+      _buffer.add(bytes.sublist(8 + length));
+    }
+  }
+
+  @override
+  Future<void> get ready => _ready.future;
 
   @override
   void send(List<int> bytes) => _socket.add(bytes);
@@ -242,6 +284,10 @@ class _PipeConnection implements DiscordConnection {
   _PipeConnection(this._file);
   final RandomAccessFile _file;
   final _done = Completer<void>();
+
+  /// The pipe is only written to, so Discord's answer can't be seen: give it a moment.
+  @override
+  Future<void> get ready => Future<void>.delayed(const Duration(seconds: 1));
 
   @override
   void send(List<int> bytes) {

@@ -30,6 +30,8 @@ class _Fake implements DiscordConnection {
   final frames = <(int, Map<String, dynamic>)>[];
   final done = Completer<void>();
   @override
+  Future<void> get ready async {}
+  @override
   void send(List<int> bytes) {
     final data = ByteData.sublistView(Uint8List.fromList(bytes));
     frames.add((data.getInt32(0, Endian.little), jsonDecode(utf8.decode(bytes.sublist(8))) as Map<String, dynamic>));
@@ -118,5 +120,36 @@ void main() {
     settings.discordPresence = false;
     await settle();
     expect(fake.done.isCompleted, isTrue);
+  });
+
+  test('it waits for Discord to say it is ready before sending anything', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_ipc');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/discord-ipc-0';
+    final server = await ServerSocket.bind(InternetAddress(path, type: InternetAddressType.unix), 0);
+    addTearDown(server.close);
+    final seen = <int>[];
+    final reachedReady = Completer<void>();
+    server.listen((client) {
+      client.listen((bytes) {
+        seen.add(ByteData.sublistView(Uint8List.fromList(bytes)).getInt32(0, Endian.little));
+        if (seen.length == 1) {
+          // Late on purpose: nothing may be sent meanwhile.
+          Timer(const Duration(milliseconds: 200), () {
+            client.add(DiscordPresence.frame(1, {'cmd': 'DISPATCH', 'evt': 'READY', 'data': {}}));
+            reachedReady.complete();
+          });
+        }
+      });
+    });
+    final connection = await DiscordPresence.connectSocket(path);
+    connection.send(DiscordPresence.frame(0, {'v': 1, 'client_id': '1'}));
+    var ready = false;
+    unawaited(connection.ready.then((_) => ready = true));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(ready, isFalse);
+    await connection.ready.timeout(const Duration(seconds: 3));
+    expect(ready, isTrue);
+    connection.close();
   });
 }
