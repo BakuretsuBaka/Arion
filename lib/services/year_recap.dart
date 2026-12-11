@@ -1,0 +1,134 @@
+import '../core/track.dart';
+
+/// A song, artist or album and how often it was played.
+typedef Counted = ({Track track, String name, int plays});
+
+/// What you listened to in one calendar year, from the listening history.
+class YearRecap {
+  YearRecap._({
+    required this.year,
+    required this.plays,
+    required this.listened,
+    required this.songs,
+    required this.artists,
+    required this.albums,
+    required this.topSongs,
+    required this.topArtists,
+    required this.topAlbums,
+    required this.days,
+    required this.longestStreak,
+    required this.busiestDay,
+    required this.busiestDayPlays,
+    required this.busiestMonth,
+  });
+
+  /// The songs of the "Your Top Songs" playlist.
+  static const playlistSize = 100;
+
+  /// A recap needs this many songs to be worth making.
+  static const minSongs = 10;
+
+  final int year;
+  final int plays;
+
+  /// Total playing time, from the length of each song played.
+  final Duration listened;
+
+  /// How many different songs, artists and albums.
+  final int songs, artists, albums;
+
+  /// Most played first, with ties going to the one played last.
+  final List<Counted> topSongs, topArtists, topAlbums;
+
+  /// Days with at least one play, and the most days in a row.
+  final int days, longestStreak;
+  final DateTime busiestDay;
+  final int busiestDayPlays;
+
+  /// 1 to 12.
+  final int busiestMonth;
+
+  bool get isWorthShowing => topSongs.length >= minSongs;
+
+  /// The years [plays] cover, newest first.
+  static List<int> yearsOf(Iterable<int> playTimes) {
+    final years = {for (final at in playTimes) DateTime.fromMillisecondsSinceEpoch(at).year};
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  /// null when nothing was played that year.
+  static YearRecap? of(int year, Iterable<(String, int)> plays, Map<String, Track> tracks) {
+    final inYear = <(String, int, DateTime)>[];
+    for (final (id, at) in plays) {
+      final time = DateTime.fromMillisecondsSinceEpoch(at);
+      if (time.year == year && tracks.containsKey(id)) inYear.add((id, at, time));
+    }
+    if (inYear.isEmpty) return null;
+
+    // Songs without a length count as an average one.
+    final known = [for (final (id, _, _) in inYear) ?tracks[id]!.duration?.inSeconds];
+    final average = known.isEmpty ? 210 : known.reduce((a, b) => a + b) ~/ known.length;
+    var seconds = 0;
+
+    final bySong = <String, (int, int)>{};
+    final byArtist = <String, (int, int, Track)>{};
+    final byAlbum = <String, (int, int, Track)>{};
+    final byDay = <DateTime, int>{};
+    final byMonth = List.filled(13, 0);
+    for (final (id, at, time) in inYear) {
+      final t = tracks[id]!;
+      seconds += t.duration?.inSeconds ?? average;
+      bySong[id] = ((bySong[id]?.$1 ?? 0) + 1, at);
+      final artist = Track.primaryArtist(t.artist);
+      final a = byArtist[artist.toLowerCase()];
+      byArtist[artist.toLowerCase()] = ((a?.$1 ?? 0) + 1, at, a?.$3 ?? t);
+      if (t.album != 'Unknown album') {
+        final b = byAlbum[t.albumKey];
+        byAlbum[t.albumKey] = ((b?.$1 ?? 0) + 1, at, b?.$3 ?? t);
+      }
+      final day = DateTime(time.year, time.month, time.day);
+      byDay[day] = (byDay[day] ?? 0) + 1;
+      byMonth[time.month]++;
+    }
+
+    List<Counted> ranked<T>(Map<String, T> counts, int Function(T) plays, int Function(T) latest, Counted Function(String, T) make, int limit) {
+      final keys = counts.keys.toList()
+        ..sort((a, b) {
+          final byPlays = plays(counts[b] as T).compareTo(plays(counts[a] as T));
+          return byPlays != 0 ? byPlays : latest(counts[b] as T).compareTo(latest(counts[a] as T));
+        });
+      return [for (final k in keys.take(limit)) make(k, counts[k] as T)];
+    }
+
+    final days = byDay.keys.toList()..sort();
+    var streak = 1, longest = 1;
+    for (var i = 1; i < days.length; i++) {
+      // DateTime(y, m, d + 1) rolls over months and skips daylight-saving shifts.
+      final next = DateTime(days[i - 1].year, days[i - 1].month, days[i - 1].day + 1);
+      streak = days[i] == next ? streak + 1 : 1;
+      if (streak > longest) longest = streak;
+    }
+    final busiest = byDay.entries.reduce((a, b) => b.value > a.value || (b.value == a.value && b.key.isAfter(a.key)) ? b : a);
+    var month = 1;
+    for (var m = 2; m <= 12; m++) {
+      if (byMonth[m] > byMonth[month]) month = m;
+    }
+
+    return YearRecap._(
+      year: year,
+      plays: inYear.length,
+      listened: Duration(seconds: seconds),
+      songs: bySong.length,
+      artists: byArtist.length,
+      albums: byAlbum.length,
+      topSongs: ranked<(int, int)>(bySong, (v) => v.$1, (v) => v.$2, (id, v) => (track: tracks[id]!, name: tracks[id]!.title, plays: v.$1), playlistSize),
+      topArtists: ranked<(int, int, Track)>(byArtist, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: Track.primaryArtist(v.$3.artist), plays: v.$1), 5),
+      topAlbums: ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.album, plays: v.$1), 5),
+      days: days.length,
+      longestStreak: longest,
+      busiestDay: busiest.key,
+      busiestDayPlays: busiest.value,
+      busiestMonth: month,
+    );
+  }
+}

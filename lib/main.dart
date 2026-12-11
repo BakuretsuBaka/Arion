@@ -24,6 +24,7 @@ import 'services/device_sync.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/listening_history.dart';
+import 'services/recap_playlist.dart';
 import 'services/open_files.dart';
 import 'services/podcast_library.dart';
 import 'sources/podcasts.dart';
@@ -276,6 +277,8 @@ Future<void> main(List<String> args) async {
   ArtistNames.shared = names;
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
+  // The year's Top Songs playlist appears in December.
+  RecapPlaylist.makeDue(user, history);
   // Downloaded Arion playlists follow what is in them now.
   void followMixes() {
     user.updateMix('onRepeat', history.onRepeat());

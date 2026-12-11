@@ -28,6 +28,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Full albums and playlists.** Open any album or online playlist, then play it, shuffle it, save it with ♡ or download it.
 - **Your own files.** Arion scans your music folders. Online songs you save land in the same Albums and Artists, next to your local files.
 - **Your devices in sync.** Pair two of them with a code and they update each other over your Wi-Fi: liked songs, playlists, albums, podcasts, where you left off and your music files. No account, no server.
+- **Yearly Recap.** Your year in music, like Spotify's Wrapped: minutes listened, top artists, songs and albums, and a "Your Top Songs" playlist of your 100 most played songs, made in December. Needs listening history.
 - **Synced lyrics** from [LRCLIB](https://lrclib.net). There's a lyrics card in the player and a full-screen view that follows the song; tap a line to jump to it.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.

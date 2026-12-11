@@ -8,14 +8,16 @@ import '../core/track.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'snapshot_writer.dart';
+import 'year_recap.dart';
 
 /// What you played and when, kept on this device only, and only while you
 /// have it switched on. Smart playlists are made from it.
 class ListeningHistory extends ChangeNotifier {
   ListeningHistory._(this._file);
 
-  static const _keptFor = Duration(days: 365);
-  static const _maxPlays = 20000;
+  /// Plays are kept from the start of last year, so a year is whole when its
+  /// recap is made in the next January.
+  static const _maxPlays = 60000;
   static const smartSize = 30;
 
   /// A smart list appears once it has this many songs…
@@ -93,6 +95,11 @@ class ListeningHistory extends ChangeNotifier {
         }
       }
     }
+    if (!external && j['recapPlaylists'] is Map) {
+      for (final MapEntry(:key, :value) in (j['recapPlaylists'] as Map).entries) {
+        if (int.tryParse('$key') case final year? when value is String) _recapPlaylists[year] = value;
+      }
+    }
     if (j['tracks'] case final Map<dynamic, dynamic> tracks) {
       for (final MapEntry(:key, :value) in tracks.entries) {
         try {
@@ -115,7 +122,7 @@ class ListeningHistory extends ChangeNotifier {
   }
 
   void _trim(DateTime now) {
-    final oldest = now.subtract(_keptFor).millisecondsSinceEpoch;
+    final oldest = DateTime(now.year - 1).millisecondsSinceEpoch;
     var drop = _plays.indexWhere((p) => p.$2 >= oldest);
     if (drop < 0) drop = _plays.length;
     if (_plays.length - drop > _maxPlays) drop = _plays.length - _maxPlays;
@@ -137,10 +144,27 @@ class ListeningHistory extends ChangeNotifier {
       'tracks': {for (final t in _tracks.values) t.id: t.toJson()},
       'plays': [for (final (id, at) in _plays) [id, at]],
       'smart': {for (final MapEntry(:key, :value) in _smart.entries) key: [value.$1, value.$2]},
+      'recapPlaylists': {for (final e in _recapPlaylists.entries) '${e.key}': e.value},
     }, background: _plays.length > 500);
   }
 
   Future<void> flush() => _writer.idle;
+
+  // ---- yearly recap ----
+  /// The years something was played in, newest first.
+  List<int> get years => YearRecap.yearsOf([for (final p in _plays) p.$2]);
+
+  YearRecap? recap(int year) => YearRecap.of(year, _plays, _tracks);
+
+  /// The "Your Top Songs" playlist made for each year, so deleting it
+  /// doesn't bring it back.
+  final _recapPlaylists = <int, String>{};
+  String? recapPlaylistId(int year) => _recapPlaylists[year];
+
+  void markRecapPlaylistMade(int year, String playlistId) {
+    _recapPlaylists[year] = playlistId;
+    _write();
+  }
 
   /// Played most in the last 30 days.
   List<Track> onRepeat([DateTime? now]) {
@@ -155,7 +179,9 @@ class ListeningHistory extends ChangeNotifier {
     final from = time.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
     final list = _kept('repeatRewind', time, () {
       final recent = {for (final (id, at) in _plays) if (at >= from) id};
-      return _top(_count((at) => at < from)..removeWhere((id, _) => recent.contains(id)), atLeast: 3);
+      // Only the last year: the older plays are kept for the yearly recap.
+      final since = time.subtract(const Duration(days: 365)).millisecondsSinceEpoch;
+      return _top(_count((at) => at < from && at >= since)..removeWhere((id, _) => recent.contains(id)), atLeast: 3);
     });
     // The two were maybe made on different days; no song is in both.
     final current = {for (final t in onRepeat(time)) t.id};

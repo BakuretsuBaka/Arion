@@ -1,0 +1,368 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import '../services/listening_history.dart';
+import '../services/player.dart';
+import '../services/recap_playlist.dart';
+import '../services/settings.dart';
+import '../services/user_library.dart';
+import '../services/year_recap.dart';
+import 'playlist_page.dart';
+import 'widgets/artwork.dart';
+import 'widgets/track_actions.dart' show toast;
+
+/// Your year in music, a few slides at a time, like Spotify's Wrapped.
+class RecapPage extends StatefulWidget {
+  const RecapPage({super.key});
+
+  @override
+  State<RecapPage> createState() => _RecapPageState();
+}
+
+class _RecapPageState extends State<RecapPage> {
+  final _pages = PageController();
+  final _focus = FocusNode();
+  int? _year;
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _go(int page, int count) {
+    if (page < 0 || page >= count) return;
+    _pages.animateToPage(page, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<ListeningHistory>();
+    final years = history.years;
+    final now = DateTime.now();
+    final year = years.contains(_year) ? _year! : (years.contains(now.year) ? now.year : (years.isEmpty ? now.year : years.first));
+    final recap = history.recap(year);
+    final shown = recap != null && recap.isWorthShowing ? recap : null;
+    final slides = shown == null ? const <Widget>[] : _slides(context, shown);
+    final dark = Theme.of(context).copyWith(brightness: Brightness.dark);
+    return Theme(
+      data: dark,
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Colors.white,
+          title: Text(tr('Yearly Recap')),
+          actions: [
+            if (years.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: DropdownButton<int>(
+                  value: year,
+                  underline: const SizedBox.shrink(),
+                  dropdownColor: Colors.grey.shade900,
+                  items: [for (final y in years) DropdownMenuItem(value: y, child: Text('$y'))],
+                  onChanged: (y) => setState(() {
+                    _year = y;
+                    _page = 0;
+                    if (_pages.hasClients) _pages.jumpToPage(0);
+                  }),
+                ),
+              ),
+          ],
+        ),
+        body: shown == null
+            ? _Empty(recorded: context.watch<SettingsService>().recordHistory, hasPlays: recap != null)
+            : Focus(
+                focusNode: _focus,
+                autofocus: true,
+                onKeyEvent: (_, event) {
+                  if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                  if (event.logicalKey == LogicalKeyboardKey.arrowRight) _go(_page + 1, slides.length);
+                  if (event.logicalKey == LogicalKeyboardKey.arrowLeft) _go(_page - 1, slides.length);
+                  return KeyEventResult.handled;
+                },
+                child: Stack(children: [
+                  PageView(controller: _pages, onPageChanged: (i) => setState(() => _page = i), children: slides),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 12,
+                    child: SafeArea(
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        IconButton(
+                          tooltip: tr('Back'),
+                          color: Colors.white,
+                          onPressed: _page == 0 ? null : () => _go(_page - 1, slides.length),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        for (var i = 0; i < slides.length; i++)
+                          Container(
+                            width: i == _page ? 18 : 7,
+                            height: 7,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: i == _page ? 0.95 : 0.4),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: tr('Next'),
+                          color: Colors.white,
+                          onPressed: _page == slides.length - 1 ? null : () => _go(_page + 1, slides.length),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+      ),
+    );
+  }
+
+  List<Widget> _slides(BuildContext context, YearRecap r) {
+    final l = MaterialLocalizations.of(context);
+    String month(int m) => l.formatMonthYear(DateTime(r.year, m)).replaceAll('${r.year}', '').trim();
+    final minutes = r.listened.inMinutes;
+    final top = r.topArtists.first;
+    return [
+      _Slide(0, children: [
+        _Big(tr('Your {0} recap', ['${r.year}'])),
+        const SizedBox(height: 16),
+        _Small(tr('Your year in music, from what you played in Arion.')),
+      ]),
+      _Slide(1, children: [
+        _Small(tr('You listened for')),
+        _Big('$minutes'),
+        _Small(tr('minutes')),
+        const SizedBox(height: 20),
+        _Small(tr('{0} plays • {1} songs • {2} artists', ['${r.plays}', '${r.songs}', '${r.artists}'])),
+      ]),
+      _Slide(2, children: [
+        _Small(tr('Your top artist')),
+        const SizedBox(height: 16),
+        _Cover(top.track, 190),
+        const SizedBox(height: 16),
+        _Big(top.name, size: 40),
+        const SizedBox(height: 8),
+        _Small(_plays(top.plays)),
+      ]),
+      _Slide(3, children: [
+        _Small(tr('Your top songs')),
+        const SizedBox(height: 12),
+        for (final (i, s) in r.topSongs.take(5).indexed) _Row(i + 1, s.track, s.name, s.track.artist, _plays(s.plays)),
+      ]),
+      _Slide(4, children: [
+        _Small(tr('Your top artists')),
+        const SizedBox(height: 12),
+        for (final (i, a) in r.topArtists.indexed) _Row(i + 1, a.track, a.name, '', _plays(a.plays)),
+      ]),
+      if (r.topAlbums.isNotEmpty)
+        _Slide(5, children: [
+          _Small(tr('Your top albums')),
+          const SizedBox(height: 12),
+          for (final (i, a) in r.topAlbums.indexed) _Row(i + 1, a.track, a.name, a.track.artist, _plays(a.plays)),
+        ]),
+      _Slide(6, children: [
+        _Small(tr('Your habits')),
+        const SizedBox(height: 16),
+        _Fact(tr('Busiest month'), month(r.busiestMonth)),
+        _Fact(tr('Busiest day'), '${l.formatMediumDate(r.busiestDay)} • ${_plays(r.busiestDayPlays)}'),
+        _Fact(tr('Longest streak'), tr('{0} days in a row', ['${r.longestStreak}'])),
+        _Fact(tr('Days you listened'), '${r.days}'),
+      ]),
+      _Slide(7, children: [_Playlist(r)]),
+    ];
+  }
+
+  static String _plays(int n) => n == 1 ? tr('1 play') : tr('{0} plays', ['$n']);
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty({required this.recorded, required this.hasPlays});
+  final bool recorded, hasPlays;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.celebration_outlined, size: 56, color: Colors.white70),
+        const SizedBox(height: 16),
+        Text(
+          hasPlays
+              ? tr('Play a few more songs and your recap will show up here.')
+              : recorded
+                  ? tr('Nothing to recap yet. Play some music and your recap will show up here.')
+                  : tr('Turn on Listening history in Settings, and your recap will show up here.'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 16),
+        ),
+      ]),
+    ),
+  );
+}
+
+const _palette = [
+  [Color(0xFF4B2A8C), Color(0xFF9B5CF6)],
+  [Color(0xFF0B6E5B), Color(0xFF34D399)],
+  [Color(0xFFB4236B), Color(0xFFF97316)],
+  [Color(0xFF1D4ED8), Color(0xFF22D3EE)],
+  [Color(0xFF7C2D12), Color(0xFFF59E0B)],
+  [Color(0xFF831843), Color(0xFFA78BFA)],
+  [Color(0xFF14532D), Color(0xFFA3E635)],
+  [Color(0xFF4B2A8C), Color(0xFFEC4899)],
+];
+
+class _Slide extends StatelessWidget {
+  const _Slide(this.index, {required this.children});
+  final int index;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _palette[index % _palette.length];
+    return Container(
+      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors)),
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(28, 64, 28, 72),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Big extends StatelessWidget {
+  const _Big(this.text, {this.size = 56});
+  final String text;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Text(text, style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w900, height: 1.05)),
+  );
+}
+
+class _Small extends StatelessWidget {
+  const _Small(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600));
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover(this.track, this.size);
+  final Track track;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      Artwork(track: track, url: track.artUrl, file: track.artPath, bytes: track.artBytes, size: size, radius: 14);
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.rank, this.track, this.title, this.subtitle, this.plays);
+  final int rank;
+  final Track track;
+  final String title, subtitle, plays;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(children: [
+      SizedBox(width: 28, child: Text('$rank', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
+      _Cover(track, 52),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+          if (subtitle.isNotEmpty)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+        ]),
+      ),
+      const SizedBox(width: 8),
+      Text(plays, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+    ]),
+  );
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value);
+  final String label, value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+      _Big(value, size: 30),
+    ]),
+  );
+}
+
+/// The last slide: the playlist of your 100 most played songs.
+class _Playlist extends StatelessWidget {
+  const _Playlist(this.recap);
+  final YearRecap recap;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<ListeningHistory>();
+    final user = context.watch<UserLibrary>();
+    final playlist = RecapPlaylist.existing(user, history, recap.year);
+    final ready = RecapPlaylist.isReady(recap.year, DateTime.now());
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Big(tr('Your Top Songs {0}', ['${recap.year}']), size: 38),
+      const SizedBox(height: 8),
+      _Small(tr('Your {0} most played songs.', ['${recap.topSongs.length}'])),
+      const SizedBox(height: 20),
+      Wrap(spacing: 8, runSpacing: 8, children: [for (final s in recap.topSongs.take(4)) _Cover(s.track, 84)]),
+      const SizedBox(height: 24),
+      if (playlist != null)
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: playlist))),
+          icon: const Icon(Icons.queue_music_rounded),
+          label: Text(tr('Open playlist')),
+        )
+      else ...[
+        if (!ready) _Small(tr('Your playlist is made on December 1.')),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+          onPressed: () {
+            final made = RecapPlaylist.make(user, history, recap.year, force: true);
+            if (made != null) toast(context, tr('Saved to your library'));
+          },
+          icon: const Icon(Icons.library_add_rounded),
+          label: Text(tr('Save as playlist')),
+        ),
+      ],
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),
+        onPressed: () => context.read<PlayerService>().playQueue([for (final s in recap.topSongs) s.track]),
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: Text(tr('Play top songs')),
+      ),
+    ]);
+  }
+}

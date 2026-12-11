@@ -13,6 +13,7 @@ import '../collection_page.dart';
 import '../jam_page.dart';
 import '../podcast_pages.dart';
 import '../../services/settings.dart';
+import '../recap_page.dart';
 import '../sync_page.dart';
 import '../playlist_actions.dart';
 import '../playlist_import_page.dart';
@@ -368,6 +369,21 @@ class _Playlists extends StatelessWidget {
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SyncPage())),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              leading: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.celebration_outlined),
+              ),
+              title: Text(tr('Yearly Recap')),
+              subtitle: Text(tr('Your year in music')),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecapPage())),
             ),
             if (user.likedIds.isEmpty && user.playlists.isEmpty)
               Padding(
