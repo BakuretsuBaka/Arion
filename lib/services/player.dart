@@ -1034,7 +1034,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final l = loudness;
     if (!_normalize || l == null) return;
     // Stations never end, and reading a long stream just for this costs too much.
-    final long = !media.uri.startsWith('file') && !media.uri.startsWith('/') && (t.duration?.inMinutes ?? 0) > 15;
+    final long = media.uri.startsWith('http') && (t.duration?.inMinutes ?? 0) > 15;
     if (t.isRadio || long) return _measureNext();
     final known = l.of(t.id) != null;
     l.measure(t.id, media).then((result) {
