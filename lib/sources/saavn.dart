@@ -48,7 +48,8 @@ class SaavnSource extends OnlineSource {
   static String? _art(Object? url) {
     final u = url as String?;
     // Saavn's "no photo" placeholders (a grey camera / note) look broken; show ours instead.
-    if (u == null || u.isEmpty || u.contains('default')) return null;
+    // An artist's own page sends the site's share picture, its logo, instead.
+    if (u == null || u.isEmpty || u.contains('default') || u.contains('share-image')) return null;
     return u.replaceFirst(RegExp(r'\d+x\d+'), '500x500').replaceFirst('http://', 'https://');
   }
 

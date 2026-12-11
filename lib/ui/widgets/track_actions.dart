@@ -202,6 +202,23 @@ void openAlbumOf(BuildContext context, Track t) {
   );
 }
 
+String _artistKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+/// The search hit that is [name]. Sources list near-copies, often empty ones
+/// (JioSaavn has a "Sos Mula" beside "SosMula"), so the same spelling wins
+/// over one that only matches without spaces and punctuation, and an artist
+/// with a picture over one without.
+OnlineResult? bestArtist(List<OnlineResult> hits, String name) {
+  final matches = [for (final a in hits) if (_artistKey(a.title) == _artistKey(name)) a];
+  int rank(OnlineResult a) =>
+      (a.title.trim().toLowerCase() == name.trim().toLowerCase() ? 2 : 0) + (a.artUrl != null ? 1 : 0);
+  OnlineResult? best;
+  for (final a in matches) {
+    if (best == null || rank(a) > rank(best)) best = a;
+  }
+  return best;
+}
+
 /// Artist pages being looked up, so a double click opens one.
 final _openingArtists = <String>{};
 
@@ -215,7 +232,6 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
   final nav = Navigator.of(context);
-  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
   // Their online page is a step on from your songs by them, not the same page.
   final page = online ? 'profile:${artistPageKey(name)}' : artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
@@ -231,7 +247,7 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   for (final s in ordered) {
     try {
       final hits = await s.searchArtists(name);
-      final hit = hits.where((a) => norm(a.title) == norm(name)).firstOrNull;
+      final hit = bestArtist(hits, name);
       if (hit != null) {
         _openingArtists.remove(page);
         openOnce(nav, page, (_) => ArtistPage(artist: hit, source: s));
@@ -241,7 +257,7 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
       // try the next source
     }
   }
-  final local = lib.artists.where((a) => norm(a.name) == norm(name)).firstOrNull;
+  final local = lib.artists.where((a) => _artistKey(a.name) == _artistKey(name)).firstOrNull;
   _openingArtists.remove(page);
   if (online) {
     if (nav.mounted) toast(nav.context, tr('No artist page found'));

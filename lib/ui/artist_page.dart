@@ -67,7 +67,10 @@ class _ArtistPageState extends State<ArtistPage> {
           width: 56,
           height: 56,
           child: Stack(clipBehavior: Clip.none, children: [
-            ClipOval(child: Artwork(url: image, size: 56, radius: 0, icon: Icons.person_rounded)),
+            if (image == null)
+              ArtistArtwork(name: name, size: 56)
+            else
+              ClipOval(child: Artwork(url: image, size: 56, radius: 0, icon: Icons.person_rounded)),
             // Ringed in the page's colour, so it stands clear of any photo.
             Positioned(
               right: -3,
@@ -116,9 +119,13 @@ class _ArtistPageState extends State<ArtistPage> {
     for (final c in data.collections) {
       byType.putIfAbsent(c.collectionType, () => []).add(c);
     }
+    final image = data.image ?? widget.artist.artUrl;
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
-        child: ClipOval(child: Artwork(url: data.image ?? widget.artist.artUrl, size: 180, radius: 0, icon: Icons.person_rounded)),
+        // Without a picture from the source, the photo Arion has for the name.
+        child: image == null
+            ? ArtistArtwork(name: widget.artist.title, size: 180)
+            : ClipOval(child: Artwork(url: image, size: 180, radius: 0, icon: Icons.person_rounded)),
       ),
       const SizedBox(height: 16),
       Text(widget.artist.title,
@@ -137,7 +144,7 @@ class _ArtistPageState extends State<ArtistPage> {
           ),
         ),
       ],
-      _youLiked(context, data.image ?? widget.artist.artUrl),
+      _youLiked(context, image),
       if (songs.isNotEmpty) ...[
         _heading('Popular'),
         for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
