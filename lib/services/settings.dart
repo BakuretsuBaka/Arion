@@ -83,11 +83,6 @@ class SettingsService extends ChangeNotifier {
   bool get albumsAddedOnly => _prefs.getBool('albumsAddedOnly') ?? false;
   set albumsAddedOnly(bool v) => _set(() => _prefs.setBool('albumsAddedOnly', v));
 
-  /// Playlist links go through spoo.me to become short. Off unless chosen: the
-  /// service then holds the playlist.
-  bool get shortenLinks => _prefs.getBool('shortenLinks') ?? false;
-  set shortenLinks(bool v) => _set(() => _prefs.setBool('shortenLinks', v));
-
   /// Search, follow and listen to podcasts; on until you switch them off.
   bool get podcasts => _prefs.getBool('podcasts') ?? true;
   set podcasts(bool v) => _set(() => _prefs.setBool('podcasts', v));
@@ -276,7 +271,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
-    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
+    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -312,7 +307,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'shortenLinks', 'skipUnplayable', 'smartPlaylists',
+      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

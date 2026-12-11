@@ -14,7 +14,6 @@ import '../core/external_track.dart';
 import '../core/track.dart';
 import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
-import 'link_shortener.dart';
 import 'playlist_file.dart';
 import 'listening_history.dart';
 import 'settings.dart';
@@ -140,21 +139,8 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
   final code = PlaylistCode.encode(pl.name, shareable,
       description: pl.description, by: settings.shareName);
   final skipped = tracks.length - shareable.length;
-  var link = code;
-  String? fallback;
-  if (settings.shortenLinks && !settings.offlineMode) {
-    final short = await LinkShortener.shorten(code);
-    if (!context.mounted) return;
-    if (short != null) {
-      link = short;
-    } else {
-      fallback = code.length > LinkShortener.maxLength
-          ? tr('Too long to shorten: full link copied')
-          : tr('Couldn’t shorten it: full link copied');
-    }
-  }
-  await shareText(context, link,
-      copied: fallback ?? (skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied')));
+  await shareText(context, code,
+      copied: (skipped > 0 ? tr('Playlist link copied ({0} local songs left out)', [skipped]) : tr('Playlist link copied')));
 }
 
 /// The playlist as a file, with its cover: saved where you choose on desktop,
@@ -206,16 +192,6 @@ Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tr
 /// Asks to add a shared playlist; opens it when added. Returns false if
 /// [text] has no playlist code.
 Future<bool> openPlaylistCode(BuildContext context, String text) async {
-  // A short link: ask spoo.me where it leads.
-  if (!PlaylistCode.contains(text)) {
-    final short = LinkShortener.find(text);
-    if (short != null) {
-      final long = await LinkShortener.expand(short);
-      if (!context.mounted) return true;
-      if (long == null || !PlaylistCode.contains(long)) return false;
-      text = long;
-    }
-  }
   final shared = PlaylistCode.decode(text);
   if (shared == null) {
     if (!PlaylistCode.contains(text)) return false;

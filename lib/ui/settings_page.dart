@@ -499,13 +499,6 @@ class _SettingsPageState extends State<SettingsPage> {
               : tr('Shared playlists say “{0} shared a playlist”', [s.shareName])),
           onTap: () => _editShareName(context, s),
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.link_rounded),
-          title: Text(tr('Short playlist links')),
-          subtitle: Text(tr('Sends the playlist link to spoo.me, which stores it. Very long playlists keep the full link.')),
-          value: s.shortenLinks,
-          onChanged: (v) => s.shortenLinks = v,
-        ),
 
         SettingsHeader(tr('Backup')),
         ListTile(
