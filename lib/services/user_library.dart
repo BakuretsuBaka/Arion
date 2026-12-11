@@ -438,6 +438,14 @@ class UserLibrary extends ChangeNotifier {
           j['albums'],
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
         );
+        // archive.org albums were once kept under the artist's name; keep
+        // their heart filled.
+        for (var i = 0; i < lib.savedAlbums.length; i++) {
+          final a = lib.savedAlbums[i];
+          final first = a.trackIds.isEmpty ? null : lib._tracks[a.trackIds.first];
+          if (first == null || first.origin != TrackOrigin.archive || a.savedFrom == albumSaveKey(first)) continue;
+          lib.savedAlbums[i] = Playlist(id: a.id, name: a.name, created: a.created, trackIds: a.trackIds, savedFrom: albumSaveKey(first));
+        }
         each(
           j['mixes'],
           (m) => lib._mixes.add(Playlist.fromJson((m as Map).cast())),

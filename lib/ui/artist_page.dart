@@ -174,7 +174,7 @@ class _ArtistPageState extends State<ArtistPage> {
             ),
           ),
       ],
-      for (final (type, label) in [('album', 'Albums'), ('playlist', 'Playlists'), ('collection', 'More')])
+      for (final (type, label) in [('album', 'Albums'), ('playlist', 'Playlists')])
         if (byType[type] case final list? when list.isNotEmpty) ...[
           _heading(label),
           CardRow(children: [

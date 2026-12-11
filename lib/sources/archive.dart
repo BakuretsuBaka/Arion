@@ -64,7 +64,8 @@ class ArchiveSource extends OnlineSource {
           kind: ResultKind.collection,
           artUrl: 'https://archive.org/services/img/${d['identifier']}',
           collectionId: _str(d['identifier']),
-          collectionType: 'collection',
+          // An item is saved like an album, not copied into a playlist.
+          collectionType: 'album',
           pageUrl: 'https://archive.org/details/${d['identifier']}',
         ),
     ];
@@ -83,7 +84,7 @@ class ArchiveSource extends OnlineSource {
         subtitle: '',
         kind: ResultKind.collection,
         collectionId: id,
-        collectionType: 'collection',
+        collectionType: 'album',
       ));
 
   static const _playable = ['VBR MP3', '320Kbps MP3', '256Kbps MP3', '128Kbps MP3', '64Kbps MP3', 'MP3'];

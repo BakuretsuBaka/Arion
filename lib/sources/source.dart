@@ -31,7 +31,7 @@ class OnlineResult {
     this.collectionType = 'album',
   });
 
-  /// For collections: 'album', 'playlist' or 'collection' (Archive items).
+  /// For collections: 'album' or 'playlist'.
   final String collectionType;
   final String title;
   final String subtitle;

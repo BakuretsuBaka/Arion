@@ -82,7 +82,10 @@ class Track {
 
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
-  late final String albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|${normalizeName(primaryArtist(artist))}';
+  /// An archive.org album is told apart by its item instead of the artist: its
+  /// songs often name different ones.
+  late final String albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|'
+      '${origin == TrackOrigin.archive ? id.split('/').first : normalizeName(primaryArtist(artist))}';
 
   /// The first of several credited artists: "A, B", "A & B", "A x B",
   /// "A feat. B" → "A".
