@@ -2,6 +2,11 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/device_sync.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
 import 'package:arion/services/jam.dart' show LocalAddress;
 import 'package:arion/services/library.dart';
 import 'package:arion/services/podcast_library.dart';
@@ -27,6 +32,7 @@ class _Device {
   late final PodcastLibrary podcasts;
   late final DeviceSyncService sync;
   final player = _Player();
+  final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
 
   static Future<_Device> open(String name) async {
     final d = _Device();
@@ -35,6 +41,7 @@ class _Device {
     final data = Directory(p.join(d.root.path, 'data'))..createSync();
     d.user = await UserLibrary.load(directory: data);
     d.library = LibraryService(d.user, artworkDirectory: Directory(p.join(data.path, 'covers')));
+    d.downloads.onDownloaded = d.user.markDownloaded;
     d.podcasts = await PodcastLibrary.load(data);
     d.sync = DeviceSyncService(
       directory: data,
@@ -42,6 +49,7 @@ class _Device {
       library: d.library,
       podcasts: d.podcasts,
       player: d.player,
+      downloads: d.downloads,
       folders: () => [d.music.path],
       incoming: () => p.join(d.music.path, 'Synced'),
       deviceName: name,
@@ -147,6 +155,29 @@ void main() {
     expect(phone.user.playlists, isEmpty);
     expect(mac.user.playlists, isEmpty);
 
+    for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a failed download comes from the device that has the song', () async {
+    final mac = await _Device.open('has'), phone = await _Device.open('lacks');
+    final song = online('hard');
+    final file = File(p.join(mac.root.path, 'hard.mp3'))..writeAsStringSync('the whole song');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, file.path);
+    phone.user.like(song);
+    phone.downloads.jobs[song.id] = DownloadJob(song)..error = 'No luck';
+
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var i = 0; i < 200 && phone.user.downloadedPath(song) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    final copy = phone.user.downloadedPath(song)!;
+    expect(File(copy).readAsStringSync(), 'the whole song');
+    expect(phone.downloads.failed, isEmpty);
     for (final d in [mac, phone]) {
       await d.sync.stop();
       await d.user.flush();

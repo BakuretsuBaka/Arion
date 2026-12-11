@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import 'downloads.dart';
 import 'file_sync.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
@@ -99,6 +100,7 @@ class DeviceSyncService extends ChangeNotifier {
     required this.incoming,
     this.podcasts,
     this.player,
+    this.downloads,
     this.deviceName,
     this.bindAddress,
     this.discovery = true,
@@ -110,6 +112,9 @@ class DeviceSyncService extends ChangeNotifier {
   final LibraryService library;
   final PodcastLibrary? podcasts;
   final SyncPlayer? player;
+
+  /// A download that failed here can come from a device that has the song.
+  final DownloadService? downloads;
 
   /// Your music folders.
   final List<String> Function() folders;
@@ -566,6 +571,60 @@ class DeviceSyncService extends ChangeNotifier {
       await _list();
     }
     await _saveBase(peer.id);
+    await _pullFailed(peer);
+  }
+
+  /// Downloads offered to a paired device; their numbers start at [_offerBase].
+  final _offered = <String>[];
+  static const _offerBase = 1 << 30;
+
+  /// Asks [peer] for the songs whose download failed here.
+  Future<void> _pullFailed(PairedDevice peer) async {
+    final service = downloads;
+    if (service == null) return;
+    final failed = {for (final t in service.failed) t.id: t};
+    if (failed.isEmpty) return;
+    final answer = await _post(peer, '/have', {'port': _server!.port, 'ids': failed.keys.take(200).toList()});
+    if (answer == null) return;
+    final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+    try {
+      for (final f in (answer['songs'] as List).cast<Map>()) {
+        final track = failed[f['id']];
+        final extension = '${f['ext']}'.toLowerCase();
+        if (track == null || !audioExtensions.contains(extension)) continue;
+        try {
+          await service.accept(track, p.dirname(incoming()), (staging) async {
+            final entry = SyncEntry(f['i'] as int, '${p.basename(staging.path)}/song$extension', f['s'] as int, 0, f['sha'] as String);
+            await client.fetch(entry, staging.parent.path);
+            return File(FileSyncClient.destination(staging.parent.path, entry));
+          });
+        } catch (e) {
+          debugPrint('Could not copy a song: ${e.runtimeType}');
+        }
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<Map<String, Object>>> _offer(List<String> ids) async {
+    final songs = <Map<String, Object>>[];
+    for (final id in ids.take(200)) {
+      final track = user.stored(id);
+      final path = track == null ? null : user.downloadedPath(track);
+      if (path == null) continue;
+      try {
+        final file = File(path);
+        final size = await file.length();
+        final sha = (await sha256.bind(file.openRead()).first).toString();
+        if (_offered.length > 2000) _offered.clear();
+        songs.add({'id': id, 'i': _offerBase + _offered.length, 's': size, 'sha': sha, 'ext': p.extension(path)});
+        _offered.add(path);
+      } on FileSystemException {
+        // Gone.
+      }
+    }
+    return songs;
   }
 
   // ---- one round ----
@@ -573,7 +632,8 @@ class DeviceSyncService extends ChangeNotifier {
 
   Future<String> _stamp(SyncState state) async {
     final session = player?.sessionSnapshot();
-    return _sha(utf8.encode('${jsonEncode(state)}|${session?['at']}|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
+    final fetched = '${user.downloadedPaths.length}|${downloads?.failed.map((t) => t.id).join(',')}';
+    return _sha(utf8.encode('$fetched|${jsonEncode(state)}|${session?['at']}|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 
   /// Brings this device and every paired one that answers up to date.
@@ -792,11 +852,17 @@ class DeviceSyncService extends ChangeNotifier {
         case 'file':
           // Verified by its digest on arrival, so not signed.
           final i = int.tryParse(request.uri.pathSegments.last);
-          if (i == null || i < 0 || i >= _files.length) {
+          final offered = (i ?? 0) - _offerBase;
+          final source = offered >= 0 && offered < _offered.length
+              ? _offered[offered]
+              : i != null && i >= 0 && i < _files.length
+                  ? _files[i].abs
+                  : null;
+          if (source == null) {
             response.statusCode = HttpStatus.notFound;
             return;
           }
-          final file = File(_files[i].abs);
+          final file = File(source);
           final length = await file.length();
           final range = RegExp(r'^bytes=(\d+)-$').firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');
           final start = int.tryParse(range?[1] ?? '') ?? 0;
@@ -815,6 +881,8 @@ class DeviceSyncService extends ChangeNotifier {
             return;
           }
           answer(await File(found.key).readAsBytes());
+        case 'have':
+          json({'songs': await _offer((j['ids'] as List).cast<String>())});
         case 'pull':
           await _pull(peer);
           json({});

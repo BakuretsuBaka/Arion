@@ -390,6 +390,48 @@ class DownloadService extends ChangeNotifier {
     await _run(job, previous?.$2 ?? p.normalize(p.absolute(folder)));
   }
 
+  /// Songs whose download didn't work out.
+  List<Track> get failed => [
+    for (final job in jobs.values)
+      if (job.error != null && !job.done && !_active.containsKey(job.track.id)) job.track,
+  ];
+
+  /// Completes a failed download with a file got some other way (from your
+  /// other device). [fetch] writes it into the folder it's given.
+  Future<bool> accept(Track track, String folder, Future<File?> Function(Directory staging) fetch) async {
+    final job = jobs[track.id];
+    if (_disposed || job == null || job.done || _active.containsKey(track.id)) return false;
+    _active[track.id] = RequestCancellation();
+    final target = _pending[track.id]?.$2 ?? p.normalize(p.absolute(folder));
+    _retryAt.remove(track.id);
+    try {
+      final staging = Directory(p.join(target, stagingFolder, _key(track.id)));
+      await staging.create(recursive: true);
+      final staged = await fetch(staging);
+      if (staged == null) return false;
+      final file = await _place(staged, target, track, _record(track));
+      try {
+        await indexArtwork?.call(file.path);
+      } catch (_) {
+        // A cover is optional.
+      }
+      job
+        ..error = null
+        ..waiting = false
+        ..retryScheduled = false;
+      await _finish(job, track, file.path, _record(track));
+      try {
+        await staging.delete(recursive: true);
+      } on FileSystemException {
+        // The song has already been moved out.
+      }
+      return true;
+    } finally {
+      _active.remove(track.id);
+      _notify();
+    }
+  }
+
   /// Fetches [track] into [staging] for a one-off copy: nothing is added to
   /// the library or the download list. The caller moves the file and removes
   /// [staging].

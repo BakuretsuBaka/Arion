@@ -314,6 +314,7 @@ Future<void> main(List<String> args) async {
     library: library,
     podcasts: podcasts,
     player: player,
+    downloads: downloads,
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );
