@@ -21,7 +21,7 @@ class SmartPlaylist {
 }
 
 /// A smart list's cover: the picture, with the name written on it in the
-/// app's language when there is room to read it.
+/// app's language.
 class SmartCover extends StatelessWidget {
   const SmartCover({super.key, required this.name, required this.art, required this.size, required this.radius});
   final String name;
@@ -30,18 +30,20 @@ class SmartCover extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: SizedBox.square(
-      dimension: size,
-      child: Stack(fit: StackFit.expand, children: [
-        Image.asset(art, fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round()),
-        if (size >= 100)
+  Widget build(BuildContext context) {
+    // In a list row the name takes more of the picture, to stay readable.
+    final small = size < 100;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(fit: StackFit.expand, children: [
+          Image.asset(art, fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round()),
           Positioned(
             left: size * .075,
-            right: size * .075,
-            bottom: size * .11,
-            height: size * .26,
+            right: size * .06,
+            bottom: size * (small ? .05 : .11),
+            height: size * (small ? .34 : .26),
             // A long word in another language gets smaller instead of cut.
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -49,13 +51,14 @@ class SmartCover extends StatelessWidget {
               child: Text(
                 name.replaceFirst(' ', '\n'),
                 textScaler: TextScaler.noScaling,
-                style: TextStyle(color: Colors.white, fontSize: size * .115, fontWeight: FontWeight.w800, height: 1.08),
+                style: TextStyle(color: Colors.white, fontSize: size * (small ? .16 : .115), fontWeight: FontWeight.w800, height: 1.05),
               ),
             ),
           ),
-      ]),
-    ),
-  );
+        ]),
+      ),
+    );
+  }
 }
 
 /// The lists Arion makes by itself; empty ones aren't shown.
