@@ -23,6 +23,14 @@ import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
 
+/// An album or artist opened from the player replaces it, so Back goes to
+/// where you were before, not into the player again (as in Spotify).
+void _leave(BuildContext context, VoidCallback open) {
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) navigator.pop();
+  open();
+}
+
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
@@ -74,7 +82,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            onTap: t.isRadio ? null : () => openAlbumOf(context, t),
+            onTap: t.isRadio ? null : () => _leave(context, () => openAlbumOf(context, t)),
             onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
             child: FutureBuilder<String?>(
               key: ValueKey(t.id),
@@ -123,11 +131,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: box.maxWidth * (hasAlbum ? 0.65 : 0.9)),
                         child: t.isPodcast
-                            ? TextLink(text: t.artist, style: style, onTap: () => openArtistOf(context, t))
+                            ? TextLink(text: t.artist, style: style, onTap: () => _leave(context, () => openArtistOf(context, t)))
                             : ArtistLinks(
                                 artists: t.artist,
                                 style: style,
-                                onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => openArtistOf(context, t, named: name),
+                                onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => _leave(context, () => openArtistOf(context, t, named: name)),
                               ),
                       ),
                       if (hasAlbum) ...[
@@ -135,7 +143,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         Expanded(
                           child: ScrollingLine(
                             key: ValueKey(t.id),
-                            child: TextLink(text: t.album, style: style, onTap: () => openAlbumOf(context, t)),
+                            child: TextLink(text: t.album, style: style, onTap: () => _leave(context, () => openAlbumOf(context, t))),
                           ),
                         ),
                       ],
