@@ -584,11 +584,19 @@ class DeviceSyncService extends ChangeNotifier {
     if (service == null) return;
     final failed = {for (final t in service.failed) t.id: t};
     if (failed.isEmpty) return;
-    final answer = await _post(peer, '/have', {'port': _server!.port, 'ids': failed.keys.take(200).toList()});
-    if (answer == null) return;
+    // The other device is asked 200 songs at a time, so one that has only a
+    // song far down the list is still found.
+    final ids = failed.keys.take(2000).toList();
+    final offered = <Map>[];
+    for (var from = 0; from < ids.length; from += 200) {
+      final answer = await _post(peer, '/have', {'port': _server!.port, 'ids': ids.skip(from).take(200).toList()});
+      if (answer == null) break;
+      offered.addAll((answer['songs'] as List).cast<Map>());
+    }
+    if (offered.isEmpty) return;
     final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
     try {
-      for (final f in (answer['songs'] as List).cast<Map>()) {
+      for (final f in offered) {
         final track = failed[f['id']];
         final extension = '${f['ext']}'.toLowerCase();
         if (track == null || !audioExtensions.contains(extension)) continue;

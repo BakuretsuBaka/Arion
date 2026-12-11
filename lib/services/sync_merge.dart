@@ -22,12 +22,27 @@ SyncState merge3(SyncState base, SyncState mine, SyncState theirs) {
       result = b;
     } else if (_same(b, was)) {
       result = a;
+    } else if (a is Map && b is Map && a['at'] == null && (was == null || was is Map)) {
+      // A record of fields (a playlist: name, pin, folder…): each field is
+      // merged on its own, so a rename here and a pin there both stay.
+      result = _fields(was as Map?, a, b);
     } else if (a case {'at': final int x}) {
       result = b is Map && b['at'] is int && b['at'] as int > x ? b : a;
     } else {
       result = a ?? b;
     }
     if (result != null) out[key] = result;
+  }
+  return out;
+}
+
+Map<String, Object?> _fields(Map? was, Map a, Map b) {
+  final out = <String, Object?>{};
+  for (final key in {...?was?.keys, ...a.keys, ...b.keys}) {
+    final before = was?[key], x = a[key], y = b[key];
+    // What one side changed wins; if both did, this side's.
+    final value = _same(x, y) ? x : (_same(x, before) ? y : x);
+    out['$key'] = value;
   }
   return out;
 }

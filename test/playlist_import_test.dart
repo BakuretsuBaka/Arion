@@ -59,4 +59,16 @@ void likedSongsTests() {
     expect(l.songs.single.addedAt, DateTime.utc(2020, 1, 2, 3, 4, 5));
     expect(PlaylistImport.fromFile('Track Name,Artist Name(s)\nA,B\n', name: 'Favorite Jazz.csv').liked, isFalse);
   });
+
+  test('a field that says milliseconds is milliseconds, and a bad number costs only itself', () {
+    final l = PlaylistImport.fromFile(
+      '{"tracks":[{"artist":"A","track":"Interlude","duration_ms":3000},'
+      '{"artist":"A","track":"Plain","duration":200},{"artist":"A","track":"After"}]}',
+    );
+    expect([for (final s in l.songs) s.duration], [const Duration(seconds: 3), const Duration(seconds: 200), null]);
+    expect(PlaylistImport.parseLength('NaN'), isNull);
+    expect(PlaylistImport.parseLength('Infinity'), isNull);
+    final csv = PlaylistImport.fromFile('"Track Name","Artist Name(s)","Duration"\n"A","B","NaN"\n"C","D","3:00"\n');
+    expect([for (final s in csv.songs) s.duration], [null, const Duration(minutes: 3)]);
+  });
 }

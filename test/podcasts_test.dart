@@ -92,4 +92,20 @@ void main() {
     expect(again.continueListening, isEmpty);
     await again.flush();
   });
+
+  test('an oldest-first feed still gives its newest episodes', () {
+    final items = [
+      for (var n = 1; n <= 320; n++)
+        '<item><title>Ep $n</title><guid>g$n</guid><pubDate>${HttpDate.format(DateTime.utc(2020).add(Duration(days: n)))}</pubDate>'
+            '<enclosure url="https://example.com/$n.mp3" type="audio/mpeg"/></item>',
+    ];
+    String feed(Iterable<String> list) =>
+        '<?xml version="1.0"?><rss version="2.0"><channel><title>S</title>${list.join()}</channel></rss>';
+    for (final order in [items, items.reversed]) {
+      final episodes = PodcastSource.parseFeed(feed(order), 'https://example.com/f')!.episodes;
+      expect(episodes, hasLength(PodcastSource.maxEpisodes));
+      expect(episodes.first.title, 'Ep 320');
+    }
+    expect(PodcastSource.parseDuration('NaN'), isNull);
+  });
 }

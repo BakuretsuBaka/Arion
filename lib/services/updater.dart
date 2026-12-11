@@ -132,9 +132,10 @@ class UpdateService extends ChangeNotifier {
     progress = 0;
     error = null;
     notifyListeners();
+    File? download;
     try {
       final dir = await _workDir();
-      final file = File(p.join(dir.path, rel.assetName!));
+      final file = download = File(p.join(dir.path, rel.assetName!));
       final res = await httpClient.send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
       if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
@@ -142,7 +143,9 @@ class UpdateService extends ChangeNotifier {
       var got = 0;
       var shown = 0.0;
       try {
-        await for (final chunk in res.stream) {
+        // A connection that goes quiet after its first bytes ends the update
+        // instead of hanging on it.
+        await for (final chunk in res.stream.timeout(const Duration(seconds: 60))) {
           sink.add(chunk);
           got += chunk.length;
           // Redraw every 1% rather than for every chunk.
@@ -158,7 +161,19 @@ class UpdateService extends ChangeNotifier {
       state = UpdateState.installing;
       notifyListeners();
       await _apply(file);
+      // Still here: the installer was handed to the system (or the update
+      // page opened) and Arion goes on. Say so, and allow trying again.
+      state = UpdateState.available;
+      notifyListeners();
     } catch (e) {
+      if (state == UpdateState.downloading) {
+        // Not a whole download: don't leave it behind.
+        try {
+          download?.deleteSync();
+        } on FileSystemException {
+          // Overwritten next time.
+        }
+      }
       error = friendlyError(e);
       state = UpdateState.failed;
       notifyListeners();
@@ -218,9 +233,14 @@ open ${_q(app)}
       // failure never leaves a mix of old and new files. The old folder is
       // put back, and Arion restarted, if anything goes wrong.
       final parent = p.dirname(dir);
-      final swap = _writable(parent);
-      await _runDetachedScript(swap
-          ? '''
+      // Replacing the folder takes a writable folder above it. Copying over
+      // a running install, file by file, could leave a mix of old and new
+      // if it stopped halfway, so then the user installs it by hand.
+      if (!_writable(parent)) {
+        await launchUrl(Uri.parse(latest!.pageUrl), mode: LaunchMode.externalApplication);
+        return;
+      }
+      await _runDetachedScript('''
 while kill -0 $pid 2>/dev/null; do sleep 0.5; done
 relaunch() { nohup ${_q(exe)} >/dev/null 2>&1 & }
 STAGE=\$(mktemp -d ${_q(p.join(parent, '.arion-update.XXXXXX'))}) || { relaunch; exit 1; }
@@ -235,18 +255,6 @@ if ! mv "\$STAGE/Arion" ${_q(dir)}; then
 fi
 rm -rf "\$STAGE"
 relaunch
-'''
-          // The folder above the install isn't writable: copy over it, as
-          // before, but only after the archive unpacked and checked out.
-          : '''
-while kill -0 $pid 2>/dev/null; do sleep 0.5; done
-relaunch() { nohup ${_q(exe)} >/dev/null 2>&1 & }
-TMP=\$(mktemp -d) || { relaunch; exit 1; }
-trap 'rm -rf "\$TMP"' EXIT
-tar -xzf ${_q(file.path)} -C "\$TMP" || { relaunch; exit 1; }
-test -x "\$TMP/Arion/${p.basename(exe)}" || { relaunch; exit 1; }
-cp -rf "\$TMP"/Arion/. ${_q(dir)}/
-relaunch
 ''');
       await AppShutdown.quit();
     }
@@ -256,8 +264,9 @@ relaunch
 
   static bool _writable(String dir) {
     try {
-      final probe = File(p.join(dir, '.arion-write-test'));
-      probe.writeAsStringSync('x');
+      // A name of its own, made only if new: never a file that is there.
+      final probe = File(p.join(dir, '.arion-write-test-$pid-${DateTime.now().microsecondsSinceEpoch}'));
+      probe.createSync(exclusive: true);
       probe.deleteSync();
       return true;
     } catch (_) {

@@ -188,7 +188,7 @@ class PlaylistImport {
         final artist = o['artist'] ?? o['artistName'] ?? o['artists'];
         if (title is String && artist != null && artist is! Map) {
           songs.add(ImportedSong(title, artist is List ? artist.join(', ') : '$artist',
-              duration: _ms(o['duration_ms'] ?? o['durationMs'] ?? o['duration'])));
+              duration: _jsonLength(o)));
         } else {
           o.values.forEach(walk);
         }
@@ -242,7 +242,7 @@ class PlaylistImport {
       d = Duration(seconds: secs);
     } else {
       final n = num.tryParse(t);
-      if (n == null) return null;
+      if (n == null || !n.isFinite) return null;
       // Without a unit in the header: anything over 10 hours in seconds is ms.
       d = inMs || n > 36000 ? Duration(milliseconds: n.round()) : Duration(milliseconds: (n * 1000).round());
     }
@@ -251,8 +251,19 @@ class PlaylistImport {
 
   /// A length from JSON: milliseconds (Spotify, Apple Music), or seconds
   /// when the number is too small to be milliseconds of a song.
+  static Duration? _jsonLength(Map o) {
+    final ms = o['duration_ms'] ?? o['durationMs'];
+    return ms != null ? _explicitMs(ms) : _ms(o['duration']);
+  }
+
+  /// A field that says it is milliseconds: a 3,000 ms interlude is 3 seconds.
+  static Duration? _explicitMs(Object? v) {
+    if (v is! num || !v.isFinite || v <= 0 || v >= 36000000) return null;
+    return Duration(milliseconds: v.round());
+  }
+
   static Duration? _ms(Object? v) {
-    if (v is! num || v <= 0 || v >= 36000000) return null;
+    if (v is! num || !v.isFinite || v <= 0 || v >= 36000000) return null;
     return v > 3600 ? Duration(milliseconds: v.round()) : Duration(milliseconds: (v * 1000).round());
   }
 

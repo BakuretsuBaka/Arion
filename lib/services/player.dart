@@ -86,6 +86,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }),
       _player.stream.completed.listen((done) {
         if (!done || _loading || _needsOpen) return;
+        // An episode played to its end is finished, however short it is.
+        if (current case final episode? when episode.isPodcast) podcasts?.setPlayed(episode, true);
         if (_appended == null) return _onCompleted();
         // The next song is already queued in the engine, which reports the
         // end of this one just before it moves on. Step in only if it doesn't.
@@ -345,7 +347,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _appended = (track.id, media, formatId);
     await _player.add(media);
-    if (_normalize && !track.isPodcast) loudness?.measure(track.id, media).ignore();
+    if (_normalize && _worthMeasuring(track, media)) loudness?.measure(track.id, media).ignore();
   }
 
   /// The engine moved on to the queued song: catch our state up with it.
@@ -1030,12 +1032,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _measure(t, media);
   }
 
+  /// Stations never end, and reading a long stream just for this costs too
+  /// much; podcasts keep the level they have.
+  bool _worthMeasuring(Track t, Media media) =>
+      !t.isRadio && !t.isPodcast && !(media.uri.startsWith('http') && (t.duration?.inMinutes ?? 0) > 15);
+
   void _measure(Track t, Media media) {
     final l = loudness;
     if (!_normalize || l == null) return;
-    // Stations never end, and reading a long stream just for this costs too much.
-    final long = media.uri.startsWith('http') && (t.duration?.inMinutes ?? 0) > 15;
-    if (t.isRadio || long) return _measureNext();
+    if (!_worthMeasuring(t, media)) return _measureNext();
     final known = l.of(t.id) != null;
     l.measure(t.id, media).then((result) {
       // A level that changed well into a song would be heard.
@@ -1056,7 +1061,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (next.isRadio || next.isPodcast || l.of(next.id) != null) return;
     final file = user.playableFile(next);
     final media = file != null ? Media(file) : _links[_source(next).id]?.$1;
-    if (media != null) l.measure(next.id, media);
+    if (media != null && _worthMeasuring(next, media)) l.measure(next.id, media);
   }
 
   /// Playback speed (0.5 – 2). Pitch stays the same.

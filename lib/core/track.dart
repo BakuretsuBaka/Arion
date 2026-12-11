@@ -84,8 +84,22 @@ class Track {
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
   /// An archive.org album is told apart by its item instead of the artist: its
   /// songs often name different ones.
-  late final String albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|'
-      '${origin == TrackOrigin.archive ? id.split('/').first : normalizeName(primaryArtist(artist))}';
+  ///
+  /// It depends on which artist names are known to contain a separator, which
+  /// grows while the app runs: it is made again when that changes, so every
+  /// song of an album gets the same key whenever it was first looked at.
+  String get albumKey {
+    final known = wholeArtistNames.length;
+    if (_albumKey == null || _albumKeyNames != known) {
+      _albumKeyNames = known;
+      _albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|'
+          '${origin == TrackOrigin.archive ? id.split('/').first : normalizeName(primaryArtist(artist))}';
+    }
+    return _albumKey!;
+  }
+
+  String? _albumKey;
+  int _albumKeyNames = -1;
 
   /// The first of several credited artists: "A, B", "A & B", "A x B",
   /// "A feat. B" → "A".

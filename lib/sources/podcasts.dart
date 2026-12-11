@@ -128,6 +128,10 @@ class PodcastSource {
 
   /// Most recent episodes kept from a feed; some have thousands.
   static const maxEpisodes = 300;
+
+  /// Read from a feed before the newest are picked: an oldest-first feed
+  /// lists its newest last.
+  static const maxParsed = 5000;
   static const _maxFeedBytes = 20 * 1024 * 1024;
 
   Future<List<PodcastShow>>? _popular;
@@ -255,7 +259,7 @@ class PodcastSource {
     );
     final episodes = <PodcastEpisode>[];
     for (final item in channel.childElements.where((e) => e.name.local == 'item')) {
-      if (episodes.length >= maxEpisodes) break;
+      if (episodes.length >= maxParsed) break;
       final enclosure = item.childElements.where((e) => e.name.local == 'enclosure').firstOrNull;
       final audio = webUrl(enclosure?.getAttribute('url'));
       final type = enclosure?.getAttribute('type') ?? '';
@@ -278,6 +282,18 @@ class PodcastSource {
       );
     }
     if (episodes.isEmpty) return null;
+    // With dates on all of them, the newest come first whatever the feed's order.
+    if (episodes.every((e) => e.published != null)) {
+      final indexed = episodes.indexed.toList()
+        ..sort((a, b) {
+          final byDate = b.$2.published!.compareTo(a.$2.published!);
+          return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+        });
+      episodes
+        ..clear()
+        ..addAll(indexed.map((e) => e.$2));
+    }
+    if (episodes.length > maxEpisodes) episodes.removeRange(maxEpisodes, episodes.length);
     return PodcastFeed(show, episodes);
   }
 
@@ -293,7 +309,7 @@ class PodcastSource {
     var seconds = 0.0;
     for (final part in parts) {
       final n = double.tryParse(part);
-      if (n == null || n < 0) return null;
+      if (n == null || !n.isFinite || n < 0) return null;
       seconds = seconds * 60 + n;
     }
     return seconds <= 0 || seconds > 48 * 3600 ? null : Duration(seconds: seconds.round());

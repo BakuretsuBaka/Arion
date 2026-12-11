@@ -55,4 +55,14 @@ void main() {
     expect(keepMissing({'order:y': big}, {'order:y': big}, {}, {})['order:y'], big);
     expect(watch.elapsedMilliseconds, lessThan(200));
   });
+
+  test('a rename on one device and a pin on the other both stay', () {
+    final base = {'pl:1': {'name': 'Old', 'pinned': false}};
+    final renamed = {'pl:1': {'name': 'New', 'pinned': false}};
+    final pinned = {'pl:1': {'name': 'Old', 'pinned': true}};
+    expect(merge3(base, renamed, pinned)['pl:1'], {'name': 'New', 'pinned': true});
+    expect(merge3(base, pinned, renamed)['pl:1'], {'name': 'New', 'pinned': true});
+    // Both renamed: this side's name.
+    expect(merge3(base, renamed, {'pl:1': {'name': 'Other', 'pinned': false}})['pl:1'], {'name': 'New', 'pinned': false});
+  });
 }

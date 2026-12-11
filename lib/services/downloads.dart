@@ -175,7 +175,7 @@ class DownloadService extends ChangeNotifier {
           };
           _takenNames[folder] = taken;
         }
-        final title = _safe('${track.artist} - ${track.title}');
+        final title = fitName(_safe('${track.artist} - ${track.title}'));
         // JioSaavn's audio-only .mp4 is what players know as .m4a.
         var extension = p.extension(staged.path);
         if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
@@ -199,6 +199,22 @@ class DownloadService extends ChangeNotifier {
 
   static String _nameKey(String name) =>
       Platform.isWindows || Platform.isMacOS ? name.toLowerCase() : name;
+
+  /// A file name is at most 255 bytes: this leaves room for the extension and
+  /// a " (2)", and cuts between letters, not in the middle of one. The full
+  /// title stays in the file's tags.
+  static String fitName(String name, {int bytes = 200}) {
+    if (utf8.encode(name).length <= bytes) return name;
+    var used = 0;
+    final out = StringBuffer();
+    for (final rune in name.runes) {
+      final size = utf8.encode(String.fromCharCode(rune)).length;
+      if (used + size > bytes) break;
+      used += size;
+      out.writeCharCode(rune);
+    }
+    return out.toString().trim();
+  }
 
   static String _safe(String value) =>
       value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
@@ -403,7 +419,8 @@ class DownloadService extends ChangeNotifier {
     if (_disposed || job == null || job.done || _active.containsKey(track.id)) return false;
     _active[track.id] = RequestCancellation();
     final target = _pending[track.id]?.$2 ?? p.normalize(p.absolute(folder));
-    _retryAt.remove(track.id);
+    // While the other device's copy comes; back if it doesn't work out.
+    final retry = _retryAt.remove(track.id);
     try {
       final staging = Directory(p.join(target, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
@@ -428,6 +445,10 @@ class DownloadService extends ChangeNotifier {
       return true;
     } finally {
       _active.remove(track.id);
+      if (!job.done && job.error != null && retry != null) {
+        _retryAt[track.id] = retry;
+        _scheduleRetries();
+      }
       _notify();
     }
   }

@@ -672,6 +672,21 @@ class UserLibrary extends ChangeNotifier {
     _tracks[t.id] = _withEditedTags(t);
   }
 
+  /// A playlist's songs and the dates they were added, without local files:
+  /// their paths must not leave this device, not even as a date's key.
+  Map<String, dynamic> _portable(Playlist list) {
+    final ids = [
+      for (final id in list.trackIds)
+        if (_tracks[id]?.isLocal == false) id,
+    ];
+    final dates = {for (final id in ids) id: ?list.added[id]};
+    return {
+      ...list.toJson(),
+      'tracks': ids,
+      'added': ?(dates.isEmpty ? null : dates),
+    }..removeWhere((key, _) => key == 'added' && dates.isEmpty);
+  }
+
   // ---- backup ----
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
@@ -701,11 +716,7 @@ class UserLibrary extends ChangeNotifier {
       'playlists': [
         for (final pl in playlists)
           {
-            ...pl.toJson(),
-            'tracks': [
-              for (final id in pl.trackIds)
-                if (_tracks[id]?.isLocal == false) id,
-            ],
+            ..._portable(pl),
             'cover': null,
             if (covers[pl.cover] case final bytes?) ...{
               'coverData': base64Encode(bytes),
@@ -714,14 +725,7 @@ class UserLibrary extends ChangeNotifier {
           },
       ],
       'albums': [
-        for (final a in savedAlbums)
-          {
-            ...a.toJson(),
-            'tracks': [
-              for (final id in a.trackIds)
-                if (_tracks[id]?.isLocal == false) id,
-            ],
-          },
+        for (final a in savedAlbums) _portable(a),
       ],
       'stations': [for (final t in stations) t.toJson()],
       if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],

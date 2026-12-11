@@ -85,6 +85,7 @@ class LyricsService extends ChangeNotifier {
 
   bool enabled = true;
   final Map<String, Lyrics?> _memory = {};
+  final Map<String, DateTime> _missingSince = {};
   final Map<String, Future<Lyrics?>> _inFlight = {};
 
   /// Already-known lyrics for [t] (null = unknown or none).
@@ -107,6 +108,12 @@ class LyricsService extends ChangeNotifier {
   Lyrics? _keep(String id, Lyrics? lyrics) {
     _memory.remove(id);
     _memory[id] = lyrics;
+    if (lyrics == null) {
+      _missingSince[id] = DateTime.now();
+    } else {
+      _missingSince.remove(id);
+    }
+    if (_memory.length > 200) _missingSince.remove(_memory.keys.first);
     if (_memory.length > 200) _memory.remove(_memory.keys.first);
     return lyrics;
   }
@@ -144,6 +151,12 @@ class LyricsService extends ChangeNotifier {
 
   Future<Lyrics?> get(Track t) {
     if (!enabled || _offlineMissing.contains(t.id)) return Future.value(null);
+    // A "none" is asked again after a week, also in an app that stays open.
+    final since = _missingSince[t.id];
+    if (since != null && DateTime.now().difference(since) >= _retryMissingAfter) {
+      _memory.remove(t.id);
+      _missingSince.remove(t.id);
+    }
     if (_memory.containsKey(t.id)) return Future.value(_memory[t.id]);
     return _inFlight[t.id] ??= _load(t).whenComplete(() {
       _inFlight.remove(t.id);
@@ -211,7 +224,9 @@ class LyricsService extends ChangeNotifier {
       .replaceAll(RegExp(r'\s*[\(\[][^\)\]]*(remaster|version|edit|live|mono|stereo)[^\)\]]*[\)\]]', caseSensitive: false), '')
       .trim();
 
-  static String _firstArtist(String s) => s.split(RegExp(r',|&| feat\.? | ft\.? | x ', caseSensitive: false)).first.trim();
+  /// The artist to look for: the first one credited, but "Simon & Garfunkel" or
+  /// "Earth, Wind & Fire" are one.
+  static String _firstArtist(String s) => Track.primaryArtist(s);
 
   Future<Map<String, dynamic>?> _fetch(Track t) async {
     final title = cleanTitle(t.title);

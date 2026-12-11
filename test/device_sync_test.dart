@@ -184,6 +184,30 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a song far down a long list of failed downloads is still found', () async {
+    final mac = await _Device.open('has2'), phone = await _Device.open('lacks2');
+    final song = online('last');
+    final file = File(p.join(mac.root.path, 'last.mp3'))..writeAsStringSync('the last song');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, file.path);
+    for (var i = 0; i < 205; i++) {
+      final t = online('f$i');
+      phone.downloads.jobs[t.id] = DownloadJob(t)..error = 'No luck';
+    }
+    phone.user.like(song);
+    phone.downloads.jobs[song.id] = DownloadJob(song)..error = 'No luck';
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var i = 0; i < 200 && phone.user.downloadedPath(song) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(File(phone.user.downloadedPath(song)!).readAsStringSync(), 'the last song');
+    for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a device that lost its library does not empty the other one', () async {
     final mac = await _Device.open('whole'), phone = await _Device.open('reset');
     for (var i = 0; i < 24; i++) {

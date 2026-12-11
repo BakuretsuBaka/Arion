@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/core/track.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,5 +30,22 @@ void main() {
     user.dispose();
     again.dispose();
     imported.dispose();
+  });
+
+  test('a backup holds no path of a local file, not even as a date', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_portable');
+    addTearDown(() => dir.delete(recursive: true));
+    final user = await UserLibrary.load(directory: dir);
+    final online = Track(id: 'saavn:1', title: 'On', artist: 'x', origin: TrackOrigin.saavn, uri: 'https://x.invalid/1');
+    final local = Track(id: 'local:/Users/me/secret/Mine.mp3', title: 'Mine', artist: 'x', origin: TrackOrigin.local, uri: '/Users/me/secret/Mine.mp3', path: '/Users/me/secret/Mine.mp3');
+    user.createPlaylist('Mixed', tracks: [online, local]);
+    final json = jsonEncode(await user.exportData());
+    expect(json, isNot(contains('secret')));
+    expect(json, contains('saavn:1'));
+    final back = await UserLibrary.load(directory: await Directory.systemTemp.createTemp('arion_portable2'));
+    await back.importData(jsonDecode(json) as Map<String, dynamic>);
+    expect(back.playlists.single.added.keys, ['saavn:1']);
+    user.dispose();
+    back.dispose();
   });
 }
