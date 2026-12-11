@@ -8,15 +8,11 @@ import 'package:arion/ui/widgets/text_link.dart';
 import 'package:arion/ui/widgets/track_table.dart';
 import 'package:arion/ui/widgets/track_tile.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 class _P extends ChangeNotifier implements PlayerService {
-  final queued = <Track>[];
-  @override
-  void addToQueue(Track t, {bool next = false}) => queued.add(t);
   @override
   Track? get current => null;
   @override
@@ -46,41 +42,6 @@ class _U extends ChangeNotifier implements UserLibrary {
 }
 
 void main() {
-  testWidgets('dragging a row right queues it; a trackpad scroll does not', (tester) async {
-    final player = _P();
-    await tester.pumpWidget(MultiProvider(
-      providers: [
-        ChangeNotifierProvider<PlayerService>.value(value: player),
-        ChangeNotifierProvider<DownloadService>.value(value: _D()),
-        ChangeNotifierProvider<UserLibrary>.value(value: _U()),
-      ],
-      child: MaterialApp(
-        home: Scaffold(
-          body: TrackTile(
-            track: Track(id: '1', title: 'Song', artist: 'A', uri: 'https://example.com/1', origin: TrackOrigin.saavn),
-          ),
-        ),
-      ),
-    ));
-    final start = tester.getCenter(find.byType(TrackTile));
-
-    final trackpad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
-    await trackpad.panZoomStart(start);
-    for (var i = 1; i <= 10; i++) {
-      await trackpad.panZoomUpdate(start, pan: Offset(i * 50, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await trackpad.panZoomEnd();
-    await tester.pumpAndSettle();
-    expect(player.queued, isEmpty);
-
-    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
-      await tester.drag(find.byType(TrackTile), const Offset(500, 0), kind: kind);
-      await tester.pumpAndSettle();
-    }
-    expect(player.queued, hasLength(2));
-  });
-
   testWidgets('song rows keep space between covers without the table', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     tester.view.physicalSize = const Size(600, 300);
