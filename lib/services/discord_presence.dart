@@ -32,6 +32,7 @@ class DiscordPresence {
     this.clientId = applicationId,
     Future<DiscordConnection?> Function(String clientId)? connect,
     DateTime Function()? clock,
+    this.minGap = const Duration(seconds: 5),
   })  : _connect = connect ?? _connectLocal,
         _now = clock ?? DateTime.now {
     player.addListener(_changed);
@@ -97,24 +98,55 @@ class DiscordPresence {
     return Uint8List.view(out.buffer)..setRange(8, 8 + json.length, json);
   }
 
-  void _changed() {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 500), () => _update());
+  bool _force = false;
+
+  /// Looks again soon. A timer already waiting is kept, not restarted: the
+  /// player reports something many times a second, and starting over each
+  /// time would never get to show anything.
+  void _changed({bool force = false}) {
+    _force = _force || force;
+    _debounce ??= Timer(const Duration(milliseconds: 500), () {
+      final forced = _force;
+      _debounce = null;
+      _force = false;
+      _update(force: forced);
+    });
   }
 
   /// A jump in the position (seeking) is shown too; plain playing is not.
   void _tick() {
     if (_shown == null || !player.playing) return;
     final expected = _expected + _now().difference(_expectedAt);
-    if ((player.position - expected).abs() > const Duration(seconds: 3)) _changed();
+    if ((player.position - expected).abs() > const Duration(seconds: 3)) _changed(force: true);
   }
 
-  Future<void> _update() async {
+  DateTime _sentAt = DateTime(0);
+
+  /// Discord allows only a few updates in a short time.
+  final Duration minGap;
+
+  Future<void> _update({bool force = false}) async {
     final activity = settings.discordPresence
         ? activityFor(player.current, playing: player.playing, position: player.position, duration: player.duration, now: _now())
         : null;
     if (activity == null && _shown == null && _connection == null) return;
+    // What is shown, without the clock: sent again only when it changes (a new
+    // song, its picture arriving late, pausing) or after a seek.
     final key = activity == null ? null : jsonEncode({...activity}..remove('timestamps'));
+    if (!force && key != null && key == _shown && _connection != null) return;
+    final wait = _sentAt.add(minGap).difference(_now());
+    if (wait > Duration.zero) {
+      // Too soon after the last one: do it as soon as it is allowed.
+      _force = _force || force;
+      _debounce ??= Timer(wait, () {
+        final forced = _force;
+        _debounce = null;
+        _force = false;
+        _update(force: forced);
+      });
+      return;
+    }
+    _sentAt = _now();
     _expected = player.position;
     _expectedAt = _now();
     if (activity == null) {
@@ -254,9 +286,17 @@ class _SocketConnection implements DiscordConnection {
       if (length < 0 || length > 1 << 20) return _finish();
       if (bytes.length < 8 + length) return;
       try {
+        final op = header.getInt32(0, Endian.little);
         final body = jsonDecode(utf8.decode(bytes.sublist(8, 8 + length)));
-        if (body is Map && body['evt'] == 'READY' && !_ready.isCompleted) _ready.complete();
-        if (header.getInt32(0, Endian.little) == 2 && !_ready.isCompleted) _ready.completeError(const SocketException('Discord refused'));
+        if (op == 3) {
+          // Discord checks now and then that Arion is still there.
+          _socket.add(DiscordPresence.frame(4, body as Object));
+        } else if (op == 2) {
+          _finish();
+          _socket.destroy();
+        } else if (body is Map && body['evt'] == 'READY' && !_ready.isCompleted) {
+          _ready.complete();
+        }
       } on FormatException {
         // Not something to wait for.
       }

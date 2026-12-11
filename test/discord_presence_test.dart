@@ -86,7 +86,7 @@ void main() {
     final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
     final fake = _Fake();
     var connects = 0;
-    final presence = DiscordPresence(player, settings, clientId: '123', connect: (id) async {
+    final presence = DiscordPresence(player, settings, clientId: '123', minGap: Duration.zero, connect: (id) async {
       connects++;
       return fake;
     });
@@ -151,5 +151,38 @@ void main() {
     await connection.ready.timeout(const Duration(seconds: 3));
     expect(ready, isTrue);
     connection.close();
+  });
+
+  test('every new song is shown, even while the player keeps reporting', () async {
+    SharedPreferences.setMockInitialValues({'discordPresence': true});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_discord2');
+    final user = await UserLibrary.load(directory: dir);
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final fake = _Fake();
+    final presence = DiscordPresence(player, settings, clientId: '1', minGap: const Duration(milliseconds: 300), connect: (_) async => fake);
+    addTearDown(() async {
+      presence.dispose();
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    Track named(String n, {String? art}) => Track(id: 'saavn:$n', title: 'Song $n', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://x.invalid/$n', artUrl: art);
+    List<String> shownTitles() => [
+      for (final f in fake.frames)
+        if (f.$2['args']?['activity'] case final Map a) '${a['details']}|${(a['assets'] as Map)['large_image']}',
+    ];
+
+    await player.playOne(named('One'));
+    // The player keeps reporting (position, buffering) while a song plays.
+    for (var i = 0; i < 12; i++) {
+      player.position = Duration(milliseconds: i * 100);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(shownTitles(), ['Song One|arion']);
+    await player.playOne(named('Two', art: 'https://img.invalid/two.jpg'));
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(shownTitles().last, 'Song Two|https://img.invalid/two.jpg');
   });
 }
