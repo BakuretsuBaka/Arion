@@ -4,7 +4,7 @@
 
 # Arion
 
-**A lightweight, modern music player.**
+**Take back control of your music.**
 
 [**Download the latest release**](https://github.com/BakuretsuBaka/Arion/releases/latest)
 
