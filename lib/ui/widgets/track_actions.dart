@@ -287,7 +287,8 @@ class _TrackAction {
 }
 
 /// Whether any picture shows for [t].
-bool _hasCover(BuildContext context, Track t) {
+/// Whether [t] shows a cover of its own.
+bool hasCover(BuildContext context, Track t) {
   final shown = context.read<LibraryService?>()?.resolveForDisplay(t) ?? context.read<UserLibrary>().resolveForDisplay(t);
   // An artist's photo standing in (Mail.ru) is not a cover.
   final details = SongDetails.shared;
@@ -371,7 +372,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
     ],
     [
-      if (!track.isPodcast && !_hasCover(context, track))
+      if (!track.isPodcast && !hasCover(context, track))
         _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track)),
       if (file != null && TrackMetadata.supports(file))
         _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, file)),

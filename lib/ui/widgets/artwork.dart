@@ -10,6 +10,7 @@ import '../../services/artwork_cache.dart';
 import '../../services/settings.dart';
 import '../../services/song_details.dart';
 import '../../services/library.dart';
+import '../../services/user_library.dart';
 import '../../sources/musify.dart';
 import 'cover_image.dart';
 
@@ -210,6 +211,8 @@ class ArtistArtwork extends StatelessWidget {
     final photo = context.select(
       (ArtistImageService images) => images.cachedPathFor(name),
     );
+    // One you gave an artist who had none.
+    final own = context.select((UserLibrary? user) => user?.coverPath(artistCoverKey(name)));
     final offline = context.select(
       (SettingsService? settings) => settings?.offlineMode ?? false,
     );
@@ -218,7 +221,7 @@ class ArtistArtwork extends StatelessWidget {
     }
     return ClipOval(
       child: Artwork(
-        file: photo ?? file,
+        file: own ?? photo ?? file,
         bytes: bytes,
         url: url,
         size: size,

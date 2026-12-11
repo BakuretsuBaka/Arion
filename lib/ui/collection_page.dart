@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'cover_dialog.dart';
+import 'widgets/editable_cover.dart';
+import '../services/artist_images.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
@@ -405,6 +408,23 @@ class _CollectionPageState extends State<CollectionPage> {
     final parts = about.split(' • ');
     final by = lead != null && (_bareSubtitle(context, about) || parts.contains(lead)) ? lead : null;
 
+    // An album or artist with no picture at all can be given one.
+    final VoidCallback? addCover;
+    String? albumCover;
+    if (widget.artistName case final artist?) {
+      final none = widget.artPath == null && widget.artBytes == null && widget.artUrl == null &&
+          user.coverPath(artistCoverKey(artist)) == null &&
+          context.select((ArtistImageService? images) => images?.cachedPathFor(artist)) == null;
+      addCover = none && !loading ? () => applyArtistImage(context, artist) : null;
+    } else if (widget.isAlbum) {
+      albumCover = sourceTracks.map((t) => user.coverPath(t.id)).nonNulls.firstOrNull;
+      final none = albumCover == null && widget.artPath == null && widget.artBytes == null && widget.artUrl == null &&
+          sourceTracks.every((t) => !hasCover(context, t));
+      addCover = none && !loading && sourceTracks.isNotEmpty ? () => applyAlbumCover(context, sourceTracks) : null;
+    } else {
+      addCover = null;
+    }
+
     final tools = PlaylistTrackTools(
       view: _view,
       likedSongs: widget.isLikedSongs,
@@ -457,21 +477,29 @@ class _CollectionPageState extends State<CollectionPage> {
                         child: Icon(widget.icon, size: 72, color: Colors.white),
                       )
                     : widget.artistName != null
-                    ? ArtistArtwork(
-                        name: widget.artistName!,
-                        file: widget.artPath,
-                        bytes: widget.artBytes,
-                        url: widget.artUrl,
-                        size: 180,
+                    ? EditableCover(
+                        onEdit: addCover,
+                        radius: 90,
+                        child: ArtistArtwork(
+                          name: widget.artistName!,
+                          file: widget.artPath,
+                          bytes: widget.artBytes,
+                          url: widget.artUrl,
+                          size: 180,
+                        ),
                       )
-                    : Artwork(
-                        track: albumTrack,
-                        file: albumTrack?.artPath ?? widget.artPath,
-                        bytes: albumTrack?.artBytes ?? widget.artBytes,
-                        url: albumTrack?.artUrl ?? widget.artUrl,
-                        size: 180,
-                        radius: 20,
-                        icon: widget.icon,
+                    : EditableCover(
+                        onEdit: addCover,
+                        stillEmpty: () => sourceTracks.every((t) => !hasCover(context, t)),
+                        child: Artwork(
+                          track: albumTrack,
+                          file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
+                          bytes: albumTrack?.artBytes ?? widget.artBytes,
+                          url: albumTrack?.artUrl ?? widget.artUrl,
+                          size: 180,
+                          radius: 20,
+                          icon: widget.icon,
+                        ),
                       ),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
@@ -691,6 +719,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           icon: const Icon(Icons.library_add_rounded),
                           label: Text(tr('Show full album')),
                         ),
+                      if (addCover != null) CoverMenu(onEdit: addCover),
                     ],
                   ),
                 ),

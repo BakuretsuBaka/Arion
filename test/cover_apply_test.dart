@@ -68,7 +68,7 @@ void main() {
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),
       ],
-      child: MaterialApp(home: Scaffold(body: CoverDialog(track: song, find: (_) async => found))),
+      child: MaterialApp(home: Scaffold(body: CoverDialog(tracks: [song], find: (_) async => found))),
     ));
     FilledButton apply() => tester.widget<FilledButton>(find.byType(FilledButton));
     expect(apply().onPressed, isNull);

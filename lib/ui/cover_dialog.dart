@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/artist_names.dart';
 import '../services/library.dart';
 import '../services/settings.dart';
 import '../services/song_details.dart';
@@ -16,7 +17,15 @@ import 'crop_dialog.dart';
 
 /// Gives a song without a cover one: looked up online, or a picture of yours.
 Future<void> applyCoverImage(BuildContext context, Track track) =>
-    showDialog<void>(context: context, builder: (_) => CoverDialog(track: track));
+    showDialog<void>(context: context, builder: (_) => CoverDialog(tracks: [track]));
+
+/// The same for an album without one: every song of it gets the picture.
+Future<void> applyAlbumCover(BuildContext context, List<Track> tracks) =>
+    showDialog<void>(context: context, builder: (_) => CoverDialog(tracks: [...tracks]));
+
+/// The picture of an artist who has none.
+Future<void> applyArtistImage(BuildContext context, String artist) =>
+    showDialog<void>(context: context, builder: (_) => CoverDialog(artist: artist));
 
 /// The cover found online for [track], if any.
 Future<Uint8List?> _findOnline(Track track) async {
@@ -26,9 +35,22 @@ Future<Uint8List?> _findOnline(Track track) async {
   return response.statusCode == 200 ? response.bodyBytes : null;
 }
 
+/// The artist's picture in Deezer's catalogue, if it has one.
+Future<Uint8List?> _findArtist(String name) async {
+  final url = await ArtistNames.shared?.picture(name);
+  if (url == null) return null;
+  final response = await httpClient.bufferedRequest('GET', Uri.parse(url));
+  return response.statusCode == 200 ? response.bodyBytes : null;
+}
+
 class CoverDialog extends StatefulWidget {
-  const CoverDialog({super.key, required this.track, this.find = _findOnline});
-  final Track track;
+  const CoverDialog({super.key, this.tracks = const [], this.artist, this.find = _findOnline});
+
+  /// The songs that get the picture: one, or an album's.
+  final List<Track> tracks;
+
+  /// Set instead for an artist's picture.
+  final String? artist;
   final Future<Uint8List?> Function(Track track) find;
 
   @override
@@ -70,7 +92,8 @@ class _CoverDialogState extends State<CoverDialog> {
     // Covers online are square already.
     await _load(
       () async {
-        final bytes = await widget.find(widget.track);
+        final artist = widget.artist;
+        final bytes = artist == null ? await widget.find(widget.tracks.first) : await _findArtist(artist);
         found = bytes != null;
         return bytes;
       },
@@ -97,10 +120,13 @@ class _CoverDialogState extends State<CoverDialog> {
     final settings = context.read<SettingsService>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final track = widget.track, cover = _cover!;
+    final cover = _cover!;
     setState(() => _busy = true);
     try {
-      await user.setCover(track.id, cover);
+      if (widget.artist case final artist?) await user.setCover(artistCoverKey(artist), cover);
+      for (final track in widget.tracks) {
+        await user.setCover(track.id, cover);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -109,22 +135,25 @@ class _CoverDialogState extends State<CoverDialog> {
       });
       return;
     }
-    // A file on this device takes the picture along. When it can't, Arion
+    // Files on this device take the picture along. When one can't, Arion
     // still shows it.
-    final file = user.playableFile(track);
-    if (file != null && TrackMetadata.supports(file)) {
+    var rescan = false;
+    for (final track in widget.tracks) {
+      final file = user.playableFile(track);
+      if (file == null || !TrackMetadata.supports(file)) continue;
       try {
         if (await TrackMetadata.embedCover(file, cover)) {
           if (user.downloadedPath(track) == file) {
             await library.refreshEmbeddedArtwork(file);
           } else {
-            await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+            rescan = true;
           }
         }
       } catch (error) {
         debugPrint('Could not put the cover into the file: ${error.runtimeType}');
       }
     }
+    if (rescan) await library.scan([...settings.libraryFolders, settings.downloadFolder]);
     navigator.pop();
     messenger
       ..hideCurrentSnackBar()

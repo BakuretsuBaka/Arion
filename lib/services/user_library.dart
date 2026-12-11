@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/external_track.dart';
+import '../core/names.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
 import 'album_folders.dart';
@@ -103,6 +104,9 @@ class Playlist {
     },
   );
 }
+
+/// Where [UserLibrary.coverPath] keeps the picture you gave an artist.
+String artistCoverKey(String name) => 'artist:${normalizeName(name)}';
 
 /// Liked songs, playlists and downloads — persisted as JSON.
 ///

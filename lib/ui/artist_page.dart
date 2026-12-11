@@ -2,6 +2,10 @@ import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'cover_dialog.dart';
+import 'widgets/editable_cover.dart';
+import '../services/user_library.dart';
+import '../services/artist_images.dart';
 import '../services/artist_names.dart';
 import '../core/track.dart';
 import '../services/library.dart';
@@ -127,11 +131,17 @@ class _ArtistPageState extends State<ArtistPage> {
       byType.putIfAbsent(c.collectionType, () => []).add(c);
     }
     final image = data.image ?? widget.artist.artUrl;
+    // No picture from anywhere: you can give one.
+    final name = widget.artist.title;
+    final none = image == null &&
+        context.select((UserLibrary? user) => user?.coverPath(artistCoverKey(name))) == null &&
+        context.select((ArtistImageService? images) => images?.cachedPathFor(name)) == null;
+    final VoidCallback? addCover = none ? () => applyArtistImage(context, name) : null;
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
         // Without a picture from the source, the photo Arion has for the name.
         child: image == null
-            ? ArtistArtwork(name: widget.artist.title, size: 180)
+            ? EditableCover(onEdit: addCover, radius: 90, child: ArtistArtwork(name: name, size: 180))
             : ClipOval(child: Artwork(url: image, size: 180, radius: 0, icon: Icons.person_rounded)),
       ),
       const SizedBox(height: 16),
@@ -154,12 +164,14 @@ class _ArtistPageState extends State<ArtistPage> {
           },
         ),
       ),
-      if (songs.isNotEmpty) ...[
+      if (songs.isNotEmpty || addCover != null) ...[
         const SizedBox(height: 16),
-        Center(
-          child: PlayRow(
-            onPlay: () => player.playQueue(songs, from: widget.artist.title),
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (addCover != null) CoverMenu(onEdit: addCover),
+            if (songs.isNotEmpty) PlayRow(onPlay: () => player.playQueue(songs, from: widget.artist.title)),
+          ],
         ),
       ],
       _youLiked(context, image),

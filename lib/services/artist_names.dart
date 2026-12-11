@@ -96,6 +96,21 @@ class ArtistNames extends ChangeNotifier {
     }
   }
 
+  /// The address of the artist's picture on Deezer; null without one.
+  Future<String?> picture(String name) async {
+    final key = _plain(name);
+    final data = await _search(name);
+    Map? best;
+    for (final a in data?.whereType<Map>() ?? const <Map>[]) {
+      if (_plain('${a['name']}') != key) continue;
+      // Without a photo the address has an empty id: a grey placeholder.
+      final url = a['picture_xl'];
+      if (url is! String || url.contains('/artist//')) continue;
+      if (best == null || ((a['nb_fan'] as int?) ?? 0) > ((best['nb_fan'] as int?) ?? 0)) best = a;
+    }
+    return best?['picture_xl'] as String?;
+  }
+
   /// Deezer's artists for [name]; null for an error answer (asked too often).
   Future<List?> _search(String name) async {
     final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '10'}))) as Map;
