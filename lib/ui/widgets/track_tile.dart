@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -316,9 +315,7 @@ class TrackTile extends StatelessWidget {
             ),
       ),
     );
-    // Only on touch screens: on a laptop, a sideways trackpad scroll would
-    // count as a swipe and queue songs by accident (the menu has Add to queue).
-    if (!swipeToQueue || !track.isPlayable || !(Platform.isAndroid || Platform.isIOS)) return tile;
+    if (!swipeToQueue || !track.isPlayable) return tile;
     return Dismissible(
       key: ValueKey(track.id),
       direction: DismissDirection.startToEnd,
@@ -346,7 +343,14 @@ class TrackTile extends StatelessWidget {
         toast(context, tr('Added to queue'));
         return false; // the row springs back
       },
-      child: tile,
+      // Dragged with a finger or the mouse. A sideways trackpad scroll isn't a
+      // drag: this inner detector takes it, so it can't queue songs by accident.
+      child: GestureDetector(
+        supportedDevices: const {PointerDeviceKind.trackpad},
+        onHorizontalDragStart: (_) {},
+        onHorizontalDragUpdate: (_) {},
+        child: tile,
+      ),
     );
   }
 }
