@@ -312,63 +312,43 @@ void main() {
   }
 
   test(
-    'restarting keeps the retry deadline and holds overdue retries offline',
+    'restarting tries failed downloads again, once Offline Mode is off',
     () async {
       var requests = 0;
+      var missing = true;
       server.listen((request) async {
-        final response = request.response;
-        if (++requests <= 3) {
-          response.statusCode = HttpStatus.serviceUnavailable;
+        requests++;
+        if (missing) {
+          request.response.statusCode = HttpStatus.notFound;
         } else {
-          response.add([5, 6, 7]);
+          request.response.add([5, 6, 7]);
         }
-        await response.close();
+        await request.response.close();
       });
       final journal = Directory('${root.path}/jobs');
-      final original = DownloadService(
-        resolver,
-        journal: journal,
-        retryDelay: const Duration(minutes: 1),
-      );
+      final original = DownloadService(resolver, journal: journal);
       await original.download(track, root.path);
-      expect(requests, 3);
+      expect(original.jobFor(track)!.error, 'HTTP 404');
+      expect(original.jobFor(track)!.retryScheduled, isFalse);
       original.dispose();
 
-      final record = (await journal.list().toList()).whereType<File>().single;
-      final data = jsonDecode(await record.readAsString()) as Map;
-      expect(data['retryCount'], 1);
-      expect(
-        data['retryAtMs'],
-        greaterThan(DateTime.now().millisecondsSinceEpoch),
-      );
-
-      final reopened = DownloadService(resolver, journal: journal);
-      await reopened.restore();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(reopened.jobFor(track)!.retryScheduled, isTrue);
-      expect(requests, 3);
-      reopened.dispose();
-
-      // Simulate enough time passing while Arion is closed for the retry to be due.
-      data['retryAtMs'] = DateTime.now().millisecondsSinceEpoch - 1000;
-      await record.writeAsString(jsonEncode(data));
+      missing = false;
       final finished = Completer<String>();
-      final offline = DownloadService(resolver, journal: journal)
+      final reopened = DownloadService(resolver, journal: journal)
         ..offline = true
         ..onDownloaded = (_, path) => finished.complete(path);
-      addTearDown(offline.dispose);
-      await offline.restore();
+      addTearDown(reopened.dispose);
+      await reopened.restore();
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(requests, 3);
-      expect(offline.jobFor(track)!.retryScheduled, isTrue);
-      offline.offline = false;
+      expect(requests, 1);
+      reopened.offline = false;
       expect(
         await File(
           await finished.future.timeout(const Duration(seconds: 5)),
         ).readAsBytes(),
         [5, 6, 7],
       );
-      expect(requests, 4);
+      expect(requests, 2);
     },
   );
 

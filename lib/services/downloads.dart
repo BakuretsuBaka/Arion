@@ -214,9 +214,6 @@ class DownloadService extends ChangeNotifier {
     Track track,
     String folder, {
     String? completedPath,
-    int retryCount = 0,
-    DateTime? retryAt,
-    bool stopped = false,
   }) async {
     if (file == null) return;
     await file.parent.create(recursive: true);
@@ -226,9 +223,6 @@ class DownloadService extends ChangeNotifier {
         'track': track.toJson(),
         'folder': folder,
         'completedPath': ?completedPath,
-        if (retryCount > 0) 'retryCount': retryCount,
-        if (retryAt != null) 'retryAtMs': retryAt.millisecondsSinceEpoch,
-        if (stopped) 'stopped': true,
       }),
       flush: true,
     );
@@ -280,21 +274,8 @@ class DownloadService extends ChangeNotifier {
         }
         final job = jobs[track.id] = DownloadJob(track);
         _pending[track.id] = (track, folder);
-        final retryCount = data['retryCount'];
-        if (retryCount is int &&
-            retryCount > 0 &&
-            retryCount <= _maxDeferredAttempts) {
-          job._deferredAttempts = retryCount;
-        }
-        final retryAt = data['retryAtMs'];
-        if (retryAt is int) {
-          _retryAt[track.id] = DateTime.fromMillisecondsSinceEpoch(retryAt);
-          job
-            ..error = 'Download interrupted'
-            ..retryScheduled = true;
-        } else if (data['stopped'] == true) {
-          job.error = 'Download failed';
-        } else if (offline) {
+        // A new launch is a new try, also for one that failed for good.
+        if (offline) {
           job.waiting = true;
         } else {
           unawaited(_run(job, folder));
@@ -439,12 +420,7 @@ class DownloadService extends ChangeNotifier {
     final record = _record(track);
     var paused = false;
     try {
-      await _writeRecord(
-        record,
-        track,
-        folder,
-        retryCount: job._deferredAttempts,
-      );
+      await _writeRecord(record, track, folder);
       // Ask once per run: on Android 13+ this permission no longer exists and
       // always reads as denied, so asking before every download did nothing.
       if (Platform.isAndroid && !_askedStorage) {
@@ -509,26 +485,11 @@ class DownloadService extends ChangeNotifier {
       if (!paused) {
         job.error = friendlyError(error);
         if (!job.done) {
-          DateTime? retryAt;
+          // The journal keeps the song, so the next launch tries it again.
           if (_retryable(error, delayed: true) &&
               job._deferredAttempts < _maxDeferredAttempts) {
             final delay = retryDelay * (1 << (2 * job._deferredAttempts++));
-            retryAt = DateTime.now().add(delay);
-          }
-          try {
-            await _writeRecord(
-              record,
-              track,
-              folder,
-              retryCount: job._deferredAttempts,
-              retryAt: retryAt,
-              stopped: retryAt == null,
-            );
-          } on FileSystemException {
-            // Keep the in-memory retry usable if the journal is unwritable.
-          }
-          if (retryAt != null) {
-            _retryAt[track.id] = retryAt;
+            _retryAt[track.id] = DateTime.now().add(delay);
             job.retryScheduled = true;
           }
         }
