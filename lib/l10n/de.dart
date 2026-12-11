@@ -32,6 +32,7 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'View in files': 'In Dateien anzeigen',
   'Liked songs and playlists from another device': 'Lieblingssongs und Playlists von einem anderen Gerät',
   'Adjust picture': 'Bild anpassen',
   'Apply cover image': 'Coverbild hinzufügen',

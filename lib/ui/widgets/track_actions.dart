@@ -11,6 +11,7 @@ import '../../services/downloads.dart';
 import '../../services/song_details.dart';
 import '../cover_dialog.dart';
 import '../../services/library.dart';
+import '../../services/reveal_file.dart';
 import '../../services/podcast_library.dart';
 import '../../sources/podcasts.dart';
 import '../podcast_pages.dart';
@@ -370,6 +371,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       // A copy of the file wherever the user wants it.
       if ((!offline && track.isDownloadable) || downloaded)
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
+      // Computers only: phones keep these files where file apps can't point.
+      if (file != null && (Platform.isMacOS || Platform.isWindows || Platform.isLinux))
+        _TrackAction(Icons.folder_open_rounded, tr('View in files'), () => revealFile(file)),
     ],
     [
       if (!track.isPodcast && !hasCover(context, track))

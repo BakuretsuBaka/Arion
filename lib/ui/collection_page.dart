@@ -372,7 +372,14 @@ class _CollectionPageState extends State<CollectionPage> {
       (p) => (widget.isAlbum && p.current != null && p.playingFrom == title, p.shuffle),
     );
     final albumShuffle = playingThis ? queueShuffled : _albumShuffle;
-    final albumTrack = widget.useLoadedAlbumTitle ? list.firstOrNull : null;
+    // An album opened without a picture of its own shows its songs', as the
+    // tile you came from did.
+    final bare = widget.isAlbum && widget.artPath == null && widget.artBytes == null && widget.artUrl == null;
+    final albumTrack = widget.useLoadedAlbumTitle
+        ? list.firstOrNull
+        : bare
+        ? list.where((t) => t.artPath != null || t.artBytes != null || t.artUrl != null).firstOrNull ?? list.firstOrNull
+        : null;
     final downloadable = offline || widget.isLikedSongs
         ? const <Track>[]
         : _downloadableTracks
