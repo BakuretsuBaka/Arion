@@ -92,14 +92,19 @@ class AlbumFolders {
     final top = p.normalize(p.absolute(root()));
     final folders = folderNames(user.savedAlbums, user.stored);
     final moved = <String>[];
+    // Copies of a song can share one file; it goes where any of them belongs.
+    final files = <String, List<String>>{};
     for (final MapEntry(key: id, value: path) in user.downloadEntries) {
+      files.putIfAbsent(path, () => []).add(id);
+    }
+    for (final MapEntry(key: path, value: ids) in files.entries) {
       final from = p.dirname(p.normalize(p.absolute(path)));
       // Only the download folder itself and the folders directly in it.
       if (!p.equals(from, top) && !p.equals(p.dirname(from), top)) continue;
-      final name = folders[id];
+      final name = ids.map((id) => folders[id]).nonNulls.firstOrNull;
       final to = name == null ? top : p.join(top, name);
       if (p.equals(from, to)) continue;
-      if (busy?.call(id) == true) {
+      if (ids.any((id) => busy?.call(id) == true)) {
         pending = true;
         continue;
       }
@@ -112,7 +117,7 @@ class AlbumFolders {
           destination = p.join(to, '$base ($n)$extension');
         }
         await File(path).rename(destination);
-        user.moveDownload(id, destination);
+        user.moveDownload(ids.first, destination);
         moved.add(destination);
         if (!p.equals(from, top)) await removeIfEmpty(from);
       } on FileSystemException catch (error) {

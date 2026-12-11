@@ -371,7 +371,11 @@ class _SettingsPageState extends State<SettingsPage> {
               title: Text(tr('Add earlier downloads to Apple Music')),
               onTap: () async {
                 final user = context.read<UserLibrary>();
-                final added = await context.read<MusicApp>().add([for (final e in user.downloadEntries) if (user.stored(e.key)?.isPodcast != true) (e.key, e.value)]);
+                final added = await context.read<MusicApp>().add([
+                  // Once per file: copies of a song can share one.
+                  for (final e in {for (final e in user.downloadEntries) e.value: e.key}.entries)
+                    if (user.stored(e.value)?.isPodcast != true) (e.value, e.key),
+                ]);
                 if (context.mounted) toast(context, tr('Songs added: {0}', [added]));
               },
             ),

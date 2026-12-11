@@ -172,6 +172,9 @@ Future<void> main(List<String> args) async {
     }
   };
   user.onUnliked = downloads.forget;
+  downloads
+    ..shareCopy = user.shareDownload
+    ..sameSong = user.sameSong;
   final radio = RadioBrowser(client: httpClient);
   final player = PlayerService(user, resolver)
     ..cachedArtwork = ((track) =>

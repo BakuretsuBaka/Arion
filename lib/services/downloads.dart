@@ -259,7 +259,7 @@ class DownloadService extends ChangeNotifier {
           await entry.delete();
           continue;
         }
-        if (downloadedPath?.call(track) != null) {
+        if (downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
           await entry.delete();
           continue;
         }
@@ -381,6 +381,9 @@ class DownloadService extends ChangeNotifier {
     }
     final existing = jobs[track.id];
     if (existing?.done == true && await File(existing!.path!).exists()) return;
+    // Another copy of the song is on disk or on its way: one file does for both.
+    if (shareCopy?.call(track) == true) return;
+    if (_active.keys.any((id) => jobs[id] != null && sameSong?.call(jobs[id]!.track, track) == true)) return;
     if (_active.containsKey(track.id)) return;
     final job = jobs[track.id] = DownloadJob(track);
     final previous = _pending[track.id];
@@ -528,6 +531,8 @@ class DownloadService extends ChangeNotifier {
   Future<void> Function()? onRecorded;
   Future<void> Function(String path)? indexArtwork;
   bool Function(Track track)? shouldRestore;
+  bool Function(Track track)? shareCopy;
+  bool Function(Track a, Track b)? sameSong;
 
   static final _temporaryYtDlpError = RegExp(
     r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',

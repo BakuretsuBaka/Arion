@@ -1,0 +1,68 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/album_folders.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Track song(String id, {String title = 'Revenge', int seconds = 121}) => Track(
+    id: 'yt:$id', title: title, artist: 'Someone', album: '17', duration: Duration(seconds: seconds),
+    origin: TrackOrigin.youtube, uri: 'ytdlp:$id');
+
+void main() {
+  late Directory dir;
+  late UserLibrary user;
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('arion_shared');
+    user = await UserLibrary.load(directory: dir);
+  });
+  tearDown(() async {
+    await user.flush();
+    user.dispose();
+  });
+
+  File download(Track t) {
+    final file = File('${dir.path}/${t.title}.m4a')..writeAsStringSync('audio');
+    user.markDownloaded(t, file.path);
+    return file;
+  }
+
+  test('a liked song saved again with its album is downloaded once', () async {
+    final liked = song('a'), onAlbum = song('b', seconds: 122);
+    user.like(liked);
+    final file = download(liked);
+    user.saveAlbum('17', [onAlbum]);
+    user.setOffline(user.savedAlbums.single, true);
+    expect(user.shareDownload(onAlbum), isTrue);
+    expect(user.downloadedPath(onAlbum), file.path);
+
+    // Into the album's folder, and both still find it.
+    await AlbumFolders(user, root: () => dir.path).sort();
+    expect(user.downloadedPath(liked), '${dir.path}/17/Revenge.m4a');
+    expect(user.downloadedPath(onAlbum), user.downloadedPath(liked));
+
+    // The file stays until neither wants it.
+    final moved = File(user.downloadedPath(liked)!);
+    expect(user.likedOnlyDownloads, isEmpty);
+    user.unlike(liked);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(moved.existsSync(), isTrue);
+    user.removeSavedAlbum(user.savedAlbums.single);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(moved.existsSync(), isFalse);
+  });
+
+  test('a copy waiting for the same song gets the file too', () {
+    final liked = song('a'), other = song('b');
+    user.likeAll([liked, other]);
+    final file = download(liked);
+    expect(user.downloadedPath(other), file.path);
+  });
+
+  test('another version is its own download', () {
+    user.like(song('a'));
+    download(song('a'));
+    expect(user.shareDownload(song('b', title: 'Revenge (Remix)')), isFalse);
+    expect(user.shareDownload(song('c', seconds: 150)), isFalse);
+  });
+}

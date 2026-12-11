@@ -870,10 +870,14 @@ class UserLibrary extends ChangeNotifier {
 
   /// Liked songs downloaded only because they're liked (not also kept by an
   /// offline playlist or album).
-  List<String> get likedOnlyDownloads => [
-    for (final id in _liked.keys)
-      if (_pathForDisplay(_downloads[id]) != null && !_inOfflineCollection(id)) id,
-  ];
+  List<String> get likedOnlyDownloads {
+    // A file an offline playlist or album shares stays too.
+    final kept = {for (final id in _offlineTrackIds) ?_downloads[id]};
+    return [
+      for (final id in _liked.keys)
+        if (_pathForDisplay(_downloads[id]) != null && !_inOfflineCollection(id) && !kept.contains(_downloads[id])) id,
+    ];
+  }
 
   /// Deletes [likedOnlyDownloads]; the songs stay liked and stream again.
   int deleteLikedDownloads() {
@@ -945,7 +949,8 @@ class UserLibrary extends ChangeNotifier {
 
   void _deleteDownload(String id) {
     final path = _downloads.remove(id);
-    if (path == null) return;
+    // The file stays while another copy of the song uses it.
+    if (path == null || _downloads.containsValue(path)) return;
     final root = downloadRoot?.call();
     final folder = p.dirname(path);
     _deleteQuietly(path, thenEmpty: root != null && p.isWithin(root, folder) ? folder : null);
@@ -1114,7 +1119,9 @@ class UserLibrary extends ChangeNotifier {
     final old = _downloads[id];
     if (old == null) return;
     _displayFiles.remove(old);
-    _downloads[id] = path;
+    for (final other in _downloads.keys.toList()) {
+      if (_downloads[other] == old) _downloads[other] = path;
+    }
     _displayFiles[path] = (true, DateTime.now());
     _downloadsRevision++;
     _changed(tracksChanged: false);
@@ -1131,17 +1138,57 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  /// Whether two entries are the same recording: a song liked from one place
+  /// and saved with its album from another has two ids.
+  bool sameSong(Track a, Track b) {
+    if (a.id == b.id) return true;
+    if (a.isLocal || b.isLocal || a.isPodcast || b.isPodcast) return false;
+    final x = a.duration, y = b.duration;
+    return x != null &&
+        y != null &&
+        (x - y).abs() <= const Duration(seconds: 2) &&
+        a.title.trim().toLowerCase() == b.title.trim().toLowerCase() &&
+        a.album != 'Unknown album' &&
+        a.albumKey == b.albumKey;
+  }
+
+  /// Gives [t] the file another copy of the song was downloaded to, so it
+  /// isn't downloaded twice. False when there is none.
+  bool shareDownload(Track t) {
+    for (final MapEntry(key: id, value: path) in _downloads.entries) {
+      final other = _tracks[id];
+      if (other == null || !sameSong(other, t) || !File(path).existsSync()) continue;
+      markDownloaded(t, path);
+      return true;
+    }
+    return false;
+  }
+
   void markDownloaded(Track t, String path) {
-    if (!_wanted(t.id)) {
-      _deleteQuietly(path);
+    final song = _tracks[t.id] ?? t;
+    // The other copies that were waiting for this file.
+    final others = [
+      for (final id in {..._liked.keys, ..._offlineTrackIds})
+        if (id != t.id && !_downloads.containsKey(id))
+          if (_tracks[id] case final other? when sameSong(song, other)) id,
+    ];
+    final wanted = _wanted(t.id);
+    if (!wanted && others.isEmpty) {
+      // Unliked while it downloaded; a file another copy uses stays.
+      if (!_downloads.containsValue(path)) _deleteQuietly(path);
       return;
     }
-    // A liked track or a track from an offline playlist is already indexed.
-    _tracks.putIfAbsent(t.id, () {
-      _trackSnapshot = null;
-      return t;
-    });
-    _downloads[t.id] = path;
+    if (wanted) {
+      // A liked track or a track from an offline playlist is already indexed.
+      _tracks.putIfAbsent(t.id, () {
+        _trackSnapshot = null;
+        return t;
+      });
+      _downloads[t.id] = path;
+    }
+    for (final id in others) {
+      _downloads[id] = path;
+    }
     _displayFiles[path] = (true, DateTime.now());
     _downloadsRevision++;
     _downloadNotification ??= Timer(const Duration(milliseconds: 100), () {
