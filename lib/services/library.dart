@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
@@ -355,6 +356,48 @@ class LibraryService extends ChangeNotifier {
   /// Folders to scan again once the scan that's running ends.
   List<String>? _rescan;
 
+  /// When each of your files turned up, by path (milliseconds). A file keeps
+  /// its own date when you copy it in, which says nothing about when that was.
+  Map<String, int>? _added;
+  File? get _addedFile => artworkDirectory == null ? null : File(p.join(artworkDirectory!.path, 'added.json'));
+
+  Map<String, int> _readAdded() {
+    try {
+      final data = jsonDecode(_addedFile?.readAsStringSync() ?? '{}') as Map;
+      return {
+        for (final MapEntry(:key, :value) in data.entries)
+          if (value is int) key as String: value,
+      };
+    } catch (_) {
+      // None yet, or unreadable: start over from the files' own dates.
+      return {};
+    }
+  }
+
+  /// Dates the files not seen before. The first time, by when each last
+  /// changed on this device; after that, now.
+  void _dateNewFiles(Map<String, (_FileStamp, _RawTrack?)> raw) {
+    final added = _added ??= _readAdded();
+    final first = added.isEmpty;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var changed = false;
+    for (final MapEntry(key: path, value: ((_, modified, touched), _)) in raw.entries) {
+      if (added.containsKey(path)) continue;
+      added[path] = first ? max(modified, touched) ~/ 1000 : now;
+      changed = true;
+    }
+    final file = _addedFile;
+    if (!changed || file == null) return;
+    try {
+      file.parent.createSync(recursive: true);
+      File('${file.path}.part')
+        ..writeAsStringSync(jsonEncode(added))
+        ..renameSync(file.path);
+    } on FileSystemException {
+      // Kept for this run.
+    }
+  }
+
   Future<void> scan(List<String> folders) async {
     if (_disposed) return;
     if (scanning) {
@@ -380,6 +423,7 @@ class LibraryService extends ChangeNotifier {
           raw.length == stamps.length &&
           raw.values.every((entry) => entry.$2 == null);
       if (unchanged) return;
+      _dateNewFiles(raw);
       _local = [
         for (final MapEntry(key: path, value: (_, data)) in raw.entries)
           if (data case final r?)
@@ -399,7 +443,7 @@ class LibraryService extends ChangeNotifier {
               year: r.year,
               trackNumber: r.trackNumber,
               discNumber: r.discNumber,
-              addedAt: DateTime.fromMillisecondsSinceEpoch(r.modifiedMs),
+              addedAt: DateTime.fromMillisecondsSinceEpoch(_added![path]!),
             )
           else
             _localByPath[path]!,

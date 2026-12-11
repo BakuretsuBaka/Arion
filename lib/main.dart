@@ -444,9 +444,21 @@ class _ArionAppState extends State<ArionApp> {
             state == AppLifecycleState.resumed ||
             state == AppLifecycleState.inactive;
         _coverBackfill?.setForeground(state == AppLifecycleState.resumed);
+        if (state == AppLifecycleState.resumed) _lookForNewFiles();
         if (_visible != visible) setState(() => _visible = visible);
       },
     );
+  }
+
+  DateTime _lookedForFiles = DateTime.now();
+
+  /// Songs you put into your folders while Arion was in the background.
+  void _lookForNewFiles() {
+    final now = DateTime.now();
+    if (now.difference(_lookedForFiles) < const Duration(seconds: 30)) return;
+    _lookedForFiles = now;
+    final settings = context.read<SettingsService>();
+    unawaited(context.read<LibraryService>().scan([...settings.libraryFolders, settings.downloadFolder]));
   }
 
   @override
