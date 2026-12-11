@@ -280,7 +280,7 @@ class PlayCounter {
     if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
     if (_counted || _heard < needed) return;
     _counted = true;
-    if (settings.recordHistory && !song.isRadio && !song.isPodcast) {
+    if (settings.recordHistory && !song.isRadio && !song.isPodcast && !player.previewing) {
       _playedAt = history.record(song);
       history.heard(song.id, _playedAt!, _heard);
     }

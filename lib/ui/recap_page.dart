@@ -17,6 +17,19 @@ import 'widgets/artwork.dart';
 class RecapPage extends StatefulWidget {
   const RecapPage({super.key});
 
+  /// The song for a slide: your favourites, and each artist or album's own.
+  static Track? musicFor(YearRecap r, int slide) {
+    Track? at(List<Counted> list, int i) => list.isEmpty ? null : list[i < list.length ? i : 0].track;
+    return switch (slide) {
+      1 => at(r.topSongs, 1),
+      2 => r.topArtists.firstOrNull?.track,
+      4 => at(r.topArtists, 1),
+      5 => r.topAlbums.firstOrNull?.track,
+      6 => at(r.topSongs, 2),
+      _ => at(r.topSongs, 0),
+    };
+  }
+
   @override
   State<RecapPage> createState() => _RecapPageState();
 }
@@ -27,8 +40,30 @@ class _RecapPageState extends State<RecapPage> {
   int? _year;
   int _page = 0;
 
+  /// Music behind the slides: on unless you turn it off here. Not while you
+  /// are listening to something yourself.
+  bool _music = true;
+  String? _musicKey;
+  late final PlayerService _player = context.read<PlayerService>();
+
+  void _syncMusic(YearRecap? recap, int year) {
+    final key = '$year|$_page|$_music|${recap == null}';
+    if (key == _musicKey) return;
+    _musicKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final song = recap == null || !_music ? null : RecapPage.musicFor(recap, _page);
+      if (song == null) {
+        _player.endPreview().ignore();
+      } else {
+        _player.preview(song).ignore();
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _player.endPreview().ignore();
     _pages.dispose();
     _focus.dispose();
     super.dispose();
@@ -48,6 +83,7 @@ class _RecapPageState extends State<RecapPage> {
     final recap = history.recap(year);
     final shown = recap != null && recap.isWorthShowing ? recap : null;
     final slides = shown == null ? const <Widget>[] : _slides(context, shown);
+    _syncMusic(shown, year);
     final dark = Theme.of(context).copyWith(brightness: Brightness.dark);
     return Theme(
       data: dark,
@@ -60,6 +96,12 @@ class _RecapPageState extends State<RecapPage> {
           foregroundColor: Colors.white,
           title: Text(tr('Yearly Recap')),
           actions: [
+            if (shown != null)
+              IconButton(
+                tooltip: _music ? tr('Turn the music off') : tr('Turn the music on'),
+                onPressed: () => setState(() => _music = !_music),
+                icon: Icon(_music ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+              ),
             if (years.length > 1)
               Padding(
                 padding: const EdgeInsets.only(right: 12),

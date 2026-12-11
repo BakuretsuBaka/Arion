@@ -390,6 +390,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   void _recordRecent(Track t) {
+    if (previewing) return;
     final ctx = playingContext;
     if (t.isRadio) {
       user.addRecentStation(t);
@@ -839,6 +840,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     PlayContext? context,
   }) async {
     if (tracks.isEmpty) return;
+    // Playing something yourself ends the music behind the recap for good.
+    if (previewing && !_startingPreview) {
+      previewing = false;
+      _beforePreview = null;
+    }
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
     shuffled ??= _shuffleWanted;
     tracks = tracks.map(user.resolveForDisplay).toList();
@@ -1218,7 +1224,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Saves the queue and position (called on changes and every few seconds).
   void _saveSession() {
-    if (sessionFile == null || current == null) return;
+    if (previewing || sessionFile == null || current == null) return;
     _sessionSave ??= Timer(const Duration(milliseconds: 100), _writeSession);
   }
 
@@ -1377,10 +1383,56 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
+  // ---- music behind the yearly recap ----
+  /// True while songs play behind the recap: they aren't remembered, counted
+  /// or handed to your other devices, and what was queued comes back after.
+  bool previewing = false;
+  bool _startingPreview = false;
+  Map<String, dynamic>? _beforePreview;
+
+  /// Plays [t] behind the recap, unless you are listening to something.
+  Future<void> preview(Track t) async {
+    if (!previewing) {
+      if (playing || _loading) return;
+      _beforePreview = sessionSnapshot();
+      previewing = true;
+    }
+    if (current?.id == t.id && playing) return;
+    _startingPreview = true;
+    try {
+      await playQueue([t]);
+    } finally {
+      _startingPreview = false;
+    }
+  }
+
+  /// Stops that music and puts back what was queued before it.
+  Future<void> endPreview() async {
+    if (!previewing) return;
+    previewing = false;
+    ++_generation;
+    _cancelStreamRequests();
+    await _stopPlayer();
+    final before = _beforePreview;
+    _beforePreview = null;
+    _needsOpen = true;
+    if (before != null) {
+      _showSession(before);
+    } else {
+      _queue.replace([], []);
+      _queue.index = -1;
+      position = Duration.zero;
+      duration = Duration.zero;
+    }
+    _savedQueue = null;
+    _lastSavedKey = null;
+    notifyListeners();
+  }
+
   // ---- sync between your devices ----
   @override
   Map<String, dynamic>? sessionSnapshot() {
-    if (current == null) return null;
+    if (current == null || previewing) return null;
     return {
       ..._queue.toJson(),
       // Plain data, as it goes over the network (the queue holds Tracks).

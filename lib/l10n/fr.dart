@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Turn the music off': 'Couper la musique',
+  'Turn the music on': 'Activer la musique',
   'Show on Discord': 'Afficher sur Discord',
   'Shows the song you’re playing on your Discord profile, while the Discord app is open. Not for radio or podcasts.': 'Affiche le morceau en cours sur votre profil Discord, tant que l’application Discord est ouverte. Pas pour la radio ni les podcasts.',
   'Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.': 'Activez YouTube Music, Saavn, Musify ou SoundCloud dans les réglages pour trouver ces morceaux.',

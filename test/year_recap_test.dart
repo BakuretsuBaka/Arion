@@ -3,7 +3,13 @@ import 'dart:io';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/recap_playlist.dart';
+import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:arion/services/user_library.dart';
 import 'package:arion/ui/recap_page.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +17,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async => playingController.add(false);
+  @override
+  Future<void> pause() async => playingController.add(false);
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+}
 
 Track song(int n, {String artist = 'Band', String album = 'Record'}) => Track(
   id: 'saavn:$n', title: 'Song $n', artist: artist, album: album, origin: TrackOrigin.saavn, uri: 'https://x.invalid/$n', duration: const Duration(minutes: 3),
@@ -146,8 +162,14 @@ void main() {
         history.record(song(n), DateTime(2026, 4, 1 + k));
       }
     }
+    late PlayerService player;
+    await tester.runAsync(() async {
+      player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    });
+    addTearDown(player.dispose);
     await tester.pumpWidget(MultiProvider(
       providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
         ChangeNotifierProvider<ListeningHistory>.value(value: history),
         ChangeNotifierProvider<UserLibrary>.value(value: user),
         ChangeNotifierProvider<SettingsService>.value(value: settings),
@@ -156,6 +178,12 @@ void main() {
     ));
     await tester.pump();
     expect(find.text('Your 2026 recap'), findsOneWidget);
+    // Music behind it: the most played song, not remembered as a play.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+    expect(player.previewing, isTrue);
+    expect(player.current?.id, 'saavn:11');
+    expect(user.recent, isEmpty);
     for (var i = 0; i < 7; i++) {
       await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right_rounded));
       await tester.pump();
@@ -163,5 +191,27 @@ void main() {
     }
     expect(find.text('Your Top Songs 2026'), findsOneWidget);
     expect(find.text('Play top songs'), findsOneWidget);
+    // Leaving puts the quiet back.
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    expect(player.previewing, isFalse);
+    expect(player.current, isNull);
+    expect(player.playing, isFalse);
+  });
+
+  test('which song goes with which slide', () async {
+    final (_, history, _) = await open();
+    for (var n = 0; n < 12; n++) {
+      for (var k = 0; k <= n; k++) {
+        history.record(song(n, artist: n.isEven ? 'Even' : 'Odd', album: 'A$n'), DateTime(2026, 4, 1 + k));
+      }
+    }
+    final recap = history.recap(2026)!;
+    String? id(int slide) => RecapPage.musicFor(recap, slide)?.id;
+    expect([id(0), id(1), id(3), id(6), id(7)], ['saavn:11', 'saavn:10', 'saavn:11', 'saavn:9', 'saavn:11']);
+    // The top artist's own song, the second artist's, an album's.
+    expect(Track.primaryArtist(RecapPage.musicFor(recap, 2)!.artist), 'Odd');
+    expect(Track.primaryArtist(RecapPage.musicFor(recap, 4)!.artist), 'Even');
+    expect(id(5), isNotNull);
   });
 }
