@@ -8,7 +8,8 @@ import 'source.dart';
 /// YouTube Music — search and album pages come from the same InnerTube API the
 /// website uses; audio is resolved through yt-dlp (`ytdlp:<url>` uris).
 class YouTubeMusicSource extends OnlineSource {
-  static const _api = 'https://music.youtube.com/youtubei/v1';
+  YouTubeMusicSource({String api = 'https://music.youtube.com/youtubei/v1'}) : _api = api;
+  final String _api;
   static const _songsFilter = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
   static const _artistsFilter = 'EgWKAQIgAWoKEAkQAxAEEAkQBQ%3D%3D';
   static const _albumsFilter = 'EgWKAQIYAWoKEAkQAxAEEAkQBQ%3D%3D';
@@ -207,13 +208,22 @@ class YouTubeMusicSource extends OnlineSource {
     for (final p in panels) {
       final id = p['videoId'] as String?;
       if (id == null) continue;
-      final byline = ((p['longBylineText'] as Map?)?['runs'] as List? ?? const []).map((r) => '${r['text']}').toList();
+      // "Artist & Artist • Album • Year": the artists can be several, so the
+      // album is found by its link, not by its place.
+      final byline = [for (final r in (p['longBylineText'] as Map?)?['runs'] as List? ?? const []) (r as Map).cast<String, dynamic>()];
+      final bullet = byline.indexWhere((r) => '${r['text']}'.trim() == '•');
+      final named = [for (final r in byline) if (_pageType(r) == 'MUSIC_PAGE_TYPE_ARTIST') '${r['text']}'];
+      final artist = named.isNotEmpty
+          ? named.join(', ')
+          : [for (final r in byline.take(bullet < 0 ? byline.length : bullet)) if (!RegExp(r'^\s*(&|,|and)\s*$').hasMatch('${r['text']}')) '${r['text']}'].join(', ');
+      final albumRun = byline.where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
       final thumbs = (p['thumbnail']?['thumbnails'] as List?) ?? const [];
       out.add(track(
         videoId: id,
         title: text(p['title']),
-        artist: byline.isEmpty ? '' : byline.first,
-        album: byline.length >= 3 ? byline[2] : null,
+        artist: artist,
+        album: albumRun?['text'] as String?,
+        albumId: albumRun?['navigationEndpoint']?['browseEndpoint']?['browseId'] as String?,
         art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
         duration: _duration(text(p['lengthText']).trim()),
         explicit: _explicit(p),
