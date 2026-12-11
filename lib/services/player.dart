@@ -1301,6 +1301,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// When you last played, paused or changed the queue here (milliseconds).
   int _listenedAt = 0;
 
+  /// A queued song's file moved.
+  void replaceTrack(String id, Track next) {
+    _queue.swap(id, next);
+    _savedQueue = null;
+    _lastSavedKey = null;
+    notifyListeners();
+  }
+
   // ---- sync between your devices ----
   @override
   Map<String, dynamic>? sessionSnapshot() {

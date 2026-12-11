@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
+import 'jam_files.dart';
 import 'wrong_code_guard.dart';
 import '../core/errors.dart';
 
@@ -81,7 +82,10 @@ JamAddress? decodeJamCode(String text) {
 
 /// What a guest sees of a song.
 class JamTrack {
-  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs});
+  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false});
+
+  /// A file on the host's device, which a guest can keep a copy of.
+  final bool file;
 
   final String id;
   final String title;
@@ -103,6 +107,7 @@ class JamTrack {
         'artist': artist,
         if (artUrl != null) 'art': artUrl,
         if (durationMs != null) 'ms': durationMs,
+        if (file) 'file': true,
       };
 
   static JamTrack? fromJson(Object? j) {
@@ -116,12 +121,17 @@ class JamTrack {
       artist: j['artist'] is String ? j['artist'] as String : '',
       artUrl: art is String && art.startsWith('http') ? art : null,
       durationMs: j['ms'] is int ? j['ms'] as int : null,
+      file: j['file'] == true,
     );
   }
 }
 
 class _Peer {
   _Peer(this.id, this.socket);
+
+  /// Lets this guest send and fetch song files.
+  final String key = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  int sent = 0;
   final int id;
   final WebSocket socket;
   String name = '';
@@ -164,13 +174,47 @@ Future<List<LocalAddress>> localAddresses() async {
 }
 
 class JamService extends ChangeNotifier {
-  JamService(this.player, this.sources, {Future<List<LocalAddress>> Function()? findAddresses})
+  JamService(this.player, this.sources, {this.files, Future<List<LocalAddress>> Function()? findAddresses})
       : _findAddresses = findAddresses ?? localAddresses;
 
   final Future<List<LocalAddress>> Function() _findAddresses;
 
   final JamPlayer player;
   final List<OnlineSource> sources;
+
+  /// Songs that are files; null when this device has none to offer or take.
+  final JamFiles? files;
+
+  /// A guest's way to the host's files.
+  JamAddress? _hostAddress;
+  String? _fileKey;
+
+  /// Songs being sent or saved, and those saved.
+  final working = <String>{};
+  final saved = <String>{};
+
+  /// Most songs one guest may send in a Jam.
+  static const maxSent = 100;
+
+  /// A file's path stays private: guests know it by a made-up name.
+  final _publicIds = <String, String>{};
+  final _public = <String, Track>{};
+
+  String _publicId(Track t) {
+    if (!t.isLocal) return t.id;
+    return _publicIds.putIfAbsent(t.id, () {
+      final id = 'file:${Random.secure().nextInt(1 << 32).toRadixString(16)}${_publicIds.length}';
+      _public[id] = t;
+      return id;
+    });
+  }
+
+  JamTrack _shown(Track t) {
+    final shown = JamTrack.of(t);
+    if (!t.isLocal) return shown;
+    _public[_publicId(t)] = t;
+    return JamTrack(id: _publicId(t), title: shown.title, artist: shown.artist, durationMs: shown.durationMs, file: true);
+  }
 
   JamRole role = JamRole.off;
 
@@ -248,6 +292,10 @@ class JamService extends ChangeNotifier {
 
   Future<void> _onRequest(HttpRequest req) async {
     try {
+      if (req.uri.path == '/jam/song') {
+        await _onSong(req);
+        return;
+      }
       final joined = _peers.values.where((p) => p.joined).length;
       final full = joined >= maxGuests || _peers.length - joined >= maxWaiting;
       if (req.uri.path != '/jam' ||
@@ -278,6 +326,69 @@ class JamService extends ChangeNotifier {
     } catch (_) {
       // The guest left while joining.
     }
+  }
+
+  /// A guest sends one of their songs, or takes one that is queued.
+  Future<void> _onSong(HttpRequest req) async {
+    final res = req.response;
+    try {
+      final key = req.headers.value('x-jam-key');
+      final peer = _peers.values.where((p) => p.joined && p.key == key).firstOrNull;
+      final files = this.files;
+      if (peer == null || files == null) {
+        res.statusCode = HttpStatus.forbidden;
+      } else if (req.method == 'POST') {
+        final name = JamFiles.safeName(req.uri.queryParameters['name'] ?? '');
+        if (name == null || peer.sent >= maxSent || req.contentLength > JamFiles.maxBytes) {
+          res.statusCode = HttpStatus.badRequest;
+          return;
+        }
+        peer.sent++;
+        final track = await files.receive(req, name);
+        if (track == null) {
+          res.statusCode = HttpStatus.unsupportedMediaType;
+          return;
+        }
+        await _queue(peer, track);
+      } else {
+        // Only what is playing or coming up can be taken.
+        final track = _public[req.uri.queryParameters['id']];
+        final wanted = track != null &&
+            [player.current, ...player.upNext].any((t) => t?.id == track.id);
+        final file = wanted ? File(track.path ?? '') : null;
+        if (file == null || !file.existsSync()) {
+          res.statusCode = HttpStatus.notFound;
+          return;
+        }
+        res.headers.set('x-jam-name', Uri.encodeComponent(file.uri.pathSegments.last));
+        res.contentLength = file.lengthSync();
+        await res.addStream(file.openRead());
+      }
+    } catch (e) {
+      debugPrint('A song did not get through: ${e.runtimeType}');
+      try {
+        res.statusCode = HttpStatus.internalServerError;
+      } catch (_) {
+        // The answer has already started.
+      }
+    } finally {
+      try {
+        await res.close();
+      } catch (_) {
+        // The guest hung up.
+      }
+    }
+  }
+
+  Future<void> _queue(_Peer p, Track t) async {
+    _addedBy[_publicId(t)] = p.id;
+    if (player.current == null) {
+      await player.playQueue([t]);
+    } else {
+      player.addToQueue(t);
+    }
+    _lastKey = '';
+    _onPlayer();
   }
 
   void _drop(_Peer p) {
@@ -315,9 +426,10 @@ class JamService extends ChangeNotifier {
     return {
       't': 'state',
       'you': p.id,
+      if (files != null) 'key': p.key,
       'playing': player.playing,
-      if (player.current != null) 'now': JamTrack.of(player.current!).toJson(),
-      'up': [for (final t in up.take(40)) JamTrack.of(t).toJson()],
+      if (player.current != null) 'now': _shown(player.current!).toJson(),
+      'up': [for (final t in up.take(40)) _shown(t).toJson()],
       'more': max(0, up.length - 40),
       'guests': [for (final q in _peers.values) if (q.joined) q.name],
       'skip': allowSkip,
@@ -372,19 +484,13 @@ class JamService extends ChangeNotifier {
         final q = (m['q'] is String ? m['q'] as String : '').trim();
         if (id is! int || q.isEmpty || q.length > 120) return;
         final found = await _search(q);
-        _send(p, {'t': 'results', 'id': id, 'items': [for (final t in found) JamTrack.of(t).toJson()]});
+        _send(p, {'t': 'results', 'id': id, 'items': [for (final t in found) _shown(t).toJson()]});
       case 'add':
         if (!p.joined) return;
-        final t = _found[m['id']];
+        // A search result: online, or one of the host's files.
+        final t = _found[m['id']] ?? _public[m['id']];
         if (t == null) return;
-        _addedBy[t.id] = p.id;
-        if (player.current == null) {
-          await player.playQueue([t]);
-        } else {
-          player.addToQueue(t);
-        }
-        _lastKey = '';
-        _onPlayer();
+        await _queue(p, t);
       case 'skip':
         if (p.joined && allowSkip) await player.next();
       case 'remove':
@@ -392,7 +498,7 @@ class JamService extends ChangeNotifier {
         if (!p.joined || id is! String || _addedBy[id] != p.id) return;
         final q = player.queue;
         for (var i = q.length - 1; i > player.index; i--) {
-          if (q[i].id == id) {
+          if (_publicId(q[i]) == id) {
             player.removeAt(i);
             _addedBy.remove(id);
             break;
@@ -414,6 +520,8 @@ class JamService extends ChangeNotifier {
         return <Track>[];
       }
     }));
+    // The host's own files first.
+    final own = files?.search(q, limit: 10) ?? const <Track>[];
     final out = <Track>[];
     final seen = <String>{};
     for (var i = 0; out.length < 30; i++) {
@@ -433,7 +541,7 @@ class JamService extends ChangeNotifier {
     while (_found.length > 300) {
       _found.remove(_found.keys.first);
     }
-    return out;
+    return [...own, ...out];
   }
 
   // ======================= guest =======================
@@ -451,6 +559,10 @@ class JamService extends ChangeNotifier {
     }
     ws.pingInterval = const Duration(seconds: 15);
     _ws = ws;
+    _hostAddress = a;
+    _fileKey = null;
+    working.clear();
+    saved.clear();
     nowPlaying = null;
     playing = false;
     upNext = const [];
@@ -494,6 +606,7 @@ class JamService extends ChangeNotifier {
     switch (m['t']) {
       case 'state':
         playing = m['playing'] == true;
+        if (m['key'] case final String key) _fileKey = key;
         nowPlaying = JamTrack.fromJson(m['now']);
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
         moreCount = m['more'] is int ? m['more'] as int : 0;
@@ -524,6 +637,57 @@ class JamService extends ChangeNotifier {
       _pending.remove(id);
       return const [];
     });
+  }
+
+  /// Whether files can go between this guest and the host.
+  bool get canShareFiles => files != null && _fileKey != null;
+
+  Uri _songUri(Map<String, String> query) =>
+      Uri(scheme: 'http', host: _hostAddress!.host, port: _hostAddress!.port, path: '/jam/song', queryParameters: query);
+
+  /// Sends one of your files into the host's queue.
+  Future<bool> sendSong(Track t) async {
+    if (!canShareFiles || !working.add(t.id)) return false;
+    notifyListeners();
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final file = File(t.path!);
+      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last}));
+      request.headers.set('x-jam-key', _fileKey!);
+      request.contentLength = file.lengthSync();
+      await request.addStream(file.openRead());
+      final response = await request.close().timeout(const Duration(minutes: 2));
+      await response.drain<void>();
+      return response.statusCode == HttpStatus.ok;
+    } catch (_) {
+      return false;
+    } finally {
+      http.close(force: true);
+      working.remove(t.id);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Keeps a copy of one of the host's songs, liked.
+  Future<bool> saveSong(JamTrack t) async {
+    if (!canShareFiles || !t.file || saved.contains(t.id) || !working.add(t.id)) return false;
+    notifyListeners();
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final request = await http.getUrl(_songUri({'id': t.id}));
+      request.headers.set('x-jam-key', _fileKey!);
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final name = JamFiles.safeName(Uri.decodeComponent(response.headers.value('x-jam-name') ?? ''));
+      if (response.statusCode != HttpStatus.ok || name == null || !await files!.save(response, name)) return false;
+      saved.add(t.id);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      http.close(force: true);
+      working.remove(t.id);
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void addSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'add', 'id': t.id}));
@@ -572,6 +736,9 @@ class JamService extends ChangeNotifier {
       _peers.clear();
       _found.clear();
       _addedBy.clear();
+      _public.clear();
+      _publicIds.clear();
+      await files?.clear(playing: player.current?.id);
       final s = _server;
       _server = null;
       await s?.close(force: true);

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
 import 'queue_page.dart';
@@ -212,6 +213,16 @@ class _Host extends StatelessWidget {
   }
 }
 
+class _Busy extends StatelessWidget {
+  const _Busy();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(12),
+    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+  );
+}
+
 class _Guest extends StatefulWidget {
   const _Guest();
 
@@ -223,6 +234,7 @@ class _GuestState extends State<_Guest> {
   final _query = TextEditingController();
   final _queryFocus = FocusNode();
   List<JamTrack>? _results;
+  String _asked = '';
   bool _searching = false;
   final Set<String> _added = {};
 
@@ -237,6 +249,7 @@ class _GuestState extends State<_Guest> {
     final q = _query.text.trim();
     if (q.isEmpty) return;
     setState(() => _searching = true);
+    _asked = q;
     final r = await jam.searchSongs(q);
     if (!mounted) return;
     setState(() {
@@ -252,13 +265,38 @@ class _GuestState extends State<_Guest> {
     final text = Theme.of(context).textTheme;
     final now = jam.nowPlaying;
 
-    Widget tile(JamTrack t, {Widget? trailing}) => ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Artwork(url: t.artUrl, size: 48, radius: 8),
-          title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-          trailing: trailing,
-        );
+    // The host's files can be kept: the heart saves a copy here.
+    Widget? heart(JamTrack t) {
+      if (!t.file || !jam.canShareFiles) return null;
+      if (jam.working.contains(t.id)) return const _Busy();
+      final done = jam.saved.contains(t.id);
+      return IconButton(
+        tooltip: done ? tr('Saved to your library') : tr('Save to your library'),
+        icon: Icon(done ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: done ? scheme.primary : null),
+        onPressed: done
+            ? null
+            : () async {
+                final ok = await jam.saveSong(t);
+                if (context.mounted) toast(context, ok ? tr('Saved to your library') : tr('Couldn’t get that song'));
+              },
+      );
+    }
+
+    Widget tile(JamTrack t, {Widget? trailing}) {
+      final like = heart(t);
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Artwork(url: t.artUrl, size: 48, radius: 8),
+        title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: like == null
+            ? trailing
+            : Row(mainAxisSize: MainAxisSize.min, children: [like, ?trailing]),
+      );
+    }
+
+    // Your own files that match, to send to the host.
+    final own = _results == null || !jam.canShareFiles ? const <Track>[] : jam.files!.search(_asked, limit: 8);
 
     return ListView(padding: const EdgeInsets.all(16), children: [
       Card(
@@ -276,6 +314,7 @@ class _GuestState extends State<_Guest> {
                       Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
+                  ?heart(now),
                   if (jam.hostAllowsSkip)
                     IconButton(tooltip: tr('Next'), icon: const Icon(Icons.skip_next_rounded), onPressed: jam.skip),
                 ]),
@@ -303,7 +342,32 @@ class _GuestState extends State<_Guest> {
       )),
       if (_results != null) ...[
         const SizedBox(height: 8),
-        if (_results!.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(tr('No results'))),
+        if (own.isNotEmpty) ...[
+          Text(tr('On this device'), style: text.titleSmall),
+          for (final t in own)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Artwork(track: t, file: t.artPath, bytes: t.artBytes, size: 48, radius: 8),
+              title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: jam.working.contains(t.id)
+                  ? const _Busy()
+                  : IconButton(
+                      tooltip: tr('Add to queue'),
+                      icon: Icon(_added.contains(t.id) ? Icons.check_rounded : Icons.add_rounded),
+                      onPressed: _added.contains(t.id)
+                          ? null
+                          : () async {
+                              final ok = await jam.sendSong(t);
+                              if (!context.mounted) return;
+                              if (ok) setState(() => _added.add(t.id));
+                              toast(context, ok ? tr('Added to the queue') : tr('Couldn’t send that song'));
+                            },
+                    ),
+            ),
+          const SizedBox(height: 8),
+        ],
+        if (_results!.isEmpty && own.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(tr('No results'))),
         for (final t in _results!)
           tile(
             t,

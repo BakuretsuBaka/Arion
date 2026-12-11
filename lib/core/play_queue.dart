@@ -183,6 +183,15 @@ class PlayQueue {
   /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
   /// that aren't in [order] are dropped; without any, every song not added
   /// to the queue counts as the original.
+  /// Puts [next] wherever the song [id] is queued.
+  void swap(String id, Track next) {
+    for (final list in [_order, _original]) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id == id) list[i] = next;
+      }
+    }
+  }
+
   void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index}) {
     final byId = {for (final t in order) t.id: t};
     _order = order;

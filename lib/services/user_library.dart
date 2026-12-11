@@ -341,6 +341,30 @@ class UserLibrary extends ChangeNotifier {
     _saveHistory();
   }
 
+  /// Whether you liked this song or put it in a list.
+  bool uses(String id) => _liked.containsKey(id) || playlists.any((pl) => pl.trackIds.contains(id));
+
+  /// The song [id] is now [next] (a file that moved): likes and lists follow.
+  void replaceTrack(String id, Track next) {
+    _remember(next);
+    if (_liked.remove(id) case final at?) _liked[next.id] = at;
+    for (final pl in playlists) {
+      final i = pl.trackIds.indexOf(id);
+      if (i < 0) continue;
+      pl.trackIds[i] = next.id;
+      if (pl.added.remove(id) case final at?) pl.added[next.id] = at;
+    }
+    forgetPlayed(id);
+    _changed();
+  }
+
+  /// Takes a song that is no more out of Recently played.
+  void forgetPlayed(String id) {
+    final before = _recent.length;
+    _recent.removeWhere((item) => item.track?.id == id);
+    if (_recent.length != before) _saveHistory();
+  }
+
   void clearRecent() {
     _recent.clear();
     _saveHistory();

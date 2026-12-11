@@ -34,6 +34,7 @@ import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
 import 'services/file_sync.dart';
 import 'services/jam.dart';
+import 'services/jam_files.dart';
 import 'services/media_session.dart';
 import 'ui/widgets/portrait_phones.dart';
 import 'ui/mini_window.dart';
@@ -280,7 +281,17 @@ Future<void> main(List<String> args) async {
   history.addListener(followMixes);
   followMixes();
   final autoBackup = AutoBackup(settings, () => backupData(user, settings, history));
-  final jam = JamService(player, onlineSources);
+  final jamFiles = JamFiles(
+    user: user,
+    library: library,
+    temporary: Directory(p.join(support.path, 'jam')),
+    keepIn: () => p.join(settings.downloadFolder, 'Jam'),
+    folders: () => [...settings.libraryFolders, settings.downloadFolder],
+    onKept: player.replaceTrack,
+  );
+  // What an earlier Jam left behind.
+  unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
+  final jam = JamService(player, onlineSources, files: jamFiles);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
   final podcastSource = PodcastSource();

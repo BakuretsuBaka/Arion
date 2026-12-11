@@ -1,0 +1,144 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/jam.dart';
+import 'package:arion/services/jam_files.dart';
+import 'package:arion/services/library.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+class _Player extends ChangeNotifier implements JamPlayer {
+  final songs = <Track>[];
+  @override
+  int index = 0;
+  @override
+  bool playing = false;
+  @override
+  Track? get current => songs.isEmpty ? null : songs[index];
+  @override
+  int get queueLength => songs.length;
+  @override
+  List<Track> get queue => songs;
+  @override
+  List<Track> get upNext => songs.length > index + 1 ? songs.sublist(index + 1) : const [];
+  @override
+  Future<void> playQueue(List<Track> tracks) async {
+    songs
+      ..clear()
+      ..addAll(tracks);
+    notifyListeners();
+  }
+
+  @override
+  void addToQueue(Track t) {
+    songs.add(t);
+    notifyListeners();
+  }
+
+  @override
+  void removeAt(int i) => songs.removeAt(i);
+  @override
+  Future<void> next() async => index++;
+}
+
+class _Device {
+  late final Directory root;
+  late final UserLibrary user;
+  late final LibraryService library;
+  late final JamFiles files;
+  late final JamService jam;
+  final player = _Player();
+
+  static Future<_Device> open(String name) async {
+    final d = _Device();
+    d.root = Directory.systemTemp.createTempSync('arion_jam_$name');
+    final music = Directory(p.join(d.root.path, 'Music'))..createSync();
+    d.user = await UserLibrary.load(directory: d.root);
+    d.library = LibraryService(d.user);
+    d.files = JamFiles(
+      user: d.user,
+      library: d.library,
+      temporary: Directory(p.join(d.root.path, 'jam')),
+      keepIn: () => p.join(music.path, 'Jam'),
+      folders: () => [music.path],
+      onKept: (id, next) {
+        for (var i = 0; i < d.player.songs.length; i++) {
+          if (d.player.songs[i].id == id) d.player.songs[i] = next;
+        }
+      },
+    );
+    d.jam = JamService(d.player, const [], files: d.files, findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    File(p.join(music.path, '$name song.mp3')).writeAsStringSync('audio of $name');
+    await d.library.scan([music.path]);
+    return d;
+  }
+
+  List<File> get waiting => Directory(p.join(root.path, 'jam')).existsSync()
+      ? Directory(p.join(root.path, 'jam')).listSync(recursive: true).whereType<File>().toList()
+      : [];
+}
+
+Future<void> _until(bool Function() ready) async {
+  for (var i = 0; i < 200 && !ready(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(ready(), isTrue);
+}
+
+void main() {
+  test('names from the other side are made harmless', () {
+    expect(JamFiles.safeName('../../etc/passwd.mp3'), 'passwd.mp3');
+    expect(JamFiles.safeName(r'..\..\evil.exe'), isNull);
+    expect(JamFiles.safeName('.hidden.m4a'), 'hidden.m4a');
+  });
+
+  test('files go both ways and stay only when liked', () async {
+    final host = await _Device.open('host'), guest = await _Device.open('guest');
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G'), isNull);
+    expect(guest.jam.canShareFiles, isTrue);
+    final mine = guest.library.tracks.single, theirs = host.library.tracks.single;
+
+    // The guest's file plays on the host, from a temporary copy.
+    expect(await guest.jam.sendSong(mine), isTrue);
+    await _until(() => host.player.songs.length == 1);
+    expect(host.waiting, hasLength(1));
+    expect(host.user.likedIds, isEmpty);
+
+    // The host's own file turns up in the guest's search, without its path.
+    final found = (await guest.jam.searchSongs('host')).single;
+    expect(found.file, isTrue);
+    expect(found.id, isNot(contains(host.root.path)));
+    // Not queued yet: it can't be taken.
+    expect(await guest.jam.saveSong(found), isFalse);
+    guest.jam.addSong(found);
+    await _until(() => host.player.songs.length == 2);
+    expect(host.player.songs.last.id, theirs.id);
+    expect(await guest.jam.saveSong(found), isTrue);
+    expect(guest.user.likedIds.single, endsWith(p.join('Jam', 'host song.mp3')));
+
+    await host.jam.stop();
+    await _until(() => !guest.jam.active);
+    // The song that is playing waits for the next start; nothing is kept.
+    host.player.songs.clear();
+    await host.files.clear();
+    expect(host.waiting, isEmpty);
+
+    // Liked by the host: kept.
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G'), isNull);
+    expect(await guest.jam.sendSong(mine), isTrue);
+    await _until(() => host.player.songs.length == 1);
+    host.user.like(host.player.songs.single);
+    await _until(() => host.user.likedIds.single.endsWith(p.join('Jam', 'guest song.mp3')));
+    await _until(() => host.waiting.isEmpty);
+    expect(host.player.songs.single.id, host.user.likedIds.single);
+    await host.jam.stop();
+    expect(File(host.user.likedIds.single.substring(6)).existsSync(), isTrue);
+    await guest.jam.stop();
+    await host.user.flush();
+    await guest.user.flush();
+  }, timeout: const Timeout(Duration(seconds: 50)));
+}
