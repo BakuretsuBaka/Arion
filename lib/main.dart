@@ -156,7 +156,7 @@ Future<void> main(List<String> args) async {
       user.markDownloaded(track, path);
       if (Platform.isMacOS && settings.addToMusicApp && !track.isPodcast) unawaited(musicApp.add([(track.id, path)]));
     }
-    ..onRecorded = user.flush
+    ..onRecorded = user.flushed
     ..shouldRestore = user.wantsDownload
     ..indexArtwork = library.indexDownloadArtwork
     ..shouldRecoverMissing = (track) => user.requestsOfflineDownload(
@@ -278,7 +278,11 @@ Future<void> main(List<String> args) async {
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   // The year's Top Songs playlist appears in December.
-  RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);
+  void makeRecapPlaylist() => RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);
+  makeRecapPlaylist();
+  // Also once there are enough songs, or the settings are turned on, later.
+  history.addListener(makeRecapPlaylist);
+  settings.addListener(makeRecapPlaylist);
   // Downloaded Arion playlists follow what is in them now.
   void followMixes() {
     user.updateMix('onRepeat', history.onRepeat());

@@ -65,13 +65,21 @@ class MainActivity : AudioServiceActivity() {
                     contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                         if (it.moveToFirst()) it.getString(0)?.let { n -> name = n }
                     }
-                    val dir = File(cacheDir, "opened").apply { mkdirs() }
-                    // Only the song being played is kept.
-                    dir.listFiles()?.forEach { it.delete() }
+                    // Each file gets a folder of its own, so opening another one
+                    // never replaces or deletes a song you liked or queued.
+                    val root = File(cacheDir, "opened").apply { mkdirs() }
+                    val dir = File(root, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
                     val target = File(dir, File(name).name)
-                    contentResolver.openInputStream(uri)!!.use { input ->
-                        target.outputStream().use { input.copyTo(it) }
+                    try {
+                        contentResolver.openInputStream(uri)!!.use { input ->
+                            target.outputStream().use { input.copyTo(it) }
+                        }
+                    } catch (e: Exception) {
+                        dir.deleteRecursively()
+                        throw e
                     }
+                    // The newest few stay.
+                    root.listFiles()?.sortedByDescending { it.lastModified() }?.drop(25)?.forEach { it.deleteRecursively() }
                     main.post { result.success(target.absolutePath) }
                 } catch (e: Exception) {
                     main.post { result.error("openfile", e.message, null) }

@@ -144,6 +144,10 @@ class _RecapPageState extends State<RecapPage> {
         _Small(tr('minutes')),
         const SizedBox(height: 20),
         _Small(tr('{0} plays • {1} songs • {2} artists', ['${r.plays}', '${r.songs}', '${r.artists}'])),
+        if (r.estimated) ...[
+          const SizedBox(height: 12),
+          _Small(tr('Plays from before Arion measured listening time count as the full song.')),
+        ],
       ]),
       _Slide(2, children: [
         _Small(tr('Your top artist')),

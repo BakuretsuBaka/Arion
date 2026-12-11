@@ -22,14 +22,20 @@ class RecapPlaylist {
     if (!isSeason(time, history: recording, smart: smart) || history.recapPlaylistId(year) != null) return null;
     final recap = history.recap(year);
     if (recap == null || !recap.isWorthShowing) return null;
-    final name = tr('Your Top Songs {0}', ['$year']);
-    // Your other device (synced) made it already.
-    final same = user.playlists.where((p) => p.name == name).firstOrNull;
+    // The same id on every device: the one a paired device made is this one,
+    // whatever it is called or in which language, and yours with the same
+    // name is never mistaken for it.
+    final id = 'pl_top_songs_$year';
+    final same = user.playlists.where((p) => p.id == id).firstOrNull;
     if (same != null) {
       history.markRecapPlaylistMade(year, same.id);
       return same;
     }
-    final playlist = user.createPlaylist(name, tracks: [for (final s in recap.topSongs) s.track]);
+    final playlist = user.createPlaylist(
+      tr('Your Top Songs {0}', ['$year']),
+      tracks: [for (final s in recap.topSongs) s.track],
+      id: id,
+    );
     history.markRecapPlaylistMade(year, playlist.id);
     return playlist;
   }

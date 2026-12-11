@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Plays from before Arion measured listening time count as the full song.': 'Les lectures d’avant que Arion mesure le temps d’écoute comptent comme le morceau entier.',
   'Yearly Recap': 'Bilan de l’année',
   'Your year in music': 'Ton année en musique',
   'Your {0} recap': 'Ton bilan {0}',

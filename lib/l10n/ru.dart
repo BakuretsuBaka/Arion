@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Plays from before Arion measured listening time count as the full song.': 'Прослушивания до того, как Arion стал измерять время, считаются как целая песня.',
   'Yearly Recap': 'Итоги года',
   'Your year in music': 'Твой год в музыке',
   'Your {0} recap': 'Твои итоги {0}',

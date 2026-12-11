@@ -26,6 +26,12 @@ class SnapshotWriter {
   /// Completes when every write queued so far has finished.
   Future<void> get idle => _pending;
 
+  final _failed = <String>{};
+
+  /// False while the last write of some file failed (a full disk, a folder
+  /// that went away): its newest contents aren't on disk.
+  bool get healthy => _failed.isEmpty;
+
   final _latest = <String, _PendingSnapshot>{};
 
   /// Coalesces updates waiting behind an in-flight write.
@@ -54,10 +60,16 @@ class SnapshotWriter {
   }
 
   Future<void> _write(File file, String contents) async {
-    await file.parent.create(recursive: true);
-    final temporary = File('${file.path}.tmp');
-    await temporary.writeAsString(contents, flush: true);
-    await temporary.rename(file.path);
+    try {
+      await file.parent.create(recursive: true);
+      final temporary = File('${file.path}.tmp');
+      await temporary.writeAsString(contents, flush: true);
+      await temporary.rename(file.path);
+      _failed.remove(file.path);
+    } on FileSystemException {
+      _failed.add(file.path);
+      rethrow;
+    }
   }
 
   Future<void> remove(File file) {

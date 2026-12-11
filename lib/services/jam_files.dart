@@ -42,7 +42,8 @@ class JamFiles {
 
   /// The temporary songs, by id.
   final _waiting = <String, Track>{};
-  bool _keeping = false;
+  Future<void>? _keeping;
+  bool _again = false;
 
   /// Your own files matching [query].
   List<Track> search(String query, {int limit = 20}) =>
@@ -109,10 +110,26 @@ class JamFiles {
     return true;
   }
 
-  Future<void> _keepWanted() async {
-    if (_keeping) return;
-    _keeping = true;
-    try {
+  /// Copies what you liked or added; whoever asks waits for the copying that
+  /// is already going, then for one more round for what came in meanwhile.
+  Future<void> _keepWanted() {
+    final running = _keeping;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _keeping = _keepAll().whenComplete(() => _keeping = null);
+  }
+
+  Future<void> _keepAll() async {
+    do {
+      _again = false;
+      await _keepRound();
+    } while (_again);
+  }
+
+  Future<void> _keepRound() async {
+    {
       for (final track in _waiting.values.toList()) {
         if (!user.uses(track.id)) continue;
         try {
@@ -130,8 +147,6 @@ class JamFiles {
           debugPrint('Could not keep a song: ${error.osError?.errorCode}');
         }
       }
-    } finally {
-      _keeping = false;
     }
   }
 
@@ -152,6 +167,8 @@ class JamFiles {
       for (final file in folder.listSync().whereType<File>()) {
         final id = 'local:${file.path}';
         if (id == playing) continue;
+        // A song you wanted that could not be copied stays rather than go.
+        if (user.uses(id)) continue;
         _waiting.remove(id);
         user.forgetPlayed(id);
         _delete(file.path);

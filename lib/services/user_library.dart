@@ -584,6 +584,12 @@ class UserLibrary extends ChangeNotifier {
     await _writer.idle;
   }
 
+  /// Like [flush], and whether everything reached the disk.
+  Future<bool> flushed() async {
+    await flush();
+    return _writer.healthy;
+  }
+
   int _tracksRevision = 0;
   int get tracksRevision => _tracksRevision;
   int _availabilityRevision = 0;
@@ -1361,9 +1367,10 @@ class UserLibrary extends ChangeNotifier {
     String name, {
     Iterable<Track> tracks = const [],
     String? savedFrom,
+    String? id,
   }) {
     final pl = Playlist(
-      id: 'pl_${DateTime.now().microsecondsSinceEpoch}',
+      id: id ?? 'pl_${DateTime.now().microsecondsSinceEpoch}',
       name: name.trim(),
       created: DateTime.now(),
       savedFrom: savedFrom,

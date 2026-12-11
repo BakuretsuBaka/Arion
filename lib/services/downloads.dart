@@ -555,8 +555,9 @@ class DownloadService extends ChangeNotifier {
     _pending.remove(job.track.id);
     onDownloaded?.call(track, path);
     // The app can flush the library's write before dropping its recovery record.
-    await onRecorded?.call();
-    if (record != null && await record.exists()) await record.delete();
+    // If the library could not be saved, the record stays to try again.
+    final saved = await onRecorded?.call() ?? true;
+    if (saved && record != null && await record.exists()) await record.delete();
     _forgetOldFinishedJobs();
   }
 
@@ -570,7 +571,7 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  Future<void> Function()? onRecorded;
+  Future<bool> Function()? onRecorded;
   Future<void> Function(String path)? indexArtwork;
   bool Function(Track track)? shouldRestore;
   bool Function(Track track)? shareCopy;

@@ -138,6 +138,22 @@ void main() {
     await host.jam.stop();
     expect(File(host.user.likedIds.single.substring(6)).existsSync(), isTrue);
     await guest.jam.stop();
+
+    // Liked and the Jam ended at once: the copy still finishes first.
+    host.player.songs.clear();
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G'), isNull);
+    expect(await guest.jam.sendSong(mine), isTrue);
+    await _until(() => host.player.songs.length == 1);
+    host.user.like(host.player.songs.single);
+    host.player.songs.clear();
+    await host.files.clear();
+    final liked = host.user.likedIds.where((id) => id.contains('Jam')).toList();
+    expect(liked, hasLength(2));
+    for (final id in liked) {
+      expect(File(id.substring(6)).existsSync(), isTrue, reason: id);
+    }
+    await guest.jam.stop();
     await host.user.flush();
     await guest.user.flush();
   }, timeout: const Timeout(Duration(seconds: 50)));

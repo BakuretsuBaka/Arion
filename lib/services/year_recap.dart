@@ -9,6 +9,7 @@ class YearRecap {
     required this.year,
     required this.plays,
     required this.listened,
+    required this.estimated,
     required this.songs,
     required this.artists,
     required this.albums,
@@ -31,8 +32,10 @@ class YearRecap {
   final int year;
   final int plays;
 
-  /// Total playing time, from the length of each song played.
+  /// Total playing time: what was measured, and for older plays the length of
+  /// the song ([estimated]).
   final Duration listened;
+  final bool estimated;
 
   /// How many different songs, artists and albums.
   final int songs, artists, albums;
@@ -57,7 +60,12 @@ class YearRecap {
   }
 
   /// null when nothing was played that year.
-  static YearRecap? of(int year, Iterable<(String, int)> plays, Map<String, Track> tracks) {
+  static YearRecap? of(
+    int year,
+    Iterable<(String, int)> plays,
+    Map<String, Track> tracks, {
+    Map<(String, int), int> heard = const {},
+  }) {
     final inYear = <(String, int, DateTime)>[];
     for (final (id, at) in plays) {
       final time = DateTime.fromMillisecondsSinceEpoch(at);
@@ -69,6 +77,7 @@ class YearRecap {
     final known = [for (final (id, _, _) in inYear) ?tracks[id]!.duration?.inSeconds];
     final average = known.isEmpty ? 210 : known.reduce((a, b) => a + b) ~/ known.length;
     var seconds = 0;
+    var estimated = false;
 
     final bySong = <String, (int, int)>{};
     final byArtist = <String, (int, int, Track)>{};
@@ -77,7 +86,14 @@ class YearRecap {
     final byMonth = List.filled(13, 0);
     for (final (id, at, time) in inYear) {
       final t = tracks[id]!;
-      seconds += t.duration?.inSeconds ?? average;
+      final ms = heard[(id, at)];
+      if (ms != null && ms > 0) {
+        seconds += ms ~/ 1000;
+      } else {
+        // Older plays: no measure, so the length of the song.
+        estimated = true;
+        seconds += t.duration?.inSeconds ?? average;
+      }
       bySong[id] = ((bySong[id]?.$1 ?? 0) + 1, at);
       final artist = Track.primaryArtist(t.artist);
       final a = byArtist[artist.toLowerCase()];
@@ -118,6 +134,7 @@ class YearRecap {
       year: year,
       plays: inYear.length,
       listened: Duration(seconds: seconds),
+      estimated: estimated,
       songs: bySong.length,
       artists: byArtist.length,
       albums: byAlbum.length,

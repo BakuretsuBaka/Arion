@@ -184,6 +184,31 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a device that lost its library does not empty the other one', () async {
+    final mac = await _Device.open('whole'), phone = await _Device.open('reset');
+    for (var i = 0; i < 24; i++) {
+      mac.user.like(online('s$i'));
+    }
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await phone.sync.syncNow(force: true);
+    expect(phone.library.liked, hasLength(24));
+    // The phone's library file is lost; it starts the next sync.
+    for (final t in [...phone.library.liked]) {
+      phone.user.unlike(t);
+    }
+    await phone.sync.syncNow(force: true);
+    expect(mac.library.liked, hasLength(24));
+    expect(phone.library.liked, hasLength(24));
+    for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a stranger on the network is refused', () async {
     final mac = await _Device.open('mac');
     expect(await mac.sync.showCode(), isNull);

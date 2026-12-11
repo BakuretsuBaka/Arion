@@ -39,4 +39,18 @@ void main() {
     ]);
     expect((await readJsonMap(file))['list'], content);
   });
+
+  test('a write that failed is not reported as saved', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-snapshot');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final blocker = File('${dir.path}/folder')..writeAsStringSync('a file where a folder should be');
+    final file = File('${blocker.path}/library.json');
+    final writer = SnapshotWriter();
+    await writer.save(file, '{}');
+    expect(writer.healthy, isFalse);
+    blocker.deleteSync();
+    await writer.save(file, '{}');
+    expect(writer.healthy, isTrue);
+    expect(file.existsSync(), isTrue);
+  });
 }

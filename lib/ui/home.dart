@@ -3,6 +3,7 @@ import 'widgets/reload.dart';
 import 'dart:async';
 import 'dart:io';
 
+import '../core/track.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -66,14 +67,14 @@ class _HomePageState extends State<HomePage> {
     // → Supported links). macOS / Windows: arion: links from the "Open in
     // Arion" button on shared playlist pages.
     if (Platform.isLinux && launchFiles.isNotEmpty) {
-      final first = launchFiles.first;
+      final files = launchFiles;
       launchFiles = const [];
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openFile(first));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFiles([for (final f in files) Uri.file(f).toString()]));
     }
     if (Platform.isMacOS) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        listenForMacFiles((link) async {
-          if (mounted) await _openFile(link);
+        listenForMacFiles((links) async {
+          if (mounted) await _openFiles(links);
         });
       });
     }
@@ -95,25 +96,39 @@ class _HomePageState extends State<HomePage> {
   /// Plays an audio file Arion was opened with: a double-click, "Open with",
   /// or being chosen as the default player. False when [link] isn't one.
   Future<bool> _openFile(String link) async {
+    if (audioFilePathFromLink(link) == null && !isContentLink(link)) return false;
+    await _openFiles([link]);
+    return true;
+  }
+
+  /// Plays the audio files Arion was opened with, in order, as one queue. One
+  /// that can't be read doesn't stop the others.
+  Future<void> _openFiles(List<String> links) async {
     final library = context.read<LibraryService>();
     final player = context.read<PlayerService>();
-    var path = audioFilePathFromLink(link);
-    if (path == null && isContentLink(link)) {
-      path = await copyContentFile(link);
+    final tracks = <Track>[];
+    var failed = false;
+    for (final link in links) {
+      var path = audioFilePathFromLink(link);
+      if (path == null && isContentLink(link)) path = await copyContentFile(link);
       if (path == null) {
-        if (mounted) toast(context, tr('Arion can’t open this file'));
-        return true;
+        failed = failed || isContentLink(link);
+        continue;
+      }
+      final track = await library.readOpenedFile(path);
+      if (track == null) {
+        failed = true;
+      } else {
+        tracks.add(track);
       }
     }
-    if (path == null) return false;
-    final track = await library.readOpenedFile(path);
-    if (!mounted) return true;
-    if (track == null) {
-      toast(context, tr('Arion can’t open this file'));
-    } else {
-      await player.playOne(track);
+    if (!mounted) return;
+    if (failed && tracks.isEmpty) toast(context, tr('Arion can’t open this file'));
+    if (tracks.length == 1) {
+      await player.playOne(tracks.single);
+    } else if (tracks.length > 1) {
+      await player.playQueue(tracks, start: 0);
     }
-    return true;
   }
 
   StreamSubscription<Uri>? _links;

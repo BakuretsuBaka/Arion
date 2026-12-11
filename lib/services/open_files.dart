@@ -24,7 +24,16 @@ String? audioFilePathFromLink(String text, {bool? windows}) {
   } else if (RegExp(r'^[a-zA-Z]:(\\|/|%5[cC]|%2[fF])').hasMatch(link)) {
     // A Windows path, possibly run through Uri.parse and toString on its way
     // here, which turns its backslashes into slashes and escapes spaces.
-    final decoded = Uri.decodeFull(link);
+    // A real path (backslashes or spaces in it) is kept exactly: a % in a
+    // file name is just a letter.
+    var decoded = link;
+    if (!link.contains(r'\') && !link.contains(' ')) {
+      try {
+        decoded = Uri.decodeFull(link);
+      } on ArgumentError {
+        decoded = link;
+      }
+    }
     path = decoded[0].toUpperCase() + decoded.substring(1);
     if (isWindows) path = path.replaceAll('/', r'\');
   } else if (link.startsWith('/')) {
@@ -45,18 +54,17 @@ List<String> audioFilesFromArguments(List<String> args) => [
 ];
 
 /// macOS hands over opened files through Arion's own channel (app_links drops
-/// them). Calls [open] for the first file of each request, as a `file:` link,
-/// including the one that started the app.
-Future<void> listenForMacFiles(Future<void> Function(String link) open) async {
+/// them). Calls [open] with every file of each request, as `file:` links in
+/// the order they came, including the request that started the app.
+Future<void> listenForMacFiles(Future<void> Function(List<String> links) open) async {
   const channel = MethodChannel('arion/openfile');
   Future<void> first(Object? paths) async {
     if (paths is! List) return;
-    for (final path in paths) {
-      if (path is String) {
-        await open(Uri.file(path, windows: false).toString());
-        return;
-      }
-    }
+    final links = [
+      for (final path in paths)
+        if (path is String) Uri.file(path, windows: false).toString(),
+    ];
+    if (links.isNotEmpty) await open(links);
   }
 
   channel.setMethodCallHandler((call) async {

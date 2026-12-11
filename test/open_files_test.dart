@@ -34,6 +34,12 @@ void main() {
       );
     });
 
+    test('keeps a percent sign in a Windows file name', () {
+      expect(audioFilePathFromLink(r'C:\Music\100% Pure.mp3', windows: true), r'C:\Music\100% Pure.mp3');
+      expect(audioFilePathFromLink(r'C:\Music\Mix%20One.mp3', windows: true), r'C:\Music\Mix%20One.mp3');
+      expect(audioFilePathFromLink('C:/Music/100%.mp3', windows: true), r'C:\Music\100%.mp3');
+    });
+
     test('ignores everything that is not an audio file', () {
       for (final text in [
         'https://music.youtube.com/watch?v=abc',

@@ -33,6 +33,10 @@ class ListeningHistory extends ChangeNotifier {
   /// Oldest first.
   final _plays = <(String, int)>[];
 
+  /// How long each play was really listened to, in ms, where it was
+  /// measured (older plays were not).
+  final _heardMs = <(String, int), int>{};
+
   /// The smart lists as last made: name → (when, song ids).
   final _smart = <String, (int, List<String>)>{};
 
@@ -49,16 +53,26 @@ class ListeningHistory extends ChangeNotifier {
     return history;
   }
 
-  void record(Track song, [DateTime? at]) {
+  /// Returns when the play is stamped, to add its listening time later.
+  int record(Track song, [DateTime? at]) {
     _tracks[song.id] = song;
-    _plays.add((song.id, (at ?? DateTime.now()).millisecondsSinceEpoch));
+    final stamp = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    _plays.add((song.id, stamp));
     _trim(at ?? DateTime.now());
     _save();
+    return stamp;
   }
+
+  /// How long the play of [id] at [at] has been listened to so far. Saved
+  /// with the next [saveHeard] or change.
+  void heard(String id, int at, Duration time) => _heardMs[(id, at)] = time.inMilliseconds;
+
+  void saveHeard() => _write();
 
   void clear() {
     _tracks.clear();
     _plays.clear();
+    _heardMs.clear();
     _smart.clear();
     _save();
   }
@@ -71,7 +85,7 @@ class ListeningHistory extends ChangeNotifier {
     },
     'plays': [
       for (final (id, at) in _plays)
-        if (_tracks[id]?.isLocal == false) [id, at],
+        if (_tracks[id]?.isLocal == false) [id, at, ?_heardMs[(id, at)]],
     ],
   };
 
@@ -113,8 +127,11 @@ class ListeningHistory extends ChangeNotifier {
     if (j['plays'] case final List<dynamic> plays) {
       final known = _plays.toSet();
       for (final play in plays) {
-        if (play case [final String id, final int at] when _tracks.containsKey(id) && !known.contains((id, at))) {
-          _plays.add((id, at));
+        if (play case [final String id, final int at, ...final rest] when _tracks.containsKey(id)) {
+          // A play seen twice (twice in one file, or already here) counts once.
+          final isNew = known.add((id, at));
+          if (isNew) _plays.add((id, at));
+          if (rest.firstOrNull case final int ms when ms > (_heardMs[(id, at)] ?? 0)) _heardMs[(id, at)] = ms;
         }
       }
       _plays.sort((a, b) => a.$2.compareTo(b.$2));
@@ -128,6 +145,7 @@ class ListeningHistory extends ChangeNotifier {
     if (_plays.length - drop > _maxPlays) drop = _plays.length - _maxPlays;
     if (drop == 0) return;
     _plays.removeRange(0, drop);
+    _heardMs.removeWhere((key, _) => key.$2 < oldest);
     final used = {for (final p in _plays) p.$1};
     _tracks.removeWhere((id, _) => !used.contains(id));
   }
@@ -142,7 +160,7 @@ class ListeningHistory extends ChangeNotifier {
   void _write() {
     _writer.saveLatestJson(_file, {
       'tracks': {for (final t in _tracks.values) t.id: t.toJson()},
-      'plays': [for (final (id, at) in _plays) [id, at]],
+      'plays': [for (final (id, at) in _plays) [id, at, ?_heardMs[(id, at)]]],
       'smart': {for (final MapEntry(:key, :value) in _smart.entries) key: [value.$1, value.$2]},
       'recapPlaylists': {for (final e in _recapPlaylists.entries) '${e.key}': e.value},
     }, background: _plays.length > 500);
@@ -154,7 +172,7 @@ class ListeningHistory extends ChangeNotifier {
   /// The years something was played in, newest first.
   List<int> get years => YearRecap.yearsOf([for (final p in _plays) p.$2]);
 
-  YearRecap? recap(int year) => YearRecap.of(year, _plays, _tracks);
+  YearRecap? recap(int year) => YearRecap.of(year, _plays, _tracks, heard: _heardMs);
 
   /// The "Your Top Songs" playlist made for each year, so deleting it
   /// doesn't bring it back.
@@ -237,12 +255,15 @@ class PlayCounter {
   String? _id;
   Duration _last = Duration.zero, _heard = Duration.zero;
   bool _counted = false;
+  int? _playedAt;
 
   void _tick() {
     final song = player.current, at = player.position;
     if (song == null) return;
     // Another song, or the same one from the start again (repeat one).
     if (song.id != _id || (_counted && at < const Duration(seconds: 2) && at < _last)) {
+      if (_counted) history.saveHeard();
+      _playedAt = null;
       _id = song.id;
       _heard = Duration.zero;
       _counted = false;
@@ -253,12 +274,20 @@ class PlayCounter {
     _last = at;
     if (!player.playing || step <= Duration.zero || step > const Duration(seconds: 2)) return;
     _heard += step;
+    // Past the point where it counted, the rest of the song adds to its time.
+    if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _heard);
     var needed = const Duration(seconds: 30);
     if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
     if (_counted || _heard < needed) return;
     _counted = true;
-    if (settings.recordHistory && !song.isRadio && !song.isPodcast) history.record(song);
+    if (settings.recordHistory && !song.isRadio && !song.isPodcast) {
+      _playedAt = history.record(song);
+      history.heard(song.id, _playedAt!, _heard);
+    }
   }
 
-  void dispose() => player.positionListenable.removeListener(_tick);
+  void dispose() {
+    player.positionListenable.removeListener(_tick);
+    if (_counted) history.saveHeard();
+  }
 }

@@ -671,7 +671,10 @@ class DeviceSyncService extends ChangeNotifier {
     if (await _post(peer, '/pull', {'port': _server!.port}, wait: const Duration(hours: 1)) == null) return;
     (state, _, _) = await _snapshot(peer.id);
     final session = _outSession(player?.sessionSnapshot());
-    final answer = await _post(peer, '/sync', {'port': _server!.port, 'state': state, 'session': session});
+    // Without a base (a reset device) it can't say what it deleted: the
+    // other one must then merge as if for the first time.
+    final fresh = (await _base(peer.id)).state.isEmpty;
+    final answer = await _post(peer, '/sync', {'port': _server!.port, 'state': state, 'session': session, 'fresh': fresh});
     if (answer == null) return;
     final merged = (answer['state'] as Map).cast<String, Object?>();
     // What changed here meanwhile stays.
@@ -704,6 +707,8 @@ class DeviceSyncService extends ChangeNotifier {
     }
 
     final order = <Object>[];
+    final queued = {for (final k in (session['queued'] as List? ?? const [])) k as int};
+    final sentQueued = <int>[];
     var index = 0;
     for (final (i, json) in (session['order'] as List).cast<Map>().indexed) {
       final sent = song(json);
@@ -712,9 +717,16 @@ class DeviceSyncService extends ChangeNotifier {
         continue;
       }
       if (i == session['index']) index = order.length;
+      if (queued.contains(i)) sentQueued.add(order.length);
       order.add(sent);
     }
-    return {...session, 'order': order, 'index': index, 'original': const [], 'queued': const []};
+    return {
+      ...session,
+      'order': order,
+      'index': index,
+      'original': [for (final id in (session['original'] as List? ?? const [])) ?_out('$id')],
+      'queued': sentQueued,
+    };
   }
 
   Future<void> _adopt(Object? raw) async {
@@ -723,6 +735,8 @@ class DeviceSyncService extends ChangeNotifier {
     final mine = listener.sessionSnapshot()?['at'] as int? ?? 0;
     if (raw['at'] is! int || raw['at'] as int <= mine) return;
     final order = <Map<String, dynamic>>[];
+    final queued = {for (final k in (raw['queued'] as List? ?? const [])) k as int};
+    final keptQueued = <int>[];
     var index = 0;
     for (final (i, sent) in (raw['order'] as List).indexed) {
       Map<String, dynamic>? json;
@@ -737,10 +751,17 @@ class DeviceSyncService extends ChangeNotifier {
         continue;
       }
       if (i == raw['index']) index = order.length;
+      if (queued.contains(i)) keptQueued.add(order.length);
       order.add(json);
     }
     if (order.isEmpty) return;
-    await listener.adoptSession({...raw.cast<String, dynamic>(), 'order': order, 'index': index});
+    await listener.adoptSession({
+      ...raw.cast<String, dynamic>(),
+      'order': order,
+      'index': index,
+      'original': [for (final id in (raw['original'] as List? ?? const [])) ?_in('$id')],
+      'queued': keptQueued,
+    });
   }
 
   // ---- talking ----
@@ -896,7 +917,7 @@ class DeviceSyncService extends ChangeNotifier {
           busy = true;
           try {
             final (mine, base, own) = await _snapshot(peer.id);
-            final merged = merge3(base, mine, (j['state'] as Map).cast());
+            final merged = merge3(j['fresh'] == true ? {} : base, mine, (j['state'] as Map).cast());
             final session = _outSession(player?.sessionSnapshot());
             await _apply(own, merged, peer);
             await _adopt(j['session']);

@@ -1378,6 +1378,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (current == null) return null;
     return {
       ..._queue.toJson(),
+      // Plain data, as it goes over the network (the queue holds Tracks).
+      'order': [for (final t in _queue.order) t.toJson()],
       'at': playing ? DateTime.now().millisecondsSinceEpoch : _listenedAt,
       'index': index,
       'positionMs': (_resumeAt ?? position).inMilliseconds,

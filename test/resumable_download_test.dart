@@ -236,6 +236,7 @@ void main() {
               if (downloaded.length == 4 && !saved.isCompleted) {
                 saved.complete();
               }
+              return true;
             }
             ..shouldRecoverMissing = (track) =>
                 user.requestsOfflineDownload(track, includeLiked: true);

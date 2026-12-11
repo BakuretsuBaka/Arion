@@ -79,6 +79,50 @@ void main() {
     await user.flush();
   });
 
+  test('a playlist of yours with the same name is not taken for the generated one', () async {
+    final (user, history, _) = await open();
+    for (var n = 0; n < 12; n++) {
+      history.record(song(n), DateTime(2026, 4, 1 + n));
+    }
+    final mine = user.createPlaylist('Your Top Songs 2026', tracks: [song(1)]);
+    final made = RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 2))!;
+    expect(made.id, isNot(mine.id));
+    expect(user.playlists, hasLength(2));
+    expect(mine.trackIds, ['saavn:1']);
+    // Another device made it: same id, so it is not made twice.
+    final other = (await open());
+    other.$1.createPlaylist('Dein Top-Songs 2026', id: made.id);
+    for (var n = 0; n < 12; n++) {
+      other.$2.record(song(n), DateTime(2026, 4, 1 + n));
+    }
+    expect(RecapPlaylist.makeDue(other.$1, other.$2, now: DateTime(2026, 12, 2))!.id, made.id);
+    expect(other.$1.playlists, hasLength(1));
+  });
+
+  test('listening time is what was heard, older plays count the whole song', () async {
+    final (user, history, dir) = await open();
+    final at = DateTime(2026, 5, 1, 12);
+    // Skipped after 30 s: half a minute, not the whole three.
+    final skipped = history.record(song(1), at);
+    history.heard(song(1).id, skipped, const Duration(seconds: 30));
+    // Listened to the end.
+    final whole = history.record(song(2), at.add(const Duration(hours: 1)));
+    history.heard(song(2).id, whole, const Duration(minutes: 3));
+    // From before time was measured.
+    history.record(song(3), at.add(const Duration(hours: 2)));
+    final recap = history.recap(2026)!;
+    expect(recap.listened, const Duration(seconds: 30 + 180 + 180));
+    expect(recap.estimated, isTrue);
+    // And it survives a restart and a backup.
+    await history.flush();
+    final again = await ListeningHistory.load(File(p.join(dir.path, 'history.json')));
+    expect(again.recap(2026)!.listened, recap.listened);
+    // The same row twice in one import counts once.
+    again.merge({'tracks': {song(9).id: song(9).toJson()}, 'plays': [[song(9).id, at.millisecondsSinceEpoch], [song(9).id, at.millisecondsSinceEpoch]]});
+    expect(again.recap(2026)!.plays, 4);
+    await user.flush();
+  });
+
   test('last year’s plays are kept into the next one', () async {
     final (_, history, _) = await open();
     final now = DateTime.now();

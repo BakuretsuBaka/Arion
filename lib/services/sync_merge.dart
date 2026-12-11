@@ -46,17 +46,27 @@ SyncState keepMissing(SyncState state, SyncState base, Set<String> has, Set<Stri
       out[key] = value;
     } else if (value is List) {
       // A song order: put the missing songs back where they were.
+      if (!value.any((id) => id is String && missing(id))) continue;
       final list = [...(out[key] as List? ?? const [])];
+      final at = <Object?, int>{};
+      for (var i = 0; i < list.length; i++) {
+        at.putIfAbsent(list[i], () => i);
+      }
+      // Where each missing song goes: after the song before it that is here.
+      final inserts = <int, List<Object?>>{};
       var after = 0;
       for (final id in value) {
-        final at = list.indexOf(id);
-        if (at >= 0) {
-          after = at + 1;
+        final i = at[id];
+        if (i != null) {
+          after = i + 1;
         } else if (id is String && missing(id)) {
-          list.insert(after++, id);
+          (inserts[after] ??= []).add(id);
         }
       }
-      if (list.isNotEmpty) out[key] = list;
+      final merged = [
+        for (var i = 0; i <= list.length; i++) ...[...?inserts[i], if (i < list.length) list[i]],
+      ];
+      if (merged.isNotEmpty) out[key] = merged;
     } else if (value case {'at': final int at}) {
       // Same play, seen with fewer files.
       if (out[key] case {'at': final int now} when now == at) out[key] = value;
