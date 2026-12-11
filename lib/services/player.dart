@@ -11,6 +11,7 @@ import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'device_sync.dart';
+import 'loudness.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart';
@@ -24,17 +25,14 @@ enum LoopMode { off, all, one }
 /// The first step gives the filters one format and rate, which keeps the five
 /// EQ bands valid for low sample rate files (the top one is above Nyquist for
 /// some radio). It is mpv's own filter, as are only a few of FFmpeg's in the
-/// libraries media_kit ships; see tool/audio_libs.py for loudnorm.
-String audioFilterGraph({required bool normalize, List<int>? eq}) {
+/// libraries media_kit ships; see tool/audio_libs.py.
+String audioFilterGraph({List<int>? eq}) {
   final bands = const [60, 230, 910, 3600, 14000];
   final parts = [
     if (eq != null && eq.length == bands.length)
       for (var i = 0; i < 5; i++)
         if (eq[i] != 0)
           'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
-    // loudnorm works at 192 kHz; bring its output back down.
-    // The setting is named: newer FFmpeg refuses a bare `aresample=48000`.
-    if (normalize) ...['loudnorm=I=-14:TP=-1.5:LRA=11', 'aresample=osr=48000'],
   ];
   return parts.isEmpty
       ? ''
@@ -347,6 +345,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _appended = (track.id, media, formatId);
     await _player.add(media);
+    if (_normalize && !track.isPodcast) loudness?.measure(track.id, media).ignore();
   }
 
   /// The engine moved on to the queued song: catch our state up with it.
@@ -380,6 +379,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     liveTitle = null;
     position = Duration.zero;
     duration = _player.state.duration > Duration.zero ? _player.state.duration : (track.duration ?? Duration.zero);
+    _levelSong(track, appended.$2).ignore();
     // Drop the finished song so the current one is first again.
     _appending = _appending.then((_) => _player.remove(0)).catchError((Object _) {});
     _recordRecent(track);
@@ -551,6 +551,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
+      await _levelSong(t, media);
+      if (gen != _generation) return;
       // Podcast episodes pick up where you stopped. The engine is told where
       // to start as it opens: a seek sent before a stream has loaded can be
       // dropped, and the episode then began again and lost your place.
@@ -1001,7 +1003,61 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   double speed = 1;
 
   Future<void> _applyVolume() =>
-      _player.setVolume(volume * (_ducked ? 0.3 : 1) * _fade);
+      _player.setVolume(volume * (_ducked ? 0.3 : 1) * _fade * _level);
+
+  /// Set once at startup; without it songs play as they are.
+  LoudnessService? loudness;
+  bool _normalize = false;
+
+  /// What "Normalize volume" does to the current song: one level throughout.
+  double _level = 1;
+  Media? _openMedia;
+
+  double _levelFor(Track? t) {
+    final l = loudness;
+    if (!_normalize || l == null || t == null) return 1;
+    return LoudnessService.volumeFactor(l.of(t.id));
+  }
+
+  /// Called as [t] starts.
+  Future<void> _levelSong(Track t, Media media) async {
+    _openMedia = media;
+    final level = _levelFor(t);
+    if (level != _level) {
+      _level = level;
+      await _applyVolume();
+    }
+    _measure(t, media);
+  }
+
+  void _measure(Track t, Media media) {
+    final l = loudness;
+    if (!_normalize || l == null) return;
+    // Stations never end, and reading a long stream just for this costs too much.
+    final long = !media.uri.startsWith('file') && !media.uri.startsWith('/') && (t.duration?.inMinutes ?? 0) > 15;
+    if (t.isRadio || long) return _measureNext();
+    final known = l.of(t.id) != null;
+    l.measure(t.id, media).then((result) {
+      // A level that changed well into a song would be heard.
+      if (!known && result != null && current?.id == t.id && position < const Duration(seconds: 8)) {
+        _level = _levelFor(t);
+        _applyVolume().ignore();
+      }
+      _measureNext();
+    });
+  }
+
+  /// Gets the following song's level ready before it starts.
+  void _measureNext() {
+    final l = loudness;
+    final i = _nextPlayable();
+    if (!_normalize || l == null || i == null) return;
+    final next = _order[i];
+    if (next.isRadio || next.isPodcast || l.of(next.id) != null) return;
+    final file = user.playableFile(next);
+    final media = file != null ? Media(file) : _links[_source(next).id]?.$1;
+    if (media != null) l.measure(next.id, media);
+  }
 
   /// Playback speed (0.5 – 2). Pitch stays the same.
   Future<void> setSpeed(double v) async {
@@ -1012,7 +1068,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Equalizer and volume normalization, as an mpv audio filter chain.
   void setAudioEffects({required bool normalize, List<int>? eq}) {
-    final af = audioFilterGraph(normalize: normalize, eq: eq);
+    if (normalize != _normalize) {
+      _normalize = normalize;
+      final song = current;
+      _level = _levelFor(song);
+      _applyVolume().ignore();
+      if (song != null && _openMedia != null) _measure(song, _openMedia!);
+    }
+    final af = audioFilterGraph(eq: eq);
     if (af == _af) return;
     _af = af;
     audioEffectsBypassed = false;

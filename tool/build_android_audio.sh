@@ -5,8 +5,8 @@ out=$(mkdir -p "$1" && cd "$1" && pwd)
 work=$(mktemp -d)
 git clone --depth 1 --branch v1.1.8 https://github.com/media-kit/libmpv-android-audio-build "$work/build"
 cd "$work/build/buildscripts"
-sed -i 's/^\(\s*\)--enable-filter=equalizer \\$/&\n\1--enable-filter=aresample \\\n\1--enable-filter=loudnorm \\/' scripts/ffmpeg.sh
-grep -q 'enable-filter=loudnorm' scripts/ffmpeg.sh
+sed -i 's/^\(\s*\)--enable-filter=equalizer \\$/&\n\1--enable-filter=aresample \\\n\1--enable-filter=loudnorm \\\n\1--enable-filter=ebur128 \\/' scripts/ffmpeg.sh
+grep -q 'enable-filter=ebur128' scripts/ffmpeg.sh
 mkdir -p sdk
 ln -s "$ANDROID_HOME" sdk/android-sdk-linux
 chmod +x ./*.sh include/*.sh

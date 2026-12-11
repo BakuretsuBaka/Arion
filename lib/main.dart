@@ -34,6 +34,7 @@ import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
 import 'services/file_sync.dart';
 import 'services/jam.dart';
+import 'services/loudness.dart';
 import 'services/jam_files.dart';
 import 'services/media_session.dart';
 import 'ui/widgets/portrait_phones.dart';
@@ -212,6 +213,9 @@ Future<void> main(List<String> args) async {
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));
     unawaited(ytdlp.update());
   });
+  final loudness = LoudnessService(support);
+  player.loudness = loudness;
+  AppShutdown.register(() async => loudness.save());
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
     player.setAudioEffects(

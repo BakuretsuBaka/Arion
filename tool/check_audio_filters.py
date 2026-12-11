@@ -17,7 +17,8 @@ import tempfile
 import wave
 
 EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
-NORMALIZE = 'format=format=floatp:srate=48000,lavfi=[loudnorm=I=-14:TP=-1.5:LRA=11,aresample=osr=48000]'
+# lib/services/loudness.dart measures songs with this one.
+NORMALIZE = 'lavfi=[ebur128=peak=sample:framelog=quiet]'
 
 
 class Event(ctypes.Structure):
@@ -68,12 +69,12 @@ def level(path):
     return 20 * math.log10(max(1e-9, math.sqrt(sum(x * x for x in samples) / max(1, len(samples))) / 32768))
 
 
-def play(mpv, source, out, graph):
+def play(mpv, source, out, graph, log=b'error'):
     h = ctypes.c_void_p(mpv.mpv_create())
     for k, v in [('config', 'no'), ('vo', 'null'), ('ao', 'pcm'), ('ao-pcm-file', out), ('audio-format', 's16'), ('audio-samplerate', '48000')]:
         mpv.mpv_set_option_string(h, k.encode(), v.encode())
     mpv.mpv_initialize(h)
-    mpv.mpv_request_log_messages(h, b'error')
+    mpv.mpv_request_log_messages(h, log)
     if graph:
         mpv.mpv_set_property_string(h, b'af', graph.encode())
     mpv.mpv_command(h, (ctypes.c_char_p * 3)(b'loadfile', source.encode(), None))
@@ -91,7 +92,7 @@ def play(mpv, source, out, graph):
 def main():
     if sys.argv[1] == '--names':
         data = open(sys.argv[2], 'rb').read()
-        missing = [n for n in (b'loudnorm', b'aresample', b'equalizer') if n not in data]
+        missing = [n for n in (b'ebur128', b'equalizer') if n not in data]
         sys.exit(f'missing filters: {missing}' if missing else 0)
     mpv = load(sys.argv[1])
     mpv.mpv_create.restype = ctypes.c_void_p
@@ -102,7 +103,7 @@ def main():
     for rate in (44100, 22050):
         tone('tone.wav', rate)
         results = {}
-        for name, graph in [('off', ''), ('equalizer', EQ), ('normalize', NORMALIZE)]:
+        for name, graph in [('off', ''), ('equalizer', EQ)]:
             out = f'{name}.wav'
             if os.path.exists(out):
                 os.remove(out)
@@ -110,7 +111,11 @@ def main():
             results[name] = level(out) if os.path.exists(out) and os.path.getsize(out) > 44 else -999
             print(f'{rate} Hz {name:10} {results[name]:7.1f} dBFS', *errors[:4], sep='\n    ' if errors else ' ')
         # The tone is far quieter than the target, and +12 dB sits right on it.
-        failed |= not (results['equalizer'] - results['off'] > 9 and results['normalize'] - results['off'] > 9)
+        failed |= not results['equalizer'] - results['off'] > 9
+        log = play(mpv, 'tone.wav', 'measure.wav', NORMALIZE, b'v')
+        summary = [line for line in log if 'LUFS' in line or 'Peak:' in line]
+        print(f'{rate} Hz measure', *summary, sep='\n    ')
+        failed |= not summary
     sys.exit('the audio filters do not work' if failed else 0)
 
 

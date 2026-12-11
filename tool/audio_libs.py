@@ -1,7 +1,7 @@
 """Swaps in audio libraries that have the filters Arion needs.
 
 media_kit ships libmpv with only an equalizer filter, so "Normalize volume"
-(loudnorm, aresample) can't work with it. Run after `flutter pub get` and
+(which measures songs with ebur128) can't work with it. Run after `flutter pub get` and
 before building:
 
     python3 tool/audio_libs.py macos
@@ -49,7 +49,7 @@ def macos():
 
 
 def windows():
-    # media_kit's builds for Windows, audio and video, leave loudnorm out. These
+    # media_kit's builds for Windows, audio and video, leave ebur128 out. These
     # are the full builds that mpv.io links to for Windows.
     url = ('https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/'
            'mpv-dev-x86_64-20261210-git-afd386480c.7z')

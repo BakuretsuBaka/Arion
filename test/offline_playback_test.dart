@@ -172,15 +172,14 @@ void main() {
   });
 
   test('EQ resamples before the top band and can still be turned off', () {
-    expect(audioFilterGraph(normalize: false), isEmpty);
+    expect(audioFilterGraph(), isEmpty);
     expect(
-      audioFilterGraph(normalize: false, eq: [0, 0, 0, 0, 6]),
+      audioFilterGraph(eq: [0, 0, 0, 0, 6]),
       'format=format=floatp:srate=48000,lavfi=[equalizer=f=14000:t=o:w=1.5:g=6]',
     );
     // The same text CI plays through each platform's library.
     final check = File('tool/check_audio_filters.py').readAsStringSync();
-    expect(check, contains("'${audioFilterGraph(normalize: false, eq: [0, 12, 0, 0, 0])}'"));
-    expect(check, contains("'${audioFilterGraph(normalize: true)}'"));
+    expect(check, contains("'${audioFilterGraph(eq: [0, 12, 0, 0, 0])}'"));
   });
 
   test(
