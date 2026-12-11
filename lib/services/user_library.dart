@@ -1164,6 +1164,54 @@ class UserLibrary extends ChangeNotifier {
     return false;
   }
 
+  /// Removes the extra files of songs that were downloaded twice; every copy
+  /// then uses the one file. [waiting] when one is [busy] or locked: try again.
+  Future<({bool removed, bool waiting})> mergeDownloads({bool Function(String id)? busy}) async {
+    var removed = false, waiting = false;
+    // The file to keep: one you edited, then one an offline album or playlist has.
+    int rank(String id) => _editedTags.contains(id) ? 0 : (_inOfflineCollection(id) ? 1 : 2);
+    final ids = _downloads.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
+    final kept = <String, List<Track>>{};
+    for (final id in ids) {
+      final song = _tracks[id], path = _downloads[id];
+      if (song == null || path == null) continue;
+      final same = kept.putIfAbsent(song.title.trim().toLowerCase(), () => []);
+      final other = same.where((t) => sameSong(t, song)).firstOrNull;
+      final keep = other == null ? null : _downloads[other.id];
+      if (keep == null || keep == path) {
+        if (other == null && File(path).existsSync()) same.add(song);
+        continue;
+      }
+      final users = [for (final e in _downloads.entries) if (e.value == path) e.key];
+      if (busy != null && users.any(busy)) {
+        waiting = true;
+        continue;
+      }
+      final kind = File(keep).statSync();
+      if (kind.type != FileSystemEntityType.file || kind.size == 0 || !File(path).existsSync()) continue;
+      try {
+        // Two spellings of one place are one file.
+        if (!await FileSystemEntity.identical(keep, path)) await File(path).delete();
+      } on FileSystemException {
+        waiting = true;
+        continue;
+      }
+      for (final user in users) {
+        _downloads[user] = keep;
+      }
+      _displayFiles.remove(path);
+      removed = true;
+      final root = downloadRoot?.call();
+      final folder = p.dirname(path);
+      if (root != null && p.isWithin(root, folder)) await AlbumFolders.removeIfEmpty(folder);
+    }
+    if (removed) {
+      _downloadsRevision++;
+      _changed(tracksChanged: false);
+    }
+    return (removed: removed, waiting: waiting);
+  }
+
   void markDownloaded(Track t, String path) {
     final song = _tracks[t.id] ?? t;
     // The other copies that were waiting for this file.

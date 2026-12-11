@@ -59,6 +59,29 @@ void main() {
     expect(user.downloadedPath(other), file.path);
   });
 
+  test('files downloaded twice before become one', () async {
+    final liked = song('a'), onAlbum = song('b');
+    user.like(liked);
+    user.saveAlbum('17', [onAlbum]);
+    user.setOffline(user.savedAlbums.single, true);
+    final first = File('${dir.path}/Revenge.m4a')..writeAsStringSync('audio');
+    user.markDownloaded(onAlbum, first.path);
+    // As earlier versions left it: a second file of its own.
+    final second = File('${dir.path}/Revenge (2).m4a')..writeAsStringSync('audio');
+    user.moveDownload(liked.id, second.path);
+    user.markDownloaded(liked, second.path);
+    user.markDownloaded(onAlbum, '${dir.path}/Revenge.m4a');
+    expect(user.downloadedPath(liked), second.path);
+
+    // Not while one of them plays.
+    expect(await user.mergeDownloads(busy: (_) => true), (removed: false, waiting: true));
+    expect(second.existsSync(), isTrue);
+
+    await AlbumFolders(user, root: () => dir.path).sort();
+    expect(user.downloadedPath(liked), user.downloadedPath(onAlbum));
+    expect(dir.listSync(recursive: true).where((f) => f.path.endsWith('.m4a')), hasLength(1));
+  });
+
   test('another version is its own download', () {
     user.like(song('a'));
     download(song('a'));

@@ -90,6 +90,8 @@ class AlbumFolders {
   Future<void> _pass() async {
     pending = false;
     final top = p.normalize(p.absolute(root()));
+    final merged = await user.mergeDownloads(busy: busy);
+    pending = merged.waiting;
     final folders = folderNames(user.savedAlbums, user.stored);
     final moved = <String>[];
     // Copies of a song can share one file; it goes where any of them belongs.
@@ -126,7 +128,7 @@ class AlbumFolders {
         debugPrint('Could not move a download: ${error.osError?.errorCode}');
       }
     }
-    if (moved.isEmpty) return;
+    if (moved.isEmpty && !merged.removed) return;
     await user.flush();
     await onMoved?.call(moved);
   }
