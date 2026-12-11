@@ -1,0 +1,66 @@
+import 'dart:convert';
+
+/// A device's library as flat entries ("like:id", "plsong:list|id", …), so two
+/// of them can be merged entry by entry.
+typedef SyncState = Map<String, Object?>;
+
+final _fileId = RegExp(r'file:([a-f0-9]{64})');
+
+bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
+
+/// Merges what two devices have, given what both had after their last sync:
+/// whatever one side changed, added or removed since then wins. Where both
+/// changed the same entry, the newer one does, and a change beats a removal.
+SyncState merge3(SyncState base, SyncState mine, SyncState theirs) {
+  final out = SyncState();
+  for (final key in {...base.keys, ...mine.keys, ...theirs.keys}) {
+    final was = base[key], a = mine[key], b = theirs[key];
+    final Object? result;
+    if (_same(a, b)) {
+      result = a;
+    } else if (_same(a, was)) {
+      result = b;
+    } else if (_same(b, was)) {
+      result = a;
+    } else if (a case {'at': final int x}) {
+      result = b is Map && b['at'] is int && b['at'] as int > x ? b : a;
+    } else {
+      result = a ?? b;
+    }
+    if (result != null) out[key] = result;
+  }
+  return out;
+}
+
+/// Entries about songs this device doesn't have the file for (or didn't at the
+/// last sync) stay as they were: not having them is not removing them.
+SyncState keepMissing(SyncState state, SyncState base, Set<String> has, Set<String> had) {
+  bool missing(String id) {
+    final match = _fileId.firstMatch(id);
+    return match != null && (!has.contains(match[1]) || !had.contains(match[1]));
+  }
+
+  final out = SyncState.of(state);
+  for (final MapEntry(:key, :value) in base.entries) {
+    if (missing(key)) {
+      out[key] = value;
+    } else if (value is List) {
+      // A song order: put the missing songs back where they were.
+      final list = [...(out[key] as List? ?? const [])];
+      var after = 0;
+      for (final id in value) {
+        final at = list.indexOf(id);
+        if (at >= 0) {
+          after = at + 1;
+        } else if (id is String && missing(id)) {
+          list.insert(after++, id);
+        }
+      }
+      if (list.isNotEmpty) out[key] = list;
+    } else if (value case {'at': final int at}) {
+      // Same play, seen with fewer files.
+      if (out[key] case {'at': final int now} when now == at) out[key] = value;
+    }
+  }
+  return out;
+}

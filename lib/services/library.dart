@@ -125,6 +125,9 @@ class LibraryService extends ChangeNotifier {
   }
 
   bool scanning = false;
+
+  /// Your folders have been read at least once since Arion started.
+  bool hasScanned = false;
   String? error;
 
   void _userChanged() {
@@ -459,6 +462,7 @@ class LibraryService extends ChangeNotifier {
       error = friendlyError(e);
     } finally {
       scanning = false;
+      hasScanned = true;
       if (!_disposed) notifyListeners();
       final again = _rescan;
       _rescan = null;

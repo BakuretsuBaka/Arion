@@ -1,0 +1,908 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import 'file_sync.dart';
+import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
+import 'library.dart';
+import 'podcast_library.dart';
+import 'snapshot_writer.dart';
+import 'sync_merge.dart';
+import 'user_library.dart';
+import 'wrong_code_guard.dart';
+
+/// Keeps your own devices the same while they are on one Wi-Fi: liked songs,
+/// playlists, albums, podcasts, recently played, where you left off, and your
+/// music files. Devices are paired once with a code; every later request is
+/// signed with the key they agreed on then, so nothing else on the network can
+/// join in. No server and no account.
+
+/// What sync needs from the player (the real one is [PlayerService]).
+abstract interface class SyncPlayer {
+  bool get playing;
+
+  /// The queue and position, with when you last listened; null when empty.
+  Map<String, dynamic>? sessionSnapshot();
+
+  /// Shows another device's queue, paused where it was left.
+  Future<void> adoptSession(Map<String, dynamic> session);
+}
+
+class PairedDevice {
+  PairedDevice(this.id, this.name, this.key, this.host, this.port);
+  final String id;
+  String name;
+  final String key;
+  String host;
+  int port;
+
+  /// When both last agreed; null until then.
+  DateTime? syncedAt;
+  bool reachable = false;
+
+  Map<String, dynamic> toJson() => {
+    'id': id, 'name': name, 'key': key, 'host': host, 'port': port,
+    if (syncedAt != null) 'syncedAt': syncedAt!.millisecondsSinceEpoch,
+  };
+
+  static PairedDevice fromJson(Map<String, dynamic> j) =>
+      PairedDevice(j['id'] as String, j['name'] as String, j['key'] as String, j['host'] as String, j['port'] as int)
+        ..syncedAt = j['syncedAt'] is int ? DateTime.fromMillisecondsSinceEpoch(j['syncedAt'] as int) : null;
+}
+
+/// What both had when they last synced with each other.
+class _Base {
+  SyncState state = {};
+
+  /// The files this device had then.
+  Set<String> had = {};
+
+  /// Files both have had: one you delete afterwards isn't copied back.
+  Set<String> seen = {};
+}
+
+/// Diffie–Hellman (RFC 3526, group 14): the key is never sent.
+final _prime = BigInt.parse(
+  'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74'
+  '020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437'
+  '4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED'
+  'EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF05'
+  '98DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB'
+  '9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B'
+  'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718'
+  '3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF',
+  radix: 16,
+);
+
+String _randomHex(int bytes) {
+  final random = Random.secure();
+  return [for (var i = 0; i < bytes; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+}
+
+String _sha(List<int> bytes) => sha256.convert(bytes).toString();
+
+class DeviceSyncService extends ChangeNotifier {
+  DeviceSyncService({
+    required this.directory,
+    required this.user,
+    required this.library,
+    required this.folders,
+    required this.incoming,
+    this.podcasts,
+    this.player,
+    this.deviceName,
+    this.bindAddress,
+    this.discovery = true,
+    Future<List<LocalAddress>> Function()? findAddresses,
+  }) : _findAddresses = findAddresses ?? localAddresses;
+
+  final Directory directory;
+  final UserLibrary user;
+  final LibraryService library;
+  final PodcastLibrary? podcasts;
+  final SyncPlayer? player;
+
+  /// Your music folders.
+  final List<String> Function() folders;
+
+  /// Where a file goes that matches none of them.
+  final String Function() incoming;
+  final String? deviceName;
+  final InternetAddress? bindAddress;
+  final bool discovery;
+  final Future<List<LocalAddress>> Function() _findAddresses;
+
+  static const _port = 47831, _discoveryPort = 47832;
+
+  late final String id;
+  final devices = <PairedDevice>[];
+  final _bases = <String, _Base>{};
+  final _writer = SnapshotWriter();
+
+  HttpServer? _server;
+  RawDatagramSocket? _udp;
+  Timer? _timer, _announce, _soon, _codeTimer;
+  bool _disposed = false;
+
+  /// A sync is running (either way); one at a time.
+  bool busy = false;
+  String? error;
+
+  String? _code;
+  int _token = 0;
+  var _guard = WrongCodeGuard(maxWrong: 5, maxWrongTotal: 10);
+
+  /// Shown to pair another device; null when not pairing.
+  String? get code => _code;
+
+  String get name {
+    if (deviceName case final given?) return given;
+    final host = Platform.localHostname.replaceFirst(RegExp(r'\.(local|lan|home|fritz\.box)$'), '');
+    if (host.isNotEmpty && host != 'localhost') return host;
+    return Platform.isAndroid ? 'Android' : Platform.operatingSystem;
+  }
+
+  File get _file => File(p.join(directory.path, 'device_sync.json'));
+  File _baseFile(String device) => File(p.join(directory.path, 'sync_base_$device.json'));
+
+  Future<void> start() async {
+    String? saved;
+    try {
+      final j = await readJsonMap(_file);
+      saved = j['id'] as String;
+      for (final d in j['devices'] as List) {
+        devices.add(PairedDevice.fromJson((d as Map).cast()));
+      }
+    } catch (_) {
+      // Never paired.
+    }
+    id = saved ?? _randomHex(8);
+    if (devices.isNotEmpty) await _listen();
+    user.addListener(_changedHere);
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
+    if (devices.isNotEmpty) unawaited(syncNow());
+  }
+
+  void _changedHere() {
+    if (devices.isEmpty) return;
+    _soon?.cancel();
+    _soon = Timer(const Duration(seconds: 3), () => unawaited(syncNow()));
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _save() => _writer.saveLatestJson(_file, {
+    'id': id,
+    'devices': [for (final d in devices) d.toJson()],
+  });
+
+  Future<void> _listen() async {
+    if (_server != null) return;
+    final address = bindAddress ?? InternetAddress.anyIPv4;
+    try {
+      _server = await HttpServer.bind(address, bindAddress == null ? _port : 0);
+    } on SocketException {
+      _server = await HttpServer.bind(address, 0);
+    }
+    _server!.listen(_handle, onError: (_) {});
+    if (!discovery) return;
+    try {
+      _udp = await RawDatagramSocket.bind(InternetAddress.anyIPv4, _discoveryPort, reuseAddress: true);
+      _udp!.broadcastEnabled = true;
+      _udp!.listen(_heard, onError: (_) {});
+      _announce = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(_shout()));
+      unawaited(_shout());
+    } on SocketException catch (e) {
+      debugPrint('Sync can’t look for devices: ${e.osError?.errorCode}');
+    }
+  }
+
+  List<int> _hello({bool answer = false}) =>
+      utf8.encode(jsonEncode({'arion': 1, 'id': id, 'port': _server?.port, if (answer) 'answer': true}));
+
+  /// Tells the network where this device is, so a paired one finds it again
+  /// after its address changed.
+  Future<void> _shout() async {
+    final targets = {'255.255.255.255'};
+    for (final a in await _findAddresses()) {
+      targets.add('${a.ip[0]}.${a.ip[1]}.${a.ip[2]}.255');
+    }
+    for (final target in targets) {
+      try {
+        _udp?.send(_hello(), InternetAddress(target), _discoveryPort);
+      } on SocketException {
+        // No route right now.
+      }
+    }
+  }
+
+  void _heard(RawSocketEvent event) {
+    final datagram = event == RawSocketEvent.read ? _udp?.receive() : null;
+    if (datagram == null) return;
+    try {
+      final j = jsonDecode(utf8.decode(datagram.data)) as Map;
+      final device = devices.where((d) => d.id == j['id']).firstOrNull;
+      if (j['arion'] != 1 || device == null) return;
+      final moved = device.host != datagram.address.address || device.port != j['port'];
+      device
+        ..host = datagram.address.address
+        ..port = j['port'] as int;
+      if (j['answer'] != true) _udp?.send(_hello(answer: true), datagram.address, _discoveryPort);
+      if (moved || !device.reachable) {
+        unawaited(_save());
+        unawaited(syncNow());
+      }
+    } catch (_) {
+      // Something else on that port.
+    }
+  }
+
+  // ---- pairing ----
+  /// Shows a code the other device types in. Returns an error, or null.
+  Future<String?> showCode() async {
+    final addresses = await _findAddresses();
+    if (addresses.isEmpty) return tr('Connect to Wi-Fi, or turn on your hotspot, so others can join.');
+    try {
+      await _listen();
+    } on SocketException catch (e) {
+      return tr('Could not start sharing: {0}', [e.message]);
+    }
+    _token = Random.secure().nextInt(65536);
+    _guard = WrongCodeGuard(maxWrong: 5, maxWrongTotal: 10);
+    _code = encodeJamCode(addresses.first.ip, _server!.port, _token);
+    _codeTimer?.cancel();
+    _codeTimer = Timer(const Duration(minutes: 5), hideCode);
+    _notify();
+    return null;
+  }
+
+  void hideCode() {
+    _codeTimer?.cancel();
+    if (_code == null) return;
+    _code = null;
+    _notify();
+  }
+
+  /// Pairs with the device showing [code]. Returns an error, or null.
+  Future<String?> pair(String code) async {
+    final address = decodeJamCode(code);
+    if (address == null) return tr('That isn’t a valid code.');
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      await _listen();
+      final secret = BigInt.parse(_randomHex(32), radix: 16);
+      final request = await http.postUrl(Uri(scheme: 'http', host: address.host, port: address.port, path: '/pair'));
+      request.write(jsonEncode({
+        'token': address.token,
+        'id': id,
+        'name': name,
+        'port': _server!.port,
+        'public': BigInt.two.modPow(secret, _prime).toRadixString(16),
+      }));
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != HttpStatus.ok) {
+        return tr('The other device refused. Check the code and show a new one.');
+      }
+      final j = jsonDecode(await utf8.decoder.bind(response).join()) as Map;
+      final other = _device(j['id']);
+      if (other == id) return tr('That is this device’s own code.');
+      await _add(PairedDevice(other, j['name'] as String, _key(j['public'] as String, secret, address.token), address.host, address.port));
+      unawaited(syncNow());
+      return null;
+    } catch (_) {
+      return tr('Couldn’t reach the other device. Both devices need to be on the same Wi-Fi, or one on the other’s hotspot.');
+    } finally {
+      http.close(force: true);
+    }
+  }
+
+  /// Another device's id; it names a file here, so nothing else will do.
+  static String _device(Object? id) {
+    if (id is String && RegExp(r'^[0-9a-f]{16}$').hasMatch(id)) return id;
+    throw const FormatException();
+  }
+
+  String _key(String theirs, BigInt secret, int token) {
+    final public = BigInt.parse(theirs, radix: 16);
+    if (public <= BigInt.one || public >= _prime - BigInt.one) throw const FormatException();
+    return _sha(utf8.encode('${public.modPow(secret, _prime).toRadixString(16)}|$token'));
+  }
+
+  Future<void> _add(PairedDevice device) async {
+    devices.removeWhere((d) => d.id == device.id);
+    devices.add(device);
+    // A new pairing starts from nothing: the two libraries are added together.
+    _bases.remove(device.id);
+    await _deleteBase(device.id);
+    await _save();
+    _notify();
+  }
+
+  Future<void> _deleteBase(String device) async {
+    final file = _baseFile(device);
+    if (await file.exists()) await file.delete();
+  }
+
+  Future<void> remove(PairedDevice device) async {
+    devices.remove(device);
+    _bases.remove(device.id);
+    await _deleteBase(device.id);
+    await _save();
+    _notify();
+  }
+
+  Future<_Base> _base(String device) async {
+    final known = _bases[device];
+    if (known != null) return known;
+    final base = _Base();
+    try {
+      final j = await readJsonMap(_baseFile(device));
+      base.state = (j['state'] as Map).cast<String, Object?>();
+      base.had = {...(j['had'] as List).cast<String>()};
+      base.seen = {...(j['seen'] as List).cast<String>()};
+    } catch (_) {
+      // None yet.
+    }
+    return _bases[device] = base;
+  }
+
+  Future<void> _saveBase(String device) {
+    final base = _bases[device]!;
+    return _writer.saveLatestJson(_baseFile(device), {
+      'state': base.state,
+      'had': base.had.toList(),
+      'seen': base.seen.toList(),
+    }, background: base.state.length > 500);
+  }
+
+  // ---- files ----
+  List<HostFile> _files = const [];
+  Map<String, List<Object>> _digests = {};
+  bool _digestsRead = false;
+  DateTime _listedAt = DateTime(0);
+  int _listedRevision = -1;
+  /// A file is known by the digest it had when first seen, so new tags or a
+  /// new cover don't make it another song: path to id, and id to path.
+  Map<String, String>? _ids;
+  final _paths = <String, String>{};
+  File get _idsFile => File(p.join(directory.path, 'device-sync-ids.json'));
+  final _pictures = <String, String>{};
+
+  /// The music folders, without those inside another one.
+  List<String> get _roots {
+    final all = folders().toSet().toList();
+    return [
+      for (final f in all)
+        if (!all.any((other) => p.isWithin(other, f))) f,
+    ];
+  }
+
+  /// Lists your own music (not what Arion downloaded: the other device gets
+  /// that from your liked songs) and the pictures you gave things.
+  Future<void> _list() => _listing ??= _listNow().whenComplete(() => _listing = null);
+  Future<void>? _listing;
+
+  Future<void> _listNow() async {
+    if (library.contentRevision != _listedRevision || DateTime.now().difference(_listedAt) > const Duration(minutes: 2)) {
+      final cache = File(p.join(directory.path, 'device-sync-digests.json'));
+      if (!_digestsRead) {
+        _digestsRead = true;
+        try {
+          final j = await readJsonMap(cache);
+          _digests = {for (final e in j.entries) e.key: (e.value as List).cast<Object>()};
+        } catch (_) {
+          // Made again.
+        }
+      }
+      _listedRevision = library.contentRevision;
+      _listedAt = DateTime.now();
+      final roots = _roots, known = _digests;
+      final (files, digests) = await Isolate.run(() => listSharedFiles(roots, known));
+      final downloaded = {for (final path in user.downloadedPaths) p.normalize(path)};
+      // Copies of a download (in another app's folder) aren't yours either.
+      final theirs = {
+        for (final f in files)
+          if (downloaded.contains(p.normalize(f.abs))) f.digest,
+      };
+      _files = [
+        for (final f in files)
+          // Hidden folders hold downloads that aren't finished.
+          if (!theirs.contains(f.digest) && !f.rel.split('/').any((part) => part.startsWith('.'))) f,
+      ];
+      if (jsonEncode(digests) != jsonEncode(_digests)) {
+        _digests = digests;
+        await _writer.saveLatestJson(cache, digests, background: digests.length > 200);
+      }
+      var ids = _ids;
+      if (ids == null) {
+        try {
+          ids = (await readJsonMap(_idsFile)).cast<String, String>();
+        } catch (_) {
+          ids = {};
+        }
+        _ids = ids;
+      }
+      var added = false;
+      _paths.clear();
+      for (final f in _files) {
+        added = added || !ids.containsKey(f.abs);
+        _paths[ids.putIfAbsent(f.abs, () => f.digest)] = f.abs;
+      }
+      if (added) await _saveIds();
+    }
+    final pictures = <String, String>{};
+    for (final path in user.syncPictures) {
+      try {
+        pictures[path] = _sha(await File(path).readAsBytes());
+      } on FileSystemException {
+        // Gone.
+      }
+    }
+    _pictures
+      ..clear()
+      ..addAll(pictures);
+  }
+
+  Future<void> _saveIds() => _writer.saveLatestJson(_idsFile, _ids!, background: _ids!.length > 200);
+
+  /// The files this device has and its library knows.
+  Set<String> get _have => {
+    for (final MapEntry(key: file, value: path) in _paths.entries)
+      if (library.byId('local:$path') != null) file,
+  };
+
+  String? _out(String trackId) {
+    if (!trackId.startsWith('local:')) return trackId;
+    // Also for a file that has since gone: deleting it doesn't unlike it.
+    final file = _ids?[trackId.substring(6)];
+    return file == null ? null : 'file:$file';
+  }
+
+  String? _in(String sent) {
+    if (!sent.startsWith('file:')) return sent.startsWith('local:') ? null : sent;
+    final path = _paths[sent.substring(5)];
+    return path == null ? null : 'local:$path';
+  }
+
+  /// This device now: as [peer] should see it, what both had last time, and
+  /// what is really here.
+  Future<(SyncState, SyncState, SyncState)> _snapshot(String peer) async {
+    await _list();
+    final own = {
+      ...user.syncState(_out, _pictures),
+      ...?podcasts?.syncState(),
+    };
+    final base = await _base(peer);
+    // An emptied library (reset, damaged file) must not empty the other one.
+    if (!own.keys.any((k) => !k.startsWith('recent:')) && base.state.length > 20) {
+      base.state = {};
+    }
+    // Through JSON, as the other side's arrives.
+    SyncState sent(SyncState s) => (jsonDecode(jsonEncode(s)) as Map).cast<String, Object?>();
+    return (sent(keepMissing(own, base.state, _have, base.had)), base.state, sent(own));
+  }
+
+  Future<void> _apply(SyncState before, SyncState after, PairedDevice peer) async {
+    await user.applySync(
+      before,
+      after,
+      local: _in,
+      out: _out,
+      find: library.byId,
+      picture: (sha) => _picture(peer, sha),
+    );
+    podcasts?.applySync(before, after);
+  }
+
+  Future<Uint8List?> _picture(PairedDevice peer, String sha) async {
+    for (final MapEntry(key: path, value: digest) in _pictures.entries) {
+      if (digest == sha) return File(path).readAsBytes();
+    }
+    final bytes = await _get(peer, '/picture/$sha');
+    return bytes != null && _sha(bytes) == sha ? bytes : null;
+  }
+
+  /// Where a file of the other device goes here: the folder of the same name,
+  /// else into the incoming one.
+  (String, String) _place(String relative) {
+    final label = relative.split('/').first;
+    // Android lets an app write only into its own corner of shared storage.
+    if (!Platform.isAndroid) {
+      for (final root in _roots) {
+        if (p.basename(root) == label) return (root, relative.substring(label.length + 1));
+      }
+    }
+    return (incoming(), relative.substring(label.length + 1));
+  }
+
+  /// Copies the files [peer] has and this device never did.
+  Future<void> _pull(PairedDevice peer) async {
+    await _list();
+    final listing = await _get(peer, '/files');
+    if (listing == null) return;
+    final base = await _base(peer.id);
+    final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+    var copied = 0;
+    try {
+      for (final f in (jsonDecode(utf8.decode(listing)) as List).cast<Map>()) {
+        final file = f['id'] as String, sha = f['sha'] as String, path = FileSyncClient.safePath(f['p']);
+        if (_paths.containsKey(file)) base.seen.add(file);
+        if (path == null || _paths.containsKey(file) || base.seen.contains(file)) continue;
+        final (root, rest) = _place(path);
+        // FileSyncClient wants a folder and a name below the root.
+        final inside = rest.contains('/') ? rest : '${p.basename(root)}/$rest';
+        final under = rest.contains('/') ? root : p.dirname(root);
+        final entry = SyncEntry(f['i'] as int, inside, f['s'] as int, f['m'] as int, sha);
+        // Something else is there already: leave it.
+        if (await File(FileSyncClient.destination(under, entry)).exists()) continue;
+        try {
+          Directory(under).createSync(recursive: true);
+          await client.fetch(entry, under);
+          _ids![FileSyncClient.destination(under, entry)] = file;
+          base.seen.add(file);
+          copied++;
+        } catch (e) {
+          debugPrint('Could not copy a file: ${e.runtimeType}');
+        }
+      }
+    } finally {
+      client.close();
+    }
+    if (copied > 0) {
+      await _saveIds();
+      _listedRevision = -1;
+      await library.scan(_roots);
+      await _list();
+    }
+    await _saveBase(peer.id);
+  }
+
+  // ---- one round ----
+  final _last = <String, (String, String)>{};
+
+  Future<String> _stamp(SyncState state) async {
+    final session = player?.sessionSnapshot();
+    return _sha(utf8.encode('${jsonEncode(state)}|${session?['at']}|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
+  }
+
+  /// Brings this device and every paired one that answers up to date.
+  Future<void> syncNow({bool force = false}) async {
+    if (busy || _disposed) return;
+    busy = true;
+    try {
+      for (final peer in [...devices]) {
+        try {
+          await _round(peer, force);
+        } on Exception catch (e) {
+          debugPrint('Sync failed: ${e.runtimeType}');
+          peer.reachable = false;
+        }
+      }
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  /// Until your folders have been read, a song can look gone when it isn't.
+  bool get _ready => library.hasScanned && !library.scanning;
+
+  Future<void> _round(PairedDevice peer, bool force) async {
+    final ping = await _get(peer, '/ping');
+    peer.reachable = ping != null;
+    if (ping == null || !_ready) return;
+    final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
+    var (state, _, _) = await _snapshot(peer.id);
+    if (!force && _last[peer.id] == (await _stamp(state), theirs)) return;
+    _notify();
+    await _pull(peer);
+    // The other one copies what it is missing from here.
+    if (await _post(peer, '/pull', {'port': _server!.port}, wait: const Duration(hours: 1)) == null) return;
+    (state, _, _) = await _snapshot(peer.id);
+    final session = _outSession(player?.sessionSnapshot());
+    final answer = await _post(peer, '/sync', {'port': _server!.port, 'state': state, 'session': session});
+    if (answer == null) return;
+    final merged = (answer['state'] as Map).cast<String, Object?>();
+    // What changed here meanwhile stays.
+    final (now, _, own) = await _snapshot(peer.id);
+    await _apply(own, merge3(state, now, merged), peer);
+    await _adopt(answer['session']);
+    final base = await _base(peer.id);
+    base
+      ..state = merged
+      ..had = _have
+      ..seen.addAll(_paths.keys);
+    await _saveBase(peer.id);
+    final done = await _post(peer, '/ack', {'port': _server!.port});
+    if (done == null) return;
+    peer.syncedAt = DateTime.now();
+    await _save();
+    final (after, _, _) = await _snapshot(peer.id);
+    _last[peer.id] = (await _stamp(after), done['stamp'] as String);
+  }
+
+  // ---- where you left off ----
+  Map<String, dynamic>? _outSession(Map<String, dynamic>? session) {
+    if (session == null) return null;
+    Object? song(Map json) {
+      final id = json['id'] as String;
+      if (id.startsWith('local:')) return _out(id);
+      // The online song itself, not this device's downloaded copy.
+      final source = user.stored(id)?.toJson() ?? json.cast<String, dynamic>();
+      return {...source}..remove('path');
+    }
+
+    final order = <Object>[];
+    var index = 0;
+    for (final (i, json) in (session['order'] as List).cast<Map>().indexed) {
+      final sent = song(json);
+      if (sent == null) {
+        if (i == session['index']) return null;
+        continue;
+      }
+      if (i == session['index']) index = order.length;
+      order.add(sent);
+    }
+    return {...session, 'order': order, 'index': index, 'original': const [], 'queued': const []};
+  }
+
+  Future<void> _adopt(Object? raw) async {
+    final listener = player;
+    if (raw is! Map || listener == null || listener.playing) return;
+    final mine = listener.sessionSnapshot()?['at'] as int? ?? 0;
+    if (raw['at'] is! int || raw['at'] as int <= mine) return;
+    final order = <Map<String, dynamic>>[];
+    var index = 0;
+    for (final (i, sent) in (raw['order'] as List).indexed) {
+      Map<String, dynamic>? json;
+      if (sent is String) {
+        final id = _in(sent);
+        json = id == null ? null : library.byId(id)?.toJson();
+      } else if (sent is Map && sent['origin'] != TrackOrigin.local.name) {
+        json = sent.cast();
+      }
+      if (json == null) {
+        if (i == raw['index']) return;
+        continue;
+      }
+      if (i == raw['index']) index = order.length;
+      order.add(json);
+    }
+    if (order.isEmpty) return;
+    await listener.adoptSession({...raw.cast<String, dynamic>(), 'order': order, 'index': index});
+  }
+
+  // ---- talking ----
+  String _signature(String key, String text) => Hmac(sha256, utf8.encode(key)).convert(utf8.encode(text)).toString();
+
+  void _sign(HttpClientRequest request, PairedDevice peer, List<int> body) {
+    final nonce = _randomHex(16);
+    request.headers
+      ..set('x-arion-id', id)
+      ..set('x-arion-nonce', nonce)
+      ..set('x-arion-sig', _signature(peer.key, '${request.method}\n${request.uri.path}\n$nonce\n${_sha(body)}'));
+  }
+
+  /// The answer, if the paired device itself gave one; null otherwise.
+  Future<Uint8List?> _send(PairedDevice peer, String method, String path, List<int> body, Duration wait) async {
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final request = await http.openUrl(method, Uri(scheme: 'http', host: peer.host, port: peer.port, path: path));
+      _sign(request, peer, body);
+      request.contentLength = body.length;
+      request.add(body);
+      final nonce = request.headers.value('x-arion-nonce');
+      final response = await request.close().timeout(wait);
+      final bytes = await response.fold(BytesBuilder(copy: false), (b, chunk) => b..add(chunk)).timeout(wait);
+      final answer = bytes.takeBytes();
+      if (response.statusCode != HttpStatus.ok ||
+          response.headers.value('x-arion-sig') != _signature(peer.key, 'answer\n$nonce\n${_sha(answer)}')) {
+        return null;
+      }
+      return answer;
+    } on SocketException {
+      return null;
+    } on HttpException {
+      return null;
+    } on TimeoutException {
+      return null;
+    } finally {
+      http.close(force: true);
+    }
+  }
+
+  Future<Uint8List?> _get(PairedDevice peer, String path) => _send(peer, 'GET', path, const [], const Duration(seconds: 60));
+
+  Future<Map<String, dynamic>?> _post(PairedDevice peer, String path, Map<String, dynamic> body,
+      {Duration wait = const Duration(seconds: 90)}) async {
+    final answer = await _send(peer, 'POST', path, utf8.encode(jsonEncode(body)), wait);
+    return answer == null ? null : jsonDecode(utf8.decode(answer)) as Map<String, dynamic>;
+  }
+
+  // ---- answering ----
+  final _nonces = <String>{};
+
+  /// What was merged for a device, until it says it has it too.
+  final _unacknowledged = <String, (SyncState, Set<String>)>{};
+
+  Future<Uint8List> _body(HttpRequest request, int limit) async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in request) {
+      bytes.add(chunk);
+      if (bytes.length > limit) throw const FormatException();
+    }
+    return bytes.takeBytes();
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    final response = request.response;
+    try {
+      final path = request.uri.pathSegments.firstOrNull ?? '';
+      final from = request.connectionInfo?.remoteAddress.address ?? '';
+      if (path == 'pair') {
+        await _answerPair(request, from);
+        return;
+      }
+      final peer = devices.where((d) => d.id == request.headers.value('x-arion-id')).firstOrNull;
+      final nonce = request.headers.value('x-arion-nonce') ?? '';
+      final body = await _body(request, peer == null ? 0 : 64 << 20);
+      if (peer == null ||
+          _nonces.contains(nonce) ||
+          request.headers.value('x-arion-sig') !=
+              _signature(peer.key, '${request.method}\n${request.uri.path}\n$nonce\n${_sha(body)}')) {
+        response.statusCode = HttpStatus.forbidden;
+        return;
+      }
+      if (_nonces.length > 5000) _nonces.clear();
+      _nonces.add(nonce);
+      peer
+        ..host = from
+        ..reachable = true;
+      final j = body.isEmpty ? const <String, dynamic>{} : jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+      if (j['port'] case final int port) peer.port = port;
+
+      void answer(List<int> bytes) {
+        response.headers.set('x-arion-sig', _signature(peer.key, 'answer\n$nonce\n${_sha(bytes)}'));
+        response.add(bytes);
+      }
+
+      void json(Object value) => answer(utf8.encode(jsonEncode(value)));
+
+      switch (path) {
+        case 'ping':
+          final (state, _, _) = await _snapshot(peer.id);
+          json({'stamp': await _stamp(state), 'name': name});
+        case 'files':
+          await _list();
+          json([
+            for (final (i, f) in _files.indexed)
+              {'i': i, 'p': f.rel, 's': f.size, 'm': f.modifiedMs, 'sha': f.digest, 'id': _ids![f.abs]},
+          ]);
+        case 'file':
+          // Verified by its digest on arrival, so not signed.
+          final i = int.tryParse(request.uri.pathSegments.last);
+          if (i == null || i < 0 || i >= _files.length) {
+            response.statusCode = HttpStatus.notFound;
+            return;
+          }
+          final file = File(_files[i].abs);
+          final length = await file.length();
+          final range = RegExp(r'^bytes=(\d+)-$').firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');
+          final start = int.tryParse(range?[1] ?? '') ?? 0;
+          if (start > 0 && start < length) {
+            response.statusCode = HttpStatus.partialContent;
+            response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-${length - 1}/$length');
+          }
+          final skip = start < length ? start : 0;
+          response.contentLength = length - skip;
+          await response.addStream(file.openRead(skip));
+        case 'picture':
+          final sha = request.uri.pathSegments.last;
+          final found = _pictures.entries.where((e) => e.value == sha).firstOrNull;
+          if (found == null) {
+            response.statusCode = HttpStatus.notFound;
+            return;
+          }
+          answer(await File(found.key).readAsBytes());
+        case 'pull':
+          await _pull(peer);
+          json({});
+        case 'sync':
+          // Both starting at once: the device with the lower id goes first.
+          final wasBusy = busy;
+          if (!_ready || wasBusy && id.compareTo(peer.id) < 0) {
+            response.statusCode = HttpStatus.conflict;
+            return;
+          }
+          busy = true;
+          try {
+            final (mine, base, own) = await _snapshot(peer.id);
+            final merged = merge3(base, mine, (j['state'] as Map).cast());
+            final session = _outSession(player?.sessionSnapshot());
+            await _apply(own, merged, peer);
+            await _adopt(j['session']);
+            _unacknowledged[peer.id] = (merged, _have);
+            json({'state': merged, 'session': session});
+          } finally {
+            busy = wasBusy;
+          }
+        case 'ack':
+          if (_unacknowledged.remove(peer.id) case (final merged, final had)) {
+            final base = await _base(peer.id);
+            base
+              ..state = merged
+              ..had = had
+              ..seen.addAll(_paths.keys);
+            await _saveBase(peer.id);
+            peer.syncedAt = DateTime.now();
+            await _save();
+          }
+          final (state, _, _) = await _snapshot(peer.id);
+          json({'stamp': await _stamp(state)});
+        default:
+          response.statusCode = HttpStatus.notFound;
+      }
+      _notify();
+    } catch (e) {
+      debugPrint('Could not answer a paired device: $e');
+      try {
+        response.statusCode = HttpStatus.internalServerError;
+      } catch (_) {
+        // The answer has already started.
+      }
+    } finally {
+      try {
+        await response.close();
+      } catch (_) {
+        // The other device already hung up.
+      }
+    }
+  }
+
+  Future<void> _answerPair(HttpRequest request, String from) async {
+    final response = request.response;
+    final j = jsonDecode(utf8.decode(await _body(request, 8192))) as Map;
+    if (_code == null || !_guard.admit(correct: j['token'] == _token, from: from)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
+    final secret = BigInt.parse(_randomHex(32), radix: 16);
+    final device = PairedDevice(_device(j['id']), j['name'] as String, _key(j['public'] as String, secret, _token), from, j['port'] as int);
+    // One code pairs one device.
+    final public = BigInt.two.modPow(secret, _prime).toRadixString(16);
+    hideCode();
+    await _add(device);
+    response.write(jsonEncode({'id': id, 'name': name, 'public': public}));
+  }
+
+  Future<void> stop() async {
+    _timer?.cancel();
+    _announce?.cancel();
+    _soon?.cancel();
+    _codeTimer?.cancel();
+    _udp?.close();
+    final server = _server;
+    _server = null;
+    await server?.close(force: true);
+    await _writer.idle;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    user.removeListener(_changedHere);
+    unawaited(stop());
+    super.dispose();
+  }
+}

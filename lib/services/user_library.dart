@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
@@ -14,6 +15,9 @@ import '../core/play_context.dart';
 import '../core/track.dart';
 import 'album_folders.dart';
 import 'snapshot_writer.dart';
+import 'sync_merge.dart';
+
+part 'user_library_sync.dart';
 
 /// A named group of playlists in Your Library, like Spotify's folders.
 class PlaylistFolder {
@@ -287,6 +291,7 @@ class UserLibrary extends ChangeNotifier {
   List<RecentItem> get recent => List.unmodifiable(_recent);
 
   void _addRecentItem(RecentItem item) {
+    item.at = DateTime.now().millisecondsSinceEpoch;
     _recent.removeWhere((x) => x.key == item.key);
     _recent.insert(0, item);
     if (_recent.length > 30) _recent.removeRange(30, _recent.length);

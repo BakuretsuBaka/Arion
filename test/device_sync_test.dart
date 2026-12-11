@@ -1,0 +1,169 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/device_sync.dart';
+import 'package:arion/services/jam.dart' show LocalAddress;
+import 'package:arion/services/library.dart';
+import 'package:arion/services/podcast_library.dart';
+import 'package:arion/services/sync_merge.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+class _Player implements SyncPlayer {
+  Map<String, dynamic>? session, adopted;
+  @override
+  bool playing = false;
+  @override
+  Map<String, dynamic>? sessionSnapshot() => session;
+  @override
+  Future<void> adoptSession(Map<String, dynamic> s) async => adopted = s;
+}
+
+class _Device {
+  late final Directory root, music;
+  late final UserLibrary user;
+  late final LibraryService library;
+  late final PodcastLibrary podcasts;
+  late final DeviceSyncService sync;
+  final player = _Player();
+
+  static Future<_Device> open(String name) async {
+    final d = _Device();
+    d.root = Directory.systemTemp.createTempSync('arion_sync_$name');
+    d.music = Directory(p.join(d.root.path, 'Music'))..createSync();
+    final data = Directory(p.join(d.root.path, 'data'))..createSync();
+    d.user = await UserLibrary.load(directory: data);
+    d.library = LibraryService(d.user, artworkDirectory: Directory(p.join(data.path, 'covers')));
+    d.podcasts = await PodcastLibrary.load(data);
+    d.sync = DeviceSyncService(
+      directory: data,
+      user: d.user,
+      library: d.library,
+      podcasts: d.podcasts,
+      player: d.player,
+      folders: () => [d.music.path],
+      incoming: () => p.join(d.music.path, 'Synced'),
+      deviceName: name,
+      bindAddress: InternetAddress.loopbackIPv4,
+      discovery: false,
+      findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])],
+    );
+    await d.sync.start();
+    await d.library.scan([d.music.path]);
+    return d;
+  }
+
+  Future<void> song(String name) async {
+    File(p.join(music.path, '$name.mp3')).writeAsStringSync('audio of $name');
+    await library.scan([music.path]);
+  }
+
+  Track local(String name) => library.tracks.singleWhere((t) => t.isLocal && t.path!.endsWith('$name.mp3'));
+  List<String> get liked => [for (final t in library.liked) t.title]..sort();
+}
+
+Track online(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
+
+void main() {
+  test('what both changed is merged, removals included', () {
+    final merged = merge3({'a': 1, 'b': 1, 'c': 1}, {'a': 1, 'c': 2, 'd': 1}, {'a': 1, 'b': 1, 'e': 1});
+    // b was removed here, c changed here though removed there.
+    expect(merged, {'a': 1, 'c': 2, 'd': 1, 'e': 1});
+  });
+
+  test('two paired devices keep each other up to date', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    await mac.song('Mine');
+    await phone.song('Yours');
+    mac.user.like(online('one'));
+    mac.user.like(mac.local('Mine'));
+    final mix = mac.user.createPlaylist('Road', tracks: [online('two'), mac.local('Mine')]);
+    phone.user.like(online('three'));
+
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair('0000-0000-0000-1'), isNotNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    expect(mac.sync.code, isNull);
+    expect(mac.sync.devices.single.name, 'phone');
+
+    Future<void> sync() async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow(force: true);
+    }
+
+    await sync();
+    for (final d in [mac, phone]) {
+      expect(d.liked, ['Mine', 'one', 'three']);
+      expect(d.library.tracks.where((t) => t.isLocal).map((t) => t.title).toList()..sort(), ['Mine', 'Yours']);
+      expect([for (final id in d.user.playlists.single.trackIds) d.library.byId(id)!.title], ['two', 'Mine']);
+    }
+    expect(phone.sync.devices.single.syncedAt, isNotNull);
+
+    // Removing, renaming and adding travel both ways.
+    phone.user.unlike(online('one'));
+    phone.user.setPlaylistDetails(phone.user.playlists.single, name: 'Trip');
+    mac.user.addToPlaylist(mix, online('four'));
+    mac.podcasts.applySync({}, {'pos:podcast:x': {'ms': 90000, 'track': null}});
+    mac.player.session = {
+      'at': 5000, 'order': [mac.local('Mine').toJson()], 'index': 0, 'positionMs': 42000,
+    };
+    await sync();
+    for (final d in [mac, phone]) {
+      expect(d.liked, ['Mine', 'three']);
+      expect(d.user.playlists.single.name, 'Trip');
+      expect(d.user.playlists.single.trackIds, hasLength(3));
+      expect(d.podcasts.syncState()['pos:podcast:x'], isNotNull);
+    }
+    // The phone shows the Mac's song where it was left, with its own file.
+    expect(phone.player.adopted!['positionMs'], 42000);
+    expect((phone.player.adopted!['order'] as List).single['path'], startsWith(phone.music.path));
+
+    // New tags in a file don't make it another song.
+    File(mac.local('Yours').path!).writeAsStringSync('audio of Yours, retagged');
+    mac.user.like(mac.local('Yours'));
+    await mac.library.scan([mac.music.path]);
+    await sync();
+    expect(phone.liked, ['Mine', 'Yours', 'three']);
+    expect(phone.library.tracks.where((t) => t.isLocal), hasLength(2));
+    mac.user.unlike(mac.local('Yours'));
+    await sync();
+    expect(phone.liked, ['Mine', 'three']);
+
+    // A file you delete stays deleted here and isn't taken from the other.
+    File(phone.local('Mine').path!).deleteSync();
+    await phone.library.scan([phone.music.path]);
+    await sync();
+    await sync();
+    expect(phone.library.tracks.where((t) => t.title == 'Mine' && t.isLocal), isEmpty);
+    expect(mac.library.tracks.where((t) => t.title == 'Mine' && t.isLocal), hasLength(1));
+    expect(mac.liked, ['Mine', 'three']);
+    expect(mac.user.playlists.single.trackIds, hasLength(3));
+
+    mac.user.deletePlaylist(mac.user.playlists.single);
+    await sync();
+    expect(phone.user.playlists, isEmpty);
+    expect(mac.user.playlists, isEmpty);
+
+    for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a stranger on the network is refused', () async {
+    final mac = await _Device.open('mac');
+    expect(await mac.sync.showCode(), isNull);
+    final code = mac.sync.code!;
+    final other = await _Device.open('other');
+    await other.sync.pair(code);
+    mac.sync.devices.clear();
+    mac.user.like(online('secret'));
+    await other.sync.syncNow(force: true);
+    expect(other.liked, isEmpty);
+    await mac.sync.stop();
+    await other.sync.stop();
+  });
+}

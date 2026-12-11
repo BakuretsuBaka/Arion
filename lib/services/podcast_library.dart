@@ -74,6 +74,42 @@ class PodcastLibrary extends ChangeNotifier {
 
   List<PodcastShow> get shows => List.unmodifiable(_shows);
 
+  /// For sync between devices: what you follow, where you are, what's heard.
+  Map<String, Object?> syncState() => {
+    for (final s in _shows) 'show:${s.feedUrl}': s.toJson(),
+    for (final MapEntry(:key, :value) in _positions.entries) 'pos:$key': {'ms': value, 'track': _started[key]},
+    for (final id in _played) 'heard:$id': true,
+  };
+
+  void applySync(Map<String, Object?> before, Map<String, Object?> after) {
+    var changed = false;
+    for (final key in {...before.keys, ...after.keys}) {
+      final value = after[key];
+      if (jsonEncode(before[key]) == jsonEncode(value)) continue;
+      final colon = key.indexOf(':');
+      final id = key.substring(colon + 1);
+      switch (key.substring(0, colon)) {
+        case 'show':
+          _shows.removeWhere((s) => s.feedUrl == id);
+          if (PodcastShow.fromJson(value) case final show?) _shows.insert(0, show);
+          if (value == null) _auto.remove(id);
+        case 'pos':
+          _positions.remove(id);
+          _started.remove(id);
+          if (value case {'ms': final int ms}) {
+            _positions[id] = ms;
+            if (value['track'] case final Map track) _started[id] = track.cast();
+          }
+        case 'heard':
+          value == true ? _played.add(id) : _played.remove(id);
+        default:
+          continue;
+      }
+      changed = true;
+    }
+    if (changed) _changed();
+  }
+
   bool isFollowing(String feedUrl) => _shows.any((s) => s.feedUrl == feedUrl);
 
   void follow(PodcastShow show) {

@@ -359,11 +359,11 @@ class _Playlists extends StatelessWidget {
                 ),
                 child: const Icon(Icons.sync_alt_rounded),
               ),
-              title: Text(tr('Sync music')),
+              title: Text(tr('Sync')),
               subtitle: Text(
                 context.select((FileSyncService s) => s.sharing)
                     ? tr('Sharing your music')
-                    : tr('Copy songs between your devices over Wi-Fi'),
+                    : tr('Keep your devices up to date over Wi-Fi'),
               ),
               onTap: () => Navigator.of(
                 context,

@@ -20,6 +20,7 @@ import 'services/artwork_cache.dart';
 import 'services/app_shutdown.dart';
 import 'services/album_folders.dart';
 import 'services/automatic_cover_backfill.dart';
+import 'services/device_sync.dart';
 import 'services/downloads.dart';
 import 'services/library.dart';
 import 'services/listening_history.dart';
@@ -292,6 +293,17 @@ Future<void> main(List<String> args) async {
   ).start(player);
   final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
+  final deviceSync = DeviceSyncService(
+    directory: support,
+    user: user,
+    library: library,
+    podcasts: podcasts,
+    player: player,
+    folders: () => [...settings.libraryFolders, settings.downloadFolder],
+    incoming: () => p.join(settings.downloadFolder, 'Synced'),
+  );
+  unawaited(deviceSync.start().catchError((Object e) => debugPrint('Could not start sync: ${e.runtimeType}')));
+
   await windowReady;
   // Quitting from the tray or for an update waits for these saves first.
   AppShutdown.register(user.flush);
@@ -300,6 +312,7 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
   AppShutdown.register(podcasts.flush);
+  AppShutdown.register(deviceSync.stop);
   runApp(
     MultiProvider(
       providers: [
@@ -310,6 +323,7 @@ Future<void> main(List<String> args) async {
         Provider<List<OnlineSource>>.value(value: onlineSources),
         ChangeNotifierProvider.value(value: jam),
         ChangeNotifierProvider.value(value: fileSync),
+        ChangeNotifierProvider.value(value: deviceSync),
         ChangeNotifierProvider.value(value: podcasts),
         Provider.value(value: podcastSource),
         ChangeNotifierProvider.value(value: downloads),
@@ -457,6 +471,7 @@ class _ArionAppState extends State<ArionApp> {
     final now = DateTime.now();
     if (now.difference(_lookedForFiles) < const Duration(seconds: 30)) return;
     _lookedForFiles = now;
+    unawaited(context.read<DeviceSyncService?>()?.syncNow());
     final settings = context.read<SettingsService>();
     unawaited(context.read<LibraryService>().scan([...settings.libraryFolders, settings.downloadFolder]));
   }

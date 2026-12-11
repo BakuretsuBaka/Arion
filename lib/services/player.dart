@@ -10,6 +10,7 @@ import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import 'device_sync.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart';
@@ -47,7 +48,7 @@ String audioFilterGraph({required bool normalize, List<int>? eq}) {
 /// (and the next one is fetched in the background), so starting an album
 /// never waits for every song's link, and tapping another song stops the old
 /// one straight away.
-class PlayerService extends ChangeNotifier implements JamPlayer {
+class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   PlayerService(
     this.user,
     this.resolver, {
@@ -1165,6 +1166,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       _savedQueue = _queue.toJson();
     }
     final checkpoint = {
+      'at': _listenedAt,
       'queueId': _queueSnapshotId,
       'index': index,
       'positionMs': (_resumeAt ?? position).inMilliseconds,
@@ -1238,6 +1240,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         }
       }
       if (sessionFile != f || current != null) return;
+      _listenedAt = j['at'] as int? ?? 0;
+      _showSession(j);
+    } catch (e) {
+      // A damaged session file: start with an empty queue, but say why.
+      debugPrint('Could not restore the last session: $e');
+    }
+  }
+
+  /// Puts a saved queue up, paused at its position.
+  void _showSession(Map<String, dynamic> j) {
       final order = [
         for (final t in (j['order'] as List))
           user.resolveForDisplay(Track.fromJson((t as Map).cast())),
@@ -1268,10 +1280,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
       duration = order[i].duration ?? Duration.zero;
       _needsOpen = true;
       notifyListeners();
-    } catch (e) {
-      // A damaged session file: start with an empty queue, but say why.
-      debugPrint('Could not restore the last session: $e');
-    }
   }
 
   @override
@@ -1283,11 +1291,47 @@ class PlayerService extends ChangeNotifier implements JamPlayer {
         '$index/${_order.length}/${current?.id}/$playing/$shuffle/$repeat';
     if (key != _lastSavedKey && current != null && !_needsOpen) {
       _lastSavedKey = key;
+      _listenedAt = DateTime.now().millisecondsSinceEpoch;
       _saveSession();
     }
   }
 
   String? _lastSavedKey;
+
+  /// When you last played, paused or changed the queue here (milliseconds).
+  int _listenedAt = 0;
+
+  // ---- sync between your devices ----
+  @override
+  Map<String, dynamic>? sessionSnapshot() {
+    if (current == null) return null;
+    return {
+      ..._queue.toJson(),
+      'at': playing ? DateTime.now().millisecondsSinceEpoch : _listenedAt,
+      'index': index,
+      'positionMs': (_resumeAt ?? position).inMilliseconds,
+      'from': playingFrom,
+      'context': playingContext?.toJson(),
+      'shuffle': shuffle,
+      'shuffleWanted': _shuffleWanted,
+      'repeat': repeat.name,
+    };
+  }
+
+  @override
+  Future<void> adoptSession(Map<String, dynamic> session) async {
+    if (playing || _loading) return;
+    ++_generation;
+    _cancelStreamRequests();
+    // Whatever was loaded is let go; pressing play opens the new song.
+    _needsOpen = true;
+    await _stopPlayer();
+    _showSession(session);
+    _listenedAt = session['at'] as int? ?? _listenedAt;
+    _savedQueue = null;
+    _lastSavedKey = null;
+    _saveSession();
+  }
 
   @override
   void dispose() {

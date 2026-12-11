@@ -36,8 +36,9 @@ class SyncEntry {
   String get folder => path.split('/').first;
 }
 
-class _HostFile {
-  _HostFile(this.abs, this.rel, this.size, this.modifiedMs, this.digest);
+/// A file of this device that sync can hand out.
+class HostFile {
+  HostFile(this.abs, this.rel, this.size, this.modifiedMs, this.digest);
   final String abs, rel;
   final int size, modifiedMs;
   final String digest;
@@ -50,9 +51,9 @@ Future<String> _digest(File file) async => (await sha256.bind(file.openRead()).f
 /// The change time (ctime) is in there because tools can put back the
 /// modified time after editing a file, but not the change time. Unchanged files
 /// reuse theirs, so only new or edited files are read again.
-Future<(List<_HostFile>, Map<String, List<Object>>)> _listFolders(
+Future<(List<HostFile>, Map<String, List<Object>>)> listSharedFiles(
     List<String> folders, Map<String, List<Object>> known) async {
-  final out = <_HostFile>[];
+  final out = <HostFile>[];
   final digests = <String, List<Object>>{};
   final labels = <String>{};
   for (final folder in folders) {
@@ -83,7 +84,7 @@ Future<(List<_HostFile>, Map<String, List<Object>>)> _listFolders(
           }
           digests[e.path] = [st.size, modified, changed, digest];
           final rel = p.split(p.relative(e.path, from: folder)).join('/');
-          out.add(_HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch, digest));
+          out.add(HostFile(e.path, '$unique/$rel', st.size, st.modified.millisecondsSinceEpoch, digest));
         } on FileSystemException {
           // A file can disappear or become unreadable during the scan.
           continue;
@@ -106,7 +107,7 @@ class FileSyncServer {
   /// Where file digests are kept between shares (optional).
   final File? digestCache;
   HttpServer? _server;
-  List<_HostFile> _files = const [];
+  List<HostFile> _files = const [];
   int token = 0;
   int port = 0;
   WrongCodeGuard _guard = WrongCodeGuard();
@@ -118,7 +119,7 @@ class FileSyncServer {
   Future<void> start() async {
     final roots = folders;
     final known = await _readDigests();
-    final (files, digests) = await Isolate.run(() => _listFolders(roots, known));
+    final (files, digests) = await Isolate.run(() => listSharedFiles(roots, known));
     _files = files;
     await _writeDigests(digests);
     token = Random.secure().nextInt(65536);
@@ -236,7 +237,10 @@ class SyncException implements Exception {
 
 /// The receiving side.
 class FileSyncClient {
-  FileSyncClient(this.host, this.port, this.token);
+  FileSyncClient(this.host, this.port, this.token, {this.sign});
+
+  /// Proves who is asking, for paired devices (see device_sync.dart).
+  final void Function(HttpClientRequest request)? sign;
 
   /// From the code the other device shows; null if it isn't a valid code.
   static FileSyncClient? fromCode(String code) {
@@ -357,6 +361,7 @@ class FileSyncClient {
     }
     if (have < e.size || e.size == 0) {
       final req = await _http.getUrl(_uri('/file/${e.id}'));
+      sign?.call(req);
       if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
       final res = await req.close().timeout(const Duration(seconds: 20));
       final append = res.statusCode == HttpStatus.partialContent && have > 0 &&

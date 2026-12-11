@@ -88,12 +88,18 @@ class RecentItem {
   final Track? track;
   final PlayContext? context;
 
+  /// When it was played (milliseconds); 0 when from before this was kept.
+  int at = 0;
+
   String get key => track != null ? 'song:${track!.id}' : context!.key;
 
-  Map<String, dynamic> toJson() => track != null ? track!.toJson() : {'context': context!.toJson()};
+  Map<String, dynamic> toJson() => {
+    ...track != null ? track!.toJson() : {'context': context!.toJson()},
+    if (at > 0) 'at': at,
+  };
 
   /// Old files stored plain songs; those still load.
-  factory RecentItem.fromJson(Map<String, dynamic> j) => j['context'] is Map
+  factory RecentItem.fromJson(Map<String, dynamic> j) => (j['context'] is Map
       ? RecentItem.from(PlayContext.fromJson((j['context'] as Map).cast()))
-      : RecentItem.song(Track.fromJson(j));
+      : RecentItem.song(Track.fromJson(j)))..at = j['at'] is int ? j['at'] as int : 0;
 }
