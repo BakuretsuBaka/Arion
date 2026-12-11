@@ -187,10 +187,11 @@ class DiscoverShelf {
 }
 
 class ArtistPageData {
-  ArtistPageData(this.topSongs, this.collections, {this.image});
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle});
   final List<Track> topSongs;
   final List<OnlineResult> collections;
   final String? image;
+  final String? subtitle;
 }
 
 /// Loads the complete album a streamed track belongs to, when its source has album pages.

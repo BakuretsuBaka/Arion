@@ -142,11 +142,16 @@ class _ArtistPageState extends State<ArtistPage> {
         padding: const EdgeInsets.only(top: 4),
         child: FutureBuilder<int?>(
           future: _followers,
-          builder: (context, snap) => Text(
-            [tr('Artist'), if (snap.data case final n?) followerCountText(n)].join(' • '),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
+          builder: (context, snap) {
+            final n = snap.data;
+            // Without Deezer's count, the source's own line, once that is known.
+            final own = snap.connectionState == ConnectionState.waiting ? '' : data.subtitle ?? '';
+            return Text(
+              n != null ? '${tr('Artist')} • ${followerCountText(n)}' : (own.isNotEmpty ? own : tr('Artist')),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            );
+          },
         ),
       ),
       if (songs.isNotEmpty) ...[
