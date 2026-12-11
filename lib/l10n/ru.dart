@@ -54,8 +54,6 @@ const Map<String, String> ru = {
   '{0} plays': '{0} прослушиваний',
   'Your Top Songs {0}': 'Твои главные песни {0}',
   'Your {0} most played songs.': 'Твои {0} самых прослушиваемых песен.',
-  'Your playlist is made on December 1.': 'Плейлист появится 1 декабря.',
-  'Save as playlist': 'Сохранить как плейлист',
   'Play top songs': 'Включить главные песни',
   'Play a few more songs and your recap will show up here.': 'Послушай ещё несколько песен, и здесь появятся твои итоги.',
   'Nothing to recap yet. Play some music and your recap will show up here.': 'Пока нечего подводить. Послушай музыку, и здесь появятся итоги.',

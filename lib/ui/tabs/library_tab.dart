@@ -13,6 +13,7 @@ import '../collection_page.dart';
 import '../jam_page.dart';
 import '../podcast_pages.dart';
 import '../../services/settings.dart';
+import '../../services/recap_playlist.dart';
 import '../recap_page.dart';
 import '../sync_page.dart';
 import '../playlist_actions.dart';
@@ -370,6 +371,12 @@ class _Playlists extends StatelessWidget {
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SyncPage())),
             ),
+            // Only in December, like Spotify's Wrapped.
+            if (RecapPlaylist.isSeason(
+              DateTime.now(),
+              history: context.select((SettingsService s) => s.recordHistory),
+              smart: context.select((SettingsService s) => s.smartPlaylists),
+            ))
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               leading: Container(

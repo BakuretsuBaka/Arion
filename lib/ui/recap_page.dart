@@ -12,7 +12,6 @@ import '../services/user_library.dart';
 import '../services/year_recap.dart';
 import 'playlist_page.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show toast;
 
 /// Your year in music, a few slides at a time, like Spotify's Wrapped.
 class RecapPage extends StatefulWidget {
@@ -328,7 +327,6 @@ class _Playlist extends StatelessWidget {
     final history = context.watch<ListeningHistory>();
     final user = context.watch<UserLibrary>();
     final playlist = RecapPlaylist.existing(user, history, recap.year);
-    final ready = RecapPlaylist.isReady(recap.year, DateTime.now());
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _Big(tr('Your Top Songs {0}', ['${recap.year}']), size: 38),
       const SizedBox(height: 8),
@@ -342,20 +340,7 @@ class _Playlist extends StatelessWidget {
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: playlist))),
           icon: const Icon(Icons.queue_music_rounded),
           label: Text(tr('Open playlist')),
-        )
-      else ...[
-        if (!ready) _Small(tr('Your playlist is made on December 1.')),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
-          onPressed: () {
-            final made = RecapPlaylist.make(user, history, recap.year, force: true);
-            if (made != null) toast(context, tr('Saved to your library'));
-          },
-          icon: const Icon(Icons.library_add_rounded),
-          label: Text(tr('Save as playlist')),
         ),
-      ],
       const SizedBox(height: 10),
       OutlinedButton.icon(
         style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),

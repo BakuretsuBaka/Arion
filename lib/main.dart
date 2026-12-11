@@ -278,7 +278,7 @@ Future<void> main(List<String> args) async {
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   // The year's Top Songs playlist appears in December.
-  RecapPlaylist.makeDue(user, history);
+  RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);
   // Downloaded Arion playlists follow what is in them now.
   void followMixes() {
     user.updateMix('onRepeat', history.onRepeat());

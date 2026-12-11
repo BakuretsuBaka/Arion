@@ -53,8 +53,6 @@ const Map<String, String> de = {
   '{0} plays': '{0} Wiedergaben',
   'Your Top Songs {0}': 'Deine Top-Songs {0}',
   'Your {0} most played songs.': 'Deine {0} meistgespielten Songs.',
-  'Your playlist is made on December 1.': 'Deine Playlist entsteht am 1. Dezember.',
-  'Save as playlist': 'Als Playlist speichern',
   'Play top songs': 'Top-Songs abspielen',
   'Play a few more songs and your recap will show up here.': 'Spiele noch ein paar Songs, dann erscheint hier dein Rückblick.',
   'Nothing to recap yet. Play some music and your recap will show up here.': 'Noch nichts zum Zurückblicken. Spiele Musik, dann erscheint hier dein Rückblick.',

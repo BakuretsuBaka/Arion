@@ -56,24 +56,27 @@ void main() {
         history.record(song(n), DateTime(2026, 4, 1 + k));
       }
     }
-    RecapPlaylist.makeDue(user, history, DateTime(2026, 11, 30));
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 11, 30));
     expect(user.playlists, isEmpty);
-    RecapPlaylist.makeDue(user, history, DateTime(2026, 12, 1));
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 1));
     final list = user.playlists.single;
     expect(list.name, 'Your Top Songs 2026');
     expect(list.trackIds.first, 'saavn:11');
     expect(list.trackIds, hasLength(12));
-    // Deleted on purpose: it stays gone.
-    user.deletePlaylist(list);
-    RecapPlaylist.makeDue(user, history, DateTime(2027, 1, 5));
-    expect(user.playlists, isEmpty);
-    // Asked for by hand, it is made again.
-    expect(RecapPlaylist.make(user, history, 2026, force: true), isNotNull);
+    // Needs listening history and smart playlists, in December.
+    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 5), history: false), isFalse);
+    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 5), smart: false), isFalse);
+    expect(RecapPlaylist.isSeason(DateTime(2026, 11, 5)), isFalse);
+    // Once a year: starting again in December adds no second one.
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 20));
     expect(user.playlists, hasLength(1));
+    // Deleted on purpose: it stays gone, then and in January.
+    user.deletePlaylist(list);
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 21));
+    RecapPlaylist.makeDue(user, history, now: DateTime(2027, 1, 5));
+    expect(user.playlists, isEmpty);
     await history.flush();
     await user.flush();
-    final again = await ListeningHistory.load(File(p.join((await Directory.systemTemp.createTemp()).path, 'x.json')));
-    expect(again.isEmpty, isTrue);
   });
 
   test('last year’s plays are kept into the next one', () async {
@@ -115,6 +118,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     expect(find.text('Your Top Songs 2026'), findsOneWidget);
-    expect(find.text('Save as playlist'), findsOneWidget);
+    expect(find.text('Play top songs'), findsOneWidget);
   });
 }
