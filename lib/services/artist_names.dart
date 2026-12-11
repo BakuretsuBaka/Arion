@@ -75,14 +75,41 @@ class ArtistNames extends ChangeNotifier {
     }
   }
 
+  final _followers = <String, int>{};
+
+  /// How many follow [name] on Deezer; null when it doesn't have them or
+  /// can't be asked.
+  Future<int?> followers(String name) async {
+    final key = _plain(name);
+    if (_followers[key] case final known?) return known;
+    try {
+      final data = await _search(name);
+      // The best known of those with this name.
+      int? most;
+      for (final a in data?.whereType<Map>() ?? const <Map>[]) {
+        final fans = a['nb_fan'];
+        if (_plain('${a['name']}') == key && fans is int && (most == null || fans > most)) most = fans;
+      }
+      return most == null ? null : _followers[key] = most;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Deezer's artists for [name]; null for an error answer (asked too often).
+  Future<List?> _search(String name) async {
+    final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '10'}))) as Map;
+    final data = body['data'];
+    return data is List ? data : null;
+  }
+
   static String _plain(String s) => s.toLowerCase().replaceAll(' and ', ' & ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   Future<void> _ask(String name, String key) async {
     try {
-      final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '10'}))) as Map;
-      final data = body['data'];
-      // An error answer (asked too often) says nothing about the name.
-      if (data is! List) return;
+      final data = await _search(name);
+      // An error answer says nothing about the name.
+      if (data == null) return;
       // People list pairings as artists too: those have no albums of their
       // own, or hardly anyone following them.
       final one = data.whereType<Map>().any((a) =>

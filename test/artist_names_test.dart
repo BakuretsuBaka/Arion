@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/l10n/tr.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/artist_names.dart';
 import 'package:arion/ui/widgets/artist_links.dart';
@@ -65,5 +66,19 @@ void main() {
     expect(names('Lil Nas X & Cardi B'), ['Lil Nas X', 'Cardi B']);
     expect(names('Lil Nas X'), ['Lil Nas X']);
     expect(names('6ix9ine'), ['6ix9ine']);
+  });
+
+  test('followers are the best known artist’s of that name', () async {
+    var asked = 0;
+    final lookup = ArtistNames(File('${Directory.systemTemp.createTempSync('arion_fans').path}/n.json'), get: (_) async {
+      asked++;
+      return '{"data": [{"name": "Zillakami", "nb_fan": 12}, {"name": "ZillaKami", "nb_fan": 45210}, {"name": "Other", "nb_fan": 999999}]}';
+    });
+    expect(await lookup.followers('ZillaKami'), 45210);
+    expect(await lookup.followers('zillakami'), 45210);
+    expect(asked, 1);
+    expect(await lookup.followers('Nobody'), isNull);
+    expect(followerCountText(45210), '45,210 followers');
+    expect(followerCountText(1), '1 follower');
   });
 }

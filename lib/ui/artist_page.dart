@@ -2,6 +2,7 @@ import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/artist_names.dart';
 import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
@@ -28,11 +29,17 @@ class ArtistPage extends StatefulWidget {
 
 class _ArtistPageState extends State<ArtistPage> {
   late Future<ArtistPageData> _future = widget.source.artist(widget.artist);
+
+  /// Deezer's, whatever the source: each counts something else, or nothing.
+  late Future<int?>? _followers = ArtistNames.shared?.followers(widget.artist.title);
   bool _allSongs = false;
 
   @override
   Widget build(BuildContext context) {
-    return Reloadable(onReload: () => setState(() => _future = widget.source.artist(widget.artist)), child: Scaffold(
+    return Reloadable(onReload: () => setState(() {
+      _future = widget.source.artist(widget.artist);
+      _followers = ArtistNames.shared?.followers(widget.artist.title);
+    }), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: FutureBuilder<ArtistPageData>(
@@ -131,11 +138,17 @@ class _ArtistPageState extends State<ArtistPage> {
       Text(widget.artist.title,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-      if ((data.subtitle ?? '').isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(data.subtitle!, textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: FutureBuilder<int?>(
+          future: _followers,
+          builder: (context, snap) => Text(
+            [tr('Artist'), if (snap.data case final n?) followerCountText(n)].join(' • '),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
         ),
+      ),
       if (songs.isNotEmpty) ...[
         const SizedBox(height: 16),
         Center(

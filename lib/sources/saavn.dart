@@ -178,7 +178,6 @@ class SaavnSource extends OnlineSource {
         for (final r in [...list('dedicated_artist_playlist'), ...list('featured_artist_playlist')]) _collection(r, 'playlist'),
       ],
       image: _art(j['image']),
-      subtitle: _unescape('${j['subtitle'] ?? ''}'),
     );
   }
 

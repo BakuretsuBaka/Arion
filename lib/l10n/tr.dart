@@ -56,6 +56,16 @@ String playlistCountText(int n) => _count(n,
     en: ('playlist', 'playlists'), de: ('Playlist', 'Playlists'), es: ('lista', 'listas'),
     fr: ('playlist', 'playlists'), ru: ('плейлист', 'плейлиста', 'плейлистов'));
 
+/// "1 follower" / "12,345 followers", the digits grouped as the language does.
+String followerCountText(int n) {
+  final mark = switch (Lang.code) { 'de' || 'es' => '.', 'fr' || 'ru' => '\u00a0', _ => ',' };
+  final digits = '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => mark);
+  return _count(n,
+          en: ('follower', 'followers'), de: ('Follower', 'Follower'), es: ('seguidor', 'seguidores'),
+          fr: ('abonné', 'abonnés'), ru: ('подписчик', 'подписчика', 'подписчиков'))
+      .replaceFirst('$n', digits);
+}
+
 String _count(int n,
     {required (String, String) en,
     required (String, String) de,
