@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../core/track.dart';
 import '../sources/archive.dart';
 import '../sources/direct_link.dart';
+import '../sources/site_link.dart';
+import 'ytdlp.dart';
 import '../sources/khinsider.dart';
 import '../sources/saavn.dart';
 import '../sources/soundcloud.dart';
@@ -181,4 +183,21 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }
   return true;
+}
+
+/// Plays a pasted link to a page on a site yt-dlp knows (not YouTube,
+/// SoundCloud and the like, which have their own).
+Future<void> openSiteLink(BuildContext context, String text) async {
+  final player = context.read<PlayerService>();
+  final ytdlp = context.read<YtDlp>();
+  final navigator = Navigator.of(context);
+  toast(context, tr('Opening link…'));
+  try {
+    final t = await SiteLink.load(ytdlp, text);
+    await player.playQueue([t], from: t.artist);
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    navigator.push(NowPlayingPage.route());
+  } catch (e) {
+    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+  }
 }

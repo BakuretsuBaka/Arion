@@ -60,6 +60,7 @@ const _idPrefix = {
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
   TrackOrigin.link: 'link:',
+  TrackOrigin.site: 'site:',
   TrackOrigin.radio: 'radio:',
   TrackOrigin.podcast: 'pod:',
 };
@@ -81,6 +82,9 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
         _https(uri.substring(9), const ['bandcamp.com']),
   TrackOrigin.audius => _https(uri, const ['api.audius.co']),
   TrackOrigin.mailru => _https(uri, const ['mail.ru']),
+  // Played with only yt-dlp's site-specific extractors (see YtDlp.stream), so
+  // an address no extractor knows fails without being opened.
+  TrackOrigin.site => uri.startsWith('ytdlp:') && _webUrl(uri.substring(6)) != null,
   // Plain stream addresses fetched with no cookies or credentials.
   TrackOrigin.saavn || TrackOrigin.radio || TrackOrigin.podcast || TrackOrigin.link => _webUrl(uri) != null,
   TrackOrigin.local => false,

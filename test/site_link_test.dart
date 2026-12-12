@@ -1,0 +1,66 @@
+import 'package:arion/core/external_track.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/site_link.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeYtDlp extends YtDlp {
+  _FakeYtDlp(this.answer);
+  final Object Function() answer;
+  final calls = <bool>[];
+
+  @override
+  Future<Map<String, dynamic>> info(String url, {bool onlyKnownSites = false}) async {
+    calls.add(onlyKnownSites);
+    final a = answer();
+    if (a is Exception) throw a;
+    return a as Map<String, dynamic>;
+  }
+}
+
+void main() {
+  test('which pasted text could be a page link', () {
+    expect(SiteLink.parse('https://vimeo.com/123456'), isNotNull);
+    expect(SiteLink.parse('  http://www.mixcloud.com/a/b/#t '), isNotNull);
+    expect(SiteLink.parse('vimeo.com/123'), isNull);
+    expect(SiteLink.parse('hello world'), isNull);
+    expect(SiteLink.parse('https://localhost/x'), isNull);
+    expect(SiteLink.parse('https://u:p@example.com/x'), isNull);
+    expect(SiteLink.parse('ftp://example.com/x'), isNull);
+  });
+
+  test('a song from what yt-dlp says about the page, only known sites', () async {
+    final ytdlp = _FakeYtDlp(() => {
+      'id': 'abc',
+      'extractor_key': 'Vimeo',
+      'title': 'Some Mix',
+      'uploader': 'A DJ',
+      'duration': 61.5,
+      'thumbnail': 'https://i.example.com/t.jpg',
+      'webpage_url': 'https://vimeo.com/abc',
+    });
+    final t = await SiteLink.load(ytdlp, 'https://vimeo.com/abc?share=1');
+    expect(ytdlp.calls, [true]);
+    expect((t.id, t.title, t.artist, t.origin), ('site:vimeo:abc', 'Some Mix', 'A DJ', TrackOrigin.site));
+    expect(t.uri, 'ytdlp:https://vimeo.com/abc');
+    expect(t.duration, const Duration(milliseconds: 61500));
+    expect(t.artUrl, 'https://i.example.com/t.jpg');
+  });
+
+  test('a music page prefers its track and artist; a playlist is refused', () {
+    final t = SiteLink.fromInfo({'id': '1', 'extractor_key': 'X', 'track': 'Song', 'title': 'Video of it', 'artist': 'Band', 'uploader': 'Chan', 'album': 'Rec'}, 'https://x.example/1');
+    expect((t.title, t.artist, t.album), ('Song', 'Band', 'Rec'));
+    expect(() => SiteLink.fromInfo({'_type': 'playlist', 'entries': []}, 'https://x.example/p'), throwsException);
+  });
+
+  test('an unknown site gives a readable error', () async {
+    final ytdlp = _FakeYtDlp(() => YtDlpException('ERROR: No suitable extractor found for URL https://example.com/x'));
+    await expectLater(SiteLink.load(ytdlp, 'https://example.com/x'), throwsA(predicate((e) => '$e'.contains('can’t play links from that site'))));
+  });
+
+  test('shared site songs are accepted only as yt-dlp pages', () {
+    expect(trackFromExternalJson({'id': 'site:vimeo:1', 'origin': 'site', 'title': 'A', 'uri': 'ytdlp:https://vimeo.com/1'})?.origin, TrackOrigin.site);
+    expect(trackFromExternalJson({'id': 'site:vimeo:1', 'origin': 'site', 'uri': 'https://vimeo.com/1'}), isNull);
+    expect(trackFromExternalJson({'id': 'site:x:1', 'origin': 'site', 'uri': 'ytdlp:file:///etc/passwd'}), isNull);
+  });
+}

@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'names.dart';
 
-enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, link }
+enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, link, site }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -16,6 +16,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.audius => 'Audius',
         TrackOrigin.mailru => 'Mail.ru',
         TrackOrigin.link => 'Web link',
+        TrackOrigin.site => 'Website',
         TrackOrigin.khinsider => 'KHInsider',
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',

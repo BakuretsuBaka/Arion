@@ -42,6 +42,7 @@ class StreamResolver {
       final s = await ytdlp.stream(
         t.uri!.substring(ytdlpScheme.length),
         excludeFormat: excludeFormat,
+        onlyKnownSites: t.origin == TrackOrigin.site,
       );
       return ResolvedStream(s.url, s.headers, s.formatId);
     }

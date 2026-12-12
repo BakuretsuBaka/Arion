@@ -259,8 +259,27 @@ class YtDlp extends ChangeNotifier {
 
   static const audioFormat = 'ba[ext=m4a]/ba[ext=mp3]/ba[protocol^=http]/ba';
 
+  /// With [onlyKnownSites], yt-dlp only uses the extractors written for a
+  /// particular site. An address none of them knows fails at once, instead
+  /// of yt-dlp opening it and searching the page for media (its "generic"
+  /// fallback), which is what makes links from other people safe to try.
+  static List<String> _scope(bool onlyKnownSites) =>
+      onlyKnownSites ? const ['--use-extractors', 'default,-generic'] : const [];
+
+  /// [run] for [onlyKnownSites]: an old yt-dlp without that option says so.
+  Future<String> _runScoped(List<String> args, bool onlyKnownSites) async {
+    try {
+      return await run(args);
+    } on YtDlpException catch (error) {
+      if (onlyKnownSites && error.message.contains('no such option')) {
+        throw YtDlpException('This yt-dlp is too old for links from other sites. It updates itself; try again tomorrow.');
+      }
+      rethrow;
+    }
+  }
+
   /// Resolves [url] to a direct audio stream plus the headers it needs.
-  Future<YtStream> stream(String url, {String? excludeFormat}) async {
+  Future<YtStream> stream(String url, {String? excludeFormat, bool onlyKnownSites = false}) async {
     final exclude =
         excludeFormat != null &&
         RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(excludeFormat);
@@ -272,24 +291,25 @@ class YtDlp extends ChangeNotifier {
         : audioFormat;
     final String out;
     try {
-      out = await run([
+      out = await _runScoped([
         '-q',
         '--no-warnings',
         '--no-playlist',
+        ..._scope(onlyKnownSites),
         '-f',
         selector,
         '-j',
         // Ends the options: a link starting with '-' can't become one.
         '--',
         url,
-      ]);
+      ], onlyKnownSites);
     } on YtDlpException catch (error) {
       // If the source only offers one usable format, refresh its signed URL.
       if (exclude &&
           error.message.toLowerCase().contains(
             'requested format is not available',
           )) {
-        return stream(url);
+        return stream(url, onlyKnownSites: onlyKnownSites);
       }
       rethrow;
     }
@@ -315,11 +335,12 @@ class YtDlp extends ChangeNotifier {
   }
 
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
-  Future<String> download(String url, String folder, String name) async {
-    final out = await run([
+  Future<String> download(String url, String folder, String name, {bool onlyKnownSites = false}) async {
+    final out = await _runScoped([
       '-q',
       '--no-warnings',
       '--no-playlist',
+      ..._scope(onlyKnownSites),
       '--no-mtime',
       '--part',
       '--continue',
@@ -332,7 +353,7 @@ class YtDlp extends ChangeNotifier {
       // Ends the options: a link starting with '-' can't become one.
       '--',
       url,
-    ]);
+    ], onlyKnownSites);
     final path = out
         .trim()
         .split('\n')
@@ -345,17 +366,18 @@ class YtDlp extends ChangeNotifier {
   }
 
   /// Title, uploader, duration… of one page (no download).
-  Future<Map<String, dynamic>> info(String url) async {
-    final out = await run([
+  Future<Map<String, dynamic>> info(String url, {bool onlyKnownSites = false}) async {
+    final out = await _runScoped([
       '-q',
       '--no-warnings',
       '--no-playlist',
+      ..._scope(onlyKnownSites),
       '--skip-download',
       '-J',
       // Ends the options: a link starting with '-' can't become one.
       '--',
       url,
-    ]);
+    ], onlyKnownSites);
     return jsonDecode(out) as Map<String, dynamic>;
   }
 

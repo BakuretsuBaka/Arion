@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/track.dart';
 import '../../core/request_cancellation.dart';
 import '../../sources/direct_link.dart';
+import '../../sources/site_link.dart';
 import '../../sources/musify.dart';
 import '../../core/task_slots.dart';
 import '../../services/library.dart';
@@ -623,6 +624,11 @@ class _SearchTabState extends State<SearchTab>
                     builder: (_) => PlaylistImportPage(link: v.trim()),
                   ),
                 );
+                return;
+              }
+              // Any other link: tried on the sites yt-dlp knows.
+              if (SiteLink.parse(v) != null) {
+                await openSiteLink(context, v);
                 return;
               }
               _run(v, remember: true);
