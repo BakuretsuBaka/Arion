@@ -336,9 +336,14 @@ class _SearchTabState extends State<SearchTab>
     super.dispose();
   }
 
+  /// A link or playlist code: opened with Enter, never worth searching for.
+  @visibleForTesting
+  static bool isLinkText(String v) => SiteLink.parse(v) != null || PlaylistCode.decode(v) != null;
+
   void _onChanged(String v) {
     setState(() {});
     _debounce?.cancel();
+    if (isLinkText(v)) return;
     _debounce = Timer(const Duration(milliseconds: 450), () => _run(v));
   }
 
