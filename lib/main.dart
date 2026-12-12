@@ -279,6 +279,7 @@ Future<void> main(List<String> args) async {
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
   ]);
+  downloads.findReplacement = player.findReplacement;
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;

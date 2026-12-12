@@ -462,14 +462,13 @@ class DownloadService extends ChangeNotifier {
     }
     await staging.create(recursive: true);
     final cancellation = RequestCancellation();
-    final isYtDlp = StreamResolver.usesYtDlp(track);
-    return (isYtDlp ? _ytdlpSlots : _httpSlots).run(
-      () => cancellation.run(
-        () => isYtDlp
-            ? _fetchYtDlp(track, staging)
-            : _fetch(track, staging, DownloadJob(track), cancellation),
-      ),
-    );
+    try {
+      return await _fetchWithRetries(track, staging, DownloadJob(track), cancellation);
+    } catch (error) {
+      final other = error is FileSystemException ? null : await _elsewhere(track, cancellation);
+      if (other == null) rethrow;
+      return _fetchWithRetries(other, await _otherStaging(staging), DownloadJob(track), cancellation);
+    }
   }
 
   Future<void> _run(DownloadJob job, String folder) async {
@@ -496,36 +495,29 @@ class DownloadService extends ChangeNotifier {
       final staging = Directory(p.join(folder, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
       await _waitForWifi(job, cancellation);
-      final isYtDlp = StreamResolver.usesYtDlp(track);
-      final slots = isYtDlp ? _ytdlpSlots : _httpSlots;
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
-      final staged = await slots.run(() async {
-        for (var attempt = 0; ; attempt++) {
-          if (cancellation.isCancelled) {
-            throw const SocketException('Download paused');
-          }
-          try {
-            return await cancellation.run(
-              () => isYtDlp
-                  ? _fetchYtDlp(track, staging)
-                  : _fetch(track, staging, job, cancellation),
-            );
-          } catch (error) {
-            if (cancellation.isCancelled ||
-                attempt >= 2 ||
-                !_retryable(error)) {
-              rethrow;
-            }
-            await Future.any([
-              Future<void>.delayed(
-                Duration(milliseconds: 500 * (1 << attempt)),
-              ),
-              cancellation.signal,
-            ]);
-          }
+      File staged;
+      try {
+        staged = await _fetchWithRetries(track, staging, job, cancellation);
+      } catch (error) {
+        // Not for a full disk, nor while it may still work out on its own.
+        if (cancellation.isCancelled ||
+            error is FileSystemException ||
+            _triesLater(job, error)) {
+          rethrow;
         }
-      });
+        final other = await _elsewhere(track, cancellation);
+        if (other == null) rethrow;
+        job.progress = 0;
+        try {
+          staged = await _fetchWithRetries(other, await _otherStaging(staging), job, cancellation);
+        } catch (_) {
+          if (cancellation.isCancelled) rethrow;
+          // What the song's own source said is the useful message.
+          Error.throwWithStackTrace(error, StackTrace.current);
+        }
+      }
       if (cancellation.isCancelled) {
         throw const SocketException('Download paused');
       }
@@ -552,8 +544,7 @@ class DownloadService extends ChangeNotifier {
         job.error = friendlyError(error);
         if (!job.done) {
           // The journal keeps the song, so the next launch tries it again.
-          if (_retryable(error, delayed: true) &&
-              job._deferredAttempts < _maxDeferredAttempts) {
+          if (_triesLater(job, error)) {
             final delay = retryDelay * (1 << (2 * job._deferredAttempts++));
             _retryAt[track.id] = DateTime.now().add(delay);
             job.retryScheduled = true;
@@ -567,6 +558,51 @@ class DownloadService extends ChangeNotifier {
       if (paused && !offline && !_disposed) unawaited(_run(job, folder));
       _scheduleRetries();
     }
+  }
+
+  /// One source's audio, asking again twice after a passing error.
+  Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation) {
+    final isYtDlp = StreamResolver.usesYtDlp(source);
+    final slots = isYtDlp ? _ytdlpSlots : _httpSlots;
+    return slots.run(() async {
+      for (var attempt = 0; ; attempt++) {
+        if (cancellation.isCancelled) {
+          throw const SocketException('Download paused');
+        }
+        try {
+          return await cancellation.run(
+            () => isYtDlp ? _fetchYtDlp(source, staging) : _fetch(source, staging, job, cancellation),
+          );
+        } catch (error) {
+          if (cancellation.isCancelled || attempt >= 2 || !_retryable(error)) rethrow;
+          await Future.any([
+            Future<void>.delayed(Duration(milliseconds: 500 * (1 << attempt))),
+            cancellation.signal,
+          ]);
+        }
+      }
+    });
+  }
+
+  bool _triesLater(DownloadJob job, Object error) => _retryable(error, delayed: true) && job._deferredAttempts < _maxDeferredAttempts;
+
+  /// The same song on another source, for one its own source won't give.
+  Future<Track?> _elsewhere(Track track, RequestCancellation cancellation) async {
+    final find = findReplacement;
+    if (find == null || track.isLocal || track.isRadio || track.isPodcast) return null;
+    try {
+      return await cancellation.run(() => find(track));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A folder of its own, emptied: a half file from the song's own source (or
+  /// from an earlier stand-in) must not be continued with other audio.
+  Future<Directory> _otherStaging(Directory staging) async {
+    final other = Directory(p.join(staging.path, 'elsewhere'));
+    if (await other.exists()) await other.delete(recursive: true);
+    return other.create(recursive: true);
   }
 
   Future<void> _finish(DownloadJob job, Track track, String path, File? record) async {
@@ -597,6 +633,10 @@ class DownloadService extends ChangeNotifier {
   bool Function(Track track)? shouldRestore;
   bool Function(Track track)? shareCopy;
   bool Function(Track a, Track b)? sameSong;
+
+  /// The same song on another source. Used when a download fails for good;
+  /// the file is saved for the song that was asked for.
+  Future<Track?> Function(Track song)? findReplacement;
 
   static final _temporaryYtDlpError = RegExp(
     r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',
