@@ -17,7 +17,8 @@ Track song(TrackOrigin origin, String url, {String title = 'Night Drive', String
     Track(id: '${origin.name}:$url', title: title, artist: artist, origin: origin, uri: url, duration: Duration(seconds: seconds));
 
 class _Source extends OnlineSource {
-  _Source(this.origin, this.songs);
+  _Source(this.origin, this.songs, {this.delay = Duration.zero});
+  final Duration delay;
   final TrackOrigin origin;
   final List<Track> songs;
   @override
@@ -29,9 +30,10 @@ class _Source extends OnlineSource {
   @override
   IconData get icon => Icons.music_note;
   @override
-  Future<List<OnlineResult>> search(String query) async => [
-    for (final s in songs) OnlineResult(title: s.title, subtitle: s.artist, kind: ResultKind.track, track: s),
-  ];
+  Future<List<OnlineResult>> search(String query) async {
+    await Future<void>.delayed(delay);
+    return [for (final s in songs) OnlineResult(title: s.title, subtitle: s.artist, kind: ResultKind.track, track: s)];
+  }
 }
 
 /// Opens everything except addresses with "gone" in them.
@@ -62,6 +64,41 @@ void main() {
     expect(await find([song(TrackOrigin.audius, 'https://x.invalid/c', seconds: 260)]), isNull);
     // Its own source already failed.
     expect(await findReplacement(wanted, [_Source(TrackOrigin.saavn, [good])]), isNull);
+  });
+
+  test('a preview with the right name does not end the search', () async {
+    final wanted = song(TrackOrigin.youtube, 'https://x.invalid/gone', seconds: 235);
+    final preview = song(TrackOrigin.soundcloud, 'https://x.invalid/preview', seconds: 30);
+    final full = song(TrackOrigin.musify, 'https://x.invalid/full', seconds: 234);
+    expect(await findReplacement(wanted, [_Source(TrackOrigin.soundcloud, [preview]), _Source(TrackOrigin.musify, [full])]), same(full));
+    // Among one source's results too.
+    expect(await findReplacement(wanted, [_Source(TrackOrigin.musify, [preview, full])]), same(full));
+  });
+
+  test('slow sources do not use up the time of the others', () async {
+    final wanted = song(TrackOrigin.youtube, 'https://x.invalid/gone');
+    final good = song(TrackOrigin.musify, 'https://x.invalid/good');
+    const slow = Duration(milliseconds: 600);
+    final watch = Stopwatch()..start();
+    final found = await findReplacement(wanted, [
+      _Source(TrackOrigin.saavn, const [], delay: slow),
+      _Source(TrackOrigin.audius, const [], delay: slow),
+      _Source(TrackOrigin.archive, const [], delay: slow),
+      _Source(TrackOrigin.musify, [good]),
+    ]);
+    expect(found, same(good));
+    // The one that has it isn't kept waiting by the slow ones.
+    expect(watch.elapsed, lessThan(slow));
+  });
+
+  test('a match without a length is only taken when there is no better one', () async {
+    final wanted = song(TrackOrigin.youtube, 'https://x.invalid/gone');
+    final unknown = Track(id: 'bandcamp:u', title: 'Night Drive', artist: 'The Owls', origin: TrackOrigin.bandcamp, uri: 'https://x.invalid/unknown');
+    final good = song(TrackOrigin.musify, 'https://x.invalid/good');
+    final slowGood = _Source(TrackOrigin.musify, [good], delay: const Duration(milliseconds: 100));
+    expect(await findReplacement(wanted, [_Source(TrackOrigin.bandcamp, [unknown]), slowGood]), same(good));
+    expect(await findReplacement(wanted, [_Source(TrackOrigin.bandcamp, [unknown]), _Source(TrackOrigin.musify, const [])]), same(unknown));
+    expect(await findReplacement(wanted, const []), isNull);
   });
 
   test('a song that fails plays from elsewhere and stays itself', () async {
