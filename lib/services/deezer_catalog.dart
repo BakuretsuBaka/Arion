@@ -77,6 +77,25 @@ class DeezerCatalog {
     });
   }
 
+  final _years = <int, int>{};
+
+  /// The year [t]'s album came out, for a source that doesn't say. Only from
+  /// a release named like the album, so another one's year never shows.
+  Future<int?> yearOf(Track t) async {
+    if (t.album == 'Unknown album') return null;
+    final album = await albumOf(t);
+    if (album == null || plain(album.title) != plain(t.album)) return null;
+    if (_years[album.id] case final year?) return year;
+    try {
+      final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/album/${album.id}')));
+      final released = DateTime.tryParse('${(body as Map)['release_date']}');
+      if (released == null || released.year <= 1000) return null;
+      return _years[album.id] = released.year;
+    } catch (_) {
+      return null; // Offline or refused: ask again next time.
+    }
+  }
+
   Future<List<CatalogSong>> songsOf(int album) async => [
     for (final r in await _data(Uri.https('api.deezer.com', '/album/$album/tracks', {'limit': '100'})))
       (

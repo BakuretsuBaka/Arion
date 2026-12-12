@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
+import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
@@ -26,6 +27,19 @@ import 'widgets/track_actions.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
 import '../l10n/tr.dart';
+
+
+/// The year of an album of [tracks]: the one most of its songs name (the
+/// earlier of two equally common ones), or null when none does.
+int? albumYear(List<Track> tracks) {
+  final count = <int, int>{};
+  for (final t in tracks) {
+    if (t.year case final year? when year > 1000) count[year] = (count[year] ?? 0) + 1;
+  }
+  if (count.isEmpty) return null;
+  final years = count.keys.toList()..sort((a, b) => count[a] != count[b] ? count[b]! - count[a]! : a - b);
+  return years.first;
+}
 
 /// Header + track list for albums, artists, Liked Songs and online collections.
 class CollectionPage extends StatefulWidget {
@@ -164,6 +178,28 @@ class _CollectionPageState extends State<CollectionPage> {
   }
 
   static final _year = RegExp(r'^(\d{4})?$');
+
+  /// Looked up in the catalog for an album whose songs name no year.
+  int? _catalogYear;
+  String? _yearAsked;
+
+  /// The year for the header, unless the line already names one ([parts]).
+  String? _shownYear(List<Track> tracks, Iterable<String> parts) {
+    if (parts.any((part) => RegExp(r'^\d{4}$').hasMatch(part.trim()))) return null;
+    final own = albumYear(tracks);
+    if (own != null) return '$own';
+    final first = tracks.firstOrNull;
+    if (first == null) return null;
+    final key = '${first.id}|${first.album}';
+    if (_yearAsked != key) {
+      _yearAsked = key;
+      _catalogYear = null;
+      DeezerCatalog.shared.yearOf(first).then((year) {
+        if (mounted && _yearAsked == key && year != null) setState(() => _catalogYear = year);
+      });
+    }
+    return _catalogYear?.toString();
+  }
 
   /// Nothing about who: empty, a year, or just the source's name.
   bool _bareSubtitle(BuildContext context, String about) =>
@@ -528,6 +564,7 @@ class _CollectionPageState extends State<CollectionPage> {
                       Text(
                         [
                           ...parts.where((part) => part != by),
+                          if (widget.isAlbum && !loading) ?_shownYear(list, parts),
                           if (!loading) songCountText(list.length),
                           if (totalDuration > Duration.zero)
                             formatDuration(totalDuration),
