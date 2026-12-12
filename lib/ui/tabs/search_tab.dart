@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../core/request_cancellation.dart';
+import '../../sources/direct_link.dart';
 import '../../sources/musify.dart';
 import '../../core/task_slots.dart';
 import '../../services/library.dart';
@@ -611,7 +612,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (MusicLink.parse(v) != null) {
+              if (MusicLink.parse(v) != null || DirectLink.isAudio(v)) {
                 await openMusicLink(context, v);
                 return;
               }

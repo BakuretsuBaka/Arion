@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../sources/archive.dart';
+import '../sources/direct_link.dart';
 import '../sources/khinsider.dart';
 import '../sources/saavn.dart';
 import '../sources/soundcloud.dart';
@@ -12,6 +13,7 @@ import '../ui/collection_page.dart';
 import '../ui/now_playing.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'player.dart';
+import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
 
@@ -92,7 +94,7 @@ class MusicLink {
 /// their page. Returns false if Arion can't open it.
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
-  if (link == null) return false;
+  if (link == null) return DirectLink.isAudio(text) && await _playAudioLink(context, text);
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
@@ -159,4 +161,24 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     }
     return true;
   }
+}
+
+/// Plays a link straight to an audio file on any website.
+Future<bool> _playAudioLink(BuildContext context, String text) async {
+  final player = context.read<PlayerService>();
+  final user = context.read<UserLibrary>();
+  final navigator = Navigator.of(context);
+  toast(context, tr('Opening link…'));
+  try {
+    final song = await DirectLink.load(text);
+    if (song.cover != null) await user.setCover(song.track.id, song.cover!);
+    final cover = user.coverPath(song.track.id);
+    final t = cover == null ? song.track : song.track.copyWith(artPath: cover);
+    await player.playQueue([t], from: t.artist);
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    navigator.push(NowPlayingPage.route());
+  } catch (e) {
+    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+  }
+  return true;
 }

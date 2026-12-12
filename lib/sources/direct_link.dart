@@ -1,0 +1,156 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:audio_metadata_reader/audio_metadata_reader.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import 'source.dart' show httpClient, userAgent;
+
+/// A song found from a link straight to an audio file, with its cover if the
+/// file carries one.
+typedef LinkedSong = ({Track track, Uint8List? cover});
+
+/// Songs from a pasted link to an audio file on any website
+/// (`https://example.com/music/song.mp3`). What the file says about itself
+/// (title, artist, album, cover) is read from its start; without tags the
+/// file name is used.
+class DirectLink {
+  static const extensions = {'.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav'};
+
+  /// How much of the start of a file is read for its tags.
+  static const maxHead = 2 * 1024 * 1024;
+
+  /// The address in [text] when it is a link to an audio file, else null.
+  static Uri? parse(String text) {
+    final t = text.trim();
+    if (t.isEmpty || t.contains(RegExp(r'\s'))) return null;
+    final u = Uri.tryParse(t);
+    if (u == null || (u.scheme != 'http' && u.scheme != 'https') || u.host.isEmpty || u.userInfo.isNotEmpty) {
+      return null;
+    }
+    final name = u.pathSegments.isEmpty ? '' : u.pathSegments.last.toLowerCase();
+    return extensions.contains(p.extension(name)) ? u.removeFragment() : null;
+  }
+
+  static bool isAudio(String text) => parse(text) != null;
+
+  /// The song id for [link]: the same link is the same song everywhere.
+  static String idOf(Uri link) => 'link:$link';
+
+  /// The song behind [text]; throws a readable error when the link does not
+  /// answer or is not audio.
+  static Future<LinkedSong> load(String text, {http.Client? client}) async {
+    final link = parse(text);
+    if (link == null) throw Exception(tr('That isn’t a link to an audio file'));
+    final head = await _head(link, client ?? httpClient);
+    final tags = await _tags(head, p.extension(link.pathSegments.last).toLowerCase());
+    final named = _fromName(link);
+    String? pick(String? tag) => tag == null || tag.trim().isEmpty ? null : cleanTag(tag);
+    return (
+      track: Track(
+        id: idOf(link),
+        title: pick(tags?.title) ?? named.title,
+        artist: pick(tags?.artist) ?? named.artist ?? 'Unknown artist',
+        album: pick(tags?.album) ?? 'Unknown album',
+        origin: TrackOrigin.link,
+        uri: link.toString(),
+        pageUrl: link.toString(),
+        year: tags?.year,
+        trackNumber: tags?.trackNumber,
+        downloadExtension: p.extension(link.pathSegments.last).toLowerCase().substring(1),
+      ),
+      cover: tags?.cover,
+    );
+  }
+
+  /// A title (and artist, for "Artist - Title") from the file name.
+  static ({String title, String? artist}) _fromName(Uri link) {
+    var name = link.pathSegments.last;
+    try {
+      name = Uri.decodeComponent(name);
+    } on FormatException {
+      // Keep the name as it is written.
+    }
+    name = p.basenameWithoutExtension(name).replaceAll('_', ' ').trim();
+    final parts = name.split(' - ');
+    if (parts.length >= 2 && parts.first.trim().isNotEmpty) {
+      return (title: parts.sublist(1).join(' - ').trim(), artist: parts.first.trim());
+    }
+    return (title: name.isEmpty ? link.host : name, artist: null);
+  }
+
+  /// The start of the file: the whole ID3 tag (and some audio after it) for
+  /// MP3, [maxHead] bytes of anything else. Only that much is downloaded.
+  static Future<Uint8List> _head(Uri link, http.Client client) async {
+    final done = Completer<void>();
+    try {
+      final request = http.AbortableRequest('GET', link, abortTrigger: done.future)
+        ..headers['Range'] = 'bytes=0-${maxHead - 1}'
+        ..headers['User-Agent'] = userAgent;
+      final response = await client.send(request).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        throw Exception(tr('The server answered {0} for that link', ['${response.statusCode}']));
+      }
+      final type = (response.headers['content-type'] ?? '').toLowerCase();
+      if (type.startsWith('text/') || type.contains('html') || type.contains('json')) {
+        throw Exception(tr('That isn’t a link to an audio file'));
+      }
+      final bytes = BytesBuilder();
+      var wanted = maxHead;
+      var known = false;
+      await for (final chunk in response.stream.timeout(const Duration(seconds: 8))) {
+        final room = maxHead - bytes.length;
+        bytes.add(chunk.length <= room ? chunk : chunk.sublist(0, room));
+        if (!known && bytes.length >= 10) {
+          known = true;
+          final h = bytes.toBytes();
+          if (h[0] == 0x49 && h[1] == 0x44 && h[2] == 0x33 && !h.sublist(6, 10).any((b) => b > 127)) {
+            final tag = 10 + h.sublist(6, 10).fold<int>(0, (n, b) => (n << 7) + b);
+            // The first audio frames follow the tag; the reader wants a few.
+            wanted = (tag + 64 * 1024).clamp(0, maxHead);
+          }
+        }
+        if (bytes.length >= wanted) break;
+      }
+      return bytes.takeBytes();
+    } finally {
+      done.complete();
+    }
+  }
+
+  static Future<({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover})?> _tags(
+    Uint8List head,
+    String extension,
+  ) async {
+    if (head.isEmpty) return null;
+    final work = await Directory.systemTemp.createTemp('arion-link-');
+    try {
+      final file = File(p.join(work.path, 'song$extension'));
+      await file.writeAsBytes(head);
+      return await Isolate.run(() => _read(file.path));
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await work.delete(recursive: true);
+      } on FileSystemException {
+        // A temporary file is not needed once read.
+      }
+    }
+  }
+}
+
+({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover})? _read(String path) {
+  try {
+    final m = readMetadata(File(path), getImage: true);
+    final cover = m.pictures.where((x) => x.pictureType == PictureType.coverFront).firstOrNull ?? m.pictures.firstOrNull;
+    return (title: m.title, artist: m.artist, album: m.album, year: m.year?.year, trackNumber: m.trackNumber, cover: cover?.bytes);
+  } catch (_) {
+    return null;
+  }
+}

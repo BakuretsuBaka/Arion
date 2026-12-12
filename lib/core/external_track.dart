@@ -59,6 +59,7 @@ const _idPrefix = {
   TrackOrigin.bandcamp: 'bandcamp:',
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
+  TrackOrigin.link: 'link:',
   TrackOrigin.radio: 'radio:',
   TrackOrigin.podcast: 'pod:',
 };
@@ -81,7 +82,7 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.audius => _https(uri, const ['api.audius.co']),
   TrackOrigin.mailru => _https(uri, const ['mail.ru']),
   // Plain stream addresses fetched with no cookies or credentials.
-  TrackOrigin.saavn || TrackOrigin.radio || TrackOrigin.podcast => _webUrl(uri) != null,
+  TrackOrigin.saavn || TrackOrigin.radio || TrackOrigin.podcast || TrackOrigin.link => _webUrl(uri) != null,
   TrackOrigin.local => false,
 };
 

@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'That isn’t a link to an audio file': 'Это не ссылка на аудиофайл',
+  'The server answered {0} for that link': 'Сервер ответил на эту ссылку кодом {0}',
   'Turn the music off': 'Выключить музыку',
   'Turn the music on': 'Включить музыку',
   'Show on Discord': 'Показывать в Discord',

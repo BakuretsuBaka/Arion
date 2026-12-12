@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'That isn’t a link to an audio file': 'Eso no es un enlace a un archivo de audio',
+  'The server answered {0} for that link': 'El servidor respondió {0} a ese enlace',
   'Turn the music off': 'Quitar la música',
   'Turn the music on': 'Poner la música',
   'Show on Discord': 'Mostrar en Discord',
