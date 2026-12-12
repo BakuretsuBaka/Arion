@@ -44,7 +44,6 @@ const Map<String, String> de = {
   'Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.': 'Aktiviere in den Einstellungen YouTube Music, Saavn, Musify oder SoundCloud, um diese Songs zu finden.',
   'Some audio is in use and was kept': 'Etwas Audio wird gerade benutzt und wurde behalten',
   'This playlist is too long for a link, so it is shared as a file': 'Diese Playlist ist für einen Link zu lang, deshalb wird sie als Datei geteilt',
-  'Plays from before Arion measured listening time count as the full song.': 'Wiedergaben aus der Zeit, bevor Arion die Hördauer gemessen hat, zählen als ganzer Song.',
   'Yearly Recap': 'Jahresrückblick',
   'Your year in music': 'Dein Jahr in Musik',
   'Your {0} recap': 'Dein Rückblick {0}',
