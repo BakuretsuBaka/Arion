@@ -1,0 +1,122 @@
+import 'dart:convert';
+
+import 'package:arion/core/external_track.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/sources/listenfree.dart';
+import 'package:arion/sources/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> song({String id = 'Pf5IqYMQ', Object? downloads}) => {
+  'id': id,
+  'name': 'Closer',
+  'duration': 249,
+  'year': '2016',
+  'explicitContent': false,
+  'url': 'https://www.jiosaavn.com/song/closer/IA5eeAVpemI',
+  'album': {'id': '2963522', 'name': 'Collage EP'},
+  'artists': {
+    'primary': [
+      {'name': 'The Chainsmokers'},
+    ],
+    'featured': [
+      {'name': 'Halsey'},
+    ],
+  },
+  'image': [
+    {'quality': '150x150', 'url': 'https://c.saavncdn.com/054/Collage-EP-150x150.jpg'},
+    {'quality': '500x500', 'url': 'http://c.saavncdn.com/054/Collage-EP-500x500.jpg'},
+  ],
+  'downloadUrl':
+      downloads ??
+      [
+        for (final k in [12, 48, 96, 160, 320]) {'quality': '${k}kbps', 'url': 'https://aac.saavncdn.com/054/x_$k.mp4'},
+      ],
+};
+
+String ok(Object data) => jsonEncode({'success': true, 'data': data});
+
+void main() {
+  test('a song becomes a track with the wanted quality', () {
+    final t = ListenFreeSource.track(song(), quality: 320)!;
+    expect(t.id, 'listenfree:Pf5IqYMQ');
+    expect(t.origin, TrackOrigin.listenfree);
+    expect((t.title, t.artist, t.album), ('Closer', 'The Chainsmokers', 'Collage EP'));
+    expect(t.uri, 'https://aac.saavncdn.com/054/x_320.mp4');
+    expect(t.duration, const Duration(seconds: 249));
+    expect(t.artUrl, 'https://c.saavncdn.com/054/Collage-EP-500x500.jpg');
+    expect((t.year, t.albumId, t.downloadExtension), (2016, '2963522', 'm4a'));
+  });
+
+  test('the nearest quality is used when the wanted one is missing', () {
+    String? uri(int want, List<int> have) => ListenFreeSource.streamOf([for (final k in have) {'quality': '${k}kbps', 'url': 'https://x.invalid/$k'}], want);
+    expect(uri(160, [96, 320]), 'https://x.invalid/96');
+    expect(uri(96, [160, 320]), 'https://x.invalid/160');
+    expect(uri(320, [12, 48]), 'https://x.invalid/48');
+    expect(uri(160, []), isNull);
+  });
+
+  test('a song without a stream is left out', () {
+    expect(ListenFreeSource.track(song(downloads: []), quality: 160), isNull);
+  });
+
+  test('its songs are saved and loaded back', () {
+    final t = ListenFreeSource.track(song(), quality: 160)!;
+    final back = trackFromExternalJson(jsonDecode(jsonEncode(t.toJson())));
+    expect(back?.id, t.id);
+    expect(back?.origin, TrackOrigin.listenfree);
+  });
+
+  test('the next server is asked when one fails, and remembered', () async {
+    final asked = <String>[];
+    final source = ListenFreeSource(
+      hosts: ['https://one.invalid/api', 'https://two.invalid/api'],
+      fetch: (uri) async {
+        asked.add(uri.host);
+        if (uri.host == 'one.invalid') throw Exception('down');
+        return ok({'results': [song()]});
+      },
+    );
+    final found = await source.search('closer');
+    expect(found.single.track?.title, 'Closer');
+    expect(asked, ['one.invalid', 'two.invalid']);
+    asked.clear();
+    await source.search('closer');
+    expect(asked, ['two.invalid']);
+  });
+
+  test('every server failing is an error', () async {
+    final source = ListenFreeSource(hosts: ['https://one.invalid/api'], fetch: (_) async => jsonEncode({'success': false, 'message': 'busy'}));
+    await expectLater(source.search('x'), throwsException);
+  });
+
+  test('albums, playlists and artists', () async {
+    final source = ListenFreeSource(
+      hosts: ['https://one.invalid/api'],
+      fetch: (uri) async {
+        final p = uri.path;
+        if (p.endsWith('/search/albums')) {
+          return ok({'results': [{'id': '1', 'name': 'Closer', 'year': 2016, 'artists': {'primary': [{'name': 'The Chainsmokers'}]}, 'image': []}]});
+        }
+        if (p.endsWith('/search/playlists')) return ok({'results': [{'id': '2', 'name': 'Hits', 'songCount': 30}]});
+        if (p.endsWith('/search/artists')) return ok({'results': [{'id': '3', 'name': 'The Weeknd'}]});
+        if (p.endsWith('/albums')) return ok({'name': 'Collage EP', 'songs': [song(), song(id: 'b')]});
+        if (p.endsWith('/playlists')) return ok({'songs': [song()]});
+        if (p.endsWith('/artists/3')) {
+          return ok({'name': 'The Weeknd', 'topSongs': [song()], 'topAlbums': [{'id': '9', 'name': 'Album', 'year': 2020}], 'singles': []});
+        }
+        throw Exception('unexpected ${uri.path}');
+      },
+    );
+    final album = (await source.searchAlbums('closer')).single;
+    expect((album.title, album.subtitle, album.collectionType, album.collectionId), ('Closer', 'The Chainsmokers • 2016', 'album', '1'));
+    final list = (await source.searchPlaylists('hits')).single;
+    expect((list.subtitle, list.collectionType), ('Playlist • 30 songs', 'playlist'));
+    final tracks = await source.expand(album);
+    expect([for (final t in tracks) (t.album, t.trackNumber)], [('Collage EP', 1), ('Collage EP', 2)]);
+    expect((await source.expand(list)).length, 1);
+    final artist = (await source.searchArtists('weeknd')).single;
+    expect(artist.kind, ResultKind.artist);
+    final page = await source.artist(artist);
+    expect((page.topSongs.length, page.collections.single.collectionId), (1, '9'));
+  });
+}

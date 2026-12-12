@@ -22,6 +22,7 @@ const _about = {
   'bandcamp': 'Independent artists',
   'audius': 'Independent music',
   'mailru': 'Songs its users uploaded',
+  'listenfree': 'The Saavn catalog, another way in',
 };
 
 /// The questions asked on a fresh install. Closing it either way ends it.

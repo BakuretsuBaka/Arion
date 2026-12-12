@@ -55,6 +55,7 @@ import 'sources/radio_browser.dart';
 import 'sources/archive.dart';
 import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
+import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
 import 'sources/khinsider.dart';
 import 'sources/musify.dart';
@@ -149,6 +150,8 @@ Future<void> main(List<String> args) async {
       ..quality = v.$1
       ..host = v.$2,
   );
+  final listenFree = ListenFreeSource(quality: settings.saavnQuality);
+  watch(() => settings.saavnQuality, (q) => listenFree.quality = q);
   downloads
     ..ownCover = user.coverPath
     ..standInCover = SongDetails.shared.listCover
@@ -270,6 +273,7 @@ Future<void> main(List<String> args) async {
     BandcampSource(),
     AudiusSource(),
     MailRuSource(),
+    listenFree,
   ];
   player.findReplacement = (song) => findReplacement(song, [
     for (final s in onlineSources)

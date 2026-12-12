@@ -11,6 +11,7 @@ import 'archive.dart';
 import 'audius.dart';
 import 'bandcamp.dart';
 import 'khinsider.dart';
+import 'listenfree.dart';
 import 'mailru.dart';
 import 'musify.dart';
 import 'saavn.dart';
@@ -226,6 +227,10 @@ Future<List<Track>> Function()? fullAlbumLoader(
   if (id == null) return null;
   return switch (t.origin) {
     TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let(
+      (s) =>
+          () => s.album(id),
+    ),
+    TrackOrigin.listenfree => sources.whereType<ListenFreeSource>().firstOrNull.let(
       (s) =>
           () => s.album(id),
     ),
