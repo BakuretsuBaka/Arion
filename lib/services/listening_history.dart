@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../core/external_track.dart';
+import '../core/song_identity.dart';
 import '../core/track.dart';
 import 'player.dart';
 import 'settings.dart';
@@ -39,6 +40,23 @@ class ListeningHistory extends ChangeNotifier {
 
   /// The smart lists as last made: name → (when, song ids).
   final _smart = <String, (int, List<String>)>{};
+
+  /// Copies of one song from different sources count as one: id → the id it
+  /// is counted as (see [SongIdentity]). Made when first needed, and again
+  /// after the history changes.
+  Map<String, String>? _same;
+
+  String _counted(String id) {
+    var same = _same;
+    if (same == null) {
+      final plays = <String, int>{};
+      for (final (id, _) in _plays) {
+        plays[id] = (plays[id] ?? 0) + 1;
+      }
+      same = _same = SongIdentity.merge(_tracks.values, plays);
+    }
+    return same[id] ?? id;
+  }
 
   bool get isEmpty => _plays.isEmpty;
   int get length => _plays.length;
@@ -151,6 +169,7 @@ class ListeningHistory extends ChangeNotifier {
   }
 
   void _save() {
+    _same = null;
     notifyListeners();
     _write();
   }
@@ -172,7 +191,12 @@ class ListeningHistory extends ChangeNotifier {
   /// The years something was played in, newest first.
   List<int> get years => YearRecap.yearsOf([for (final p in _plays) p.$2]);
 
-  YearRecap? recap(int year) => YearRecap.of(year, _plays, _tracks, heard: _heardMs);
+  YearRecap? recap(int year) => YearRecap.of(
+    year,
+    [for (final (id, at) in _plays) (_counted(id), at)],
+    _tracks,
+    heard: {for (final MapEntry(key: (id, at), :value) in _heardMs.entries) (_counted(id), at): value},
+  );
 
   /// The "Your Top Songs" playlist made for each year, so deleting it
   /// doesn't bring it back.
@@ -196,7 +220,7 @@ class ListeningHistory extends ChangeNotifier {
     final time = now ?? DateTime.now();
     final from = time.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
     final list = _kept('repeatRewind', time, () {
-      final recent = {for (final (id, at) in _plays) if (at >= from) id};
+      final recent = {for (final (id, at) in _plays) if (at >= from) _counted(id)};
       // Only the last year: the older plays are kept for the yearly recap.
       final since = time.subtract(const Duration(days: 365)).millisecondsSinceEpoch;
       return _top(_count((at) => at < from && at >= since)..removeWhere((id, _) => recent.contains(id)), atLeast: 3);
@@ -225,7 +249,8 @@ class ListeningHistory extends ChangeNotifier {
   /// id → (plays, latest).
   Map<String, (int, int)> _count(bool Function(int at) counts) {
     final out = <String, (int, int)>{};
-    for (final (id, at) in _plays) {
+    for (final (played, at) in _plays) {
+      final id = _counted(played);
       if (counts(at)) out[id] = ((out[id]?.$1 ?? 0) + 1, at);
     }
     return out;
