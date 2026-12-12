@@ -95,7 +95,7 @@ class ListenFreeSource extends OnlineSource {
     return options[fit.isEmpty ? sorted.first : fit.last];
   }
 
-  static Track? track(Map<String, dynamic> r, {int quality = 160, String? albumTitle, String? albumId, int? trackNumber}) {
+  static Track? track(Map<String, dynamic> r, {int quality = 160, String? albumTitle, String? albumId, int? trackNumber, int? albumYear}) {
     final uri = streamOf(r['downloadUrl'], quality);
     if (uri == null || r['id'] == null) return null;
     final artists = _artists(r['artists']);
@@ -111,7 +111,8 @@ class ListenFreeSource extends OnlineSource {
       duration: secs == null || secs <= 0 ? null : Duration(seconds: secs),
       uri: uri,
       pageUrl: r['url'] as String?,
-      year: int.tryParse('${r['year'] ?? ''}'),
+      // On an album's page, the album's year.
+      year: albumYear ?? int.tryParse('${r['year'] ?? ''}'),
       trackNumber: trackNumber,
       downloadExtension: 'm4a',
       albumId: albumId ?? (r['album'] is Map ? (r['album'] as Map)['id']?.toString() : null),
@@ -201,7 +202,8 @@ class ListenFreeSource extends OnlineSource {
     final songs = _list(j['songs']);
     final title = _unescape(j['name']);
     return [
-      for (var i = 0; i < songs.length; i++) ?track(songs[i], quality: quality, albumTitle: title, albumId: id, trackNumber: i + 1),
+      for (var i = 0; i < songs.length; i++)
+        ?track(songs[i], quality: quality, albumTitle: title, albumId: id, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
     ];
   }
 }

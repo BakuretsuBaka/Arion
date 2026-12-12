@@ -61,7 +61,7 @@ class SaavnSource extends OnlineSource {
     return names.join(', ');
   }
 
-  Track? _song(Map<String, dynamic> r, {String? albumTitle, String? albumToken, int? trackNumber}) {
+  Track? _song(Map<String, dynamic> r, {String? albumTitle, String? albumToken, int? trackNumber, int? albumYear}) {
     final info = (r['more_info'] as Map?)?.cast<String, dynamic>() ?? const {};
     final enc = (r['encrypted_media_url'] ?? info['encrypted_media_url']) as String?;
     if (enc == null || enc.isEmpty) return null;
@@ -88,7 +88,8 @@ class SaavnSource extends OnlineSource {
       duration: secs == null ? null : Duration(seconds: secs),
       uri: uri,
       pageUrl: (r['perma_url'] ?? r['track_url']) as String?,
-      year: int.tryParse('${r['year'] ?? ''}'),
+      // On an album's page, the album's year.
+      year: albumYear ?? int.tryParse('${r['year'] ?? ''}'),
       trackNumber: trackNumber,
       downloadExtension: 'm4a',
       albumId: albumToken ?? (info['album_token'] ?? info['album_id'])?.toString(),
@@ -247,7 +248,7 @@ class SaavnSource extends OnlineSource {
     final title = _unescape('${j['title'] ?? ''}');
     return [
       for (var i = 0; i < songs.length; i++)
-        ?_song(songs[i], albumTitle: title, albumToken: token, trackNumber: i + 1),
+        ?_song(songs[i], albumTitle: title, albumToken: token, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
     ];
   }
 }

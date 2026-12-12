@@ -99,7 +99,7 @@ void main() {
         }
         if (p.endsWith('/search/playlists')) return ok({'results': [{'id': '2', 'name': 'Hits', 'songCount': 30}]});
         if (p.endsWith('/search/artists')) return ok({'results': [{'id': '3', 'name': 'The Weeknd'}]});
-        if (p.endsWith('/albums')) return ok({'name': 'Collage EP', 'songs': [song(), song(id: 'b')]});
+        if (p.endsWith('/albums')) return ok({'name': 'Collage EP', 'year': 2015, 'songs': [song(), song(id: 'b')]});
         if (p.endsWith('/playlists')) return ok({'songs': [song()]});
         if (p.endsWith('/artists/3')) {
           return ok({'name': 'The Weeknd', 'topSongs': [song()], 'topAlbums': [{'id': '9', 'name': 'Album', 'year': 2020}], 'singles': []});
@@ -113,6 +113,8 @@ void main() {
     expect((list.subtitle, list.collectionType), ('Playlist • 30 songs', 'playlist'));
     final tracks = await source.expand(album);
     expect([for (final t in tracks) (t.album, t.trackNumber)], [('Collage EP', 1), ('Collage EP', 2)]);
+    // The album's year, not each song's.
+    expect([for (final t in tracks) t.year], [2015, 2015]);
     expect((await source.expand(list)).length, 1);
     final artist = (await source.searchArtists('weeknd')).single;
     expect(artist.kind, ResultKind.artist);
