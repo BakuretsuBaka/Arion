@@ -242,6 +242,15 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  /// Keeps the length of a song that came without one, as the player learned it.
+  void learnDuration(Track t, Duration d) {
+    if (d < const Duration(seconds: 1) || t.isRadio || t.isPodcast) return;
+    final stored = _tracks[t.id];
+    if (stored == null || stored.duration != null) return;
+    _tracks[t.id] = stored.copyWith(duration: d);
+    _changed();
+  }
+
   Track _withCover(Track t) {
     final path = coverPath(t.id);
     return path == null ? t : t.copyWith(artPath: path);

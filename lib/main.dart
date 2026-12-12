@@ -191,7 +191,8 @@ Future<void> main(List<String> args) async {
             : null))
     ..autoSkip = settings.skipUnplayable
     ..gapless = settings.gapless
-    ..onStationStarted = radio.countClick;
+    ..onStationStarted = radio.countClick
+    ..onDurationKnown = (track, length) => user.learnDuration(track, length);
   offlineMode.bind(player.setOfflineMode);
   String? lastCover;
   void refreshCurrentCover() {

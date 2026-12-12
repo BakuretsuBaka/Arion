@@ -76,6 +76,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _player.stream.duration.listen((v) {
         if (_needsOpen || duration == v) return;
         duration = v;
+        final t = current;
+        if (t != null && !previewing && !_loading && t.duration == null && v >= const Duration(seconds: 1)) {
+          onDurationKnown?.call(t, v);
+        }
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
@@ -1464,6 +1468,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   bool _shutDown = false;
+
+  /// Called when the player learns how long a song is that came without a
+  /// length (a pasted link, say), so it can be kept with the song.
+  void Function(Track track, Duration duration)? onDurationKnown;
 
   /// Stops the audio engine for good, before the app quits. Its own thread
   /// keeps reporting changes into Dart; if that is still running when the
