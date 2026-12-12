@@ -19,6 +19,7 @@ class _FakeYtDlp extends YtDlp {
 }
 
 void main() {
+  siteStreamTests();
   test('which pasted text could be a page link', () {
     expect(SiteLink.parse('https://vimeo.com/123456'), isNotNull);
     expect(SiteLink.parse('  http://www.mixcloud.com/a/b/#t '), isNotNull);
@@ -62,5 +63,31 @@ void main() {
     expect(trackFromExternalJson({'id': 'site:vimeo:1', 'origin': 'site', 'title': 'A', 'uri': 'ytdlp:https://vimeo.com/1'})?.origin, TrackOrigin.site);
     expect(trackFromExternalJson({'id': 'site:vimeo:1', 'origin': 'site', 'uri': 'https://vimeo.com/1'}), isNull);
     expect(trackFromExternalJson({'id': 'site:x:1', 'origin': 'site', 'uri': 'ytdlp:file:///etc/passwd'}), isNull);
+  });
+}
+
+class _Args extends YtDlp {
+  final seen = <List<String>>[];
+  @override
+  Future<String> run(List<String> args) async {
+    seen.add(args);
+    return '{"url": "https://cdn.example/a.mp4", "ext": "mp4", "format_id": "18"}';
+  }
+}
+
+String _selector(List<String> args) => args[args.indexOf('-f') + 1];
+
+void siteStreamTests() {
+  test('video sites fall back to the best file with sound, other sources do not', () async {
+    final ytdlp = _Args();
+    await ytdlp.stream('https://streamable.com/moo', onlyKnownSites: true);
+    expect(_selector(ytdlp.seen.last), endsWith('/b'));
+    expect(ytdlp.seen.last, containsAllInOrder(['--use-extractors', 'default,-generic']));
+    await ytdlp.stream('https://streamable.com/moo', onlyKnownSites: true, excludeFormat: '18');
+    expect(_selector(ytdlp.seen.last), 'ba[protocol^=http][format_id!=18]/ba[format_id!=18]/b[format_id!=18]');
+
+    await ytdlp.stream('https://www.youtube.com/watch?v=x');
+    expect(_selector(ytdlp.seen.last), YtDlp.audioFormat);
+    expect(ytdlp.seen.last, isNot(contains('--use-extractors')));
   });
 }

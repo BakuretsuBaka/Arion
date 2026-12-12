@@ -283,11 +283,16 @@ class YtDlp extends ChangeNotifier {
     final exclude =
         excludeFormat != null &&
         RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(excludeFormat);
+    // Video sites mostly have one file with sound and picture together, no
+    // audio-only one: "b" (best) is the fallback there, whose sound is played.
     final selector = exclude
-        ? 'ba[protocol^=http]/ba'
-              .split('/')
-              .map((part) => '$part[format_id!=$excludeFormat]')
-              .join('/')
+        ? [
+            'ba[protocol^=http]',
+            'ba',
+            if (onlyKnownSites) 'b',
+          ].map((part) => '$part[format_id!=$excludeFormat]').join('/')
+        : onlyKnownSites
+        ? '$audioFormat/b'
         : audioFormat;
     final String out;
     try {
@@ -345,7 +350,7 @@ class YtDlp extends ChangeNotifier {
       '--part',
       '--continue',
       '-f',
-      audioFormat,
+      onlyKnownSites ? '$audioFormat/b' : audioFormat,
       '-o',
       p.join(folder, '$name.%(ext)s'),
       '--print',
