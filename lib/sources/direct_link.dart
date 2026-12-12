@@ -47,8 +47,8 @@ class DirectLink {
   static Future<LinkedSong> load(String text, {http.Client? client}) async {
     final link = parse(text);
     if (link == null) throw Exception(tr('That isn’t a link to an audio file'));
-    final head = await _head(link, client ?? httpClient);
-    final tags = await _tags(head, p.extension(link.pathSegments.last).toLowerCase());
+    final (head, size) = await _head(link, client ?? httpClient);
+    final tags = await _tags(head, size, p.extension(link.pathSegments.last).toLowerCase());
     final named = _fromName(link);
     String? pick(String? tag) => tag == null || tag.trim().isEmpty ? null : cleanTag(tag);
     return (
@@ -60,6 +60,7 @@ class DirectLink {
         origin: TrackOrigin.link,
         uri: link.toString(),
         pageUrl: link.toString(),
+        duration: tags?.duration,
         year: tags?.year,
         trackNumber: tags?.trackNumber,
         downloadExtension: p.extension(link.pathSegments.last).toLowerCase().substring(1),
@@ -86,7 +87,7 @@ class DirectLink {
 
   /// The start of the file: the whole ID3 tag (and some audio after it) for
   /// MP3, [maxHead] bytes of anything else. Only that much is downloaded.
-  static Future<Uint8List> _head(Uri link, http.Client client) async {
+  static Future<(Uint8List, int?)> _head(Uri link, http.Client client) async {
     final done = Completer<void>();
     try {
       final request = http.AbortableRequest('GET', link, abortTrigger: done.future)
@@ -100,6 +101,9 @@ class DirectLink {
       if (type.startsWith('text/') || type.contains('html') || type.contains('json')) {
         throw Exception(tr('That isn’t a link to an audio file'));
       }
+      // The whole file's size, which the length of a song is worked out from.
+      final range = RegExp(r'/(\d+)\s*$').firstMatch(response.headers['content-range'] ?? '');
+      final size = int.tryParse(range?.group(1) ?? '') ?? (response.statusCode == 200 ? response.contentLength : null);
       final bytes = BytesBuilder();
       var wanted = maxHead;
       var known = false;
@@ -117,22 +121,39 @@ class DirectLink {
         }
         if (bytes.length >= wanted) break;
       }
-      return bytes.takeBytes();
+      return (bytes.takeBytes(), size);
     } finally {
       done.complete();
     }
   }
 
-  static Future<({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover})?> _tags(
-    Uint8List head,
-    String extension,
-  ) async {
+  /// Files above this are not stretched out to their real size below.
+  static const maxStretch = 1024 * 1024 * 1024;
+
+  static Future<_Tags?> _tags(Uint8List head, int? size, String extension) async {
     if (head.isEmpty) return null;
     final work = await Directory.systemTemp.createTemp('arion-link-');
     try {
       final file = File(p.join(work.path, 'song$extension'));
       await file.writeAsBytes(head);
-      return await Isolate.run(() => _read(file.path));
+      // How long an MP3 without a length in its header is depends on how big
+      // the whole file is, so the copy of its start is stretched to that size
+      // (empty space, nothing more is downloaded). Formats that can't be read
+      // this way are read as they are, without a length.
+      if (size != null && size > head.length && size <= maxStretch) {
+        final stretched = File(p.join(work.path, 'stretched$extension'));
+        await file.copy(stretched.path);
+        final open = await stretched.open(mode: FileMode.append);
+        try {
+          await open.truncate(size);
+        } finally {
+          await open.close();
+        }
+        final tags = await Isolate.run(() => _read(stretched.path));
+        if (tags != null) return tags;
+      }
+      final tags = await Isolate.run(() => _read(file.path));
+      return tags == null ? null : (title: tags.title, artist: tags.artist, album: tags.album, year: tags.year, trackNumber: tags.trackNumber, cover: tags.cover, duration: null);
     } catch (_) {
       return null;
     } finally {
@@ -145,11 +166,22 @@ class DirectLink {
   }
 }
 
-({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover})? _read(String path) {
+typedef _Tags = ({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover, Duration? duration});
+
+_Tags? _read(String path) {
   try {
     final m = readMetadata(File(path), getImage: true);
+    final length = m.duration;
     final cover = m.pictures.where((x) => x.pictureType == PictureType.coverFront).firstOrNull ?? m.pictures.firstOrNull;
-    return (title: m.title, artist: m.artist, album: m.album, year: m.year?.year, trackNumber: m.trackNumber, cover: cover?.bytes);
+    return (
+      title: m.title,
+      artist: m.artist,
+      album: m.album,
+      year: m.year?.year,
+      trackNumber: m.trackNumber,
+      cover: cover?.bytes,
+      duration: length != null && length >= const Duration(seconds: 1) && length < const Duration(hours: 24) ? length : null,
+    );
   } catch (_) {
     return null;
   }

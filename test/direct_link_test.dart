@@ -10,8 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
-http.Client _serving(Uint8List body, {int status = 200, String type = 'audio/mpeg'}) =>
-    MockClient.streaming((request, _) async => http.StreamedResponse(Stream.value(body), status, headers: {'content-type': type}));
+http.Client _serving(Uint8List body, {int status = 200, String type = 'audio/mpeg', Map<String, String> headers = const {}}) =>
+    MockClient.streaming((request, _) async => http.StreamedResponse(Stream.value(body), status, headers: {'content-type': type, ...headers}));
 
 /// A tiny mp3 saying what is given about itself.
 Future<Uint8List> _mp3({String? title}) async {
@@ -51,6 +51,20 @@ void main() {
     expect(song.track.id, 'link:https://example.com/dl/0042.mp3');
     expect(song.track.uri, 'https://example.com/dl/0042.mp3');
     expect(song.track.downloadExtension, 'mp3');
+  });
+
+  test('the length comes from the size of the whole file, of which only the start is read', () async {
+    final head = await _mp3();
+    // 128 kbit/s: 16000 bytes a second, so 3.2 MB is 200 seconds.
+    final song = await DirectLink.load(
+      'https://example.com/long.mp3',
+      client: _serving(head, status: 206, headers: {'content-range': 'bytes 0-${head.length - 1}/3200000'}),
+    );
+    expect(song.track.title, 'long');
+    expect(song.track.duration!.inSeconds, inInclusiveRange(195, 205));
+    // Without a size there is no length (the player finds it when it plays).
+    final unknown = await DirectLink.load('https://example.com/long.mp3', client: _serving(head));
+    expect(unknown.track.duration == null || unknown.track.duration!.inSeconds < 5, isTrue);
   });
 
   test('without tags the file name is used', () async {
