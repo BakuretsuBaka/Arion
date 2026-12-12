@@ -1463,6 +1463,32 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _saveSession();
   }
 
+  bool _shutDown = false;
+
+  /// Stops the audio engine for good, before the app quits. Its own thread
+  /// keeps reporting changes into Dart; if that is still running when the
+  /// process ends, macOS says Arion quit unexpectedly.
+  Future<void> shutdown() async {
+    if (_shutDown) return;
+    _shutDown = true;
+    ++_generation;
+    _cancelStreamRequests();
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    try {
+      await _player.stop().timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Closing it below ends playback anyway.
+    }
+    try {
+      await _player.dispose().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // Quitting must not wait on a player that does not answer.
+    }
+  }
+
   @override
   void dispose() {
     ++_generation;
@@ -1476,7 +1502,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       s.cancel();
     }
     _position.dispose();
-    _player.dispose();
+    if (!_shutDown) _player.dispose();
     super.dispose();
   }
 }

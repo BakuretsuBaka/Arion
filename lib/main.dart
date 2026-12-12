@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -478,6 +479,16 @@ class _ArionAppState extends State<ArionApp> {
       HardwareKeyboard.instance.addHandler(_artworkKeyActivity);
     }
     _lifecycle = AppLifecycleListener(
+      // Quit the audio engine first: left running, its thread calls into Dart
+      // while the app ends and macOS reports a crash.
+      onExitRequested: () async {
+        try {
+          await context.read<PlayerService>().shutdown();
+        } catch (_) {
+          // Quitting goes on even if the player can't be closed.
+        }
+        return ui.AppExitResponse.exit;
+      },
       onStateChange: (state) {
         final visible =
             state == AppLifecycleState.resumed ||
