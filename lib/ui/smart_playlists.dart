@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/errors.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/listening_history.dart';
@@ -22,7 +23,7 @@ class SmartPlaylist {
 
 /// A smart list's cover: the picture, with the name written on it in the
 /// app's language.
-class SmartCover extends StatelessWidget {
+class SmartCover extends StatefulWidget {
   const SmartCover({super.key, required this.name, required this.art, required this.size, required this.radius});
   final String name;
   final String art;
@@ -30,7 +31,33 @@ class SmartCover extends StatelessWidget {
   final double radius;
 
   @override
+  State<SmartCover> createState() => _SmartCoverState();
+}
+
+class _SmartCoverState extends State<SmartCover> {
+  /// Which try of loading the picture this is; a new one is a new image.
+  int _attempt = 0;
+  int _reported = -1;
+  static const _tries = 4;
+
+  /// The picture did not load (once seen to vanish until the app restarted):
+  /// forget what the image cache holds for it and try again shortly.
+  void _failed(Object error) {
+    final attempt = _attempt;
+    if (_reported == attempt) return;
+    _reported = attempt;
+    logError('Cover ${widget.art}', error);
+    if (attempt >= _tries) return;
+    Future<void>.delayed(Duration(seconds: 1 << attempt), () {
+      if (!mounted || _attempt != attempt) return;
+      PaintingBinding.instance.imageCache.clear();
+      setState(() => _attempt++);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final (name, art, size, radius) = (widget.name, widget.art, widget.size, widget.radius);
     // In a list row the name takes more of the picture, to stay readable.
     final small = size < 100;
     return ClipRRect(
@@ -38,7 +65,24 @@ class SmartCover extends StatelessWidget {
       child: SizedBox.square(
         dimension: size,
         child: Stack(fit: StackFit.expand, children: [
-          Image.asset(art, fit: BoxFit.cover, cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round()),
+          // Until (or unless) the picture is there, a gradient like it, so the cover is never blank.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF0B6B4A), Color(0xFF0A1B4D)]),
+            ),
+          ),
+          Image.asset(
+            art,
+            key: ValueKey(_attempt),
+            fit: BoxFit.cover,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            errorBuilder: (context, error, stack) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _failed(error);
+              });
+              return const SizedBox.shrink();
+            },
+          ),
           Positioned(
             left: size * .075,
             right: size * .06,
