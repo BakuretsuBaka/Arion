@@ -10,7 +10,7 @@
 
 </div>
 
-A free, open-source music player for **Android, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It works like Spotify, but there are no accounts, ads or subscriptions.
+A free, open-source music player for **Android, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It also has podcasts and internet radio. It works like Spotify, but there are no accounts, ads or subscriptions.
 
 <p align="center">
   <img src="docs/screenshots/player.png" alt="Now playing" width="900">
@@ -21,34 +21,42 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
   <img src="docs/screenshots/album.png" alt="An album page" width="445">
 </p>
 
+**Contents:** [Features](#features) · [Sources](#sources) · [Install](#install) · [Using Arion](#using-arion) · [Privacy](#privacy) · [Building](#building)
+
 ## Features
 
+**Finding music**
+- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
+- **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
+- **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it.
+- **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
+
 **Listening**
-- **One search for everything.** Songs, albums and artists come from every source plus your own library, with a top result first. Filter by source with the chips.
-- **Full albums and playlists.** Open any album or online playlist, then play it, shuffle it, save it with ♡ or download it.
-- **Your own files.** Arion scans your music folders. Online songs you save land in the same Albums and Artists, next to your local files.
-- **Your devices in sync.** Pair two of them with a code and they update each other over your Wi-Fi: liked songs, playlists, albums, podcasts, where you left off and your music files. No account, no server.
-- **Yearly Recap.** Your year in music, like Spotify's Wrapped: minutes listened, top artists, songs and albums, and a "Your Top Songs" playlist of your 100 most played songs, made in December. Needs listening history.
-- **Discord.** Optionally shows the song you are playing on your Discord profile (desktop, off by default).
-- **Synced lyrics** from [LRCLIB](https://lrclib.net). There's a lyrics card in the player and a full-screen view that follows the song; tap a line to jump to it.
+- **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from.
+- **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it.
+- **Sleep timer**, and a **mini player** that stays on top on desktop.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 
 **Your library**
-- **Liked Songs and playlists.** Give a playlist your own cover, name and description.
-- **Save albums and playlists** with ♡. Saving keeps them in your library without downloading them.
-- **Download for offline** with the download button on any album, playlist or Liked Songs. Turn on “Download Liked Songs” to also download every song you like.
-- **Recently played** shows the albums and playlists you played from.
-- **Backup.** Export your Liked Songs, playlists and settings to one file, and import it on another device.
+- **Your own files.** Arion scans your music folders. Online songs you save land in the same Albums and Artists, next to your local files.
+- **Liked Songs and playlists**, with your own cover, name and description.
+- **Downloads** for offline listening, with an offline mode.
+- **Tag and cover editing**, and optional adding of missing album covers.
+- **On Repeat and Repeat Rewind**, made from your listening history.
+- **Yearly Recap.** Minutes listened, top artists, songs and albums, and a "Your Top Songs" playlist of your 100 most played songs, made in December.
 
-**Sharing**
-- **Share a song** as a link to its page on the source site.
-- **Share a playlist** as a link that opens a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so nothing is uploaded. You can add your name in Settings, and the page then says who shared it.
-- **Paste a link into Search** to open it: YouTube Music, SoundCloud, JioSaavn, archive.org, KHInsider or a shared Arion playlist.
+**Together and across devices**
+- **Sync** two of your devices over Wi-Fi, without an account or a server.
+- **Jam.** People nearby join with a code and add songs to the queue.
+- **Sharing** of songs and playlists as links or files.
+- **Discord.** Optionally shows the song you are playing on your profile (desktop, off by default).
 
-**Everything else**
+**The app**
 - Light, dark and pure black themes, plus any accent colour.
-- Keyboard shortcuts and a remembered window size on desktop.
+- English, German, French, Spanish and Russian.
 - A built-in updater on all four platforms.
 
 ## Sources
@@ -56,8 +64,9 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | Source | What you get |
 | --- | --- |
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
+| **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
-| **SoundCloud** (via yt-dlp) | Tracks |
+| **SoundCloud** (via yt-dlp) | Tracks. Some are only offered as 30-second previews |
 | **Bandcamp** | Songs and albums, streaming only |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
@@ -65,7 +74,9 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
 
-You can turn each source off, or limit it to its own filter chip, in **Settings → Sources**. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
+In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. JioSaavn filters its catalog by country.
+
+The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
 
 ## Install
 
@@ -79,6 +90,71 @@ Get the file for your platform from [Releases](https://github.com/BakuretsuBaka/
 | Linux x64 | `Arion-linux-x64.tar.gz` | Needs `libmpv` (`sudo apt install libmpv2`). To start it, run `./Arion/arion`. |
 
 After that, Arion updates itself.
+
+## Using Arion
+
+### Search and links
+Type in Search and pick a result, or narrow it with the chips. You can also paste a link:
+
+| Link | What happens |
+| --- | --- |
+| YouTube Music, SoundCloud, JioSaavn, archive.org, KHInsider | Opens the song, album or playlist |
+| A shared Arion playlist | Opens the playlist |
+| Spotify, Deezer or Apple Music playlist or album | Imports it (see below) |
+| A direct audio file (`.mp3`, `.m4a`, `.ogg`, `.opus`, `.flac`, `.wav`, `.aac`) | Plays it, with the tags and cover inside the file |
+| A page on another site yt-dlp knows (Vimeo, Streamable, …) | Plays its sound |
+
+Age-restricted and members-only videos can't be played from their own source.
+
+### Bring your playlists with you
+**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in YouTube Music, JioSaavn, Musify and SoundCloud, so at least one of them has to be on. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
+
+### Your own files
+Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. Audio files can also be opened with Arion from your file manager.
+
+### Offline
+- Use the download button on a song, album, playlist or Liked Songs.
+- **Download Liked Songs** downloads every song you like, and removes the download when you unlike it.
+- If a download fails for good, Arion takes the same song from another source.
+- **Download on Wi-Fi only** waits for Wi-Fi.
+- **Offline mode** shows and plays only what is on the device.
+- **Settings → Storage** shows what takes up space and clears the cache.
+- On a Mac, downloads can also be added to Apple's Music app.
+
+### Sync, copying and backup
+- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, where you left off and your music files.
+- **Get music from another device** copies the songs from its music folders once.
+- **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
+- **Automatic backups** write that file to a folder you pick.
+
+### Listening together and sharing
+- **Jam:** the music plays on the host's device. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs. The host decides whether guests can skip.
+- **Share a song** as a link to its page on the source site.
+- **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so nothing is uploaded. Long playlists can be shared as a file instead.
+
+### History and statistics
+With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. History stays on your devices and in your backups, and you can clear it at any time.
+
+### Keyboard shortcuts (desktop)
+
+| Keys | Action |
+| --- | --- |
+| Space | Play / pause |
+| Ctrl/⌘ + → / ← | Next / previous song |
+| Ctrl/⌘ + ↑ / ↓ | Volume up / down |
+| Ctrl/⌘ + F | Search |
+| Ctrl/⌘ + R | Reload the page |
+
+## Privacy
+
+Arion has no account, ads or tracking of its own. It does talk to outside services to do its job, and they can see what you ask them for:
+
+- **The sources** you have turned on see your searches and what you play or download.
+- **LRCLIB** gets the artist and title of a song to find lyrics.
+- **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years and similar details.
+- **Radio Browser** and each podcast's own server serve radio and podcasts.
+- **GitHub** is asked for updates to Arion and yt-dlp.
+- **Discord** is only told about your song if you turn that on.
 
 ## Building
 
