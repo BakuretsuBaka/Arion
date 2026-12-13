@@ -43,7 +43,43 @@ class ImportException implements Exception {
 /// finds each song in Arion's sources.
 class PlaylistImport {
   /// Spotify, Deezer and Apple Music playlist / album links.
-  static bool isImportLink(String text) => _parse(text) != null;
+  static bool isImportLink(String text) => (_parse(text)?.kind ?? 'song') != 'song';
+
+  /// A link to one song on those three.
+  static bool isSongLink(String text) => _parse(text)?.kind == 'song';
+
+  /// The title, artist and length behind a song link. Throws when it can't be
+  /// read. [get] is for tests.
+  static Future<ImportedSong> songFromLink(String link, {Future<String> Function(Uri)? get}) async {
+    final p = _parse(link);
+    if (p == null || p.kind != 'song') throw const ImportException('That song wasn’t found');
+    final read = get ?? _get;
+    final ImportedSong song;
+    switch (p.service) {
+      case 'spotify':
+        final html = await read(Uri.parse('https://open.spotify.com/embed/track/${Uri.encodeComponent(p.id)}'));
+        final m = RegExp(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', dotAll: true).firstMatch(html);
+        final e = m == null ? null : (((jsonDecode(m.group(1)!) as Map)['props'] as Map)['pageProps'] as Map)['state']?['data']?['entity'] as Map?;
+        final artists = [for (final a in (e?['artists'] as List?) ?? const []) if (a is Map) '${a['name']}'].join(', ');
+        song = ImportedSong('${e?['name'] ?? e?['title'] ?? ''}', artists, duration: _ms(e?['duration']));
+      case 'deezer':
+        final j = jsonDecode(await read(Uri.parse('https://api.deezer.com/track/${Uri.encodeComponent(p.id)}'))) as Map;
+        final secs = j['duration'];
+        song = ImportedSong('${j['title'] ?? ''}', '${(j['artist'] as Map?)?['name'] ?? ''}',
+            duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null);
+      default:
+        // The country in the link decides which store is asked.
+        final country = p.uri.pathSegments.firstOrNull ?? '';
+        final j = jsonDecode(await read(Uri.https('itunes.apple.com', '/lookup', {
+          'id': p.id,
+          if (country.length == 2) 'country': country,
+        }))) as Map;
+        final r = ((j['results'] as List?) ?? const []).whereType<Map>().firstOrNull;
+        song = ImportedSong('${r?['trackName'] ?? ''}', '${r?['artistName'] ?? ''}', duration: _ms(r?['trackTimeMillis']));
+    }
+    if (song.title.isEmpty || song.artist.isEmpty) throw const ImportException('That song wasn’t found');
+    return song;
+  }
 
   static ({String service, String kind, String id, Uri uri})? _parse(String text) {
     final uri = Uri.tryParse(text.trim());
@@ -54,11 +90,19 @@ class PlaylistImport {
     if (host == 'open.spotify.com' && seg.length >= 2 && kind(seg[0])) {
       return (service: 'spotify', kind: seg[0], id: seg[1], uri: uri);
     }
+    if (host == 'open.spotify.com' && seg.length >= 2 && seg[0] == 'track') {
+      return (service: 'spotify', kind: 'song', id: seg[1], uri: uri);
+    }
     if (host == 'deezer.com') {
+      final t = seg.indexOf('track');
+      if (t >= 0 && t + 1 < seg.length) return (service: 'deezer', kind: 'song', id: seg[t + 1], uri: uri);
       final i = seg.indexWhere(kind);
       if (i >= 0 && i + 1 < seg.length) return (service: 'deezer', kind: seg[i], id: seg[i + 1], uri: uri);
     }
     if (host == 'music.apple.com') {
+      // A song is shared as its album's link with "?i=", or under /song/.
+      final one = uri.queryParameters['i'] ?? (seg.contains('song') ? seg.last : null);
+      if (one != null && RegExp(r'^\d+$').hasMatch(one)) return (service: 'apple', kind: 'song', id: one, uri: uri);
       final i = seg.indexWhere(kind);
       if (i >= 0 && seg.length > i + 1) return (service: 'apple', kind: seg[i], id: seg.last, uri: uri);
     }

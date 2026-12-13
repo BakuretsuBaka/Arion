@@ -1,3 +1,8 @@
+import '../ui/playlist_import_page.dart';
+import 'settings.dart';
+import 'song_match.dart';
+import 'replacement.dart';
+import 'playlist_import.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -94,9 +99,43 @@ class MusicLink {
 
 /// Opens a music link: songs start playing, albums and playlists open
 /// their page. Returns false if Arion can't open it.
+Future<bool> _playMatchedSong(BuildContext context, String text) async {
+  final sources = context.read<List<OnlineSource>>();
+  final settings = context.read<SettingsService>();
+  final player = context.read<PlayerService>();
+  final navigator = Navigator.of(context);
+  toast(context, tr('Opening link…'));
+  try {
+    final song = await PlaylistImport.songFromLink(text);
+    final enabled = [for (final s in sources) if (settings.sourceEnabled(s.id)) s];
+    final wanted = Track(id: 'link:$text', title: song.title, artist: song.artist, duration: song.duration, origin: TrackOrigin.link, uri: text);
+    // The strict, quick match first; then the looser one playlist import uses.
+    final found = await findReplacement(wanted, enabled) ??
+        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration).timeout(const Duration(seconds: 25));
+    if (found == null) throw Exception('Not found');
+    await player.playQueue([found], from: found.artist);
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    navigator.push(NowPlayingPage.route());
+  } catch (e) {
+    logError('Could not open a song link', e);
+    if (context.mounted) toast(context, tr('Couldn’t find that song in your sources.'));
+  }
+  // Said why above, when it failed.
+  return true;
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
-  if (link == null) return DirectLink.isAudio(text) && await _playAudioLink(context, text);
+  if (link == null) {
+    // Spotify, Deezer and Apple Music: their audio can't be played, so a
+    // playlist is imported and a song is looked for in your sources.
+    if (PlaylistImport.isImportLink(text)) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
+      return true;
+    }
+    if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim());
+    return DirectLink.isAudio(text) && await _playAudioLink(context, text);
+  }
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();

@@ -51,6 +51,18 @@
                 <data android:host="www.jiosaavn.com" />
                 <data android:host="jiosaavn.com" />
             </intent-filter>
+            <!-- Services Arion can't play from: playlists and albums are
+                 imported, songs are looked for in Arion's own sources. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="open.spotify.com" />
+                <data android:host="www.deezer.com" />
+                <data android:host="deezer.com" />
+                <data android:host="music.apple.com" />
+            </intent-filter>
             <!-- Only album pages of these two (one filter each so the path applies to that site). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
