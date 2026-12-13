@@ -619,7 +619,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v)) {
+              if (MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v)) {
                 await openMusicLink(context, v);
                 return;
               }

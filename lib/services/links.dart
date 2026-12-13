@@ -2,6 +2,7 @@ import '../ui/playlist_import_page.dart';
 import 'settings.dart';
 import 'song_match.dart';
 import 'replacement.dart';
+import 'album_match.dart';
 import 'playlist_import.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -124,11 +125,43 @@ Future<bool> _playMatchedSong(BuildContext context, String text) async {
   return true;
 }
 
+/// The album behind a Spotify, Deezer or Apple Music link, opened from the
+/// user's own sources. Nothing is imported or saved.
+Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
+  final sources = context.read<List<OnlineSource>>();
+  final settings = context.read<SettingsService>();
+  final navigator = Navigator.of(context);
+  toast(context, tr('Opening link…'));
+  try {
+    final wanted = await PlaylistImport.fromLink(text);
+    final tracks = await findAlbum(wanted, [for (final s in sources) if (settings.sourceEnabled(s.id)) s]);
+    if (tracks.isEmpty) throw Exception('Not found');
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final first = tracks.first;
+    final title = albumTitle(wanted.name, Track.primaryArtist(wanted.songs.first.artist));
+    navigator.push(MaterialPageRoute<void>(
+      builder: (_) => CollectionPage(
+        title: title,
+        subtitle: first.artist,
+        tracks: tracks,
+        artUrl: first.artUrl,
+        isAlbum: true,
+        icon: Icons.album_rounded,
+      ),
+    ));
+  } catch (e) {
+    logError('Could not open an album link', e);
+    if (context.mounted) toast(context, tr('Couldn’t find that album in your sources.'));
+  }
+  return true;
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
   if (link == null) {
     // Spotify, Deezer and Apple Music: their audio can't be played, so a
     // playlist is imported and a song is looked for in your sources.
+    if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim());
     if (PlaylistImport.isImportLink(text)) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
       return true;

@@ -45,6 +45,8 @@ class PlaylistImport {
   /// Spotify, Deezer and Apple Music playlist / album links.
   static bool isImportLink(String text) => (_parse(text)?.kind ?? 'song') != 'song';
 
+  static bool isAlbumLink(String text) => _parse(text)?.kind == 'album';
+
   /// A link to one song on those three.
   static bool isSongLink(String text) => _parse(text)?.kind == 'song';
 

@@ -51,8 +51,8 @@
                 <data android:host="www.jiosaavn.com" />
                 <data android:host="jiosaavn.com" />
             </intent-filter>
-            <!-- Services Arion can't play from: playlists and albums are
-                 imported, songs are looked for in Arion's own sources. -->
+            <!-- Services Arion can't play from: songs and albums are looked
+                 for in Arion's own sources, playlists are imported. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
