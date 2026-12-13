@@ -64,7 +64,6 @@ Future<List<Track>> findAlbum(ImportedList wanted, List<OnlineSource> sources) a
   final album = await findAlbumResult(wanted, sources);
   if (album != null) return album.tracks;
 
-  final artist = Track.primaryArtist(wanted.songs.first.artist);
   final slots = TaskSlots(4);
   final songs = await Future.wait([
     for (final song in wanted.songs.take(40))
