@@ -18,6 +18,7 @@ import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import '../ui/collection_page.dart';
+import '../ui/widgets/open_once.dart';
 import '../ui/now_playing.dart';
 import '../ui/widgets/track_actions.dart' show openArtistOf, toast;
 import 'player.dart';
@@ -134,21 +135,24 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
   toast(context, tr('Opening link…'));
   try {
     final wanted = await PlaylistImport.fromLink(text);
-    final tracks = await findAlbum(wanted, [for (final s in sources) if (settings.sourceEnabled(s.id)) s]);
-    if (tracks.isEmpty) throw Exception('Not found');
+    final album = await findAlbumResult(wanted, [for (final s in sources) if (settings.sourceEnabled(s.id)) s]);
+    if (album == null) throw Exception('Not found');
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    final first = tracks.first;
-    final title = albumTitle(wanted.name, Track.primaryArtist(wanted.songs.first.artist));
-    navigator.push(MaterialPageRoute<void>(
-      builder: (_) => CollectionPage(
-        title: title,
-        subtitle: first.artist,
-        tracks: tracks,
-        artUrl: first.artUrl,
+    final source = album.source;
+    final result = album.result;
+    openOnce(
+      navigator,
+      'collection:${source.id}:${result.collectionId ?? result.pageUrl ?? result.title}',
+      (_) => CollectionPage(
+        title: result.title,
+        subtitle: result.subtitle.isEmpty ? source.name : result.subtitle,
+        tracks: album.tracks,
+        artUrl: result.artUrl,
+        pageUrl: result.pageUrl,
         isAlbum: true,
         icon: Icons.album_rounded,
       ),
-    ));
+    );
   } catch (e) {
     logError('Could not open an album link', e);
     if (context.mounted) toast(context, tr('Couldn’t find that album in your sources.'));

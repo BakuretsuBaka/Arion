@@ -1,7 +1,7 @@
 name: arion
 description: "Arion — a lightweight, elegant music player with online search."
 publish_to: 'none'
-version: 1.20.16+58
+version: 1.20.17+59
 
 environment:
   sdk: ^3.8.0
