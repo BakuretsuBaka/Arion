@@ -225,6 +225,9 @@ class TrackMetadata {
         'The audio file is missing or is a link.',
       );
     }
+    // Only size and modification time tell that the audio changed. The change
+    // time also moves when a sync tool (Dropbox, iCloud) marks or fetches a
+    // file, which made editing files in their folders fail.
     final before = original.statSync();
     final work = original.parent.createTempSync('.arion-tags-');
     try {
@@ -234,7 +237,6 @@ class TrackMetadata {
       if (after.type != before.type ||
           after.size != before.size ||
           after.modified != before.modified ||
-          after.changed != before.changed ||
           FileSystemEntity.typeSync(path, followLinks: false) !=
               FileSystemEntityType.file) {
         throw const FileSystemException(

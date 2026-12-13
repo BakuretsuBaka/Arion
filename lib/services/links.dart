@@ -19,7 +19,7 @@ import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import '../ui/collection_page.dart';
 import '../ui/now_playing.dart';
-import '../ui/widgets/track_actions.dart' show toast;
+import '../ui/widgets/track_actions.dart' show openArtistOf, toast;
 import 'player.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
@@ -156,11 +156,45 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
   return true;
 }
 
+/// The artist's page, from the user's own sources.
+Future<bool> _openArtistLink(BuildContext context, String text) async {
+  toast(context, tr('Opening link…'));
+  try {
+    final name = await PlaylistImport.artistFromLink(text);
+    if (!context.mounted) return true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final stand = Track(id: 'link:$text', title: name, artist: name, origin: TrackOrigin.link, uri: text);
+    await openArtistOf(context, stand, named: name, online: true);
+  } catch (e) {
+    logError('Could not open an artist link', e);
+    if (context.mounted) toast(context, tr('No artist page found'));
+  }
+  return true;
+}
+
+Future<bool> _openShortLink(BuildContext context, String text) async {
+  toast(context, tr('Opening link…'));
+  String? full;
+  try {
+    full = await PlaylistImport.resolveShort(text);
+  } catch (e) {
+    logError('Could not follow a short link', e);
+  }
+  if (!context.mounted) return true;
+  if (full == null) {
+    toast(context, tr('Arion can’t open this kind of link'));
+    return true;
+  }
+  return openMusicLink(context, full);
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
   if (link == null) {
     // Spotify, Deezer and Apple Music: their audio can't be played, so a
     // playlist is imported and a song is looked for in your sources.
+    if (PlaylistImport.isShortLink(text)) return _openShortLink(context, text.trim());
+    if (PlaylistImport.isArtistLink(text)) return _openArtistLink(context, text.trim());
     if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim());
     if (PlaylistImport.isImportLink(text)) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));

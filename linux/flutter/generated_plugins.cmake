@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links_linux
+  desktop_drop
   media_kit_libs_linux
   screen_retriever_linux
   url_launcher_linux

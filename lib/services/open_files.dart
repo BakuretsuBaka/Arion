@@ -45,6 +45,42 @@ String? audioFilePathFromLink(String text, {bool? windows}) {
       : null;
 }
 
+/// The music in files and folders dropped on the window: the audio files, and
+/// those anywhere inside a dropped folder, in name order. Hidden files and
+/// everything else are left out.
+Future<List<String>> droppedAudioFiles(Iterable<String> paths, {int limit = 2000}) async {
+  bool audio(String path) => !p.basename(path).startsWith('.') && audioExtensions.contains(p.extension(path).toLowerCase());
+  final out = <String>[];
+
+  Future<void> walk(Directory folder) async {
+    final List<FileSystemEntity> entries;
+    try {
+      entries = await folder.list(followLinks: false).toList();
+    } on FileSystemException {
+      return; // Not ours to read; the others still play.
+    }
+    entries.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+    for (final e in entries) {
+      if (out.length >= limit) return;
+      if (e is Directory && !p.basename(e.path).startsWith('.')) {
+        await walk(e);
+      } else if (e is File && audio(e.path)) {
+        out.add(e.path);
+      }
+    }
+  }
+
+  for (final path in paths) {
+    if (out.length >= limit) break;
+    if (await FileSystemEntity.isDirectory(path)) {
+      await walk(Directory(path));
+    } else if (audio(path)) {
+      out.add(path);
+    }
+  }
+  return out;
+}
+
 /// Android hands over files as `content:` links that only Android can read.
 bool isContentLink(String text) => text.trim().startsWith('content://');
 

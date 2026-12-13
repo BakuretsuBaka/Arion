@@ -62,6 +62,8 @@
                 <data android:host="www.deezer.com" />
                 <data android:host="deezer.com" />
                 <data android:host="music.apple.com" />
+                <data android:host="spotify.link" />
+                <data android:host="link.deezer.com" />
             </intent-filter>
             <!-- Only album pages of these two (one filter each so the path applies to that site). -->
             <intent-filter>

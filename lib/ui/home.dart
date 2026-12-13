@@ -5,6 +5,7 @@ import 'dart:io';
 
 import '../core/track.dart';
 import 'package:app_links/app_links.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -264,6 +265,23 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final screen = _screen(context);
+    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) return screen;
+    // Music files and folders can be dragged onto the window to play them.
+    return DropTarget(onDragDone: (drop) => _openDropped([for (final f in drop.files) f.path]), child: screen);
+  }
+
+  Future<void> _openDropped(List<String> paths) async {
+    final files = await droppedAudioFiles(paths);
+    if (!mounted) return;
+    if (files.isEmpty) {
+      toast(context, tr('Arion can’t open this file'));
+      return;
+    }
+    await _openFiles([for (final f in files) Uri.file(f).toString()]);
+  }
+
+  Widget _screen(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();

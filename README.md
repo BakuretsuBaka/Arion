@@ -102,6 +102,8 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 | A shared Arion playlist | Opens the playlist |
 | Spotify, Deezer or Apple Music playlist | Imports it (see below) |
 | A Spotify, Deezer or Apple Music album | Opens the same album from your sources |
+| A Spotify, Deezer, Apple Music or JioSaavn artist | Opens that artist from your sources |
+| A `spotify.link` or `link.deezer.com` share link | Follows it, then as above |
 | A Spotify, Deezer or Apple Music song | Looks for it in your sources and plays it |
 | A direct audio file (`.mp3`, `.m4a`, `.ogg`, `.opus`, `.flac`, `.wav`, `.aac`) | Plays it, with the tags and cover inside the file |
 | A page on another site yt-dlp knows (Vimeo, Streamable, …) | Plays its sound |
