@@ -116,7 +116,7 @@ class _HomePageState extends State<HomePage> {
         failed = failed || isContentLink(link);
         continue;
       }
-      final track = await library.readOpenedFile(path);
+      final track = await library.resolveOpenedFile(path);
       if (track == null) {
         failed = true;
       } else {

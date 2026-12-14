@@ -88,6 +88,39 @@ class FixturePlayer extends PlatformPlayer {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('a selected export plays offline under the original track ID', () async {
+    final directory = await Directory.systemTemp.createTemp('arion-play-export');
+    addTearDown(() => directory.delete(recursive: true));
+    final user = await UserLibrary.load(directory: directory);
+    final platform = FixturePlayer(false, failDuringOpen: false);
+    final extractor = FixtureExtractor();
+    final resolver = StreamResolver(MusifySource(), extractor, KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: platform));
+    addTearDown(() async {
+      player.dispose();
+      extractor.dispose();
+      await user.flush();
+      user.dispose();
+    });
+    final track = Track(
+      id: 'yt:export',
+      title: 'Fixture',
+      origin: TrackOrigin.youtube,
+      uri: 'ytdlp:https://www.youtube.com/watch?v=fixture',
+    );
+    final managed = File('${directory.path}/managed.m4a')..writeAsBytesSync([1]);
+    final exported = File('${directory.path}/exported.m4a')..writeAsBytesSync([2]);
+    user.like(track);
+    user.markDownloaded(track, managed.path);
+
+    player.setOfflineMode(true);
+    await player.playOne(track.copyWith(openedFile: exported.path));
+    expect(player.current?.id, track.id);
+    expect(platform.urls, [exported.path]);
+    expect(extractor.formats, isEmpty);
+  });
+
   for (final failEveryOpen in [false, true]) {
     test(
       failEveryOpen

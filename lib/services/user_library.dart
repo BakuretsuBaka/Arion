@@ -14,6 +14,7 @@ import '../core/names.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
 import 'album_folders.dart';
+import 'export_track_identity.dart';
 import 'snapshot_writer.dart';
 import 'sync_merge.dart';
 
@@ -669,6 +670,7 @@ class UserLibrary extends ChangeNotifier {
   }
 
   void _remember(Track t) {
+    if (t.openedFile != null) t = stored(t.id) ?? t;
     // A playable snapshot may point at a download. Retain the source URI so
     // removing that download still leaves the track available to stream.
     final previous = _tracks[t.id];
@@ -1083,6 +1085,32 @@ class UserLibrary extends ChangeNotifier {
 
   Track? stored(String id) => _tracks[id] ?? _historyTracks[id];
 
+  /// Finds the library identity of a file already managed by Arion.
+  Track? trackForDownload(String path) {
+    final opened = p.canonicalize(path);
+    Track? match;
+    for (final MapEntry(key: id, value: file) in _downloads.entries) {
+      if (p.canonicalize(file) != opened) continue;
+      final track = _tracks[id];
+      if (track == null) continue;
+      if (_liked.containsKey(id)) return track;
+      match ??= track;
+    }
+    return match;
+  }
+
+  /// Export tags identify existing tracks without carrying their source URLs.
+  Track? trackForExport(String key) {
+    for (final tracks in [_tracks.values, _historyTracks.values]) {
+      for (final track in tracks) {
+        if (!track.isLocal && ExportTrackIdentity.keyFor(track.id) == key) {
+          return track;
+        }
+      }
+    }
+    return null;
+  }
+
   /// Plays downloaded copies from disk instead of streaming.
   Track resolve(Track t) {
     final track = _withCover(_withEditedTags(t));
@@ -1099,6 +1127,8 @@ class UserLibrary extends ChangeNotifier {
   }
 
   String? playableFile(Track t) {
+    final opened = t.openedFile;
+    if (opened != null) return File(opened).existsSync() ? opened : null;
     final download = downloadedPath(t);
     if (download != null) return download;
     final path = t.isLocal ? t.path ?? t.uri : null;
@@ -1115,9 +1145,12 @@ class UserLibrary extends ChangeNotifier {
   String? downloadedPathForDisplay(Track track) =>
       _pathForDisplay(_downloads[track.id]);
 
-  String? playableFileForDisplay(Track track) =>
-      downloadedPathForDisplay(track) ??
-      (track.isLocal ? _pathForDisplay(track.path ?? track.uri) : null);
+  String? playableFileForDisplay(Track track) {
+    final opened = track.openedFile;
+    if (opened != null) return _pathForDisplay(opened);
+    return downloadedPathForDisplay(track) ??
+        (track.isLocal ? _pathForDisplay(track.path ?? track.uri) : null);
+  }
 
   Track resolveForDisplay(Track t) {
     final track = _withCover(_withEditedTags(t));

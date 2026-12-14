@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/artwork_cache.dart';
 import 'package:arion/services/downloads.dart';
+import 'package:arion/services/export_track_identity.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/track_metadata.dart';
@@ -18,6 +19,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('an exported FLAC keeps its audio frames and existing tags', () async {
+    final dir = await Directory.systemTemp.createTemp('arion-flac-export');
+    addTearDown(() => dir.delete(recursive: true));
+    final original = base64Decode(_flacFixture);
+    final file = File(p.join(dir.path, 'song.flac'))..writeAsBytesSync(original);
+    await ExportTrackIdentity.write(file.path, 'song-a');
+    final taggedSize = file.lengthSync();
+    await ExportTrackIdentity.write(file.path, 'song-b');
+    expect(file.lengthSync(), taggedSize);
+    expect(ExportTrackIdentity.read(file.path), ExportTrackIdentity.keyFor('song-b'));
+    expect(readMetadata(file).title, 'Original');
+    final exported = file.readAsBytesSync();
+    expect(exported.sublist(exported.length - 12), original.sublist(original.length - 12));
+  });
+
   test(
     'offline library shows downloaded tracks and checks that the audio file exists',
     () async {

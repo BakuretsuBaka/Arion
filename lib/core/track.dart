@@ -38,6 +38,7 @@ class Track {
     this.uri,
     this.pageUrl,
     this.path,
+    this.openedFile,
     this.year,
     this.trackNumber,
     this.discNumber,
@@ -70,6 +71,10 @@ class Track {
 
   /// Local file path for library tracks.
   final String? path;
+
+  /// The file selected for this playback session, separate from the track's
+  /// library download and deliberately omitted from saved track metadata.
+  final String? openedFile;
   final int? year;
   final int? trackNumber;
 
@@ -148,6 +153,7 @@ class Track {
   Track copyWith({
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
     String? album, int? year, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
+    String? openedFile,
   }) => Track(
         id: id,
         title: title ?? this.title,
@@ -161,6 +167,7 @@ class Track {
         uri: uri ?? this.uri,
         pageUrl: pageUrl ?? this.pageUrl,
         path: path ?? this.path,
+        openedFile: openedFile ?? this.openedFile,
         year: year ?? this.year,
         trackNumber: trackNumber ?? this.trackNumber,
         discNumber: discNumber ?? this.discNumber,
@@ -211,7 +218,7 @@ class Track {
       );
 
   bool get isLocal => origin == TrackOrigin.local;
-  bool get isPlayable => uri != null;
+  bool get isPlayable => uri != null || openedFile != null;
   bool get isDownloadable => !isLocal && !isRadio && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,

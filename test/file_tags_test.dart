@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/album_folders.dart';
+import 'package:arion/services/export_track_identity.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/track_metadata.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
@@ -48,6 +49,14 @@ void main() {
     final stco = String.fromCharCodes(bytes).indexOf('stco');
     final at = ByteData.sublistView(bytes).getUint32(stco + 12);
     expect(String.fromCharCodes(bytes.sublist(at, at + 5)), 'AUDIO');
+    await ExportTrackIdentity.write(file.path, 'song-a');
+    final taggedSize = file.lengthSync();
+    await ExportTrackIdentity.write(file.path, 'song-b');
+    expect(file.lengthSync(), taggedSize);
+    expect(ExportTrackIdentity.read(file.path), ExportTrackIdentity.keyFor('song-b'));
+    final exported = file.readAsBytesSync();
+    expect(String.fromCharCodes(exported.sublist(at, at + 5)), 'AUDIO');
+    expect(readMetadata(file).title, 'Sóng');
   });
 
   test('a bare mp3 is tagged; what it already says stays', () async {
@@ -57,6 +66,14 @@ void main() {
     expect((readMetadata(file).title, readMetadata(file).artist), ('Sóng', 'Main, Guest'));
     expect(await TrackMetadata.tag(file.path, _song(title: 'Other')), isFalse);
     expect(readMetadata(file).title, 'Sóng');
+    await ExportTrackIdentity.write(file.path, 'song-a');
+    final taggedSize = file.lengthSync();
+    await ExportTrackIdentity.write(file.path, 'song-b');
+    expect(file.lengthSync(), taggedSize);
+    expect(ExportTrackIdentity.read(file.path), ExportTrackIdentity.keyFor('song-b'));
+    expect((readMetadata(file).title, readMetadata(file).artist), ('Sóng', 'Main, Guest'));
+    final exported = file.readAsBytesSync();
+    expect(exported.sublist(exported.length - 20 * frame.length), [for (var i = 0; i < 20; i++) ...frame]);
   });
 
   test('a name cut off at 30 characters is completed', () async {

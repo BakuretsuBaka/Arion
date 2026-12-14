@@ -454,6 +454,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }) async {
     final file = user.playableFile(t);
     if (file != null) return (Media(file), null);
+    if (t.openedFile != null) {
+      throw const FileSystemException('The opened file is missing.');
+    }
     if (_offlineMode) throw const FileSystemException(_unavailableOffline);
     // Queue snapshots can still carry the path of a deleted download.
     if (!t.isLocal && t.path != null) {
@@ -707,6 +710,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool _canRetryStream(Track track) =>
       !_offlineMode &&
       !_playingFile &&
+      track.openedFile == null &&
       !_retried &&
       resolver.needsResolve(_source(track));
 
@@ -731,6 +735,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Before giving up on a song: play it from another source. True when that
   /// happened, or the listener moved on while looking.
   Future<bool> _playElsewhere(Track track) async {
+    if (track.openedFile != null) return false;
     // A replacement that fails too is dropped, so Play tries the song's own
     // source again.
     if (_replacements.remove(track.id) != null) return false;

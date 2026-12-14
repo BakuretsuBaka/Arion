@@ -12,6 +12,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
+import 'export_track_identity.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
@@ -321,9 +322,26 @@ class LibraryService extends ChangeNotifier {
     }
   }
 
-  /// A song opened from outside Arion (double-click, "Open with"), read from
-  /// its tags without adding it to the library. Null when it isn't readable
-  /// audio.
+  /// Resolves a file selected for playback to its existing library track.
+  Future<Track?> resolveOpenedFile(String path) async {
+    if (!audioExtensions.contains(p.extension(path).toLowerCase()) ||
+        !await File(path).exists()) {
+      return null;
+    }
+    final download = user.trackForDownload(path);
+    if (download != null) return resolve(download);
+
+    if (ExportTrackIdentity.supports(path)) {
+      final key = await Isolate.run(() => ExportTrackIdentity.read(path));
+      final original = key == null ? null : user.trackForExport(key);
+      if (original != null) {
+        return resolve(original.copyWith(openedFile: path));
+      }
+    }
+    return readOpenedFile(path);
+  }
+
+  /// Reads a standalone file from its tags without adding it to the library.
   Future<Track?> readOpenedFile(String path) async {
     final covers = artworkDirectory?.path;
     final raw = await Isolate.run(
