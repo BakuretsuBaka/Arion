@@ -3,26 +3,37 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import '../core/request_cancellation.dart';
 import '../core/track.dart';
+import 'api_host_pool.dart';
 import 'source.dart';
 
 /// The JioSaavn catalog through the servers behind listenfree.in. It is the
 /// same music as [SaavnSource], reached another way, so it keeps working when
 /// the Saavn host doesn't. These are the site's own servers, not a published
-/// API: they are tried one after the other, and may change without notice.
+/// API. Compatible public catalog servers can stand in if both are unavailable.
 class ListenFreeSource extends OnlineSource {
-  ListenFreeSource({this.quality = 160, List<String>? hosts, Future<String> Function(Uri uri)? fetch})
-    : _hosts = [...(hosts ?? defaultHosts)],
+  ListenFreeSource({
+    this.quality = 160,
+    List<String>? hosts,
+    Future<String> Function(Uri uri)? fetch,
+  }) : _hosts = List.of(hosts ?? defaultHosts),
       _fetch = fetch ?? getText;
 
   /// 96, 160 or 320 kbps, like Saavn.
   int quality;
 
-  static const defaultHosts = ['https://backend2.listenfree.in/api', 'https://backend.listenfree.in/api'];
+  static const defaultHosts = [
+    'https://backend2.listenfree.in/api',
+    'https://backend.listenfree.in/api',
+    'https://saavn.sumit.co/api',
+    'https://saavn.bycomsolutions.com/api',
+  ];
 
   final List<String> _hosts;
   final Future<String> Function(Uri uri) _fetch;
+  final _pool = ApiHostPool();
+  static const _hostTimeout = Duration(seconds: 6);
+  static final requestTimeout = _hostTimeout * defaultHosts.length + const Duration(seconds: 1);
 
   @override
   String get id => 'listenfree';
@@ -33,30 +44,23 @@ class ListenFreeSource extends OnlineSource {
   @override
   IconData get icon => Icons.headphones_rounded;
 
-  /// The answer's `data`, from the first server that gives one. The one that
-  /// worked is asked first next time.
-  Future<Object?> _get(String path) async {
-    Object? failure;
-    for (final host in [..._hosts]) {
-      if (RequestCancellation.current?.isCancelled == true) break;
-      try {
-        final body = await _fetch(Uri.parse('$host/$path')).timeout(const Duration(seconds: 10));
-        final j = jsonDecode(body);
-        if (j is Map && j['success'] != false && j['data'] != null) {
-          if (_hosts.first != host) {
-            _hosts
-              ..remove(host)
-              ..insert(0, host);
-          }
-          return j['data'];
-        }
-        failure = Exception('${Uri.parse(host).host}: ${(j is Map ? j['message'] : null) ?? 'no data'}');
-      } catch (e) {
-        failure = e;
+  Future<T> _get<T>(
+    String path,
+    T Function(Object data) decode, {
+    required bool Function(T) usable,
+  }) => _pool.read(
+    _hosts,
+    (host) async {
+      final uri = Uri.parse('$host/$path');
+      final j = jsonDecode(await _fetch(uri));
+      if (j is! Map || j['success'] == false || j['data'] == null) {
+        throw FormatException('${uri.host}: ${(j is Map ? j['message'] : null) ?? 'no data'}');
       }
-    }
-    throw failure ?? Exception('No ListenFree server answered');
-  }
+      return decode(j['data']);
+    },
+    usable: usable,
+    timeout: _hostTimeout,
+  );
 
   static List<Map<String, dynamic>> _list(Object? v) =>
       [if (v is List) for (final x in v) if (x is Map) x.cast<String, dynamic>()];
@@ -151,16 +155,28 @@ class ListenFreeSource extends OnlineSource {
     );
   }
 
-  Future<List<Map<String, dynamic>>> _results(String kind, String query, [int limit = 30]) async {
-    final data = await _get('search/$kind?limit=$limit&query=${Uri.encodeQueryComponent(query)}');
-    return _list(data is Map ? data['results'] : null);
-  }
+  static String _searchPath(String kind, String query, int limit) =>
+    'search/$kind?limit=$limit&query=${Uri.encodeQueryComponent(query)}';
+
+  Future<List<Map<String, dynamic>>> _results(
+    String kind,
+    String query, {
+    int limit = 30,
+  }) => _get(
+    _searchPath(kind, query, limit),
+    (data) => _list(data is Map ? data['results'] : null),
+    usable: (results) => results.isNotEmpty,
+  );
 
   @override
-  Future<List<OnlineResult>> search(String query) async => [
-    for (final r in await _results('songs', query))
-      if (track(r, quality: quality) case final t?) _song(t),
-  ];
+  Future<List<OnlineResult>> search(String query) => _get(
+    _searchPath('songs', query, 30),
+    (data) => [
+      for (final r in _list(data is Map ? data['results'] : null))
+        if (track(r, quality: quality) case final t?) _song(t),
+    ],
+    usable: (results) => results.isNotEmpty,
+  );
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async => [for (final r in await _results('albums', query)) _collection(r, 'album')];
@@ -179,7 +195,7 @@ class ListenFreeSource extends OnlineSource {
       ])
         () async {
           try {
-            final rows = await _results('playlists', '$query $language', 12);
+            final rows = await _results('playlists', '$query $language', limit: 12);
             final ids = <String>{};
             final results = [
               for (final row in rows)
@@ -199,13 +215,19 @@ class ListenFreeSource extends OnlineSource {
   /// Song lookup responses may wrap the requested song in a list.
   Future<Track?> songById(String id) async {
     if (id.isEmpty) return null;
-    final data = await _get('songs/${Uri.encodeComponent(id)}');
-    return _readSong(data, (row) => row['id']?.toString() == id);
+    return _get(
+      'songs/${Uri.encodeComponent(id)}',
+      (data) => _readSong(data, (row) => row['id']?.toString() == id),
+      usable: (song) => song != null,
+    );
   }
 
   Future<Track?> songByLink(String link) async {
-    final data = await _get('songs?link=${Uri.encodeQueryComponent(link)}');
-    return _readSong(data, (row) => sameSaavnPage(row['url'], link));
+    return _get(
+      'songs?link=${Uri.encodeQueryComponent(link)}',
+      (data) => _readSong(data, (row) => sameSaavnPage(row['url'], link)),
+      usable: (song) => song != null,
+    );
   }
 
   Track? _readSong(Object? data, bool Function(Map<String, dynamic>) matches) {
@@ -245,36 +267,52 @@ class ListenFreeSource extends OnlineSource {
   ];
 
   @override
-  Future<ArtistPageData> artist(OnlineResult artist) async {
-    final j = ((await _get('artists/${Uri.encodeComponent(artist.collectionId!)}?songCount=30&albumCount=20')) as Map).cast<String, dynamic>();
-    return ArtistPageData(
-      [for (final s in _list(j['topSongs'])) ?track(s, quality: quality)],
-      [for (final a in [..._list(j['topAlbums']), ..._list(j['singles'])]) _collection(a, 'album')],
-      image: _art(j['image']),
-      subtitle: _unescape(j['dominantType'] ?? ''),
-    );
-  }
+  Future<ArtistPageData> artist(OnlineResult artist) => _get(
+    'artists/${Uri.encodeComponent(artist.collectionId!)}?songCount=30&albumCount=20',
+    (data) {
+      final j = data as Map;
+      return ArtistPageData(
+        [for (final s in _list(j['topSongs'])) ?track(s, quality: quality)],
+        [for (final a in [..._list(j['topAlbums']), ..._list(j['singles'])]) _collection(a, 'album')],
+        image: _art(j['image']),
+        subtitle: _unescape(j['dominantType'] ?? ''),
+      );
+    },
+    usable: (page) => page.topSongs.isNotEmpty || page.collections.isNotEmpty,
+  );
 
   @override
   Future<List<Track>> expand(OnlineResult result) => result.collectionType == 'playlist' ? playlist(result.collectionId!) : album(result.collectionId!);
 
-  Future<List<Track>> playlist(String id, {String? link}) async {
+  Future<List<Track>> playlist(String id, {String? link}) {
     final reference = link == null ? 'id=${Uri.encodeQueryComponent(id)}' : 'link=${Uri.encodeQueryComponent(link)}';
-    final j = ((await _get('playlists?$reference&limit=200')) as Map).cast<String, dynamic>();
-    if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const [];
-    return [for (final s in _list(j['songs'])) ?track(s, quality: quality)];
+    return _get(
+      'playlists?$reference&limit=200',
+      (data) {
+        final j = data as Map;
+        if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const <Track>[];
+        return [for (final s in _list(j['songs'])) ?track(s, quality: quality)];
+      },
+      usable: (tracks) => tracks.isNotEmpty,
+    );
   }
 
-  Future<List<Track>> album(String id, {String? link}) async {
+  Future<List<Track>> album(String id, {String? link}) {
     final reference = link == null ? 'id=${Uri.encodeQueryComponent(id)}' : 'link=${Uri.encodeQueryComponent(link)}';
-    final j = ((await _get('albums?$reference')) as Map).cast<String, dynamic>();
-    if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const [];
-    final songs = _list(j['songs']);
-    final title = _unescape(j['name']);
-    return [
-      for (var i = 0; i < songs.length; i++)
-        ?track(songs[i], quality: quality, albumTitle: title, albumId: j['id']?.toString() ?? id, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
-    ];
+    return _get(
+      'albums?$reference',
+      (data) {
+        final j = data as Map;
+        if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const <Track>[];
+        final songs = _list(j['songs']);
+        final title = _unescape(j['name']);
+        return [
+          for (var i = 0; i < songs.length; i++)
+            ?track(songs[i], quality: quality, albumTitle: title, albumId: j['id']?.toString() ?? id, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
+        ];
+      },
+      usable: (tracks) => tracks.isNotEmpty,
+    );
   }
 }
 

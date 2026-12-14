@@ -45,7 +45,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
       final request = RequestCancellation();
       unawaited(cancellation.signal.then((_) => request.cancel()));
       final hits = await request.run(() => source.search(query))
-          .timeout(const Duration(seconds: 12))
+          .timeout(source is ListenFreeSource ? ListenFreeSource.requestTimeout : const Duration(seconds: 12))
           .whenComplete(request.cancel);
       final fitting = <(Track, double, int)>[];
       for (final (index, hit) in hits.indexed) {
@@ -90,7 +90,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
     unawaited(cancellation.signal.then((_) => request.cancel()));
     try {
       final exact = await request.run(() => exactSource.songById(song.id.substring('saavn:'.length)))
-          .timeout(const Duration(seconds: 5));
+          .timeout(ListenFreeSource.requestTimeout);
       offer(exact);
     } catch (_) {
       // Text searches are already running if the catalog lookup is unavailable.
@@ -101,11 +101,14 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
 
   results = StreamController<Track>(onCancel: cancellation.cancel, onListen: () async {
     final exact = offerExact();
+    // Give the exact ID first choice without making other matches wait for
+    // every catalog mirror to answer.
+    final priority = exact.timeout(const Duration(seconds: 5), onTimeout: () {});
     final deferred = await Future.wait([
       for (final source in sources)
         if (canSearch && source.id != song.origin.name)
           ask(source).then((tracks) async {
-            await exact;
+            await priority;
             final certain = tracks.where((t) => wanted == null || t.duration != null);
             offer(certain.firstOrNull);
             return (

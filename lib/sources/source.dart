@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../core/track.dart';
 import '../core/request_cancellation.dart';
 import '../services/snapshot_writer.dart' show decodeJsonMap;
+import 'api_host_pool.dart';
 import 'archive.dart';
 import 'audius.dart';
 import 'bandcamp.dart';
@@ -177,7 +178,9 @@ Future<String> getText(Uri uri) async {
     headers: {'User-Agent': userAgent},
   );
   if (res.statusCode != 200) {
-    throw Exception('${uri.host} returned HTTP ${res.statusCode}');
+    throw SourceHttpException(
+      uri, res.statusCode, deploymentError: res.headers['x-vercel-error'],
+    );
   }
   return res.body;
 }

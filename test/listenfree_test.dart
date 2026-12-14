@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:arion/core/external_track.dart';
 import 'package:arion/core/track.dart';
+import 'package:arion/sources/api_host_pool.dart';
 import 'package:arion/sources/listenfree.dart';
 import 'package:arion/sources/source.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +88,26 @@ void main() {
   test('every server failing is an error', () async {
     final source = ListenFreeSource(hosts: ['https://one.invalid/api'], fetch: (_) async => jsonEncode({'success': false, 'message': 'busy'}));
     await expectLater(source.search('x'), throwsException);
+  });
+
+  test('falls through to the public catalog servers for a playable song', () async {
+    final asked = <String>[];
+    final source = ListenFreeSource(fetch: (uri) async {
+      expect(uri.path, '/api/search/songs');
+      asked.add(uri.host);
+      return switch (uri.host) {
+        'backend2.listenfree.in' => throw SourceHttpException(uri, 503),
+        'backend.listenfree.in' => ok({'results': []}),
+        'saavn.sumit.co' => ok({'results': [song(downloads: [])]}),
+        'saavn.bycomsolutions.com' => ok({'results': [song()]}),
+        _ => throw StateError('Unexpected host: ${uri.host}'),
+      };
+    });
+    final track = (await source.search('Closer')).single.track;
+    expect(track?.id, 'listenfree:Pf5IqYMQ');
+    expect(asked, [
+      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.sumit.co', 'saavn.bycomsolutions.com',
+    ]);
   });
 
   test('albums, playlists and artists', () async {

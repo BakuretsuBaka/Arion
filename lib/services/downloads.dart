@@ -12,6 +12,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../core/request_cancellation.dart';
 import '../core/task_slots.dart';
 import '../core/track.dart';
+import '../sources/listenfree.dart';
 import '../sources/resolver.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
@@ -602,9 +603,11 @@ class DownloadService extends ChangeNotifier {
     final matches = findReplacements?.call(track);
     if (matches == null) return null;
     final candidates = StreamIterator(matches.take(3));
+    final timeout = track.origin == TrackOrigin.saavn
+        ? ListenFreeSource.requestTimeout : const Duration(seconds: 15);
     try {
       while (!cancellation.isCancelled && await Future.any([
-        candidates.moveNext().timeout(const Duration(seconds: 15)),
+        candidates.moveNext().timeout(timeout),
         cancellation.signal.then((_) => false),
       ])) {
         try {

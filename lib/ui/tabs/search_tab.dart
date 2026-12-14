@@ -196,7 +196,7 @@ class _SearchTabState extends State<SearchTab>
       );
       final results = await Future.any([
         request
-            .timeout(const Duration(seconds: 25))
+            .timeout(source is SaavnSource ? SaavnSource.requestTimeout : const Duration(seconds: 25))
             .whenComplete(transport.cancel),
         cancellation.signal.then((_) => const <OnlineResult>[]),
       ]);

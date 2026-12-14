@@ -652,7 +652,7 @@ const Map<String, String> es = {
   'Imported {0} and {1}': 'Se importaron {0} y {1}',
   'Couldn’t import: {0}': 'No se pudo importar: {0}',
   'Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only kept on this device and put into the links you share, not an account. Leave empty to share without a name.': 'Se muestra en las listas que compartes, como «Nombre compartió una lista». Sirve cualquier nombre: solo se guarda en este dispositivo y se incluye en los enlaces que compartes, no es una cuenta. Déjalo vacío para compartir sin nombre.',
-  'By default, JioSaavn searches and songs go through {0}, a server run by a third party, which can see what you search and play.': 'Por defecto, las búsquedas y canciones de JioSaavn pasan por {0}, un servidor de terceros que puede ver lo que buscas y escuchas.',
+  'By default, JioSaavn uses {0} and can switch to public mirrors if it is unavailable. These servers can see what you search and play.': 'Por defecto, JioSaavn usa {0}. Si no está disponible, puede recurrir a servidores públicos alternativos. Estos servidores pueden ver lo que buscas y escuchas.',
   'JioSaavn shows a smaller catalog outside India. Host your own copy of github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. Leave empty for the default.': 'JioSaavn muestra un catálogo más pequeño fuera de la India. Aloja tu propia copia de github.com/ODSkyler/jiosaavn-api (p. ej. en Vercel, región Mumbai) y pega su URL aquí. Déjalo vacío para usar el predeterminado.',
   'Nothing up next': 'No hay nada a continuación',
   'Next in queue': 'Siguiente en la cola',

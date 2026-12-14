@@ -6,23 +6,28 @@ import 'package:flutter/material.dart';
 import '../core/des.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
+import 'api_host_pool.dart';
 import 'listenfree.dart';
 import 'source.dart';
 
-/// JioSaavn search through a Rhythmax API proxy ([defaultHost]); every
-/// search goes through that third-party server. Settings can point it at
-/// your own copy.
+/// JioSaavn through Rhythmax and compatible mirrors, or a configured server.
 class SaavnSource extends OnlineSource {
   SaavnSource({
     this.quality = 320,
     String? host,
+    List<String>? mirrors,
     this.fallback,
     Future<String> Function(Uri)? fetch,
+    DateTime Function()? now,
   }) : host = host ?? defaultHost,
+       _mirrors = mirrors == null ? null : List.of(mirrors),
+       _hosts = ApiHostPool(now: now),
        _fetch = fetch ?? getText;
 
   final ListenFreeSource? Function()? fallback;
   final Future<String> Function(Uri) _fetch;
+  final List<String>? _mirrors;
+  final ApiHostPool _hosts;
 
   bool get fallbackEnabled => fallback?.call() != null;
 
@@ -34,8 +39,22 @@ class SaavnSource extends OnlineSource {
   /// hosted in India (Vercel bom1); you can point Arion at your own copy.
   String host;
   static const defaultHost = 'https://rthmx.vercel.app';
+  static const defaultMirrors = [
+    'https://jiosaavn-api-eight-sigma.vercel.app',
+    'https://1280-nine.vercel.app',
+  ];
+  static const _hostTimeout = Duration(seconds: 6);
+  static final requestTimeout = _hostTimeout * (defaultMirrors.length + 1) + ListenFreeSource.requestTimeout;
 
-  String get apiBase => '${host.replaceAll(RegExp(r'/+$'), '')}/api';
+  static String _apiBase(String host) => '${host.replaceAll(RegExp(r'/+$'), '')}/api';
+  String get apiBase => _apiBase(host);
+
+  List<String> get _apiHosts => [
+    apiBase,
+    for (final mirror in _mirrors ??
+        (apiBase == _apiBase(defaultHost) ? defaultMirrors : const <String>[]))
+      _apiBase(mirror),
+  ];
   static final _des = Des(utf8.encode('38346591'));
 
   @override
@@ -115,13 +134,13 @@ class SaavnSource extends OnlineSource {
 
   @override
   Future<List<OnlineResult>> search(String query) => _searchWithFallback(
-    () => _searchSongs(query),
+    (base) => _searchSongs(base, query),
     (backup) => backup.search(query),
   );
 
-  Future<List<OnlineResult>> _searchSongs(String query) async {
-    final body = await _fetch(Uri.parse('$apiBase/songs?q=${Uri.encodeQueryComponent(query)}'));
-    final results = ((jsonDecode(body) as Map)['results'] as List?) ?? const [];
+  Future<List<OnlineResult>> _searchSongs(String base, String query) async {
+    final j = await _get(base, 'songs?q=${Uri.encodeQueryComponent(query)}');
+    final results = (j['results'] as List?) ?? const [];
     return [
       for (final r in results.cast<Map<String, dynamic>>())
         if (_song(r) case final t?)
@@ -139,7 +158,7 @@ class SaavnSource extends OnlineSource {
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) => _searchWithFallback(
-    () => _searchCollections(query, 'album'),
+    (base) => _searchCollections(base, query, 'album'),
     (backup) => backup.searchAlbums(query),
   );
 
@@ -149,34 +168,37 @@ class SaavnSource extends OnlineSource {
           ? playlist(result.collectionId!, catalogId: result.catalogId, pageUrl: result.pageUrl)
           : album(result.collectionId!, catalogId: result.catalogId, pageUrl: result.pageUrl);
 
-  Future<Map<String, dynamic>> _get(String path) async =>
-      (jsonDecode(await _fetch(Uri.parse('$apiBase/$path'))) as Map).cast<String, dynamic>();
+  Future<Map<String, dynamic>> _get(String base, String path) async {
+    final j = jsonDecode(await _fetch(Uri.parse('$base/$path')));
+    if (j is! Map || j.containsKey('error') || j['success'] == false) {
+      throw const FormatException('Invalid Saavn API response');
+    }
+    return j.cast<String, dynamic>();
+  }
 
   Future<T> _recover<T>(
-    Future<T> Function() read,
+    Future<T> Function(String base) read,
     Future<T> Function(ListenFreeSource) recover, {
     required bool Function(T) usable,
-    Duration deadline = const Duration(seconds: 8),
+    Duration singleHostTimeout = const Duration(seconds: 8),
   }) async {
-    if (!fallbackEnabled) return read();
-    final parent = RequestCancellation.current;
-    final primary = RequestCancellation();
-    if (parent != null) unawaited(parent.signal.then((_) => primary.cancel()));
+    final hosts = _apiHosts;
+    if (hosts.length == 1 && !fallbackEnabled) return read(hosts.single);
     T? original;
     Object? failure;
     StackTrace? trace;
     try {
-      final result = await primary.run(read).timeout(deadline);
+      final result = await _hosts.read(
+        hosts, read, usable: usable, timeout: hosts.length == 1 ? singleHostTimeout : _hostTimeout,
+      );
       if (usable(result)) return result;
       original = result;
     } catch (error, stack) {
       failure = error;
       trace = stack;
-    } finally {
-      primary.cancel();
     }
     final backup = fallback?.call();
-    if (backup != null && parent?.isCancelled != true) {
+    if (backup != null && RequestCancellation.current?.isCancelled != true) {
       try {
         final result = await recover(backup);
         if (usable(result)) return result;
@@ -219,7 +241,7 @@ class SaavnSource extends OnlineSource {
   }
 
   Future<List<OnlineResult>> _searchWithFallback(
-    Future<List<OnlineResult>> Function() primary,
+    Future<List<OnlineResult>> Function(String base) primary,
     Future<List<OnlineResult>> Function(ListenFreeSource) backup,
   ) => _recover(
     primary,
@@ -249,23 +271,23 @@ class SaavnSource extends OnlineSource {
 
   @override
   Future<List<OnlineResult>> searchPlaylists(String query) => _searchWithFallback(
-    () => _searchCollections(query, 'playlist'),
+    (base) => _searchCollections(base, query, 'playlist'),
     (backup) => backup.searchPlaylists(query),
   );
 
-  Future<List<OnlineResult>> _searchCollections(String query, String type) async {
-    final j = await _get('${type}s?q=${Uri.encodeQueryComponent(query)}');
+  Future<List<OnlineResult>> _searchCollections(String base, String query, String type) async {
+    final j = await _get(base, '${type}s?q=${Uri.encodeQueryComponent(query)}');
     return [for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>()) _collection(r, type)];
   }
 
   @override
   Future<List<OnlineResult>> searchArtists(String query) => _searchWithFallback(
-    () => _searchArtists(query),
+    (base) => _searchArtists(base, query),
     (backup) => backup.searchArtists(query),
   );
 
-  Future<List<OnlineResult>> _searchArtists(String query) async {
-    final j = await _get('artists?q=${Uri.encodeQueryComponent(query)}');
+  Future<List<OnlineResult>> _searchArtists(String base, String query) async {
+    final j = await _get(base, 'artists?q=${Uri.encodeQueryComponent(query)}');
     return [
       for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>())
         OnlineResult(
@@ -282,7 +304,7 @@ class SaavnSource extends OnlineSource {
 
   @override
   Future<ArtistPageData> artist(OnlineResult artist) => _recover(
-    () => _artist(artist),
+    (base) => _artist(base, artist),
     (backup) async {
       var id = _catalogId(artist.catalogId ?? artist.collectionId);
       final link = artist.pageUrl ?? _page('artist', artist.collectionId!);
@@ -305,8 +327,8 @@ class SaavnSource extends OnlineSource {
     usable: (page) => page.topSongs.isNotEmpty || page.collections.isNotEmpty,
   );
 
-  Future<ArtistPageData> _artist(OnlineResult artist) async {
-    final j = await _get('artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}');
+  Future<ArtistPageData> _artist(String base, OnlineResult artist) async {
+    final j = await _get(base, 'artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}');
     List<Map<String, dynamic>> list(String k) => ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
     return ArtistPageData(
       [for (final s in list('topSongs')) ?_song(s)],
@@ -339,13 +361,14 @@ class SaavnSource extends OnlineSource {
     final key = _discoverKey;
     final saved = cachedDiscover;
     try {
-      final shelves = await _recover(
-        () => _discover(key.$3),
-        (backup) => backup.discoverFor(key.$3),
-        usable: (shelves) => shelves.isNotEmpty,
-        deadline: const Duration(seconds: 12),
+      final (shelves, unnamed) = await _recover(
+        (base) => _discover(base, key.$3),
+        (backup) async => (await backup.discoverFor(key.$3), const <String, String>{}),
+        usable: (result) => result.$1.isNotEmpty,
+        singleHostTimeout: const Duration(seconds: 9),
       );
       if (shelves.isEmpty) return saved;
+      if (unnamed.isNotEmpty) await _nameShelfTracks(shelves, unnamed);
       if (key == _discoverKey && RequestCancellation.current?.isCancelled != true) {
         _lastDiscover = (key, shelves);
       }
@@ -356,18 +379,20 @@ class SaavnSource extends OnlineSource {
     }
   }
 
-  Future<List<DiscoverShelf>> _discover(String language) async {
-    final j = await _get('home?lang=${Uri.encodeQueryComponent(language)}');
+  Future<(List<DiscoverShelf>, Map<String, String>)> _discover(String base, String language) async {
+    final j = await _get(base, 'home?lang=${Uri.encodeQueryComponent(language)}');
     final shelves = <DiscoverShelf>[];
     // Songs the feed doesn't name an artist for; their own page does.
-    final unnamed = <String, Map<String, dynamic>>{};
+    final unnamed = <String, String>{};
     for (final m in ((j['modules'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
       final items = <OnlineResult>[];
       for (final r in ((m['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
         switch (r['type']) {
           case 'song':
             if (_song(r) case final t?) {
-              if (t.artist == 'Unknown artist' && r['token'] is String) unnamed[t.id] = r;
+              if (r['token'] case final String token when t.artist == 'Unknown artist') {
+                unnamed[t.id] = token;
+              }
               items.add(OnlineResult(
                   title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, track: t, duration: t.duration));
             }
@@ -379,29 +404,45 @@ class SaavnSource extends OnlineSource {
       }
       if (items.length >= 3) shelves.add(DiscoverShelf(_unescape('${m['title'] ?? ''}'), items, this));
     }
-    if (unnamed.isNotEmpty) {
-      final found = <String, Track>{};
-      await Future.wait([
-        for (final r in unnamed.values.take(24))
-          song(r['token'] as String, catalogId: r['id']?.toString()).timeout(const Duration(seconds: 8)).then<void>((t) {
-            if (t != null && t.artist != 'Unknown artist') found[t.id] = t;
+    return (shelves, unnamed);
+  }
+
+  /// Incomplete artist credits must not use up the Home feed's failover budget.
+  Future<void> _nameShelfTracks(List<DiscoverShelf> shelves, Map<String, String> unnamed) async {
+    final parent = RequestCancellation.current;
+    final enrichment = RequestCancellation();
+    if (parent != null) unawaited(parent.signal.then((_) => enrichment.cancel()));
+    final found = <String, Track>{};
+    try {
+      await enrichment.run(() => Future.wait([
+        for (final MapEntry(key: id, value: token) in unnamed.entries.take(24))
+          song(token, catalogId: id.substring('saavn:'.length)).then<void>((t) {
+            if (t != null && t.id == id && t.artist != 'Unknown artist' && !enrichment.isCancelled) {
+              found[id] = t;
+            }
           }, onError: (Object _) {}),
-      ]);
-      for (final shelf in shelves) {
-        for (var i = 0; i < shelf.items.length; i++) {
-          final item = shelf.items[i], named = item.track == null ? null : found[item.track!.id];
-          if (named == null) continue;
-          shelf.items[i] = OnlineResult(
-              title: item.title, subtitle: named.artist, kind: ResultKind.track, artUrl: item.artUrl, track: item.track!.copyWith(artist: named.artist), duration: item.duration);
-        }
+      ])).timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      // Use whichever credits already arrived.
+    } finally {
+      enrichment.cancel();
+    }
+    for (final shelf in shelves) {
+      for (var i = 0; i < shelf.items.length; i++) {
+        final item = shelf.items[i], named = found[item.track?.id];
+        if (named == null) continue;
+        shelf.items[i] = OnlineResult(
+          title: item.title, subtitle: named.artist, kind: ResultKind.track,
+          artUrl: item.artUrl, track: item.track!.copyWith(artist: named.artist),
+          duration: item.duration,
+        );
       }
     }
-    return shelves;
   }
 
   /// One song by its token (the last part of a jiosaavn.com/song/… link).
   Future<Track?> song(String token, {String? catalogId, String? pageUrl}) => _recover(
-    () async => _song(await _get('song?token=${Uri.encodeQueryComponent(token)}')),
+    (base) async => _song(await _get(base, 'song?token=${Uri.encodeQueryComponent(token)}')),
     (backup) async {
       final track = catalogId == null
           ? await backup.songByLink(pageUrl ?? _page('song', token))
@@ -412,7 +453,7 @@ class SaavnSource extends OnlineSource {
   );
 
   Future<List<Track>> playlist(String token, {String? catalogId, String? pageUrl}) => _recover(
-    () => _playlist(token),
+    (base) => _playlist(base, token),
     (backup) async {
       final id = _catalogId(catalogId ?? token);
       final tracks = await backup.playlist(id ?? token, link: id == null
@@ -422,14 +463,14 @@ class SaavnSource extends OnlineSource {
     usable: (tracks) => tracks.isNotEmpty,
   );
 
-  Future<List<Track>> _playlist(String token) async {
-    final j = await _get('playlist?token=${Uri.encodeQueryComponent(token)}');
+  Future<List<Track>> _playlist(String base, String token) async {
+    final j = await _get(base, 'playlist?token=${Uri.encodeQueryComponent(token)}');
     final songs = ((j['list'] ?? j['songs']) as List? ?? const []).cast<Map<String, dynamic>>();
     return [for (final s in songs) ?_song(s)];
   }
 
   Future<List<Track>> album(String token, {String? catalogId, String? pageUrl}) => _recover(
-    () => _album(token),
+    (base) => _album(base, token),
     (backup) async {
       final id = _catalogId(catalogId ?? token);
       final tracks = await backup.album(id ?? token, link: id == null
@@ -439,8 +480,8 @@ class SaavnSource extends OnlineSource {
     usable: (tracks) => tracks.isNotEmpty,
   );
 
-  Future<List<Track>> _album(String token) async {
-    final j = await _get('album?token=${Uri.encodeQueryComponent(token)}');
+  Future<List<Track>> _album(String base, String token) async {
+    final j = await _get(base, 'album?token=${Uri.encodeQueryComponent(token)}');
     final songs = ((j['songs'] ?? j['list']) as List? ?? const []).cast<Map<String, dynamic>>();
     final title = _unescape('${j['title'] ?? ''}');
     return [

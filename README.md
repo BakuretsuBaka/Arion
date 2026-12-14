@@ -74,7 +74,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
 
-In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. JioSaavn filters its catalog by country.
+In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
 
 The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
 

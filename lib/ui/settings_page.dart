@@ -730,8 +730,8 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context) => AlertDialog(
         title: Text(tr('JioSaavn API server')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('By default, JioSaavn searches and songs go through {0}, a server run by a third party, '
-              'which can see what you search and play.', [Uri.parse(SaavnSource.defaultHost).host])),
+          Text(tr('By default, JioSaavn uses {0} and can switch to public mirrors if it is unavailable. '
+              'These servers can see what you search and play.', [Uri.parse(SaavnSource.defaultHost).host])),
           const SizedBox(height: 8),
           Text(tr('JioSaavn shows a smaller catalog outside India. Host your own copy of '
               'github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. '

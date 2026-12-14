@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/replacement.dart';
+import 'package:arion/sources/api_host_pool.dart';
 import 'package:arion/sources/listenfree.dart';
 import 'package:arion/sources/saavn.dart';
 import 'package:arion/sources/source.dart';
@@ -96,6 +98,82 @@ void main() {
     enabled = false;
     expect(primary.cachedDiscover, isEmpty);
     await expectLater(primary.discover(), throwsA(isA<SocketException>()));
+  });
+
+  test('Home tries both native mirrors and returns to Rhythmax when it recovers', () async {
+    const primary = 'rthmx.vercel.app';
+    const firstMirror = 'jiosaavn-api-eight-sigma.vercel.app';
+    const secondMirror = '1280-nine.vercel.app';
+    var now = DateTime.utc(2026);
+    var primaryPaused = true;
+    final asked = <String>[];
+    final source = SaavnSource(
+      now: () => now,
+      fetch: (uri) async {
+        expect(uri.path, '/api/home');
+        expect(uri.queryParameters['lang'], 'hindi');
+        asked.add(uri.host);
+        if (uri.host == primary && primaryPaused) {
+          throw SourceHttpException(uri, 402, deploymentError: 'DEPLOYMENT_DISABLED');
+        }
+        if (uri.host == firstMirror) return '{"modules":[]}';
+        return jsonEncode({
+          'modules': [
+            {
+              'title': uri.host,
+              'items': [for (final id in ['a', 'b', 'c']) {'type': 'album', 'id': id, 'title': id}],
+            },
+          ],
+        });
+      },
+    )..language = 'hindi';
+
+    final mirrored = await source.discover();
+    expect(mirrored.single.title, secondMirror);
+    expect(mirrored.single.source, same(source));
+    expect(asked, [primary, firstMirror, secondMirror]);
+
+    asked.clear();
+    primaryPaused = false;
+    expect((await source.discover()).single.title, secondMirror);
+    expect(asked, [firstMirror, secondMirror]);
+
+    asked.clear();
+    now = now.add(ApiHostPool.cooldown);
+    expect((await source.discover()).single.title, primary);
+    expect(asked, [primary]);
+  });
+
+  test('a missing item does not cool down the preferred Saavn host', () async {
+    final asked = <String>[];
+    final source = SaavnSource(fetch: (uri) async {
+      asked.add(uri.host);
+      if (uri.path == '/api/song') throw SourceHttpException(uri, 404);
+      return '{"results":[{"id":"123","token":"album-token","title":"The Album"}]}';
+    });
+
+    await expectLater(source.song('missing'), throwsA(isA<SourceHttpException>()));
+    expect(asked, [
+      'rthmx.vercel.app', 'jiosaavn-api-eight-sigma.vercel.app', '1280-nine.vercel.app',
+    ]);
+    asked.clear();
+    final album = (await source.searchAlbums('the album')).single;
+    expect((album.title, album.collectionId, album.catalogId), ('The Album', 'album-token', '123'));
+    expect(asked, ['rthmx.vercel.app']);
+  });
+
+  test('a custom Saavn host does not forward searches to the public native mirrors', () async {
+    final asked = <String>[];
+    final source = SaavnSource(
+      host: 'https://private.example/',
+      fetch: (uri) async {
+        asked.add(uri.host);
+        expect(uri.path, '/api/songs');
+        throw SourceHttpException(uri, 503);
+      },
+    );
+    await expectLater(source.search('a song'), throwsA(isA<SourceHttpException>()));
+    expect(asked, ['private.example']);
   });
 
   test('an empty Saavn feed also uses the enabled fallback', () async {
@@ -193,5 +271,31 @@ void main() {
     expect(match?.id, 'listenfree:track1');
     expect(match?.uri, 'https://audio.example/recording.m4a');
     expect(await findReplacement(original, []), isNull);
+  });
+
+  test('exact playback recovery reaches the last catalog mirror after timeouts', () async {
+    final original = Track(
+      id: 'saavn:track1', title: 'Night Drive', origin: TrackOrigin.saavn,
+      uri: 'https://audio.example/unavailable.m4a',
+    );
+    final asked = <String>[];
+    final stalled = Completer<String>();
+    final backup = ListenFreeSource(fetch: (uri) async {
+      expect(uri.path, '/api/songs/track1');
+      asked.add(uri.host);
+      return switch (uri.host) {
+        'backend2.listenfree.in' || 'backend.listenfree.in' => stalled.future,
+        'saavn.sumit.co' => listenFreeResponse([listenFreeSong(id: 'wrong')]),
+        'saavn.bycomsolutions.com' => listenFreeResponse([listenFreeSong()]),
+        _ => throw StateError('Unexpected host: ${uri.host}'),
+      };
+    });
+
+    final recovered = await findReplacement(original, [backup]);
+    expect(asked, [
+      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.sumit.co', 'saavn.bycomsolutions.com',
+    ]);
+    expect(recovered?.id, 'listenfree:track1');
+    stalled.complete(listenFreeResponse([]));
   });
 }

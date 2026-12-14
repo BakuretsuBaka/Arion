@@ -653,7 +653,7 @@ const Map<String, String> ru = {
   'Imported {0} and {1}': 'Импортировано: {0} и {1}',
   'Couldn’t import: {0}': 'Не удалось импортировать: {0}',
   'Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only kept on this device and put into the links you share, not an account. Leave empty to share without a name.': 'Показывается в плейлистах, которыми вы делитесь: «Имя поделился(-ась) плейлистом». Подойдёт любое имя: оно хранится только на этом устройстве и добавляется в ваши ссылки, это не аккаунт. Оставьте пустым, чтобы делиться без имени.',
-  'By default, JioSaavn searches and songs go through {0}, a server run by a third party, which can see what you search and play.': 'По умолчанию поиск и песни JioSaavn идут через {0} — сервер третьей стороны, который видит, что вы ищете и слушаете.',
+  'By default, JioSaavn uses {0} and can switch to public mirrors if it is unavailable. These servers can see what you search and play.': 'По умолчанию JioSaavn использует {0}. Если сервер недоступен, JioSaavn может переключиться на публичные зеркала. Эти серверы видят, что вы ищете и слушаете.',
   'JioSaavn shows a smaller catalog outside India. Host your own copy of github.com/ODSkyler/jiosaavn-api (e.g. on Vercel, Mumbai region) and paste its URL here. Leave empty for the default.': 'За пределами Индии каталог JioSaavn меньше. Разместите свою копию github.com/ODSkyler/jiosaavn-api (например, на Vercel в регионе Мумбаи) и вставьте её адрес сюда. Оставьте пустым для значения по умолчанию.',
   'Nothing up next': 'Дальше ничего нет',
   'Next in queue': 'Далее в очереди',

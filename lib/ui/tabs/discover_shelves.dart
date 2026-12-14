@@ -9,6 +9,7 @@ import '../../l10n/tr.dart';
 import '../../services/player.dart';
 import '../../services/search_ranking.dart';
 import '../../services/settings.dart';
+import '../../sources/saavn.dart';
 import '../../sources/source.dart';
 import '../podcast_pages.dart';
 import '../widgets/artwork.dart';
@@ -74,7 +75,7 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
           try {
             perSource[index] = await request
                 .run(source.discover)
-                .timeout(const Duration(seconds: 35));
+                .timeout(source is SaavnSource ? SaavnSource.requestTimeout : const Duration(seconds: 35));
           } catch (error) {
             if (request.isCancelled) return;
             _errors[source.name] = friendlyError(error);
