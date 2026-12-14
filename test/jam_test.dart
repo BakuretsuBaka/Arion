@@ -1,8 +1,16 @@
+import 'dart:async';
+
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
+import 'package:arion/services/player.dart';
 import 'package:arion/sources/source.dart';
+import 'package:arion/ui/jam_page.dart';
+import 'package:arion/ui/jam_qr.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:provider/provider.dart';
 
 Track song(String title, {String artist = 'A'}) =>
     Track(id: 'x:$title', title: title, artist: artist, album: 'Al', origin: TrackOrigin.saavn, uri: 'http://x/$title', artUrl: 'http://x/$title.jpg');
@@ -75,7 +83,136 @@ Future<void> until(bool Function() ok) async {
   expect(ok(), isTrue);
 }
 
+class _IdlePlayer extends ChangeNotifier implements PlayerService {
+  @override
+  Track? get current => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _JamForm extends JamService {
+  _JamForm() : super(FakePlayer(), const []);
+
+  (String, String)? joinedWith;
+
+  @override
+  String? get code => address == null ? null : encodeJamCode(address!.ip, 51234, 0xBEEF);
+
+  @override
+  Future<String?> join(String codeText, String name) async {
+    joinedWith = (codeText, name);
+    return null;
+  }
+}
+
+class _JamCamera extends MobileScannerPlatform {
+  final captures = StreamController<BarcodeCapture?>.broadcast();
+  bool released = false;
+
+  @override
+  Stream<BarcodeCapture?> get barcodesStream => captures.stream;
+  @override
+  Stream<TorchState> get torchStateStream => const Stream.empty();
+  @override
+  Stream<double> get zoomScaleStateStream => const Stream.empty();
+  @override
+  Widget buildCameraView() => const SizedBox.expand();
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async =>
+      const MobileScannerViewAttributes(
+        cameraDirection: CameraFacing.back,
+        currentTorchMode: TorchState.unavailable,
+        size: Size(640, 480),
+      );
+  @override
+  Future<void> updateScanWindow(Rect? window) async {}
+  @override
+  Future<void> stop() async => released = true;
+  @override
+  Future<void> dispose() async => released = true;
+}
+
+Future<void> _showJam(WidgetTester tester, JamService jam) async {
+  final player = _IdlePlayer();
+  addTearDown(player.dispose);
+  await tester.pumpWidget(MultiProvider(
+    providers: [
+      ChangeNotifierProvider<PlayerService>.value(value: player),
+      ChangeNotifierProvider<JamService>.value(value: jam),
+    ],
+    child: const MaterialApp(home: JamPage()),
+  ));
+}
+
 void main() {
+  testWidgets('the host QR follows the same code when switching networks', (tester) async {
+    final jam = _JamForm()
+      ..role = JamRole.host
+      ..addresses = [
+        const LocalAddress('Wi-Fi', [192, 168, 1, 10]),
+        const LocalAddress('Hotspot', [192, 168, 43, 1]),
+      ];
+    jam.address = jam.addresses.first;
+    addTearDown(jam.dispose);
+    await _showJam(tester, jam);
+
+    expect(tester.widget<JamQrCode>(find.byType(JamQrCode)).code, jam.code);
+    expect(find.text('Copy'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+    final original = jam.code;
+    await tester.tap(find.text('Hotspot · 192.168.43.1'));
+    await tester.pumpAndSettle();
+    expect(jam.code, isNot(original));
+    expect(tester.widget<JamQrCode>(find.byType(JamQrCode)).code, jam.code);
+    expect(find.text(jam.code!), findsOneWidget);
+  });
+
+  testWidgets('scanning a Jam QR fills the code and still requires Join', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final platform = MobileScannerPlatform.instance;
+    final camera = _JamCamera();
+    MobileScannerPlatform.instance = camera;
+    final jam = _JamForm();
+    addTearDown(() async {
+      debugDefaultTargetPlatformOverride = null;
+      MobileScannerPlatform.instance = platform;
+      await camera.captures.close();
+      jam.dispose();
+    });
+    await _showJam(tester, jam);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'typed');
+    await tester.enterText(fields.at(1), 'Sam');
+    await tester.tap(find.text('Scan QR code'));
+    await tester.pumpAndSettle();
+    expect(MobileScannerController.platformSessionOwner?.value.isRunning, isTrue);
+
+    final code = encodeJamCode([192, 168, 43, 1], 51234, 0xBEEF);
+    camera.captures.add(BarcodeCapture(barcodes: [
+      const Barcode(format: BarcodeFormat.qrCode, rawValue: 'https://example.org'),
+      Barcode(format: BarcodeFormat.code128, rawValue: code),
+    ]));
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileScanner), findsOneWidget);
+
+    camera.captures.add(BarcodeCapture(
+      barcodes: [Barcode(format: BarcodeFormat.qrCode, rawValue: code)],
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileScanner, skipOffstage: false), findsNothing);
+    await tester.pump();
+    expect(camera.released, isTrue);
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, code);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, 'Sam');
+    expect(jam.joinedWith, isNull);
+
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(jam.joinedWith, (code, 'Sam'));
+  });
+
   test('codes round-trip and forgive typing slips', () {
     final code = encodeJamCode([192, 168, 43, 1], 51234, 0xBEEF);
     expect(RegExp(r'^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]$').hasMatch(code), isTrue);

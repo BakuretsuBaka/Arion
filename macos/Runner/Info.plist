@@ -56,5 +56,7 @@
 	<string>NSApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Arion finds your other devices on this network to sync them and to host Jams.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Arion uses your camera to scan Jam QR codes.</string>
 </dict>
 </plist>

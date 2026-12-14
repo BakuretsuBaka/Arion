@@ -38,6 +38,8 @@ dependencies:
   xml: ^7.2.0
   image: ^4.13.1
   desktop_drop: ^0.8.0
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

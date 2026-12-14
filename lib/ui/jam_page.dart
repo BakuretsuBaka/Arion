@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import 'jam_qr.dart';
 import 'queue_page.dart';
 import 'widgets/findable.dart';
 import 'widgets/artwork.dart';
@@ -58,6 +59,18 @@ class _StartState extends State<_Start> {
     if (err != null) toast(context, err);
   }
 
+  Future<void> _scanCode() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const JamQrScanner()),
+    );
+    if (!mounted) return;
+    if (code != null) _code.text = code;
+    setState(() => _busy = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final jam = context.read<JamService>();
@@ -108,11 +121,19 @@ class _StartState extends State<_Start> {
               maxLength: 24,
               decoration: InputDecoration(labelText: tr('Your name (optional)'), border: const OutlineInputBorder()),
             ),
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _run(() => jam.join(_code.text, _name.text)),
-              icon: const Icon(Icons.login_rounded),
-              label: Text(tr('Join')),
-            ),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _run(() => jam.join(_code.text, _name.text)),
+                icon: const Icon(Icons.login_rounded),
+                label: Text(tr('Join')),
+              ),
+              if (JamQrScanner.supported)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _scanCode,
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  label: Text(tr('Scan QR code')),
+                ),
+            ]),
           ]),
         ),
       ),
@@ -157,6 +178,12 @@ class _Host extends StatelessWidget {
                 label: Text(tr('Share')),
               ),
             ]),
+            if (code.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              JamQrCode(code: code),
+              const SizedBox(height: 8),
+              Text(tr('Scan in Arion to join'), style: text.bodySmall),
+            ],
           ]),
         ),
       ),
