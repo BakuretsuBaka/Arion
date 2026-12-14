@@ -141,12 +141,43 @@ class RadioBrowser {
 
   static String? uuidOf(Track t) => t.id.startsWith(_prefix) ? t.id.substring(_prefix.length) : null;
 
+  /// Try the other listed stream before looking up fresh addresses.
+  Stream<Track> alternatives(Track station) async* {
+    final seen = {station.uri};
+    for (final url in station.alternateUris) {
+      if (_streamUrl(url) != null && seen.add(url)) yield station.copyWith(uri: url);
+    }
+    final uuid = uuidOf(station);
+    if (uuid == null || uuid.isEmpty) return;
+    try {
+      final rows = await _get('/json/stations/byuuid', {'uuids': uuid}) as List;
+      for (final row in rows.whereType<Map>()) {
+        final updated = stationFromJson(row.cast());
+        if (updated == null || updated.id != station.id) continue;
+        for (final url in [updated.uri!, ...updated.alternateUris]) {
+          if (seen.add(url)) yield station.copyWith(uri: url);
+        }
+        return;
+      }
+    } catch (_) {
+      // The saved station is still available to retry later.
+    }
+  }
+
+  static String? _streamUrl(Object? value) {
+    if (value is! String) return null;
+    final url = value.trim();
+    final uri = Uri.tryParse(url);
+    return uri != null && uri.host.isNotEmpty &&
+        (uri.scheme == 'http' || uri.scheme == 'https') ? url : null;
+  }
+
   /// A station from Radio Browser's JSON, or null if it has no stream.
   static Track? stationFromJson(Map<String, dynamic> s) {
     final uuid = s['stationuuid'] as String?;
-    final url = [s['url_resolved'], s['url']].whereType<String>().map((u) => u.trim()).where((u) => u.isNotEmpty).firstOrNull;
+    final urls = {for (final raw in [s['url_resolved'], s['url']]) ?_streamUrl(raw)};
     final name = (s['name'] as String? ?? '').trim();
-    if (uuid == null || url == null || name.isEmpty) return null;
+    if (uuid == null || urls.isEmpty || name.isEmpty) return null;
     final favicon = (s['favicon'] as String? ?? '').trim();
     final homepage = (s['homepage'] as String? ?? '').trim();
     return Track(
@@ -154,7 +185,8 @@ class RadioBrowser {
       title: name,
       origin: TrackOrigin.radio,
       artist: describe(s),
-      uri: url,
+      uri: urls.first,
+      alternateUris: List.unmodifiable(urls.skip(1)),
       artUrl: favicon.startsWith('http') ? favicon : null,
       pageUrl: homepage.startsWith('http') ? homepage : null,
     );

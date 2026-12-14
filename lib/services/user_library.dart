@@ -224,6 +224,7 @@ class UserLibrary extends ChangeNotifier {
     }
   }
   final Map<String, String> _downloads = {};
+  final _unreadableDownloads = <String>{};
   final _editedTags = <String>{};
 
   /// Covers given to songs that had none: song id → file in [_coverFolder].
@@ -536,6 +537,12 @@ class UserLibrary extends ChangeNotifier {
             lib._downloads[entry.key] = entry.value;
             lib._displayFiles[entry.value] = (true, now);
           }
+          final managed = lib._downloads.values.toSet();
+          each(j['unreadableDownloads'], (path) {
+            if (path is String && managed.contains(path)) {
+              lib._unreadableDownloads.add(path);
+            }
+          });
         } catch (e) {
           problems++;
           debugPrint('Could not check downloads: $e');
@@ -635,6 +642,8 @@ class UserLibrary extends ChangeNotifier {
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
           if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
           'downloads': Map.of(_downloads),
+          if (_unreadableDownloads.isNotEmpty)
+            'unreadableDownloads': _unreadableDownloads.toList(),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           'offline': _offline.toList(),
@@ -991,7 +1000,7 @@ class UserLibrary extends ChangeNotifier {
     };
     return [
       for (final id in ids)
-        if (!_downloads.containsKey(id))
+        if (!_downloads.containsKey(id) || _unreadableDownloads.contains(_downloads[id]))
           if (_tracks[id] case final track? when track.isDownloadable) track,
     ];
   }
@@ -1034,6 +1043,7 @@ class UserLibrary extends ChangeNotifier {
     final path = _downloads.remove(id);
     // The file stays while another copy of the song uses it.
     if (path == null || _downloads.containsValue(path)) return;
+    _unreadableDownloads.remove(path);
     final root = downloadRoot?.call();
     final folder = p.dirname(path);
     _deleteQuietly(path, thenEmpty: root != null && p.isWithin(root, folder) ? folder : null);
@@ -1123,7 +1133,16 @@ class UserLibrary extends ChangeNotifier {
 
   String? _existingDownload(String id) {
     final path = _downloads[id];
-    return path != null && File(path).existsSync() ? path : null;
+    return path != null && !_unreadableDownloads.contains(path) &&
+        File(path).existsSync() ? path : null;
+  }
+
+  /// Keep the old copy on disk until a replacement has been recorded.
+  bool markDownloadUnreadable(Track track, String path) {
+    if (_downloads[track.id] != path || !_unreadableDownloads.add(path)) return false;
+    _downloadsRevision++;
+    _changed(tracksChanged: false);
+    return true;
   }
 
   String? playableFile(Track t) {
@@ -1143,7 +1162,9 @@ class UserLibrary extends ChangeNotifier {
   bool _disposed = false;
 
   String? downloadedPathForDisplay(Track track) =>
-      _pathForDisplay(_downloads[track.id]);
+      _unreadableDownloads.contains(_downloads[track.id])
+          ? null
+          : _pathForDisplay(_downloads[track.id]);
 
   String? playableFileForDisplay(Track track) {
     final opened = track.openedFile;
@@ -1232,6 +1253,7 @@ class UserLibrary extends ChangeNotifier {
   void moveDownload(String id, String path) {
     final old = _downloads[id];
     if (old == null) return;
+    if (_unreadableDownloads.remove(old)) _unreadableDownloads.add(path);
     _displayFiles.remove(old);
     for (final other in _downloads.keys.toList()) {
       if (_downloads[other] == old) _downloads[other] = path;
@@ -1271,7 +1293,7 @@ class UserLibrary extends ChangeNotifier {
   bool shareDownload(Track t) {
     for (final MapEntry(key: id, value: path) in _downloads.entries) {
       final other = _tracks[id];
-      if (other == null || !sameSong(other, t) || !File(path).existsSync()) continue;
+      if (other == null || !sameSong(other, t) || _existingDownload(id) == null) continue;
       markDownloaded(t, path);
       return true;
     }
@@ -1288,7 +1310,7 @@ class UserLibrary extends ChangeNotifier {
     final kept = <String, List<Track>>{};
     for (final id in ids) {
       final song = _tracks[id], path = _downloads[id];
-      if (song == null || path == null) continue;
+      if (song == null || path == null || _unreadableDownloads.contains(path)) continue;
       final same = kept.putIfAbsent(song.title.trim().toLowerCase(), () => []);
       final other = same.where((t) => sameSong(t, song)).firstOrNull;
       final keep = other == null ? null : _downloads[other.id];
@@ -1328,11 +1350,14 @@ class UserLibrary extends ChangeNotifier {
 
   void markDownloaded(Track t, String path) {
     final song = _tracks[t.id] ?? t;
+    final old = _downloads[t.id];
+    final repaired = old != null && old != path && _unreadableDownloads.contains(old);
     // The other copies that were waiting for this file.
     final others = [
       for (final id in {..._liked.keys, ..._offlineTrackIds})
-        if (id != t.id && !_downloads.containsKey(id))
-          if (_tracks[id] case final other? when sameSong(song, other)) id,
+        if (_tracks[id] case final other? when id != t.id &&
+            ((repaired && _downloads[id] == old) ||
+             (!_downloads.containsKey(id) && sameSong(song, other)))) id,
     ];
     final wanted = _wanted(t.id);
     if (!wanted && others.isEmpty) {
@@ -1350,6 +1375,16 @@ class UserLibrary extends ChangeNotifier {
     }
     for (final id in others) {
       _downloads[id] = path;
+    }
+    if (repaired && !_downloads.containsValue(old)) {
+      _unreadableDownloads.remove(old);
+      final root = downloadRoot?.call();
+      if (root != null && p.isWithin(root, old)) {
+        // A crash before the library save must leave the previous file alone.
+        unawaited(Future<void>(() async {
+          if (await flushed() && !_downloads.containsValue(old)) _deleteQuietly(old);
+        }));
+      }
     }
     _displayFiles[path] = (true, DateTime.now());
     _downloadsRevision++;

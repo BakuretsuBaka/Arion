@@ -195,6 +195,12 @@ Future<void> main(List<String> args) async {
     ..autoSkip = settings.skipUnplayable
     ..gapless = settings.gapless
     ..onStationStarted = radio.countClick
+    ..findRadioAlternatives = radio.alternatives
+    ..onUnreadableDownload = ((track) {
+      if (user.wantsDownload(track)) {
+        unawaited(downloads.download(track, settings.downloadFolder));
+      }
+    })
     ..onDurationKnown = (track, length) => user.learnDuration(track, length);
   offlineMode.bind(player.setOfflineMode);
   String? lastCover;
@@ -212,11 +218,15 @@ Future<void> main(List<String> args) async {
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
   }
-  final lyrics = LyricsService()..enabled = settings.lyricsEnabled;
+  final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled;
   offlineMode.bind((v) => lyrics.offline = v);
   // Back online: catch up on what was skipped while offline.
   offlineMode.addListener(() {
     if (offlineMode.value) return;
+    downloads.recoverMissing(
+      user.missingOfflineDownloads(includeLiked: settings.downloadLiked),
+      settings.downloadFolder,
+    );
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));
     unawaited(ytdlp.update());
   });
@@ -245,17 +255,19 @@ Future<void> main(List<String> args) async {
   watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));
   // Fetch lyrics in the background as each song starts, so they're ready
   // when you open them (and saved for offline).
-  String? lyricsFor;
+  (String, String?)? lyricsFor;
   player.addListener(() {
     final t = player.current;
-    if (t == null || t.id == lyricsFor || t.isRadio) return;
-    lyricsFor = t.id;
+    if (t == null || t.isRadio) return;
+    final file = user.playableFile(t);
+    if ((t.id, file) == lyricsFor) return;
+    lyricsFor = (t.id, file);
     if (t.origin == TrackOrigin.archive) {
       final original = user.stored(t.id);
       unawaited(
         artwork.cacheArchiveCover(
           original != null && original.path == null ? original : t,
-          localPath: user.playableFile(t),
+        localPath: file,
           headers: archiveAccount.signedIn ? archiveAccount.headers : null,
         ),
       );
@@ -275,11 +287,11 @@ Future<void> main(List<String> args) async {
     MailRuSource(),
     listenFree,
   ];
-  player.findReplacement = (song) => findReplacement(song, [
+  player.findReplacements = (song) => findReplacements(song, [
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
   ]);
-  downloads.findReplacement = player.findReplacement;
+  downloads.findReplacements = player.findReplacements;
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;

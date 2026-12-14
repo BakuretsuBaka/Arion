@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -68,29 +70,63 @@ class Lyrics {
 
 }
 
+typedef _LyricsKey = (String, String?);
+
+Lyrics? _localLyrics(String path) {
+  final audio = File(path);
+  if (!audio.existsSync()) return null;
+  final sidecar = File(p.setExtension(path, '.lrc'));
+  if (sidecar.path != path) {
+    try {
+      if (sidecar.existsSync() && sidecar.lengthSync() <= 1024 * 1024) {
+        final lines = Lyrics.parseLrc(sidecar.readAsStringSync());
+        if (lines.isNotEmpty) return Lyrics(synced: lines);
+      }
+    } on Exception {
+      // A missing or malformed sidecar can still have embedded lyrics.
+    }
+  }
+  try {
+    final tags = readAllMetadata(audio, getImage: false);
+    final text = switch (tags) {
+      Mp3Metadata(:final lyric) => lyric,
+      Mp4Metadata(:final lyrics) => lyrics,
+      VorbisMetadata(:final lyric) => lyric,
+      ApeMetadata(:final lyric) => lyric,
+      _ => null,
+    };
+    if (text == null || text.trim().isEmpty) return null;
+    final synced = Lyrics.parseLrc(text);
+    return synced.isEmpty ? Lyrics(plain: text) : Lyrics(synced: synced);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Lyrics from LRCLIB (lrclib.net): free, no account, synced lyrics for a
 /// large catalogue. Fetched when a song starts and kept on disk, so they also
 /// show for downloaded songs offline.
 class LyricsService extends ChangeNotifier {
-  LyricsService({http.Client? client, Future<Directory> Function()? dir})
+  LyricsService({http.Client? client, Future<Directory> Function()? dir, this.fileFor})
       : _client = client ?? http.Client(),
         _dir = dir ?? getApplicationSupportDirectory;
 
   final http.Client _client;
   final Future<Directory> Function() _dir;
+  final String? Function(Track)? fileFor;
   static const _api = 'https://lrclib.net/api';
   // LRCLIB asks apps to say who they are.
   static const _headers = {'User-Agent': 'Arion (https://github.com/BakuretsuBaka/Arion)'};
   static const _retryMissingAfter = Duration(days: 7);
 
   bool enabled = true;
-  final Map<String, Lyrics?> _memory = {};
-  final Map<String, DateTime> _missingSince = {};
-  final Map<String, Future<Lyrics?>> _inFlight = {};
+  final Map<_LyricsKey, Lyrics?> _memory = {};
+  final Map<_LyricsKey, DateTime> _missingSince = {};
+  final Map<_LyricsKey, Future<Lyrics?>> _inFlight = {};
 
   /// Already-known lyrics for [t] (null = unknown or none).
   bool _offline = false;
-  final _offlineMissing = <String>{};
+  final _offlineMissing = <_LyricsKey>{};
 
   set offline(bool value) {
     if (_offline == value) return;
@@ -101,11 +137,14 @@ class LyricsService extends ChangeNotifier {
 
   bool get offline => _offline;
 
-  Lyrics? cached(Track t) => _memory[t.id];
+  _LyricsKey _key(Track t) =>
+      (t.id, fileFor == null ? t.openedFile ?? t.path ?? (t.isLocal ? t.uri : null) : fileFor!(t));
+
+  Lyrics? cached(Track t) => _memory[_key(t)];
 
   /// Remembers [lyrics] for [id]; only the most recent songs stay in memory
   /// (the rest are on disk).
-  Lyrics? _keep(String id, Lyrics? lyrics) {
+  Lyrics? _keep(_LyricsKey id, Lyrics? lyrics) {
     _memory.remove(id);
     _memory[id] = lyrics;
     if (lyrics == null) {
@@ -117,9 +156,11 @@ class LyricsService extends ChangeNotifier {
     if (_memory.length > 200) _memory.remove(_memory.keys.first);
     return lyrics;
   }
-  bool isLoading(Track t) => _inFlight.containsKey(t.id);
-  bool knownMissing(Track t) =>
-      (_memory.containsKey(t.id) && _memory[t.id] == null) || _offlineMissing.contains(t.id);
+  bool isLoading(Track t) => _inFlight.containsKey(_key(t));
+  bool knownMissing(Track t) {
+    final key = _key(t);
+    return (_memory.containsKey(key) && _memory[key] == null) || _offlineMissing.contains(key);
+  }
 
   Future<Directory> _folder() async {
     final d = Directory(p.join((await _dir()).path, 'lyrics'));
@@ -133,9 +174,10 @@ class LyricsService extends ChangeNotifier {
   /// Asks again for a song that had no lyrics. Lyrics already found are
   /// kept, so reloading offline can't lose them.
   Future<void> retry(Track t) async {
-    if (_memory[t.id] != null) return;
-    _memory.remove(t.id);
-    _offlineMissing.remove(t.id);
+    final key = _key(t);
+    if (_memory[key] != null) return;
+    _memory.remove(key);
+    _offlineMissing.remove(key);
     final folder = await _folder();
     for (final name in [_fileName(t.id), _legacyFileName(t.id)]) {
       final file = File(p.join(folder.path, name));
@@ -150,21 +192,28 @@ class LyricsService extends ChangeNotifier {
   }
 
   Future<Lyrics?> get(Track t) {
-    if (!enabled || _offlineMissing.contains(t.id)) return Future.value(null);
+    if (!enabled) return Future.value(null);
+    final key = _key(t);
+    if (_offlineMissing.contains(key)) return Future.value(null);
     // A "none" is asked again after a week, also in an app that stays open.
-    final since = _missingSince[t.id];
+    final since = _missingSince[key];
     if (since != null && DateTime.now().difference(since) >= _retryMissingAfter) {
-      _memory.remove(t.id);
-      _missingSince.remove(t.id);
+      _memory.remove(key);
+      _missingSince.remove(key);
     }
-    if (_memory.containsKey(t.id)) return Future.value(_memory[t.id]);
-    return _inFlight[t.id] ??= _load(t).whenComplete(() {
-      _inFlight.remove(t.id);
+    if (_memory.containsKey(key)) return Future.value(_memory[key]);
+    return _inFlight[key] ??= _load(t, key).whenComplete(() {
+      _inFlight.remove(key);
       notifyListeners();
     });
   }
 
-  Future<Lyrics?> _load(Track t) async {
+  Future<Lyrics?> _load(Track t, _LyricsKey key) async {
+    final path = key.$2;
+    if (path != null) {
+      final local = await Isolate.run(() => _localLyrics(path));
+      if (local != null) return _keep(key, local);
+    }
     final folder = await _folder();
     // After the first await: get() is often called while a screen is being built.
     notifyListeners();
@@ -181,22 +230,22 @@ class LyricsService extends ChangeNotifier {
         }
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
-        if (!none) return _keep(t.id, _fromJson(j));
-        if (DateTime.now().difference(at) < _retryMissingAfter) return _keep(t.id, null);
+        if (!none) return _keep(key, _fromJson(j));
+        if (DateTime.now().difference(at) < _retryMissingAfter) return _keep(key, null);
       }
     } catch (e) {
       debugPrint('Could not read saved lyrics: $e');
     }
 
     if (offline) {
-      _offlineMissing.add(t.id);
+      _offlineMissing.add(key);
       return null;
     }
     try {
       final hit = await _fetch(t);
       final lyrics = hit == null ? null : _fromJson(hit);
       final result = (lyrics == null || lyrics.isEmpty) ? null : lyrics;
-      _keep(t.id, result);
+      _keep(key, result);
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}
           : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true}));

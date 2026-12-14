@@ -135,7 +135,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   );
 
   static final _openingFailure = RegExp(
-    r'failed to open|error opening|unable to open|http error|audio filter.*fail|failed to recognize|server returned',
+    r'failed to open|error opening|unable to open|http error|audio filter.*fail|failed to recognize|server returned|invalid data|error while decoding|no audio streams',
+    caseSensitive: false,
+  );
+  static final _unreadableAudio = RegExp(
+    r'failed to open|error opening|unable to open|failed to recognize|invalid data|error while decoding|no audio streams',
     caseSensitive: false,
   );
 
@@ -228,6 +232,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   bool _playingFile = false;
+  String? _playingFilePath;
 
   /// Skip to the next song when one can't be played (Settings → Playback).
   bool autoSkip = true;
@@ -377,7 +382,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final track = _order[i];
     _openHeaders = appended.$2.httpHeaders;
     _playingFormat = appended.$3;
-    _playingFile = user.playableFile(track) != null;
+    _playingFilePath = user.playableFile(track);
+    _playingFile = _playingFilePath != null;
+    _stopFallbacks();
     _retried = false;
     _failuresInARow = 0;
     _resumeAt = null;
@@ -406,15 +413,25 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   /// Looks for the same recording elsewhere when a song won't play.
-  Future<Track?> Function(Track song)? findReplacement;
+  Stream<Track> Function(Track song)? findReplacements;
+  Stream<Track> Function(Track station)? findRadioAlternatives;
+  void Function(Track song)? onUnreadableDownload;
 
   /// Songs playing from another source this session, by their own id. The
   /// song itself isn't changed, so likes and playlists stay as they are.
   final _replacements = <String, Track>{};
+  (String, StreamIterator<Track>)? _fallbacks;
   Track _source(Track t) => _replacements[t.id] ?? t;
 
+  void _stopFallbacks() {
+    final active = _fallbacks;
+    _fallbacks = null;
+    if (active != null) unawaited(active.$2.cancel());
+  }
+
   /// Where the current song is really coming from, if not its own source.
-  TrackOrigin? get replacementOrigin => _replacements[current?.id]?.origin;
+  TrackOrigin? get replacementOrigin =>
+      current?.isRadio == true ? null : _replacements[current?.id]?.origin;
 
   /// Resolved links, kept for a while (Musify's expire after about an hour).
   final _links = <String, (Media, String?, DateTime)>{};
@@ -520,7 +537,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _openingError = null;
     _playingFormat = null;
     _playingFile = false;
-    if (!fresh) _retried = false;
+    _playingFilePath = null;
+    if (!fresh) {
+      _retried = false;
+      _stopFallbacks();
+    }
     final gen = ++_generation;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     index = i;
@@ -536,7 +557,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     try {
       await _stopPlayer();
       if (gen != _generation) return;
-      _playingFile = user.playableFile(t) != null;
+      _playingFilePath = user.playableFile(t);
+      _playingFile = _playingFilePath != null;
       if (_backgroundResolution case (final id, _, final done) when id == t.id && !fresh) {
         await done; // its link is then waiting in _links
         if (gen != _generation) return;
@@ -591,7 +613,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         await _retryStream(t, at: _resumeAt ?? position, play: play);
         return;
       }
-      await _failPlayback(t);
+      await _failPlayback(t, error: '$e', play: play);
       return;
     }
     notifyListeners();
@@ -734,17 +756,25 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Before giving up on a song: play it from another source. True when that
   /// happened, or the listener moved on while looking.
-  Future<bool> _playElsewhere(Track track) async {
-    if (track.openedFile != null) return false;
-    // A replacement that fails too is dropped, so Play tries the song's own
-    // source again.
-    if (_replacements.remove(track.id) != null) return false;
-    final find = findReplacement;
-    if (find == null || _offlineMode || _playingFile || track.isLocal || track.isRadio || track.isPodcast) {
+  Future<bool> _playElsewhere(Track track, {required bool play}) async {
+    if (track.openedFile != null || _offlineMode || _playingFile ||
+        track.isLocal || track.isPodcast) {
       return false;
     }
+    final previous = _replacements.remove(track.id);
+    if (_fallbacks?.$1 != track.id) {
+      _stopFallbacks();
+      final choices = track.isRadio
+          ? findRadioAlternatives?.call(track)
+          : findReplacements?.call(track);
+      if (choices == null) return false;
+      _fallbacks = (track.id, StreamIterator(
+        choices.where((choice) => choice.uri != previous?.uri).take(3),
+      ));
+    }
+    final candidates = _fallbacks!.$2;
     final gen = ++_generation;
-    final at = _resumeAt ?? position;
+    final at = track.isRadio ? null : _resumeAt ?? position;
     _openingMedia = false;
     _loading = true;
     buffering = true;
@@ -753,22 +783,46 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     Track? other;
     try {
       await _stopPlayer();
-      other = await find(track).timeout(const Duration(seconds: 25));
+      if (await candidates.moveNext().timeout(const Duration(seconds: 25))) {
+        other = candidates.current;
+      }
     } catch (_) {
       // Nothing to fall back on.
     }
     if (gen != _generation) return true;
-    if (other == null) return false;
+    if (other == null) {
+      _stopFallbacks();
+      return false;
+    }
     _replacements[track.id] = other;
     _links.remove(track.id);
     _resumeAt = at;
     _retried = false;
-    await _playAt(index, fresh: true);
+    await _playAt(index, fresh: true, play: play);
     return true;
   }
 
-  Future<void> _failPlayback(Track track) async {
-    if (await _playElsewhere(track)) return;
+  bool _retryUnreadableDownload(Track track, String error) {
+    final path = _playingFilePath;
+    if (path == null || track.isLocal || track.openedFile != null ||
+        !_unreadableAudio.hasMatch(error)) {
+      return false;
+    }
+    final original = user.stored(track.id);
+    if (original == null || !user.markDownloadUnreadable(track, path)) return false;
+    if (_offlineMode) return false;
+    onUnreadableDownload?.call(original);
+    _retried = false;
+    return true;
+  }
+
+  Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
+    if (_retryUnreadableDownload(track, error)) {
+      _resumeAt ??= position;
+      await _playAt(index, fresh: true, play: play);
+      return;
+    }
+    if (await _playElsewhere(track, play: play)) return;
     final failedGeneration = ++_generation;
     _openingMedia = false;
     _loading = false;
@@ -830,11 +884,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         return;
       }
     }
-    if (_canRetryStream(track) || (hiccup && !_retried)) {
+    if (_canRetryStream(track) || (hiccup && !_retried && !track.isRadio)) {
       await _retryStream(track, at: positionAtError);
       return;
     }
-    await _failPlayback(track);
+    await _failPlayback(track, error: error);
   }
 
   /// Plays [tracks]. [start] is the song that was tapped (it plays first,
@@ -961,6 +1015,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _links.remove(song.id);
     _replacements.remove(song.id);
+    _stopFallbacks();
     _resumeAt = song.isRadio ? null : position;
     await _playAt(index, fresh: true, play: playing);
   }
@@ -1461,6 +1516,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> adoptSession(Map<String, dynamic> session) async {
     if (playing || _loading) return;
     ++_generation;
+    _stopFallbacks();
     _cancelStreamRequests();
     // Whatever was loaded is let go; pressing play opens the new song.
     _needsOpen = true;
@@ -1485,6 +1541,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (_shutDown) return;
     _shutDown = true;
     ++_generation;
+    _stopFallbacks();
     _cancelStreamRequests();
     for (final s in _subs) {
       await s.cancel();
@@ -1505,6 +1562,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   void dispose() {
     ++_generation;
+    _stopFallbacks();
     _cancelStreamRequests();
     _sleepTimer?.cancel();
     _sessionTimer?.cancel();

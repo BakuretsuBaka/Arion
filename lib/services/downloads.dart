@@ -311,7 +311,7 @@ class DownloadService extends ChangeNotifier {
   void recoverMissing(Iterable<Track> tracks, String folder) {
     if (_disposed) return;
     for (final track in tracks) {
-      if (!jobs.containsKey(track.id)) {
+      if (_needsRecoveryJob(track)) {
         _recoveryQueue[track.id] = (track, folder);
       }
     }
@@ -325,7 +325,7 @@ class DownloadService extends ChangeNotifier {
         _recoveryQueue.isNotEmpty) {
       final id = _recoveryQueue.keys.first;
       final (track, folder) = _recoveryQueue.remove(id)!;
-      if (jobs.containsKey(id) || shouldRecoverMissing?.call(track) == false) {
+      if (!_needsRecoveryJob(track) || shouldRecoverMissing?.call(track) == false) {
         continue;
       }
       _recoveryWorkers++;
@@ -336,6 +336,12 @@ class DownloadService extends ChangeNotifier {
         }),
       );
     }
+  }
+
+  bool _needsRecoveryJob(Track track) {
+    final job = jobs[track.id];
+    return job == null || (job.done && downloadedPath != null &&
+        downloadedPath!(track) == null);
   }
 
   void _resumeWaiting() {
@@ -396,7 +402,10 @@ class DownloadService extends ChangeNotifier {
       return;
     }
     final existing = jobs[track.id];
-    if (existing?.done == true && await File(existing!.path!).exists()) return;
+    if (existing?.done == true && downloadedPath == null &&
+        await File(existing!.path!).exists()) {
+      return;
+    }
     // Another copy of the song is on disk or on its way: one file does for both.
     if (shareCopy?.call(track) == true) return;
     if (_active.keys.any((id) => jobs[id] != null && sameSong?.call(jobs[id]!.track, track) == true)) return;
@@ -462,12 +471,16 @@ class DownloadService extends ChangeNotifier {
     }
     await staging.create(recursive: true);
     final cancellation = RequestCancellation();
+    final job = DownloadJob(track);
     try {
-      return await _fetchWithRetries(track, staging, DownloadJob(track), cancellation);
+      return await _fetchWithRetries(track, staging, job, cancellation);
     } catch (error) {
-      final other = error is FileSystemException ? null : await _elsewhere(track, cancellation);
-      if (other == null) rethrow;
-      return _fetchWithRetries(other, await _otherStaging(staging), DownloadJob(track), cancellation);
+      if (error is FileSystemException) rethrow;
+      final replacement = await _fetchElsewhere(track, staging, job, cancellation);
+      if (replacement == null) rethrow;
+      return replacement;
+    } finally {
+      cancellation.cancel();
     }
   }
 
@@ -507,16 +520,9 @@ class DownloadService extends ChangeNotifier {
             _triesLater(job, error)) {
           rethrow;
         }
-        final other = await _elsewhere(track, cancellation);
-        if (other == null) rethrow;
-        job.progress = 0;
-        try {
-          staged = await _fetchWithRetries(other, await _otherStaging(staging), job, cancellation);
-        } catch (_) {
-          if (cancellation.isCancelled) rethrow;
-          // What the song's own source said is the useful message.
-          Error.throwWithStackTrace(error, StackTrace.current);
-        }
+        final replacement = await _fetchElsewhere(track, staging, job, cancellation);
+        if (replacement == null) rethrow;
+        staged = replacement;
       }
       if (cancellation.isCancelled) {
         throw const SocketException('Download paused');
@@ -586,15 +592,41 @@ class DownloadService extends ChangeNotifier {
 
   bool _triesLater(DownloadJob job, Object error) => _retryable(error, delayed: true) && job._deferredAttempts < _maxDeferredAttempts;
 
-  /// The same song on another source, for one its own source won't give.
-  Future<Track?> _elsewhere(Track track, RequestCancellation cancellation) async {
-    final find = findReplacement;
-    if (find == null || track.isLocal || track.isRadio || track.isPodcast) return null;
+  Future<File?> _fetchElsewhere(
+    Track track,
+    Directory staging,
+    DownloadJob job,
+    RequestCancellation cancellation,
+  ) async {
+    if (track.isLocal || track.isRadio || track.isPodcast) return null;
+    final matches = findReplacements?.call(track);
+    if (matches == null) return null;
+    final candidates = StreamIterator(matches.take(3));
     try {
-      return await cancellation.run(() => find(track));
+      while (!cancellation.isCancelled && await Future.any([
+        candidates.moveNext().timeout(const Duration(seconds: 15)),
+        cancellation.signal.then((_) => false),
+      ])) {
+        try {
+          job.progress = 0;
+          return await _fetchWithRetries(
+            candidates.current, await _otherStaging(staging), job, cancellation,
+          );
+        } on FileSystemException {
+          rethrow;
+        } catch (_) {
+          if (cancellation.isCancelled) rethrow;
+        }
+      }
+    } on FileSystemException {
+      rethrow;
     } catch (_) {
-      return null;
+      if (cancellation.isCancelled) rethrow;
+      // The original source error is used when no replacement worked.
+    } finally {
+      unawaited(candidates.cancel());
     }
+    return null;
   }
 
   /// A folder of its own, emptied: a half file from the song's own source (or
@@ -636,7 +668,7 @@ class DownloadService extends ChangeNotifier {
 
   /// The same song on another source. Used when a download fails for good;
   /// the file is saved for the song that was asked for.
-  Future<Track?> Function(Track song)? findReplacement;
+  Stream<Track> Function(Track song)? findReplacements;
 
   static final _temporaryYtDlpError = RegExp(
     r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',

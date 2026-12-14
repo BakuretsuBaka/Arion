@@ -13,6 +13,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
+import 'song_match.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
@@ -184,6 +185,13 @@ class LibraryService extends ChangeNotifier {
         if (!savedIds.contains(t.id) && !t.isPodcast) resolveForDisplay(t),
     ];
   }();
+
+  LibrarySongLookup songLookup() => librarySongLookup(
+    tracks,
+    hasFile: (track) => user.playableFile(track) != null,
+    isLiked: user.isLiked,
+    offline: _offlineMode,
+  );
 
   /// Looks up a track by id, preferring the live local copy (with artwork).
   Track? byId(String id) {

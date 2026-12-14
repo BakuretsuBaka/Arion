@@ -1,4 +1,5 @@
 import 'package:arion/core/track.dart';
+import 'package:arion/services/playlist_import.dart';
 import 'package:arion/services/song_match.dart';
 import 'package:arion/sources/source.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,27 @@ Track song(String title, String artist, {String album = 'Album', Duration? lengt
 void main() {
   importLookups();
   lengthTests();
+  test('playlist imports use an owned copy before searching online', () async {
+    const duration = Duration(minutes: 3);
+    final owned = song('Night Drive', 'Artist, Guest', length: duration);
+    final longer = song('Night Drive', 'Artist', length: const Duration(minutes: 4));
+    final remix = song('Night Drive (Remix)', 'Artist', length: duration);
+    final provider = _Source('provider', [owned]);
+    final lookup = librarySongLookup(
+      [longer, remix, owned],
+      hasFile: (t) => t == owned,
+      isLiked: (t) => t == owned,
+    );
+    final result = await PlaylistImport.match(
+      const [ImportedSong('Night Drive', 'Artist', duration: duration)],
+      [provider],
+      findInLibrary: lookup,
+    );
+    expect(result.single, same(owned));
+    expect(provider.searches, 0);
+    expect(lookup('Night Drive', 'Artist', null), isNull);
+    expect(lookup('Night Drive (Live)', 'Artist', duration), isNull);
+  });
   test('picks the song in either order and ignores remaster tags', () {
     final right = song('Paranoid (2009 Remaster)', 'Black Sabbath');
     final list = [song('Paranoid Android', 'Radiohead'), right];

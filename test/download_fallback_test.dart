@@ -28,7 +28,7 @@ void main() {
     dir = await Directory.systemTemp.createTemp('arion_dl_fallback');
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) {
-      if (request.uri.path == '/gone') {
+      if (request.uri.path.startsWith('/gone')) {
         request.response.statusCode = 404;
       } else {
         request.response.add(List.filled(64, 7));
@@ -47,7 +47,10 @@ void main() {
   });
 
   test('a download that fails takes the song from another source', () async {
-    downloads.findReplacement = (_) async => song('other', 'good');
+    downloads.findReplacements = (_) => Stream.fromIterable([
+      song('first', 'gone-first'),
+      song('other', 'good'),
+    ]);
     await downloads.download(song('wanted', 'gone'), dir.path);
     final job = downloads.jobs['wanted']!;
     expect(job.error, isNull);
@@ -58,20 +61,23 @@ void main() {
   });
 
   test('a one-off copy does too', () async {
-    downloads.findReplacement = (_) async => song('other', 'good');
+    downloads.findReplacements = (_) => Stream.fromIterable([
+      song('first', 'gone-first'),
+      song('other', 'good'),
+    ]);
     final file = await downloads.fetchCopy(song('wanted', 'gone'), Directory(p.join(dir.path, 'copy')));
     expect(file.lengthSync(), 64);
   });
 
   test('with no other copy the download fails as before', () async {
-    downloads.findReplacement = (_) async => null;
+    downloads.findReplacements = (_) => const Stream.empty();
     await downloads.download(song('wanted', 'gone'), dir.path);
     expect(downloads.jobs['wanted']!.error, isNotNull);
     expect(saved, isEmpty);
   });
 
   test('a stand-in that fails too leaves the download failed', () async {
-    downloads.findReplacement = (_) async => song('other', 'gone');
+    downloads.findReplacements = (_) => Stream.value(song('other', 'gone'));
     await downloads.download(song('wanted', 'gone'), dir.path);
     expect(downloads.jobs['wanted']!.error, isNotNull);
     expect(saved, isEmpty);
@@ -79,9 +85,8 @@ void main() {
 
   test('a download that works asks nowhere else', () async {
     var asked = 0;
-    downloads.findReplacement = (_) async {
+    downloads.findReplacements = (_) async* {
       asked++;
-      return null;
     };
     await downloads.download(song('wanted', 'good'), dir.path);
     expect((asked, saved.length), (0, 1));

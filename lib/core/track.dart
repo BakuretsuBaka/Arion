@@ -36,6 +36,7 @@ class Track {
     this.artPath,
     this.duration,
     this.uri,
+    this.alternateUris = const [],
     this.pageUrl,
     this.path,
     this.openedFile,
@@ -65,6 +66,9 @@ class Track {
 
   /// Something media_kit can open: a local file path or http(s) URL.
   final String? uri;
+
+  /// Other stream addresses supplied for the same radio station.
+  final List<String> alternateUris;
 
   /// Web page for this track (used when it can't be streamed in-app).
   final String? pageUrl;
@@ -153,7 +157,7 @@ class Track {
   Track copyWith({
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
     String? album, int? year, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
-    String? openedFile,
+    String? openedFile, List<String>? alternateUris,
   }) => Track(
         id: id,
         title: title ?? this.title,
@@ -165,6 +169,7 @@ class Track {
         artPath: artPath ?? this.artPath,
         duration: duration ?? this.duration,
         uri: uri ?? this.uri,
+        alternateUris: alternateUris ?? this.alternateUris,
         pageUrl: pageUrl ?? this.pageUrl,
         path: path ?? this.path,
         openedFile: openedFile ?? this.openedFile,
@@ -188,6 +193,7 @@ class Track {
         if (artUrl != null) 'artUrl': artUrl,
         if (duration != null) 'durationMs': duration!.inMilliseconds,
         if (uri != null) 'uri': uri,
+        if (alternateUris.isNotEmpty) 'alternateUris': alternateUris,
         if (pageUrl != null) 'pageUrl': pageUrl,
         if (path != null) 'path': path,
         if (year != null) 'year': year,
@@ -207,6 +213,10 @@ class Track {
         artUrl: j['artUrl'] as String?,
         duration: j['durationMs'] == null ? null : Duration(milliseconds: j['durationMs'] as int),
         uri: j['uri'] as String?,
+        alternateUris: switch (j['alternateUris']) {
+          final List values => List.unmodifiable(values.whereType<String>().take(2)),
+          _ => const [],
+        },
         pageUrl: j['pageUrl'] as String?,
         path: j['path'] as String?,
         year: j['year'] as int?,

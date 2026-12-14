@@ -184,6 +184,44 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a paired device can offer the same recording under another source ID', () async {
+    final mac = await _Device.open('equivalent-source'), phone = await _Device.open('needs-equivalent');
+    addTearDown(() async {
+      for (final device in [mac, phone]) {
+        await device.sync.stop();
+        await device.user.flush();
+      }
+    });
+    final wanted = online('wanted').copyWith(
+      title: 'Night Drive', album: 'Blue Sky', duration: const Duration(minutes: 3),
+    );
+    final other = Track(
+      id: 'yt:equivalent', title: wanted.title, artist: wanted.artist,
+      album: wanted.album, duration: wanted.duration,
+      origin: TrackOrigin.youtube, uri: 'https://example.com/other',
+    );
+    final wrong = online('wrong-version').copyWith(
+      title: wanted.title, artist: wanted.artist, album: wanted.album,
+      duration: const Duration(minutes: 4),
+    );
+    for (final track in [wrong, other]) {
+      final file = File(p.join(mac.root.path, '${track.origin.name}.mp3'))
+        ..writeAsStringSync(track.id);
+      mac.user.like(track);
+      mac.user.markDownloaded(track, file.path);
+    }
+    phone.user.like(wanted);
+    phone.downloads.jobs[wanted.id] = DownloadJob(wanted)..error = 'No luck';
+
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var i = 0; i < 200 && phone.user.downloadedPath(wanted) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(File(phone.user.downloadedPath(wanted)!).readAsStringSync(), other.id);
+    expect(phone.downloads.failed, isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('two different songs with the same file name both end up on both devices', () async {
     final mac = await _Device.open('same1'), phone = await _Device.open('same2');
     File(p.join(mac.music.path, 'Intro.mp3')).writeAsStringSync('the Mac intro');

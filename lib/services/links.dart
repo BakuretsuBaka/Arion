@@ -1,5 +1,6 @@
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
+import 'library.dart';
 import 'song_match.dart';
 import 'replacement.dart';
 import 'album_match.dart';
@@ -105,14 +106,16 @@ Future<bool> _playMatchedSong(BuildContext context, String text) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
   final player = context.read<PlayerService>();
+  final library = context.read<LibraryService?>();
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
     final song = await PlaylistImport.songFromLink(text);
-    final enabled = [for (final s in sources) if (settings.sourceEnabled(s.id)) s];
+    final enabled = [for (final s in sources) if (!settings.offlineMode && settings.sourceEnabled(s.id)) s];
     final wanted = Track(id: 'link:$text', title: song.title, artist: song.artist, duration: song.duration, origin: TrackOrigin.link, uri: text);
     // The strict, quick match first; then the looser one playlist import uses.
-    final found = await findReplacement(wanted, enabled) ??
+    final found = library?.songLookup()(song.title, song.artist, song.duration) ??
+        await findReplacement(wanted, enabled) ??
         await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration).timeout(const Duration(seconds: 25));
     if (found == null) throw Exception('Not found');
     await player.playQueue([found], from: found.artist);
@@ -215,7 +218,15 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
 
   try {
     if (link.kind == LinkKind.song) {
-      final Track? t = switch (link.source) {
+      final library = context.read<LibraryService?>();
+      final known = switch (link.source) {
+        'youtube' => library?.byId('yt:${link.id}'),
+        'saavn' || 'soundcloud' => library?.tracks.where(
+          (track) => track.pageUrl != null && MusicLink.parse(track.pageUrl!) == link,
+        ).firstOrNull,
+        _ => null,
+      };
+      final Track? t = known?.isPlayable == true ? known : switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
         'saavn' => await src<SaavnSource>()?.song(link.id),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),

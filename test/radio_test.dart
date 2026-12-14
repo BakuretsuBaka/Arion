@@ -46,6 +46,31 @@ void main() {
     expect(t.artist, 'Germany');
   });
 
+  test('retains the second stream and refreshes the same station after both attempts', () async {
+    final saved = Track.fromJson(RadioBrowser.stationFromJson({
+      ...station('abc', url: 'https://s.example/primary'),
+      'url': 'https://s.example/secondary',
+    })!.toJson());
+    var lookups = 0;
+    final radio = RadioBrowser(client: MockClient((request) async {
+      if (request.url.path == '/json/servers') return http.Response('[]', 200);
+      lookups++;
+      expect(request.url.path, '/json/stations/byuuid');
+      expect(request.url.queryParameters['uuids'], 'abc');
+      return http.Response(jsonEncode([
+        station('different', url: 'https://s.example/different'),
+        station('abc', url: 'https://s.example/fresh'),
+      ]), 200);
+    }));
+    expect(saved.alternateUris, ['https://s.example/secondary']);
+    expect((await radio.alternatives(saved).first).uri, saved.alternateUris.single);
+    expect(lookups, 0);
+    final alternates = await radio.alternatives(saved).toList();
+    expect(alternates.map((t) => t.uri), ['https://s.example/secondary', 'https://s.example/fresh']);
+    expect(alternates.map((t) => t.id), everyElement(saved.id));
+    expect(lookups, 1);
+  });
+
   test('asks the next server when one is down, and drops duplicate streams', () async {
     final hosts = <String>[];
     final client = MockClient((r) async {

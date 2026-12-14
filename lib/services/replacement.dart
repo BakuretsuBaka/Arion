@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import 'song_match.dart';
@@ -12,36 +13,95 @@ import 'song_match.dart';
 /// Every source is asked at once, so slow or dead ones don't use up the time,
 /// and the first to answer with the right song and length wins.
 Future<Track?> findReplacement(Track song, Iterable<OnlineSource> sources) async {
-  final artist = song.artist.split(RegExp(r'[,;&]| feat\.? | ft\.? ', caseSensitive: false)).first.trim();
-  if (artist.isEmpty || artist == 'Unknown artist' || song.title.trim().isEmpty) return null;
+  await for (final track in findReplacements(song, sources)) {
+    return track;
+  }
+  return null;
+}
+
+/// Yields candidates as sources answer, so playback can start while slower
+/// searches finish. An unknown duration only wins after the verified results.
+Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
+  final artist = Track.primaryArtist(song.artist).trim();
+  if (artist.isEmpty || artist == 'Unknown artist' || song.title.trim().isEmpty) {
+    return const Stream.empty();
+  }
   final query = '$artist - ${song.title}';
   final wanted = song.duration;
+  final cancellation = RequestCancellation();
+  final seen = {song.uri};
+  const limit = 3;
+  var emitted = 0;
+  late final StreamController<Track> results;
 
-  Future<Track?> ask(OnlineSource source) async {
+  Future<List<Track>> ask(OnlineSource source) async {
     try {
-      final results = await source.search(query).timeout(const Duration(seconds: 12));
-      final fitting = [
-        for (final r in results)
-          if (r.track case final t? when r.kind == ResultKind.track && t.isPlayable && t.uri != song.uri)
-            if (wanted == null || t.duration == null || (wanted - t.duration!).abs() <= const Duration(seconds: 7)) t,
-      ];
-      final best = bestMatch(query, fitting, duration: wanted);
-      return best != null && matchScore(query, best, duration: wanted) >= 0.9 ? best : null;
+      final request = RequestCancellation();
+      unawaited(cancellation.signal.then((_) => request.cancel()));
+      final hits = await request.run(() => source.search(query))
+          .timeout(const Duration(seconds: 12))
+          .whenComplete(request.cancel);
+      final fitting = <(Track, double, int)>[];
+      for (final (index, hit) in hits.indexed) {
+        final track = hit.track;
+        if (hit.kind != ResultKind.track || track == null ||
+            !track.isPlayable || track.uri == song.uri) {
+          continue;
+        }
+        if (wanted != null && track.duration != null &&
+            (wanted - track.duration!).abs() > const Duration(seconds: 7)) {
+          continue;
+        }
+        final score = matchScore(query, track, duration: wanted);
+        if (score >= 0.9) fitting.add((track, score, index));
+      }
+      fitting.sort((a, b) {
+        final byScore = b.$2.compareTo(a.$2);
+        return byScore == 0 ? a.$3.compareTo(b.$3) : byScore;
+      });
+      return [for (final (track, _, _) in fitting) track];
     } catch (_) {
-      return null; // That source is down or slow.
+      return const []; // That source is down or slow.
     }
   }
 
-  final searches = [for (final s in sources) if (s.id != song.origin.name) ask(s)];
-  final sure = Completer<Track?>();
-  for (final search in searches) {
-    unawaited(search.then((t) {
-      if (t != null && (wanted == null || t.duration != null) && !sure.isCompleted) sure.complete(t);
-    }));
+  void offer(Track? track) {
+    if (track == null || cancellation.isCancelled || emitted >= limit ||
+        !seen.add(track.uri)) {
+      return;
+    }
+    results.add(track);
+    emitted++;
+    if (emitted == limit) {
+      cancellation.cancel();
+      unawaited(results.close());
+    }
   }
-  // None with a known length: one without will do, in the sources' order.
-  unawaited(Future.wait(searches).then((all) {
-    if (!sure.isCompleted) sure.complete(all.whereType<Track>().firstOrNull);
-  }));
-  return sure.future;
+
+  results = StreamController<Track>(onCancel: cancellation.cancel, onListen: () async {
+    final deferred = await Future.wait([
+      for (final source in sources)
+        if (source.id != song.origin.name)
+          ask(source).then((tracks) {
+            final certain = tracks.where((t) => wanted == null || t.duration != null);
+            offer(certain.firstOrNull);
+            return (
+              certain.skip(1),
+              tracks.where((t) => wanted != null && t.duration == null),
+            );
+          }),
+    ]);
+    for (final (tracks, _) in deferred) {
+      for (final track in tracks) {
+        offer(track);
+      }
+    }
+    for (final (_, tracks) in deferred) {
+      for (final track in tracks) {
+        offer(track);
+      }
+    }
+    if (!results.isClosed) unawaited(results.close());
+  });
+  return results.stream;
 }

@@ -595,7 +595,17 @@ class DeviceSyncService extends ChangeNotifier {
     final ids = failed.keys.take(2000).toList();
     final offered = <Map>[];
     for (var from = 0; from < ids.length; from += 200) {
-      final answer = await _post(peer, '/have', {'port': _server!.port, 'ids': ids.skip(from).take(200).toList()});
+      final batch = ids.skip(from).take(200).toList();
+      final answer = await _post(peer, '/have', {
+        'port': _server!.port,
+        'ids': batch,
+        'recordings': {
+          for (final id in batch)
+            if (failed[id] case final t? when !t.isLocal && !t.isPodcast &&
+                !t.isRadio && t.album != 'Unknown album' && t.duration != null)
+              id: [t.title, t.artist, t.album, t.duration!.inMilliseconds],
+        },
+      });
       if (answer == null) break;
       offered.addAll((answer['songs'] as List).cast<Map>());
     }
@@ -621,11 +631,20 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
-  Future<List<Map<String, Object>>> _offer(List<String> ids) async {
+  Future<List<Map<String, Object>>> _offer(List<String> ids, Map recordings) async {
     final songs = <Map<String, Object>>[];
+    final byTitle = <String, List<Track>>{};
+    if (recordings.isNotEmpty) {
+      for (final track in user.downloadedTracksForDisplay) {
+        if (!track.isLocal && !track.isPodcast && !track.isRadio) {
+          (byTitle[track.title.trim().toLowerCase()] ??= []).add(track);
+        }
+      }
+    }
     for (final id in ids.take(200)) {
       final track = user.stored(id);
-      final path = track == null ? null : user.downloadedPath(track);
+      final path = (track == null ? null : user.downloadedPath(track)) ??
+          _equivalentDownload(id, recordings[id], byTitle);
       if (path == null) continue;
       try {
         final file = File(path);
@@ -639,6 +658,28 @@ class DeviceSyncService extends ChangeNotifier {
       }
     }
     return songs;
+  }
+
+  String? _equivalentDownload(String id, Object? raw, Map<String, List<Track>> byTitle) {
+    if (raw case [String title, String artist, String album, int millis]
+        when title.trim().isNotEmpty && artist.trim().isNotEmpty &&
+            artist != 'Unknown artist' && album.trim().isNotEmpty &&
+            album != 'Unknown album' && millis > 0) {
+      final wanted = Track(
+        id: id,
+        title: title,
+        artist: artist,
+        album: album,
+        duration: Duration(milliseconds: millis),
+        origin: TrackOrigin.link,
+      );
+      for (final option in byTitle[title.trim().toLowerCase()] ?? const <Track>[]) {
+        if (option.id == id || !user.sameSong(wanted, option)) continue;
+        final path = user.downloadedPath(option);
+        if (path != null) return path;
+      }
+    }
+    return null;
   }
 
   // ---- one round ----
@@ -923,7 +964,12 @@ class DeviceSyncService extends ChangeNotifier {
           }
           answer(await File(found.key).readAsBytes());
         case 'have':
-          json({'songs': await _offer((j['ids'] as List).cast<String>())});
+          json({
+            'songs': await _offer(
+              (j['ids'] as List).whereType<String>().take(200).toList(),
+              j['recordings'] is Map ? j['recordings'] as Map : const {},
+            ),
+          });
         case 'pull':
           await _pull(peer);
           json({});

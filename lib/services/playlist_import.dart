@@ -428,13 +428,14 @@ class PlaylistImport {
 
   // ---- matching ----
 
-  /// Finds [songs] among [sources] a few at a time. [onProgress] gets the
-  /// number done; the result has a track (or null) per song, in order.
+  /// Tries the library before searching [sources] a few songs at a time.
+  /// [onProgress] gets the number done; the result follows the input order.
   static Future<List<Track?>> match(
     List<ImportedSong> songs,
     List<OnlineSource> sources, {
     void Function(int done)? onProgress,
     bool Function()? cancelled,
+    LibrarySongLookup? findInLibrary,
   }) async {
     final out = List<Track?>.filled(songs.length, null);
     var next = 0, done = 0;
@@ -442,7 +443,9 @@ class PlaylistImport {
       while (next < songs.length && !(cancelled?.call() ?? false)) {
         final i = next++;
         try {
-          out[i] = await findSong('${songs[i].artist} - ${songs[i].title}', sources, duration: songs[i].duration);
+          final song = songs[i];
+          out[i] = findInLibrary?.call(song.title, song.artist, song.duration) ??
+              await findSong('${song.artist} - ${song.title}', sources, duration: song.duration);
         } catch (e) {
           debugPrint('Could not look up ${songs[i].title}: $e');
         }

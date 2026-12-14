@@ -3,6 +3,61 @@ import 'dart:async';
 import '../core/track.dart';
 import '../sources/source.dart';
 
+typedef LibrarySongLookup =
+    Track? Function(String title, String artist, Duration? duration);
+
+String _recordingName(String value) =>
+    value.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
+/// A strict local match keeps version words and avoids picking between
+/// different editions when there isn't an incoming duration.
+LibrarySongLookup librarySongLookup(
+  Iterable<Track> tracks, {
+  required bool Function(Track) hasFile,
+  required bool Function(Track) isLiked,
+  bool offline = false,
+}) {
+  (String, String) key(String title, String artist) =>
+      (_recordingName(title), _recordingName(Track.primaryArtist(artist)));
+  final index = <(String, String), List<Track>>{};
+  for (final track in tracks) {
+    if (track.isRadio || track.isPodcast || !track.isPlayable) continue;
+    (index[key(track.title, track.artist)] ??= []).add(track);
+  }
+  return (title, artist, duration) {
+    final identity = key(title, artist);
+    if (identity.$1.isEmpty || identity.$1 == 'unknown' ||
+        identity.$2.isEmpty || identity.$2 == 'unknown artist') {
+      return null;
+    }
+    final found = [
+      for (final track in index[identity] ?? const <Track>[])
+        if ((duration == null || (track.duration != null &&
+            (duration - track.duration!).abs() <= const Duration(seconds: 3))) &&
+            (!offline || hasFile(track))) track,
+    ];
+    if (found.length > 1 && duration == null) {
+      final first = found.first;
+      if (first.album == 'Unknown album' || first.duration == null ||
+          found.skip(1).any((track) => track.albumKey != first.albumKey ||
+              track.duration == null ||
+              (track.duration! - first.duration!).abs() > const Duration(seconds: 3))) {
+        return null;
+      }
+    }
+    int rank(Track track) => (hasFile(track) ? 2 : 0) + (isLiked(track) ? 1 : 0);
+    Track? best;
+    var bestRank = -1;
+    for (final track in found) {
+      final score = rank(track);
+      if (score <= bestRank) continue;
+      best = track;
+      bestRank = score;
+    }
+    return best;
+  };
+}
+
 /// Finds the song a radio station says is on air ("Artist - Title") among
 /// the online sources, for saving it with one tap.
 ///

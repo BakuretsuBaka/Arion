@@ -46,6 +46,7 @@ class _Player extends PlatformPlayer {
   Future<void> open(Playable playable, {bool play = true}) async {
     final url = (playable as Media).uri;
     opened.add(url);
+    if (url.contains('unreadable')) throw StateError('Invalid data found when opening media');
     if (url.contains('gone')) throw StateError('404');
     playingController.add(play);
   }
@@ -101,6 +102,18 @@ void main() {
     expect(await findReplacement(wanted, const []), isNull);
   });
 
+  test('retains extra confident results after distinct sources', () async {
+    final wanted = song(TrackOrigin.youtube, 'https://x.invalid/gone');
+    final first = song(TrackOrigin.musify, 'https://x.invalid/first');
+    final second = song(TrackOrigin.musify, 'https://x.invalid/second');
+    final otherSource = song(TrackOrigin.audius, 'https://x.invalid/other');
+    final matches = await findReplacements(wanted, [
+      _Source(TrackOrigin.musify, [first, second]),
+      _Source(TrackOrigin.audius, [otherSource], delay: const Duration(milliseconds: 20)),
+    ]).toList();
+    expect(matches, [first, otherSource, second]);
+  });
+
   test('a song that fails plays from elsewhere and stays itself', () async {
     final dir = await Directory.systemTemp.createTemp('arion_replace');
     final user = await UserLibrary.load(directory: dir);
@@ -113,13 +126,18 @@ void main() {
     });
     final original = song(TrackOrigin.saavn, 'https://x.invalid/gone');
     var searches = 0;
-    player.findReplacement = (t) async {
+    player.findReplacements = (t) async* {
       searches++;
-      return song(TrackOrigin.audius, 'https://x.invalid/good');
+      yield song(TrackOrigin.musify, 'https://x.invalid/gone-first');
+      yield song(TrackOrigin.audius, 'https://x.invalid/good');
     };
     await player.playOne(original);
     await pumpEventQueue();
-    expect(platform.opened.last, 'https://x.invalid/good');
+    expect(platform.opened, [
+      'https://x.invalid/gone',
+      'https://x.invalid/gone-first',
+      'https://x.invalid/good',
+    ]);
     expect(player.current!.id, original.id);
     expect(player.replacementOrigin, TrackOrigin.audius);
     expect(player.lastError, isNull);
@@ -128,10 +146,70 @@ void main() {
     await player.playOne(original);
     expect([searches, platform.opened], [1, ['https://x.invalid/good']]);
 
-    player.findReplacement = (_) async => null;
+    player.findReplacements = (_) => const Stream.empty();
     await player.playOne(song(TrackOrigin.saavn, 'https://x.invalid/gone-too'));
     await pumpEventQueue();
     expect(player.lastError, isNotNull);
     expect(player.replacementOrigin, isNull);
+  });
+
+  test('an unreadable managed download plays online and is replaced only after repair', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_repair');
+    final user = await UserLibrary.load(directory: dir);
+    final platform = _Player();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: platform));
+    addTearDown(() async {
+      player.dispose();
+      await user.flush();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    final original = song(TrackOrigin.saavn, 'https://x.invalid/good').copyWith(album: 'The Album');
+    final alternateId = song(TrackOrigin.audius, 'https://x.invalid/good-too').copyWith(album: original.album);
+    final old = File('${dir.path}/unreadable.mp3')..writeAsStringSync('bad');
+    user.like(original);
+    user.like(alternateId);
+    user.markDownloaded(original, old.path);
+    final repairs = <String>[];
+    player.onUnreadableDownload = (t) => repairs.add(t.id);
+
+    await player.playOne(user.resolve(original));
+    expect(platform.opened, [old.path, original.uri]);
+    expect(player.current?.id, original.id);
+    expect(repairs, [original.id]);
+    expect(user.downloadedPath(original), isNull);
+    expect(user.downloadedPath(alternateId), isNull);
+    expect(old.existsSync(), isTrue);
+
+    await user.flush();
+    final reopened = await UserLibrary.load(directory: dir);
+    expect(reopened.downloadedPath(original), isNull);
+    reopened.dispose();
+    final repaired = File('${dir.path}/repaired.mp3')..writeAsStringSync('good');
+    user.markDownloaded(original, repaired.path);
+    expect(user.downloadedPath(original), repaired.path);
+    expect(user.downloadedPath(alternateId), repaired.path);
+  });
+
+  test('radio playback tries alternate addresses under the station ID', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_radio_recovery');
+    final user = await UserLibrary.load(directory: dir);
+    final platform = _Player();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: platform));
+    addTearDown(() async {
+      player.dispose();
+      await user.flush();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    final station = song(TrackOrigin.radio, 'https://x.invalid/gone-primary');
+    player.findRadioAlternatives = (track) async* {
+      yield track.copyWith(uri: 'https://x.invalid/gone-secondary');
+      yield track.copyWith(uri: 'https://x.invalid/fresh-station');
+    };
+    await player.playOne(station);
+    expect(platform.opened, [station.uri, 'https://x.invalid/gone-secondary', 'https://x.invalid/fresh-station']);
+    expect(player.current?.id, station.id);
+    expect(player.lastError, isNull);
   });
 }

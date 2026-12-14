@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/library.dart';
 import '../services/playlist_file.dart';
 import '../services/playlist_import.dart';
 import '../services/settings.dart';
@@ -100,6 +101,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
     final sources = context.read<List<OnlineSource>>();
     final settings = context.read<SettingsService>();
     final user = context.read<UserLibrary>();
+    final library = context.read<LibraryService>();
     setState(() {
       _error = null;
       _stage = tr('Reading the playlist…');
@@ -112,20 +114,14 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       // In the order you arranged your sources.
       final use = settings.inSourceOrder([
         for (final s in sources)
-          if (const {'youtube', 'saavn', 'musify', 'soundcloud'}.contains(s.id) && settings.sourceEnabled(s.id)) s,
+          if (!settings.offlineMode && const {'youtube', 'saavn', 'musify', 'soundcloud'}.contains(s.id) && settings.sourceEnabled(s.id)) s,
       ], (s) => s.id);
-      if (use.isEmpty) {
-        setState(() {
-          _stage = null;
-          _error = tr('Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.');
-        });
-        return;
-      }
       setState(() {
         _stage = tr('Finding songs…');
         _total = list.songs.length;
       });
       final tracks = await PlaylistImport.match(list.songs, use,
+          findInLibrary: library.songLookup(),
           onProgress: (n) {
             if (mounted) setState(() => _done = n);
           },
@@ -161,7 +157,11 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         _found = found.length;
         _missing = missing;
         _stage = 'done';
-        if (pl == null && likedAdded == null) _error = tr('None of the songs could be found.');
+        if (pl == null && likedAdded == null) {
+          _error = use.isEmpty && !settings.offlineMode
+              ? tr('Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.')
+              : tr('None of the songs could be found.');
+        }
       });
     } catch (e) {
       if (!mounted) return;

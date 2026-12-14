@@ -1,5 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
+import 'package:arion/core/track.dart';
 import 'package:arion/services/lyrics.dart';
 import 'package:arion/ui/lyrics_view.dart';
 import 'package:arion/ui/widgets/color_picker.dart';
@@ -7,6 +10,25 @@ import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('reads sidecar and embedded lyrics offline for the selected file', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_local_lyrics');
+    addTearDown(() => dir.delete(recursive: true));
+    const fixture = 'ZkxhQwAAACIJAAkAAAANAAANBWIg8AAACJ1Rbz+oPZd9RMBQ4p5aHzQQhAAARAwAAABMYXZmNjEuNy4xMDMCAAAAFAAAAExZUklDUz1FbWJlZGRlZCBsaW5lFAAAAGVuY29kZXI9TGF2ZjYxLjcuMTAz//h2CAAInCQAAADOnQ==';
+    final audio = File('${dir.path}/a.flac')..writeAsBytesSync(base64Decode(fixture));
+    final copy = File('${dir.path}/b.flac')..writeAsBytesSync(base64Decode(fixture));
+    File('${dir.path}/a.lrc').writeAsStringSync('[00:01.25]Sidecar line');
+    final track = Track(
+      id: 'yt:lyrics', title: 'Song', origin: TrackOrigin.youtube, uri: 'ytdlp:lyrics',
+    );
+    final service = LyricsService(dir: () async => dir)..offline = true;
+    addTearDown(service.dispose);
+    final selected = track.copyWith(openedFile: audio.path);
+    final other = track.copyWith(openedFile: copy.path);
+    expect((await service.get(selected))?.synced?.single.text, 'Sidecar line');
+    expect((await service.get(other))?.plain, 'Embedded line');
+    expect(service.cached(selected)?.synced?.single.time, const Duration(milliseconds: 1250));
+  });
+
   test('parses LRC, including several timestamps on one line', () {
     final lines = Lyrics.parseLrc('[ar:Someone]\n[00:11.74] First\n[00:13.9]Second\n[01:02.345][00:20.00] Chorus\n[00:30.00]');
     expect(lines.map((l) => l.text), ['First', 'Second', 'Chorus', '', 'Chorus']);
