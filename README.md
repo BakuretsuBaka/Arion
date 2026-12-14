@@ -67,7 +67,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
 | **SoundCloud** (via yt-dlp) | Tracks. Some are only offered as 30-second previews |
-| **Bandcamp** | Songs and albums, streaming only |
+| **Bandcamp** | Songs and albums |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
 | **Internet Archive** | Items as albums. Sign in under Settings → Sources to play members-only items |
