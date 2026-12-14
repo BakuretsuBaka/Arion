@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/game_soundtrack.dart';
 import '../core/track.dart';
 import 'resolver.dart';
 import 'source.dart';
@@ -11,8 +12,11 @@ import 'source.dart';
 /// `khinsider:<song page>` uri that is resolved to the MP3 on the file server
 /// at play / download time.
 class KhinsiderSource extends OnlineSource {
+  KhinsiderSource({Future<String> Function(Uri)? fetch}) : _fetch = fetch ?? _fetchFromMirror;
+
   static const base = 'https://khinsider.squid.wtf';
   static const scheme = 'khinsider:';
+  final Future<String> Function(Uri) _fetch;
 
   @override
   String get id => 'khinsider';
@@ -30,7 +34,7 @@ class KhinsiderSource extends OnlineSource {
   /// before can take ~45 s, and its gateway sometimes gives up first (HTTP
   /// 502/503/504) while still finishing the work, so a retry a moment later
   /// usually succeeds straight away.
-  Future<String> _fetch(Uri uri) async {
+  static Future<String> _fetchFromMirror(Uri uri) async {
     const busy = {502, 503, 504, 520, 522, 524};
     for (var attempt = 0;; attempt++) {
       final res = await httpClient.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 60));
@@ -99,6 +103,13 @@ class KhinsiderSource extends OnlineSource {
         .firstWhere((s) => s.trim().isNotEmpty, orElse: () => 'Unknown artist');
     final cover = j['coverUrl'] as String?;
     final year = int.tryParse('${j['year'] ?? ''}');
+    final platform = j['albumType'] == 'Gamerip'
+        ? khinsiderGamePlatform(albumName, url, platforms: [
+            if (j['platforms'] case final List platforms)
+              for (final item in platforms)
+                if (item is String) item else if (item is Map && item['name'] is String) item['name'] as String,
+          ])
+        : null;
     return [
       for (final t in ((j['tracks'] as List?) ?? const []).cast<Map<String, dynamic>>())
         if (t['url'] case final String page)
@@ -108,6 +119,7 @@ class KhinsiderSource extends OnlineSource {
             artist: artist,
             album: albumName,
             albumId: url,
+            gameRipPlatform: platform,
             origin: TrackOrigin.khinsider,
             artUrl: cover,
             duration: _duration(t['duration'] as String?),

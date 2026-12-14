@@ -17,6 +17,7 @@ import 'mailru.dart';
 import 'musify.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
+import 'zophar.dart';
 
 enum ResultKind { track, collection, artist }
 
@@ -260,6 +261,9 @@ Future<List<Track>> Function()? fullAlbumLoader(
         (s) =>
             () => s.album(id),
       ),
+    TrackOrigin.zophar => sources.whereType<ZopharSource>().firstOrNull.let(
+      (s) => () => s.album(id, artUrl: t.artUrl),
+    ),
     _ => null,
   };
 }
@@ -278,7 +282,7 @@ String? albumLink(List<Track> tracks) {
     // A number is JioSaavn's internal id, which has no page.
     TrackOrigin.saavn => RegExp(r'^\d+$').hasMatch(id) ? null : 'https://www.jiosaavn.com/album/album/$id',
     TrackOrigin.archive => 'https://archive.org/details/$id',
-    TrackOrigin.bandcamp || TrackOrigin.khinsider => web(id),
+    TrackOrigin.bandcamp || TrackOrigin.khinsider || TrackOrigin.zophar => web(id),
     TrackOrigin.musify => web(id.startsWith('/') ? '${MusifySource.base}$id' : id),
     _ => null,
   };

@@ -1,0 +1,229 @@
+import 'package:flutter/material.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
+
+import '../core/game_soundtrack.dart';
+import '../core/track.dart';
+import 'source.dart';
+
+/// Game rips listed on Zophar's Domain, with one MP3 per track.
+class ZopharSource extends OnlineSource {
+  ZopharSource({Future<String> Function(Uri)? fetch})
+    : _fetch = fetch ?? getText;
+
+  static final _site = Uri.https('www.zophar.net', '/music');
+  static final _variantFile = RegExp(r'^\d+([a-z]) ');
+  final Future<String> Function(Uri) _fetch;
+
+  @override
+  String get id => 'zophar';
+  @override
+  String get name => "Zophar's Domain";
+  @override
+  String get description => 'Video game soundtracks (zophar.net)';
+  @override
+  IconData get icon => Icons.sports_esports_rounded;
+
+  /// Accept game pages, including links saved with a different scheme or host.
+  static Uri? albumPage(String address) {
+    final uri = Uri.tryParse(address);
+    if (uri == null) return null;
+    final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (!const {'https', 'http'}.contains(uri.scheme) ||
+        !const {'www.zophar.net', 'zophar.net'}.contains(uri.host) ||
+        uri.userInfo.isNotEmpty ||
+        parts.length != 3 ||
+        parts[0] != 'music' ||
+        const {
+          'search',
+          'year',
+          'developer',
+          'publisher',
+          'letter',
+        }.contains(parts[1]) ||
+        parts
+            .skip(1)
+            .any((part) => !RegExp(r'^[a-z0-9][a-z0-9-]*$').hasMatch(part))) {
+      return null;
+    }
+    return _site.replace(pathSegments: parts);
+  }
+
+  static Uri? _media(Uri page, String? url, String folder) {
+    final link = url == null ? null : Uri.tryParse(url);
+    if (link == null) return null;
+    final media = page.resolveUri(link);
+    return media.scheme == 'https' &&
+            media.host == 'fi.zophar.net' &&
+            media.userInfo.isEmpty &&
+            media.path.startsWith('/$folder/')
+        ? media
+        : null;
+  }
+
+  OnlineResult? _result(
+    dom.Element? link,
+    String platform,
+    String year,
+    String? image,
+  ) {
+    final title = link?.text.trim() ?? '';
+    final href = link?.attributes['href'];
+    if (title.isEmpty || href == null) return null;
+    final uri = Uri.tryParse(href);
+    final page = uri == null
+        ? null
+        : albumPage(_site.resolveUri(uri).toString());
+    if (page == null) return null;
+    return OnlineResult(
+      title: title,
+      subtitle: [platform, year].where((text) => text.isNotEmpty).join(' • '),
+      kind: ResultKind.collection,
+      artUrl: _media(
+        page,
+        image,
+        'soundcovers',
+      )?.toString().replaceFirst('/thumbs_small/', '/thumbs_large/'),
+      collectionId: page.toString(),
+      pageUrl: page.toString(),
+    );
+  }
+
+  // Zophar's search indexes game names. Open a game to see its tracks.
+  @override
+  Future<List<OnlineResult>> search(String query) async => const [];
+
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) async {
+    if (query.trim().isEmpty) return const [];
+    final page = _site.replace(
+      path: '/music/search',
+      queryParameters: {'search': query.trim()},
+    );
+    final document = html.parse(await _fetch(page));
+    final games = document.querySelector('#gamelistpage');
+    if (games == null) {
+      throw const FormatException('Zophar did not return a search page');
+    }
+    return [
+      for (final row in games.querySelectorAll('#gamelist tr').take(31))
+        ?_result(
+          row.querySelector('.name a'),
+          row.querySelector('.console')?.text.trim() ?? '',
+          row.querySelector('.year')?.text.trim() ?? '',
+          row.querySelector('.image img')?.attributes['src'],
+        ),
+    ];
+  }
+
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    final document = html.parse(await _fetch(_site));
+    final games = [
+      for (final card in document.querySelectorAll('#indexpopular .gameIcon'))
+        ?_result(
+          card
+              .querySelectorAll('a')
+              .where((link) => link.text.trim().isNotEmpty)
+              .firstOrNull,
+          card.querySelector('.category_name')?.text.trim() ?? '',
+          '',
+          card.querySelector('img')?.attributes['src'],
+        ),
+    ];
+    return games.isEmpty
+        ? const []
+        : [DiscoverShelf('Popular games', games, this)];
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) =>
+      album(result.collectionId ?? '', artUrl: result.artUrl);
+
+  Future<List<Track>> album(String url, {String? artUrl}) async {
+    final page = albumPage(url);
+    if (page == null) return const [];
+    final document = html.parse(await _fetch(page));
+    final info = document.querySelector('#music_info');
+    final title = info?.querySelector('h2')?.text.trim();
+    if (info == null || title == null || title.isEmpty) {
+      throw const FormatException('Zophar did not return a game page');
+    }
+    final metadata = {
+      for (final row in info.querySelectorAll('p'))
+        if (row.querySelector('.infoname') case final label?)
+          label.text.trim(): row.querySelector('.infodata')?.text.trim() ?? '',
+    };
+    final artist =
+        [
+          metadata['Composer:'],
+          metadata['Developer:'],
+          metadata['Publisher:'],
+        ].nonNulls.where((name) => name.isNotEmpty).firstOrNull ??
+        'Unknown artist';
+    final year = int.tryParse(
+      RegExp(r'\b\d{4}\b').stringMatch(metadata['Release date:'] ?? '') ?? '',
+    );
+    final platform = gamePlatform(metadata['Console:'] ?? '');
+    final cover =
+        _media(
+          page,
+          document.querySelector('#music_cover img')?.attributes['src'],
+          'soundcovers',
+        )?.toString() ??
+        artUrl;
+    final albumUrl = page.toString();
+    final audioPaths = <String>{};
+    final tracks = <Track>[];
+    for (final row in document.querySelectorAll('#tracklist tr.trackrow')) {
+      final name = row.querySelector('.name')?.text.trim();
+      final audio = _media(
+        page,
+        row.querySelector('.download a')?.attributes['href'],
+        'soundfiles',
+      );
+      if (name == null ||
+          name.isEmpty ||
+          audio == null ||
+          !audio.path.toLowerCase().endsWith('.mp3') ||
+          !audioPaths.add(audio.path)) {
+        continue;
+      }
+      // Zophar renders numbered variants as "a Track name" for "11a Track name.mp3".
+      final variant = _variantFile.firstMatch(audio.pathSegments.last)?.group(1);
+      final trackTitle = variant != null && name.startsWith('$variant ')
+          ? name.substring(2).trimLeft()
+          : name;
+      tracks.add(
+        Track(
+          id: 'zophar:${audio.path}',
+          title: trackTitle,
+          artist: artist,
+          album: title,
+          origin: TrackOrigin.zophar,
+          artUrl: cover,
+          duration: _duration(row.querySelector('.length')?.text.trim()),
+          uri: audio.toString(),
+          pageUrl: albumUrl,
+          albumId: albumUrl,
+          gameRipPlatform: platform,
+          year: year,
+          trackNumber: tracks.length + 1,
+          downloadExtension: 'mp3',
+        ),
+      );
+    }
+    return tracks;
+  }
+
+  static Duration? _duration(String? text) {
+    if (text == null || !RegExp(r'^\d+(?::[0-5]\d){1,2}$').hasMatch(text)) {
+      return null;
+    }
+    final seconds = text
+        .split(':')
+        .map(int.parse)
+        .fold(0, (total, part) => total * 60 + part);
+    return seconds > 0 ? Duration(seconds: seconds) : null;
+  }
+}

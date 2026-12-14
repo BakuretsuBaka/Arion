@@ -5,6 +5,7 @@ import '../core/track.dart';
 import '../sources/listenfree.dart';
 import '../sources/source.dart';
 import 'song_match.dart';
+import 'soundtrack_match.dart';
 
 /// The same recording on another source, for a song its own source can't
 /// play. Playing the wrong thing is worse than an error, so this is much
@@ -29,7 +30,8 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
   final exactSource = song.origin == TrackOrigin.saavn && song.id.startsWith('saavn:')
       ? sources.whereType<ListenFreeSource>().firstOrNull
       : null;
-  if (!canSearch && exactSource == null) {
+  final soundtrackSource = sources.where((source) => isSoundtrackPeer(song.origin, source)).firstOrNull;
+  if (!canSearch && exactSource == null && soundtrackSource == null) {
     return const Stream.empty();
   }
   final query = '$artist - ${song.title}';
@@ -85,12 +87,15 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
   }
 
   Future<void> offerExact() async {
-    if (exactSource == null) return;
+    if (exactSource == null && soundtrackSource == null) return;
     final request = RequestCancellation();
     unawaited(cancellation.signal.then((_) => request.cancel()));
     try {
-      final exact = await request.run(() => exactSource.songById(song.id.substring('saavn:'.length)))
-          .timeout(ListenFreeSource.requestTimeout);
+      final exact = exactSource != null
+          ? await request.run(() => exactSource.songById(song.id.substring('saavn:'.length)))
+              .timeout(ListenFreeSource.requestTimeout)
+          : await request.run(() => findSoundtrackTrack(song, soundtrackSource!))
+              .timeout(const Duration(seconds: 13));
       offer(exact);
     } catch (_) {
       // Text searches are already running if the catalog lookup is unavailable.
@@ -101,12 +106,11 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
 
   results = StreamController<Track>(onCancel: cancellation.cancel, onListen: () async {
     final exact = offerExact();
-    // Give the exact ID first choice without making other matches wait for
-    // every catalog mirror to answer.
+    // Give the direct catalog match first choice for up to five seconds.
     final priority = exact.timeout(const Duration(seconds: 5), onTimeout: () {});
     final deferred = await Future.wait([
       for (final source in sources)
-        if (canSearch && source.id != song.origin.name)
+        if (canSearch && source.id != song.origin.name && source != soundtrackSource)
           ask(source).then((tracks) async {
             await priority;
             final certain = tracks.where((t) => wanted == null || t.duration != null);

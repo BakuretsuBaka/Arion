@@ -58,6 +58,7 @@ import 'sources/bandcamp.dart';
 import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
 import 'sources/khinsider.dart';
+import 'sources/zophar.dart';
 import 'sources/musify.dart';
 import 'sources/saavn.dart';
 import 'sources/soundcloud.dart';
@@ -292,6 +293,7 @@ Future<void> main(List<String> args) async {
     AudiusSource(),
     MailRuSource(),
     listenFree,
+    ZopharSource(),
   ];
   player.findReplacements = (song) => findReplacements(song, [
     for (final s in onlineSources)

@@ -1,3 +1,4 @@
+import 'game_soundtrack.dart';
 import 'track.dart';
 
 /// Songs that come from outside this device — shared playlist links and
@@ -44,6 +45,7 @@ Track? trackFromExternalJson(Object? raw) {
         ? ext
         : null,
     albumId: _string(j['albumId']),
+    gameRipPlatform: gamePlatform(_string(j['gameRipPlatform']) ?? ''),
     explicit: j['explicit'] == true,
   );
 }
@@ -56,6 +58,7 @@ const _idPrefix = {
   TrackOrigin.youtube: 'yt:',
   TrackOrigin.soundcloud: 'sc:',
   TrackOrigin.khinsider: 'khinsider:',
+  TrackOrigin.zophar: 'zophar:',
   TrackOrigin.bandcamp: 'bandcamp:',
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
@@ -72,6 +75,9 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.khinsider =>
     uri.startsWith('khinsider:') &&
         _https(uri.substring(10), const ['khinsider.com']),
+  TrackOrigin.zophar => _https(uri, const ['fi.zophar.net']) &&
+      Uri.parse(uri).path.startsWith('/soundfiles/') &&
+      Uri.parse(uri).path.toLowerCase().endsWith('.mp3'),
   TrackOrigin.youtube =>
     uri.startsWith('ytdlp:') &&
         _https(uri.substring(6), const ['youtube.com', 'youtu.be']),

@@ -19,6 +19,7 @@ const _about = {
   'archive': 'Free concerts and old recordings',
   'musify': 'A large library of MP3s',
   'khinsider': 'Video game soundtracks',
+  'zophar': 'Video game soundtracks',
   'bandcamp': 'Independent artists',
   'audius': 'Independent music',
   'mailru': 'Songs its users uploaded',

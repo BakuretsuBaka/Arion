@@ -45,6 +45,7 @@ enum SearchFilter {
   musify,
   archive,
   khinsider,
+  zophar,
   bandcamp,
   audius,
   mailru,
@@ -667,6 +668,7 @@ class _SearchTabState extends State<SearchTab>
                     (SearchFilter.musify, 'Musify'),
                     (SearchFilter.archive, 'Archive'),
                     (SearchFilter.khinsider, 'KHInsider'),
+                    (SearchFilter.zophar, "Zophar's Domain"),
                     (SearchFilter.bandcamp, 'Bandcamp'),
                     (SearchFilter.audius, 'Audius'),
                     (SearchFilter.mailru, 'Mail.ru'),
@@ -874,6 +876,7 @@ class _SearchTabState extends State<SearchTab>
       SearchFilter.musify ||
       SearchFilter.archive ||
       SearchFilter.khinsider ||
+      SearchFilter.zophar ||
       SearchFilter.bandcamp ||
       SearchFilter.audius ||
       SearchFilter.mailru ||

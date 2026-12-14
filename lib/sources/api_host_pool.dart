@@ -62,8 +62,9 @@ class ApiHostPool {
       } catch (error, trace) {
         if (caller?.isCancelled == true) rethrow;
         failure ??= (error, trace);
-        if (error is SocketException && error.message == 'Offline mode')
+        if (error is SocketException && error.message == 'Offline mode') {
           rethrow;
+        }
         // A missing item or a rejected query says nothing about other routes.
         if (error is! SourceHttpException || error.affectsHost) {
           _unavailable[host] = (_now().add(cooldown), error, trace);

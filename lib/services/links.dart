@@ -18,6 +18,7 @@ import '../sources/saavn.dart';
 import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
+import '../sources/zophar.dart';
 import '../ui/collection_page.dart';
 import '../ui/widgets/open_once.dart';
 import '../ui/now_playing.dart';
@@ -95,6 +96,9 @@ class MusicLink {
         return seg.length >= 3 && seg[0] == 'game-soundtracks' && seg[1] == 'album'
             ? MusicLink('khinsider', LinkKind.album, 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}')
             : null;
+      case 'zophar.net':
+        final page = ZopharSource.albumPage(uri.toString());
+        return page == null ? null : MusicLink('zophar', LinkKind.album, page.toString());
     }
     return null;
   }
@@ -256,6 +260,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
               )) ??
           const [],
       'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
+      'zophar' => await src<ZopharSource>()?.album(link.id) ?? const [],
       _ => const [],
     };
     if (tracks.isEmpty) throw Exception('Nothing playable there');
@@ -264,7 +269,11 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     final album = link.kind == LinkKind.album;
     // The same link the source's own cards use, so ♡, share and Recently
     // played match the playlist whichever way it was opened.
-    final page = link.source == 'youtube' ? YouTubeMusicSource.browseUrl(link.id) : text.trim();
+    final page = switch (link.source) {
+      'youtube' => YouTubeMusicSource.browseUrl(link.id),
+      'zophar' => link.id,
+      _ => text.trim(),
+    };
     navigator.push(MaterialPageRoute(
       builder: (_) => CollectionPage(
         title: album ? first.album : 'Playlist',

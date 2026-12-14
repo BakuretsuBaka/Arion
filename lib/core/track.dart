@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'names.dart';
 
-enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site }
+enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site, zophar }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -19,6 +19,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.link => 'Web link',
         TrackOrigin.site => 'Website',
         TrackOrigin.khinsider => 'KHInsider',
+        TrackOrigin.zophar => "Zophar's Domain",
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',
       };
@@ -46,6 +47,7 @@ class Track {
     this.addedAt,
     this.downloadExtension,
     this.albumId,
+    this.gameRipPlatform,
     this.explicit = false,
   });
 
@@ -91,6 +93,9 @@ class Track {
 
   /// Source-specific album id (e.g. Saavn album token) for "Go to album".
   final String? albumId;
+
+  /// Canonical console name for an original game rip, when known.
+  final String? gameRipPlatform;
 
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
@@ -180,6 +185,7 @@ class Track {
         addedAt: addedAt ?? this.addedAt,
         downloadExtension: downloadExtension,
         albumId: albumId ?? this.albumId,
+        gameRipPlatform: gameRipPlatform,
         explicit: explicit,
       );
 
@@ -202,6 +208,7 @@ class Track {
         if (discNumber != null) 'discNumber': discNumber,
         if (downloadExtension != null) 'ext': downloadExtension,
         if (albumId != null) 'albumId': albumId,
+        if (gameRipPlatform != null) 'gameRipPlatform': gameRipPlatform,
         if (explicit) 'explicit': true,
       };
 
@@ -225,6 +232,7 @@ class Track {
         discNumber: j['discNumber'] as int?,
         downloadExtension: j['ext'] as String?,
         albumId: j['albumId'] as String?,
+        gameRipPlatform: j['gameRipPlatform'] as String?,
         explicit: j['explicit'] == true,
       );
 

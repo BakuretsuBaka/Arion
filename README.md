@@ -73,10 +73,13 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **Internet Archive** | Items as albums. Sign in under Settings → Sources to play members-only items |
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
+| **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
 
 In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
 
 The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
+
+With both enabled, Zophar's Domain and KHInsider can recover failed playback or downloads for matching game rips. Arion checks the game, platform, track name and duration before using the other source.
 
 ## Install
 
@@ -99,6 +102,7 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 | Link | What happens |
 | --- | --- |
 | YouTube Music, SoundCloud, JioSaavn, archive.org, KHInsider | Opens the song, album or playlist |
+| A Zophar's Domain game page | Opens the game's soundtrack |
 | A shared Arion playlist | Opens the playlist |
 | Spotify, Deezer or Apple Music playlist | Imports it (see below) |
 | A Spotify, Deezer or Apple Music album | Opens the same album from your sources |
