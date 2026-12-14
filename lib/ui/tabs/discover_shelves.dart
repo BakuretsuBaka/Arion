@@ -64,10 +64,10 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
         .read<List<OnlineSource>>()
         .where((s) => settings.sourceEnabled(s.id))
         .toList();
-    final perSource = List<List<DiscoverShelf>>.filled(
-      sources.length,
-      const [],
-    );
+    final perSource = [for (final source in sources) source.cachedDiscover];
+    if (_shelves == null && perSource.any((shelves) => shelves.isNotEmpty)) {
+      setState(() => _shelves = interleave(perSource));
+    }
     await Future.wait([
       for (final (index, source) in sources.indexed)
         () async {

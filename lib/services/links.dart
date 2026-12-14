@@ -228,7 +228,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       };
       final Track? t = known?.isPlayable == true ? known : switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
-        'saavn' => await src<SaavnSource>()?.song(link.id),
+        'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
         _ => null,
       };
@@ -245,8 +245,8 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
               : src<YouTubeMusicSource>()?.playlist(link.id)) ??
           const [],
       'saavn' => await (link.kind == LinkKind.album
-              ? src<SaavnSource>()?.album(link.id)
-              : src<SaavnSource>()?.playlist(link.id)) ??
+              ? src<SaavnSource>()?.album(link.id, pageUrl: text.trim())
+              : src<SaavnSource>()?.playlist(link.id, pageUrl: text.trim())) ??
           const [],
       'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
                 title: link.id,

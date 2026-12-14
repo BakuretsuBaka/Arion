@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import 'source.dart';
 
@@ -37,6 +38,7 @@ class ListenFreeSource extends OnlineSource {
   Future<Object?> _get(String path) async {
     Object? failure;
     for (final host in [..._hosts]) {
+      if (RequestCancellation.current?.isCancelled == true) break;
       try {
         final body = await _fetch(Uri.parse('$host/$path')).timeout(const Duration(seconds: 10));
         final j = jsonDecode(body);
@@ -56,7 +58,8 @@ class ListenFreeSource extends OnlineSource {
     throw failure ?? Exception('No ListenFree server answered');
   }
 
-  static List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) x.cast<String, dynamic>()];
+  static List<Map<String, dynamic>> _list(Object? v) =>
+      [if (v is List) for (final x in v) if (x is Map) x.cast<String, dynamic>()];
 
   static String _unescape(Object? s) => '${s ?? ''}'
       .replaceAll('&quot;', '"')
@@ -165,6 +168,69 @@ class ListenFreeSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> searchPlaylists(String query) async => [for (final r in await _results('playlists', query)) _collection(r, 'playlist')];
 
+  /// A language-specific substitute for Saavn's editorial Home feed.
+  Future<List<DiscoverShelf>> discoverFor(String languages) async {
+    final language = languages.split(',').map((value) => value.trim())
+        .where((value) => value.isNotEmpty).firstOrNull ?? 'english';
+    final shelves = await Future.wait([
+      for (final (title, query) in const [
+        ('Top Hits', 'top'),
+        ('Trending Now', 'trending'),
+      ])
+        () async {
+          try {
+            final rows = await _results('playlists', '$query $language', 12);
+            final ids = <String>{};
+            final results = [
+              for (final row in rows)
+                if (row['id'] != null && ids.add('${row['id']}') &&
+                    '${row['name'] ?? row['title'] ?? ''}'.trim().isNotEmpty)
+                  _collection(row, 'playlist'),
+            ];
+            return results.isEmpty ? null : DiscoverShelf(title, results, this);
+          } catch (_) {
+            return null;
+          }
+        }(),
+    ]);
+    return shelves.whereType<DiscoverShelf>().toList();
+  }
+
+  /// Song lookup responses may wrap the requested song in a list.
+  Future<Track?> songById(String id) async {
+    if (id.isEmpty) return null;
+    final data = await _get('songs/${Uri.encodeComponent(id)}');
+    return _readSong(data, (row) => row['id']?.toString() == id);
+  }
+
+  Future<Track?> songByLink(String link) async {
+    final data = await _get('songs?link=${Uri.encodeQueryComponent(link)}');
+    return _readSong(data, (row) => sameSaavnPage(row['url'], link));
+  }
+
+  Track? _readSong(Object? data, bool Function(Map<String, dynamic>) matches) {
+    final rows = data is Map ? [data.cast<String, dynamic>()] : _list(data);
+    for (final row in rows) {
+      if (!matches(row)) continue;
+      if (track(row, quality: quality) case final song?) return song;
+    }
+    return null;
+  }
+
+  /// Share links may have different slugs for the same Saavn item.
+  static bool sameSaavnPage(Object? first, String second) {
+    (String, String)? key(Object? text) {
+      final url = text is String ? Uri.tryParse(text) : null;
+      if (url == null || !const {'www.jiosaavn.com', 'jiosaavn.com'}.contains(url.host)) return null;
+      final parts = url.pathSegments.where((part) => part.isNotEmpty).toList();
+      if (parts.length < 2) return null;
+      final type = const {'s', 'featured'}.contains(parts.first) ? 'playlist' : parts.first;
+      return (type, parts.last);
+    }
+    final wanted = key(second);
+    return wanted != null && key(first) == wanted;
+  }
+
   @override
   Future<List<OnlineResult>> searchArtists(String query) async => [
     for (final r in await _results('artists', query))
@@ -192,18 +258,22 @@ class ListenFreeSource extends OnlineSource {
   @override
   Future<List<Track>> expand(OnlineResult result) => result.collectionType == 'playlist' ? playlist(result.collectionId!) : album(result.collectionId!);
 
-  Future<List<Track>> playlist(String id) async {
-    final j = ((await _get('playlists?id=${Uri.encodeQueryComponent(id)}&limit=200')) as Map).cast<String, dynamic>();
+  Future<List<Track>> playlist(String id, {String? link}) async {
+    final reference = link == null ? 'id=${Uri.encodeQueryComponent(id)}' : 'link=${Uri.encodeQueryComponent(link)}';
+    final j = ((await _get('playlists?$reference&limit=200')) as Map).cast<String, dynamic>();
+    if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const [];
     return [for (final s in _list(j['songs'])) ?track(s, quality: quality)];
   }
 
-  Future<List<Track>> album(String id) async {
-    final j = ((await _get('albums?id=${Uri.encodeQueryComponent(id)}')) as Map).cast<String, dynamic>();
+  Future<List<Track>> album(String id, {String? link}) async {
+    final reference = link == null ? 'id=${Uri.encodeQueryComponent(id)}' : 'link=${Uri.encodeQueryComponent(link)}';
+    final j = ((await _get('albums?$reference')) as Map).cast<String, dynamic>();
+    if (link != null && j['url'] != null && !sameSaavnPage(j['url'], link)) return const [];
     final songs = _list(j['songs']);
     final title = _unescape(j['name']);
     return [
       for (var i = 0; i < songs.length; i++)
-        ?track(songs[i], quality: quality, albumTitle: title, albumId: id, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
+        ?track(songs[i], quality: quality, albumTitle: title, albumId: j['id']?.toString() ?? id, trackNumber: i + 1, albumYear: int.tryParse('${j['year'] ?? ''}')),
     ];
   }
 }

@@ -28,6 +28,7 @@ class OnlineResult {
     this.duration,
     this.track,
     this.collectionId,
+    this.catalogId,
     this.pageUrl,
     this.collectionType = 'album',
   });
@@ -41,6 +42,8 @@ class OnlineResult {
   final Duration? duration;
   final Track? track;
   final String? collectionId;
+  /// A provider's underlying catalog ID when its usual request uses a token.
+  final String? catalogId;
   final String? pageUrl;
 }
 
@@ -67,6 +70,8 @@ abstract class OnlineSource {
 
 
   /// Discover shelves on Home (trending, new releases, …). Defaults to none.
+  List<DiscoverShelf> get cachedDiscover => const [];
+
   Future<List<DiscoverShelf>> discover() async => const [];
 
   /// Expand a [ResultKind.collection] result into playable tracks.

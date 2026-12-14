@@ -155,8 +155,9 @@ class _SearchTabState extends State<SearchTab>
     caseSensitive: false,
   );
 
-  static Object _sourceKey(OnlineSource source) =>
-      source is SaavnSource ? (source, source.host, source.quality) : source;
+  static Object _sourceKey(OnlineSource source) => source is SaavnSource
+      ? (source, source.host, source.quality, source.fallbackEnabled)
+      : source;
 
   RequestCancellation _searchCancellation = RequestCancellation();
   bool _resumeSearch = false;
@@ -396,6 +397,7 @@ class _SearchTabState extends State<SearchTab>
       sources.map((source) => source.id).join(','),
       saavn?.host,
       saavn?.quality,
+      saavn?.fallbackEnabled,
     );
     // Searching from a chip of a source the normal search skips: ask it too.
     final chipSource = _sourceOf(_filter);
@@ -558,7 +560,7 @@ class _SearchTabState extends State<SearchTab>
   }
 
   /// Recent searches' results, so going back to one (or retyping it) is instant.
-  static final _cache = <(String, String, String?, int?), _CachedSearch>{};
+  static final _cache = <(String, String, String?, int?, bool?), _CachedSearch>{};
   static const _cacheTtl = Duration(minutes: 10);
 
   @override

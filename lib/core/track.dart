@@ -158,10 +158,11 @@ class Track {
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
     String? album, int? year, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
     String? openedFile, List<String>? alternateUris,
+    String? id, TrackOrigin? origin, String? albumId,
   }) => Track(
-        id: id,
+        id: id ?? this.id,
         title: title ?? this.title,
-        origin: origin,
+        origin: origin ?? this.origin,
         artist: artist ?? this.artist,
         album: album ?? this.album,
         artUrl: artUrl ?? this.artUrl,
@@ -178,7 +179,7 @@ class Track {
         discNumber: discNumber ?? this.discNumber,
         addedAt: addedAt ?? this.addedAt,
         downloadExtension: downloadExtension,
-        albumId: albumId,
+        albumId: albumId ?? this.albumId,
         explicit: explicit,
       );
 

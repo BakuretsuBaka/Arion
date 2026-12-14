@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
+import '../sources/listenfree.dart';
 import '../sources/source.dart';
 import 'song_match.dart';
 
@@ -23,7 +24,12 @@ Future<Track?> findReplacement(Track song, Iterable<OnlineSource> sources) async
 /// searches finish. An unknown duration only wins after the verified results.
 Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
   final artist = Track.primaryArtist(song.artist).trim();
-  if (artist.isEmpty || artist == 'Unknown artist' || song.title.trim().isEmpty) {
+  final canSearch = artist.isNotEmpty && artist != 'Unknown artist' &&
+      song.title.trim().isNotEmpty;
+  final exactSource = song.origin == TrackOrigin.saavn && song.id.startsWith('saavn:')
+      ? sources.whereType<ListenFreeSource>().firstOrNull
+      : null;
+  if (!canSearch && exactSource == null) {
     return const Stream.empty();
   }
   final query = '$artist - ${song.title}';
@@ -78,11 +84,28 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
     }
   }
 
+  Future<void> offerExact() async {
+    if (exactSource == null) return;
+    final request = RequestCancellation();
+    unawaited(cancellation.signal.then((_) => request.cancel()));
+    try {
+      final exact = await request.run(() => exactSource.songById(song.id.substring('saavn:'.length)))
+          .timeout(const Duration(seconds: 5));
+      offer(exact);
+    } catch (_) {
+      // Text searches are already running if the catalog lookup is unavailable.
+    } finally {
+      request.cancel();
+    }
+  }
+
   results = StreamController<Track>(onCancel: cancellation.cancel, onListen: () async {
+    final exact = offerExact();
     final deferred = await Future.wait([
       for (final source in sources)
-        if (source.id != song.origin.name)
-          ask(source).then((tracks) {
+        if (canSearch && source.id != song.origin.name)
+          ask(source).then((tracks) async {
+            await exact;
             final certain = tracks.where((t) => wanted == null || t.duration != null);
             offer(certain.firstOrNull);
             return (
@@ -91,6 +114,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
             );
           }),
     ]);
+    await exact;
     for (final (tracks, _) in deferred) {
       for (final track in tracks) {
         offer(track);

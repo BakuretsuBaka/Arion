@@ -143,14 +143,20 @@ Future<void> main(List<String> args) async {
 
   String saavnHost() =>
       settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
-  final saavn = SaavnSource(quality: settings.saavnQuality, host: saavnHost());
+  final listenFree = ListenFreeSource(quality: settings.saavnQuality);
+  final saavn = SaavnSource(
+    quality: settings.saavnQuality,
+    host: saavnHost(),
+    fallback: () => settings.sourceEnabled(listenFree.id) && !settings.offlineMode
+        ? listenFree
+        : null,
+  );
   watch(
     () => (settings.saavnQuality, saavnHost()),
     (v) => saavn
       ..quality = v.$1
       ..host = v.$2,
   );
-  final listenFree = ListenFreeSource(quality: settings.saavnQuality);
   watch(() => settings.saavnQuality, (q) => listenFree.quality = q);
   downloads
     ..ownCover = user.coverPath
