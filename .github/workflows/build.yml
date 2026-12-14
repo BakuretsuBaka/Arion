@@ -254,6 +254,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [android, macos, linux, windows]
     runs-on: ubuntu-latest
+    concurrency: release-${{ github.ref }}
     permissions:
       contents: write
     steps:
@@ -262,7 +263,46 @@ jobs:
           path: dist
           pattern: Arion-*
           merge-multiple: true
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
-        with:
-          files: dist/*
-          generate_release_notes: true
+      - name: Upload the complete release to a draft, then publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=(
+            dist/Arion-android-universal.apk
+            dist/Arion-android-arm64-v8a.apk
+            dist/Arion-android-armeabi-v7a.apk
+            dist/Arion-android-x86_64.apk
+            dist/Arion-macos-universal.dmg
+            dist/Arion-linux-x64.tar.gz
+            dist/Arion-windows-x64.zip
+            dist/Arion-windows-x64-setup.exe
+          )
+          for asset in "${assets[@]}"; do
+            if [[ ! -s "$asset" ]]; then
+              echo "::error::Missing or empty release asset: $asset"
+              exit 1
+            fi
+          done
+
+          tag="$GITHUB_REF_NAME"
+          if draft=$(gh release view "$tag" --json isDraft --jq '.isDraft'); then
+            if [[ "$draft" == false ]]; then
+              echo "Release $tag is already published."
+              exit 0
+            fi
+          else
+            gh release create "$tag" --draft --verify-tag --generate-notes --title "Arion ${tag#v}"
+          fi
+
+          gh release upload "$tag" --clobber "${assets[@]}"
+          uploaded=$(gh release view "$tag" --json assets)
+          for asset in "${assets[@]}"; do
+            if ! jq -e --arg name "${asset##*/}" --argjson size "$(stat -c %s "$asset")" \
+              'any(.assets[]; .name == $name and .size == $size and .state == "uploaded")' <<< "$uploaded" >/dev/null; then
+              echo "::error::Release asset has not uploaded completely: $asset"
+              exit 1
+            fi
+          done
+          gh release edit "$tag" --draft=false --verify-tag
