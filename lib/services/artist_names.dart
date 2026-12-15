@@ -32,7 +32,7 @@ class ArtistNames extends ChangeNotifier {
       for (final MapEntry(:key, :value) in (await readJsonMap(_file)).entries) {
         if (value is! bool) continue;
         _answers[key] = value;
-        if (value) Track.wholeArtistNames.add(key);
+        (value ? Track.wholeArtistNames : Track.notWholeArtistNames).add(key);
       }
       notifyListeners();
     } catch (_) {
@@ -133,8 +133,10 @@ class ArtistNames extends ChangeNotifier {
       unawaited(_writer.saveLatestJson(_file, {..._answers}));
       if (one) {
         Track.wholeArtistNames.add(key);
-        notifyListeners();
+      } else {
+        Track.notWholeArtistNames.add(key);
       }
+      notifyListeners();
     } catch (_) {
       // Offline: asked again next time Arion runs.
     }

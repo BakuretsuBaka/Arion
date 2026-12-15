@@ -8,6 +8,7 @@ import 'package:arion/ui/widgets/artist_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  collaborationTests();
   test('a name with "&" stays whole when the catalog knows it', () async {
     final dir = Directory.systemTemp.createTempSync('arion_names');
     final file = File('${dir.path}/names.json');
@@ -80,5 +81,43 @@ void main() {
     expect(await lookup.followers('Nobody'), isNull);
     expect(followerCountText(45210), '45,210 followers');
     expect(followerCountText(1), '1 follower');
+  });
+}
+
+void collaborationTests() {
+  List<String> names(String credit) => [for (final p in creditParts(credit)) if (p.isName) p.text];
+
+  test('"& The …" joins until the catalog says the pair is no one act', () async {
+    final file = File('${Directory.systemTemp.createTempSync('arion_names').path}/names.json');
+    Future<String> get(Uri uri) async {
+      final q = uri.queryParameters['q']!;
+      return jsonEncode({
+        'data': [if (q == 'Florence & The Machine') {'name': q, 'nb_fan': 900000, 'nb_album': 20}],
+      });
+    }
+
+    addTearDown(() {
+      Track.wholeArtistNames.remove('florence & the machine');
+      Track.notWholeArtistNames.clear();
+    });
+    final lookup = ArtistNames(file, get: get, spacing: Duration.zero);
+    var told = 0;
+    lookup.addListener(() => told++);
+    // Not asked yet: joined, as before.
+    expect(names('Drake & The Weeknd'), ['Drake & The Weeknd']);
+    lookup.check('Drake & The Weeknd');
+    lookup.check('Florence & The Machine, Zedd');
+    lookup.check('Post Malone & The Weeknd & Swae Lee');
+    await lookup.idle;
+    expect(told, greaterThan(0));
+    expect(names('Drake & The Weeknd'), ['Drake', 'The Weeknd']);
+    expect(names('Post Malone & The Weeknd & Swae Lee'), ['Post Malone', 'The Weeknd', 'Swae Lee']);
+    expect(names('Florence & The Machine, Zedd'), ['Florence & The Machine', 'Zedd']);
+    expect(names('The Weeknd & Drake'), ['The Weeknd', 'Drake']);
+
+    // Remembered for the next launch.
+    Track.notWholeArtistNames.clear();
+    await ArtistNames(file, get: get).load();
+    expect(names('Drake & The Weeknd'), ['Drake', 'The Weeknd']);
   });
 }

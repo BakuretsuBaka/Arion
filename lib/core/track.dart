@@ -138,6 +138,10 @@ class Track {
     'tyler, the creator', 'earth, wind & fire', 'crosby, stills & nash', 'simon & garfunkel', 'hall & oates', 'above & beyond', 'chase & status',
   };
 
+  /// Names (lowercase) the catalog says are no one artist, like "drake & the
+  /// weeknd": the "& The" in them is a collaboration, not a band's name.
+  static final notWholeArtistNames = <String>{};
+
   /// For a source that lists the artists one by one.
   static void learnArtists(Iterable<String> names) {
     for (final name in names) {
