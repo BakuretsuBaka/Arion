@@ -66,7 +66,7 @@ class _ArtistPageState extends State<ArtistPage> {
   List<Track> _likedBy(LibraryService library) =>
       [for (final t in library.likedForView) if (!t.isPodcast && credits(t.artist, widget.artist.title)) t];
 
-  Widget _youLiked(BuildContext context, String? image) {
+  Widget _youLiked(BuildContext context, String? image, {List<Track> tracks = const [], String? albumCoverUrl}) {
     final name = widget.artist.title;
     final count = context.select((LibraryService? library) => library == null ? 0 : _likedBy(library).length);
     if (count == 0) return const SizedBox.shrink();
@@ -79,7 +79,7 @@ class _ArtistPageState extends State<ArtistPage> {
           height: 56,
           child: Stack(clipBehavior: Clip.none, children: [
             if (image == null)
-              ArtistArtwork(name: name, size: 56)
+              ArtistArtwork(name: name, tracks: tracks, albumCoverUrl: albumCoverUrl, size: 56)
             else
               ClipOval(child: Artwork(url: image, size: 56, radius: 0, icon: Icons.person_rounded)),
             // Ringed in the page's colour, so it stands clear of any photo.
@@ -184,7 +184,7 @@ class _ArtistPageState extends State<ArtistPage> {
           ],
         ),
       ],
-      _youLiked(context, image),
+      _youLiked(context, image, tracks: data.topSongs, albumCoverUrl: albumCoverUrl),
       if (songs.isNotEmpty) ...[
         _heading('Popular'),
         for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
