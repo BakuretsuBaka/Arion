@@ -735,6 +735,12 @@ class _SettingsPageState extends State<SettingsPage> {
           onTap: () => launchUrl(Uri.parse('$_repo/issues/new'), mode: LaunchMode.externalApplication),
         ),
         ListTile(
+          leading: const Icon(Icons.coffee_rounded),
+          title: Text(tr('Support the creator')),
+          subtitle: const Text('buymeacoffee.com/bakubaka'),
+          onTap: () => launchUrl(Uri.parse('https://buymeacoffee.com/bakubaka'), mode: LaunchMode.externalApplication),
+        ),
+        ListTile(
           leading: const Icon(Icons.description_outlined),
           title: Text(tr('Open-source licences')),
           onTap: () => showLicensePage(context: context, applicationName: 'Arion'),

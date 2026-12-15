@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Support the creator': 'Поддержать автора',
   'Lyrics from YouTube Music too': 'Также тексты с YouTube Music',
   'When LRCLIB has none. Plain text only, no timing, and now and then another version of the song.': 'Если их нет в LRCLIB. Только текст без таймингов, иногда другой версии песни.',
   'Search fyyd for podcasts too': 'Искать подкасты также в fyyd',
