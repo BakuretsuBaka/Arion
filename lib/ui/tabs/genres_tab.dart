@@ -82,34 +82,39 @@ class _GenresTabState extends State<GenresTab> {
             itemCount: genres.length,
             itemBuilder: (context, i) {
               final g = genres[i];
-              return InkWell(
+              // Material, not Ink: an Ink paints on the page behind, so it
+              // stayed visible over other tabs.
+              return Material(
+                color: colorOf(g.name),
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => openOnce(
-                  Navigator.of(context),
-                  'genre:${g.name.toLowerCase()}',
-                  (_) => CollectionPage(
-                    title: g.name,
-                    subtitle: songCountText(g.tracks.length),
-                    tracks: g.tracks,
-                    generated: true,
-                    icon: Icons.category_rounded,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => openOnce(
+                    Navigator.of(context),
+                    'genre:${g.name.toLowerCase()}',
+                    (_) => CollectionPage(
+                      title: g.name,
+                      subtitle: songCountText(g.tracks.length),
+                      tracks: g.tracks,
+                      generated: true,
+                      icon: Icons.category_rounded,
+                    ),
                   ),
-                ),
-                child: Ink(
-                  decoration: BoxDecoration(color: colorOf(g.name), borderRadius: BorderRadius.circular(16)),
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        g.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
-                      ),
-                      const Spacer(),
-                      Text(songCountText(g.tracks.length), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          g.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                        ),
+                        const Spacer(),
+                        Text(songCountText(g.tracks.length), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      ],
+                    ),
                   ),
                 ),
               );

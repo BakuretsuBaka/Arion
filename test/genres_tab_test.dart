@@ -36,6 +36,9 @@ void main() {
     expect(find.text('2 songs'), findsOneWidget);
     expect(find.text('1 song'), findsOneWidget);
 
+    // Painted on the tile itself, so it goes away with its tab.
+    expect(find.byType(Ink), findsNothing);
+
     await show('hip');
     expect(find.text('Pop'), findsNothing);
     expect(find.text('Hip-Hop/Rap'), findsOneWidget);
