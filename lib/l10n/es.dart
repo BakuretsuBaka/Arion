@@ -33,7 +33,6 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
-  'Your top genre': 'Tu género favorito',
   'Your top genres': 'Tus géneros favoritos',
   'Based on the {0}% of your plays that have a known genre.': 'Basado en el {0} % de tus reproducciones con género conocido.',
   'Genres': 'Géneros',

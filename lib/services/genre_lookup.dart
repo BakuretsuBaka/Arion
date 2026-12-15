@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/genres.dart';
 import '../core/track.dart';
+import '../sources/musify.dart';
 import '../sources/source.dart';
 import 'deezer_catalog.dart';
 import 'snapshot_writer.dart';
@@ -144,6 +145,12 @@ class GenreLookup extends ChangeNotifier {
   }
 
   Future<List<String>?> _find(Track t) async {
+    // Musify's own page says it, and no other service knows its songs as well.
+    final page = t.origin == TrackOrigin.musify ? t.pageUrl : null;
+    if (page != null && page.startsWith('${MusifySource.base}/')) {
+      final genres = cleanGenres(MusifySource.parseGenres(await _get(Uri.parse(page))));
+      if (genres.isNotEmpty) return genres;
+    }
     final album = await _deezer.albumOf(t);
     if (album != null) {
       final known = _albums[album.id];

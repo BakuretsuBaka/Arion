@@ -96,6 +96,26 @@ class MusifySource extends OnlineSource {
     );
   }
 
+  /// The genres a song's or release's page names: the page's own data first,
+  /// else the chips of its facts. The chips elsewhere on the page belong to
+  /// other songs.
+  static List<String> parseGenres(String body) {
+    final doc = html.parse(body);
+    for (final script in doc.querySelectorAll('script[type="application/ld+json"]')) {
+      try {
+        final data = jsonDecode(script.text);
+        for (final item in data is List ? data : [data]) {
+          final genre = item is Map ? item['genre'] : null;
+          if (genre is List) return [for (final g in genre) if (g is String) g];
+          if (genre is String) return [genre];
+        }
+      } catch (_) {
+        // Not that one.
+      }
+    }
+    return [for (final chip in doc.querySelectorAll('.track-facts__item--genres .chip-genre')) chip.text.trim()];
+  }
+
   static String? parseStreamUrl(String body) {
     final j = jsonDecode(body);
     final url = j is Map ? j['url'] as String? : null;

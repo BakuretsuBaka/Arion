@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/genres.dart';
 import '../core/track.dart';
 import '../services/ytdlp.dart';
 import 'source.dart';
@@ -64,6 +65,11 @@ class SoundCloudSource extends OnlineSource {
       uri: 'ytdlp:$page',
       pageUrl: page,
       downloadExtension: 'm4a',
+      // The genre the uploader chose, which SoundCloud also lists as "genres".
+      genres: cleanGenres([
+        e['genre'] as String?,
+        for (final g in e['genres'] as List? ?? const []) if (g is String) g,
+      ]),
     );
   }
 

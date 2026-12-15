@@ -219,14 +219,8 @@ class _RecapPageState extends State<RecapPage> {
         ]),
       if (r.topGenres.isNotEmpty)
         _Slide(8, children: [
-          _Small(tr('Your top genre')),
-          const SizedBox(height: 12),
-          _Big(r.topGenres.first.name, size: 44),
-          const SizedBox(height: 8),
-          _Small(_plays(r.topGenres.first.plays)),
-          const SizedBox(height: 24),
           _Small(tr('Your top genres')),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           for (final (i, g) in r.topGenres.indexed) _GenreRow(i + 1, g.name, _plays(g.plays)),
           if (r.genrePlays * 10 < r.plays * 9) ...[
             const SizedBox(height: 16),

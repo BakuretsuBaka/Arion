@@ -9,6 +9,9 @@ import 'package:arion/services/library.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/year_recap.dart';
 import 'package:arion/sources/audius.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/soundcloud.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -16,7 +19,21 @@ import 'package:path/path.dart' as p;
 Track song(String id, {String title = 'Song', String artist = 'Band', String album = 'Record', List<String> genres = const []}) =>
     Track(id: id, title: title, artist: artist, album: album, origin: TrackOrigin.saavn, uri: 'https://x.invalid/$id', genres: genres);
 
+class _SoundCloudSays extends YtDlp {
+  @override
+  Future<List<Map<String, dynamic>>> flatSearch(String query, {int? limit}) async => [
+    {'id': 1, 'title': 'A', 'uploader': 'U', 'webpage_url': 'https://soundcloud.com/u/a', 'duration': 200, 'genres': ['Electronic', 'Hip Hop'], 'genre': null},
+    {'id': 2, 'title': 'B', 'uploader': 'U', 'webpage_url': 'https://soundcloud.com/u/b', 'duration': 200, 'genre': 'Pop'},
+    {'id': 3, 'title': 'C', 'uploader': 'U', 'webpage_url': 'https://soundcloud.com/u/c', 'duration': 200},
+  ];
+}
+
 void main() {
+  test('SoundCloud songs keep the genres it lists', () async {
+    final found = await SoundCloudSource(_SoundCloudSays()).search('x');
+    expect([for (final r in found) r.track!.genres], [['Electronic', 'Hip-Hop/Rap'], ['Pop'], <String>[]]);
+  });
+
   test('genre names from every service come out as one spelling', () {
     expect(cleanGenre('Rap/Hip Hop'), 'Hip-Hop/Rap');
     expect(cleanGenre('hip hop'), 'Hip-Hop/Rap');
@@ -45,6 +62,38 @@ void main() {
   test('Audius says the genre', () {
     final t = AudiusSource.track({'id': '1', 'title': 'T', 'genre': 'Electronic', 'user': {'name': 'A'}});
     expect(t?.genres, ['Electronic']);
+  });
+
+  test('Musify’s page names the genres of its own song, not the ones listed beside it', () {
+    const page = '<html><body><a class="chip-genre">Metal</a>'
+        '<script type="application/ld+json">{"@type":"MusicRecording","genre":["R\\u0027n\\u0027B","Pop"]}</script></body></html>';
+    expect(MusifySource.parseGenres(page), ["R'n'B", 'Pop']);
+    const facts = '<div class="track-facts__item--genres"><a class="chip-genre">Rock</a></div><a class="chip-genre">Metal</a>';
+    expect(MusifySource.parseGenres(facts), ['Rock']);
+    expect(MusifySource.parseGenres('<html></html>'), isEmpty);
+  });
+
+  test('a Musify song gets its genre from its own page first', () async {
+    final dir = Directory.systemTemp.createTempSync('arion_genres_musify');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final asked = <String>[];
+    Future<String> get(Uri uri) async {
+      asked.add(uri.host);
+      if (uri.host == 'musify.club') {
+        return '<script type="application/ld+json">{"genre":["Pop","Christmas"]}</script>';
+      }
+      throw StateError(uri.toString());
+    }
+
+    final lookup = GenreLookup(File(p.join(dir.path, 'genres.json')), deezer: DeezerCatalog(get: get), get: get, spacing: Duration.zero);
+    final t = Track(
+      id: 'musify:1', title: 'Winter Song', artist: 'Someone', origin: TrackOrigin.musify,
+      uri: 'musify:1', pageUrl: 'https://musify.club/track/someone-winter-song-1',
+    );
+    lookup.want([t]);
+    await lookup.idle;
+    expect(lookup.of(t), ['Pop', 'Christmas']);
+    expect(asked, ['musify.club']);
   });
 
   group('looking up the rest', () {
