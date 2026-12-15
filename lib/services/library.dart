@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/credits.dart';
 import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
@@ -233,8 +234,10 @@ class LibraryService extends ChangeNotifier {
     final map = <String, List<Track>>{};
     final spellings = <String, Map<String, int>>{};
     for (final t in tracks) {
-      for (final raw in t.artist.split(',')) {
-        final a = raw.trim();
+      // The same names the song's credit links to: "A & B", "A feat. B", "A, B".
+      for (final part in creditParts(t.artist)) {
+        if (!part.isName) continue;
+        final a = part.text.trim();
         if (a.isEmpty) continue;
         final key = a.toLowerCase();
         map.putIfAbsent(key, () => []).add(t);
