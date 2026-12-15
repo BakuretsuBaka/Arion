@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import 'player.dart';
 import 'settings.dart';
+import 'songlink.dart';
 
 /// A way to talk to the Discord app on this computer.
 abstract class DiscordConnection {
@@ -60,6 +61,19 @@ class DiscordPresence {
   int _nonce = 0;
 
   static const _fallbackArt = 'arion';
+  static const _getArion = 'https://github.com/BakuretsuBaka/Arion';
+
+  /// The page others can listen to [track] on, or null: not for your own
+  /// files, nor for addresses that may hold a key to something private.
+  static String? _listenLink(Track track) {
+    if (track.isLocal) return null;
+    final url = SongLink.share(track.pageUrl);
+    if (url == null || url.length > 512) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+    if (track.origin == TrackOrigin.link && uri.hasQuery) return null;
+    return url;
+  }
 
   /// What to show for [track], or null for nothing: only a song that is
   /// playing, and not a station or a podcast.
@@ -73,6 +87,7 @@ class DiscordPresence {
     }
 
     final art = track.artUrl;
+    final listen = _listenLink(track);
     final start = now.subtract(position).millisecondsSinceEpoch;
     return {
       'type': 2, // Listening
@@ -82,6 +97,11 @@ class DiscordPresence {
         'large_image': art != null && art.startsWith('https://') && art.length <= 256 ? art : _fallbackArt,
         if (track.album != 'Unknown album' && track.album.trim().length > 1) 'large_text': clip(track.album),
       },
+      // Two at most. Discord shows them to others, not on your own profile.
+      'buttons': [
+        if (listen != null) {'label': 'Listen to this song', 'url': listen},
+        {'label': 'Get Arion', 'url': _getArion},
+      ],
       'timestamps': {
         'start': start,
         if (duration > Duration.zero) 'end': start + duration.inMilliseconds,

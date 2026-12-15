@@ -69,6 +69,22 @@ void main() {
     expect(DiscordPresence.activityFor(song(), playing: false, position: Duration.zero, duration: Duration.zero, now: now), isNull);
   });
 
+  test('a button to the song for online ones, and one to get Arion', () {
+    List<String> buttons(Track track) => [
+      for (final b in DiscordPresence.activityFor(track, playing: true, position: Duration.zero, duration: Duration.zero, now: now)!['buttons']! as List)
+        '${(b as Map)['label']}|${b['url']}',
+    ];
+    const getArion = 'Get Arion|https://github.com/BakuretsuBaka/Arion';
+    Track from(TrackOrigin origin, String? page) => Track(id: 'b', title: 'Song', artist: 'Band', origin: origin, uri: 'x', pageUrl: page);
+    expect(buttons(from(TrackOrigin.youtube, 'https://music.youtube.com/watch?v=abc')),
+        ['Listen to this song|https://music.youtube.com/watch?v=abc', getArion]);
+    expect(buttons(from(TrackOrigin.local, 'https://example.com/x')), [getArion]);
+    expect(buttons(from(TrackOrigin.saavn, null)), [getArion]);
+    expect(buttons(from(TrackOrigin.link, 'https://files.example.com/a.mp3?token=secret')), [getArion]);
+    expect(buttons(from(TrackOrigin.link, 'https://user:pass@example.com/a.mp3')), [getArion]);
+    expect(buttons(from(TrackOrigin.youtube, 'https://example.com/${'a' * 600}')), [getArion]);
+  });
+
   test('messages and where Discord listens', () {
     final bytes = DiscordPresence.frame(1, {'a': 1});
     final data = ByteData.sublistView(bytes);
