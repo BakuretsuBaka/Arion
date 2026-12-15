@@ -5,6 +5,7 @@ import 'song_match.dart';
 import 'replacement.dart';
 import 'album_match.dart';
 import 'playlist_import.dart';
+import 'songlink.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -122,7 +123,7 @@ class MusicLink {
 
 /// Opens a music link: songs start playing, albums and playlists open
 /// their page. Returns false if Arion can't open it.
-Future<bool> _playMatchedSong(BuildContext context, String text) async {
+Future<bool> _playMatchedSong(BuildContext context, String text, {ImportedSong? known}) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
   final player = context.read<PlayerService>();
@@ -130,7 +131,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text) async {
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
-    final song = await PlaylistImport.songFromLink(text);
+    final song = known ?? await PlaylistImport.songFromLink(text);
     final enabled = [for (final s in sources) if (!settings.offlineMode && settings.sourceEnabled(s.id)) s];
     final wanted = Track(id: 'link:$text', title: song.title, artist: song.artist, duration: song.duration, origin: TrackOrigin.link, uri: text);
     // The strict, quick match first; then the looser one playlist import uses.
@@ -215,9 +216,41 @@ Future<bool> _openShortLink(BuildContext context, String text) async {
   return openMusicLink(context, full);
 }
 
+/// A link from a service Arion can't read (Amazon Music, Napster, Pandora,
+/// Yandex Music, song.link): song.link says which song or album it is, and
+/// that is looked for in the user's own sources.
+Future<bool> _openViaSongLink(BuildContext context, String text) async {
+  toast(context, tr('Opening link…'));
+  try {
+    final info = await SongLink.lookup(text);
+    if (!context.mounted) return true;
+    if (info.isAlbum) {
+      final other = info.other;
+      if (other == null) throw Exception('Not found');
+      return await _openMatchedAlbum(context, other);
+    }
+    // The same song on Deezer, Spotify or Apple Music has its exact length.
+    ImportedSong? song;
+    if (info.other case final other? when PlaylistImport.isSongLink(other)) {
+      try {
+        song = await PlaylistImport.songFromLink(other);
+      } catch (_) {
+        // The name from song.link will do.
+      }
+    }
+    if (!context.mounted) return true;
+    return await _playMatchedSong(context, text, known: song ?? ImportedSong(info.title, info.artist));
+  } catch (e) {
+    logError('Could not open a link through song.link', e);
+    if (context.mounted) toast(context, tr('Couldn’t find that song in your sources.'));
+  }
+  return true;
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
   if (link == null) {
+    if (SongLink.handles(text)) return _openViaSongLink(context, text.trim());
     // Spotify, Deezer and Apple Music: their audio can't be played, so a
     // playlist is imported and a song is looked for in your sources.
     if (PlaylistImport.isShortLink(text)) return _openShortLink(context, text.trim());

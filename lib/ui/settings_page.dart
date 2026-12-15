@@ -604,6 +604,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
         SettingsHeader(tr('Privacy & storage')),
         SwitchListTile(
+          secondary: const Icon(Icons.link_rounded),
+          title: Text(tr('Open links from more services')),
+          subtitle: Text(tr('Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.')),
+          value: s.songLinkLookup,
+          onChanged: (v) => s.songLinkLookup = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.category_outlined),
           title: Text(tr('Find genres online')),
           subtitle: Text(tr('Asks Deezer and Apple for the genre of songs that have none. Sends the song’s artist and title.')),

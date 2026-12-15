@@ -257,6 +257,11 @@ class SettingsService extends ChangeNotifier {
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 
+  /// Links from Amazon Music, Napster, Pandora, Yandex Music and song.link are
+  /// looked up through song.link, which is sent the link.
+  bool get songLinkLookup => _prefs.getBool('songLinkLookup') ?? true;
+  set songLinkLookup(bool v) => _set(() => _prefs.setBool('songLinkLookup', v));
+
   bool get genericLinks => _prefs.getBool('genericLinks') ?? false;
   set genericLinks(bool v) => _set(() => _prefs.setBool('genericLinks', v));
 
@@ -333,7 +338,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };

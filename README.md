@@ -113,6 +113,7 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 | A `spotify.link` or `link.deezer.com` share link | Follows it, then as above |
 | A page on a site yt-dlp doesn't support | Only with Settings → Try links from unsupported sites |
 | A Spotify, Deezer or Apple Music song | Looks for it in your sources and plays it |
+| An Amazon Music, Napster, Pandora or Yandex Music song or album, or a song.link / album.link page | Asks song.link which one it is, then looks for it in your sources like the three above (Settings → Open links from more services; only the link is sent) |
 | A direct audio file (`.mp3`, `.m4a`, `.ogg`, `.opus`, `.flac`, `.wav`, `.aac`) | Plays it, with the tags and cover inside the file |
 | A page on another site yt-dlp knows (Vimeo, Streamable, …) | Plays its sound |
 

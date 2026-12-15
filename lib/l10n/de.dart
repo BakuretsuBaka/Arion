@@ -32,6 +32,8 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Open links from more services': 'Links von weiteren Diensten öffnen',
+  'Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.': 'Links von Amazon Music, Napster, Pandora, Yandex Music und song.link werden über song.link nachgeschlagen. song.link erhält den Link, den du öffnest.',
   'Support the creator': 'Den Entwickler unterstützen',
   'HiFi API server': 'HiFi-API-Server',
   'Public mirrors': 'Öffentliche Spiegelserver',

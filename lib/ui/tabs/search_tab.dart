@@ -28,6 +28,7 @@ import '../widgets/track_actions.dart';
 import '../widgets/track_tile.dart';
 import '../../l10n/tr.dart';
 import '../../services/playlist_import.dart';
+import '../../services/songlink.dart';
 import '../playlist_import_page.dart';
 import '../../core/errors.dart';
 import '../search_request.dart';
@@ -623,7 +624,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v)) {
+              if (MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v)) {
                 await openMusicLink(context, v);
                 return;
               }

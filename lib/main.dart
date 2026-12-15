@@ -48,6 +48,7 @@ import 'services/player.dart';
 import 'services/replacement.dart';
 import 'services/settings.dart';
 import 'services/song_details.dart';
+import 'services/songlink.dart';
 import 'services/updater.dart';
 import 'services/url_scheme.dart';
 import 'services/user_library.dart';
@@ -267,6 +268,8 @@ Future<void> main(List<String> args) async {
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
   artistImages.lookupsEnabled = settings.lookupArtistPhotos;
   watch(() => settings.lookupArtistPhotos, (v) => artistImages.lookupsEnabled = v);
+  SongLink.enabled = settings.songLinkLookup;
+  watch(() => settings.songLinkLookup, (v) => SongLink.enabled = v);
   SongDetails.lookupAnyCover = settings.lookupCovers;
   watch(() => settings.lookupCovers, (v) {
     SongDetails.lookupAnyCover = v;
