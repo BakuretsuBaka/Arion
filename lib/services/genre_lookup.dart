@@ -1,0 +1,186 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/genres.dart';
+import '../core/track.dart';
+import '../sources/source.dart';
+import 'deezer_catalog.dart';
+import 'snapshot_writer.dart';
+
+/// The genre of songs whose source doesn't say: Deezer's for the album the song
+/// is on, else Apple's for the song. Looked up in the background one song at a
+/// time and kept on disk, so each is only ever asked once.
+class GenreLookup extends ChangeNotifier {
+  GenreLookup(
+    this._file, {
+    DeezerCatalog? deezer,
+    Future<String> Function(Uri)? get,
+    this.spacing = const Duration(milliseconds: 350),
+    DateTime Function()? now,
+  }) : _deezer = deezer ?? DeezerCatalog.shared,
+       _get = get ?? getText,
+       _injected = get != null,
+       _now = now ?? DateTime.now;
+
+  /// Set once the app has started; null in tests, which then ask nothing.
+  static GenreLookup? shared;
+
+  final File _file;
+  final DeezerCatalog _deezer;
+  final Future<String> Function(Uri) _get;
+  final bool _injected;
+  final Duration spacing;
+  final DateTime Function() _now;
+  final _writer = SnapshotWriter();
+
+  /// Song → what was found (nothing is a kept answer too) and when.
+  final _answers = <String, ({List<String> genres, int at})>{};
+  final _albums = <int, List<String>>{};
+  final _queue = Queue<Track>();
+  final _asked = <String>{};
+  bool _running = false;
+  Timer? _tell;
+  bool _disposed = false;
+
+  /// A song nobody knew a genre of is asked about again after this.
+  static const retryAfter = Duration(days: 3);
+
+  /// Songs not looked up yet.
+  int get pending => _queue.length + (_running ? 1 : 0);
+
+  static String key(Track t) => '${DeezerCatalog.artistOf(t.artist)}|${DeezerCatalog.plain(t.title)}';
+
+  Future<void> load() async {
+    try {
+      for (final MapEntry(:key, :value) in (await readJsonMap(_file)).entries) {
+        if (value is! Map) continue;
+        final genres = value['g'], at = value['at'];
+        if (genres is List && at is int) {
+          _answers[key] = (genres: cleanGenres(genres.whereType<String>()), at: at);
+        }
+      }
+      notifyListeners();
+    } catch (_) {
+      // Asked again when needed.
+    }
+  }
+
+  /// The genres of [t]: its own, else what was found for it. Empty when none
+  /// is known (yet).
+  List<String> of(Track t) => t.genres.isNotEmpty ? t.genres : _answers[key(t)]?.genres ?? const [];
+
+  bool _fresh(Track t) {
+    final answer = _answers[key(t)];
+    if (answer == null) return false;
+    return answer.genres.isNotEmpty || _now().millisecondsSinceEpoch - answer.at < retryAfter.inMilliseconds;
+  }
+
+  /// Looks up the songs that have no genre yet, at most [limit] of them, in
+  /// order. Songs already asked about are skipped.
+  void want(Iterable<Track> tracks, {int limit = 400}) {
+    var added = 0;
+    for (final t in tracks) {
+      if (added >= limit) break;
+      if (t.isRadio || t.isPodcast || t.artist == 'Unknown artist' || t.title.trim().isEmpty) continue;
+      if (t.genres.isNotEmpty || _fresh(t) || !_asked.add(key(t))) continue;
+      _queue.add(t);
+      added++;
+    }
+    if (added > 0) {
+      _tellSoon();
+      unawaited(_run());
+    }
+  }
+
+  Future<void> _run() async {
+    if (_running || _disposed) return;
+    _running = true;
+    try {
+      while (_queue.isNotEmpty && !_disposed) {
+        if (!_injected && httpClient.offline) {
+          // Asked again when the song is wanted next.
+          for (final t in _queue) {
+            _asked.remove(key(t));
+          }
+          _queue.clear();
+          break;
+        }
+        final t = _queue.removeFirst();
+        final List<String>? found;
+        try {
+          found = await _find(t);
+        } catch (_) {
+          // Offline or refused: not remembered, so it is asked again later.
+          _asked.remove(key(t));
+          continue;
+        }
+        _answers[key(t)] = (genres: found ?? const [], at: _now().millisecondsSinceEpoch);
+        unawaited(_writer.saveLatestJson(_file, {
+          for (final e in _answers.entries) e.key: {'g': e.value.genres, 'at': e.value.at},
+        }));
+        if (found != null && found.isNotEmpty) _tellSoon();
+        await Future<void>.delayed(spacing);
+      }
+    } finally {
+      _running = false;
+      _tellSoon();
+    }
+  }
+
+  /// Not too often: the lists made from this are made again each time.
+  void _tellSoon() {
+    if (_disposed) return;
+    _tell ??= Timer(const Duration(seconds: 1), () {
+      _tell = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  Future<List<String>?> _find(Track t) async {
+    final album = await _deezer.albumOf(t);
+    if (album != null) {
+      final known = _albums[album.id];
+      if (known != null) return known;
+      final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/album/${album.id}')));
+      final genres = cleanGenres([
+        for (final g in ((body as Map)['genres'] as Map?)?['data'] as List? ?? const [])
+          if (g is Map) '${g['name']}',
+      ]);
+      if (genres.isNotEmpty) return _albums[album.id] = genres;
+    }
+    final body = jsonDecode(
+      await _get(Uri.https('itunes.apple.com', '/search', {
+        'term': '${Track.primaryArtist(t.artist)} ${t.title}',
+        'entity': 'song',
+        'limit': '5',
+      })),
+    );
+    for (final r in ((body as Map)['results'] as List? ?? const []).whereType<Map>()) {
+      if (DeezerCatalog.plain('${r['trackName']}') == DeezerCatalog.plain(t.title) &&
+          DeezerCatalog.artistOf('${r['artistName']}') == DeezerCatalog.artistOf(t.artist)) {
+        final genres = cleanGenres(['${r['primaryGenreName']}']);
+        if (genres.isNotEmpty) return genres;
+      }
+    }
+    return null;
+  }
+
+  /// Done asking and saving.
+  Future<void> get idle async {
+    while (_running || _queue.isNotEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await _writer.idle;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tell?.cancel();
+    super.dispose();
+  }
+}

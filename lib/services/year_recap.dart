@@ -3,6 +3,9 @@ import '../core/track.dart';
 /// A song, artist or album and how often it was played.
 typedef Counted = ({Track track, String name, int plays});
 
+/// A genre and how many of the year's plays were of it.
+typedef GenreCount = ({String name, int plays});
+
 /// What you listened to in one calendar year, from the listening history.
 class YearRecap {
   YearRecap._({
@@ -16,6 +19,9 @@ class YearRecap {
     required this.topSongs,
     required this.topArtists,
     required this.topAlbums,
+    required this.topGenres,
+    required this.genrePlays,
+    required this.needGenres,
     required this.days,
     required this.longestStreak,
     required this.busiestDay,
@@ -43,6 +49,16 @@ class YearRecap {
   /// Most played first, with ties going to the one played last.
   final List<Counted> topSongs, topArtists, topAlbums;
 
+  /// The genres played most, by the first genre of each song, the biggest
+  /// first. Only songs whose genre is known count.
+  final List<GenreCount> topGenres;
+
+  /// How many of [plays] were of a song whose genre is known.
+  final int genrePlays;
+
+  /// The most played songs of the year whose genre is not known (yet).
+  final List<Track> needGenres;
+
   /// Days with at least one play, and the most days in a row.
   final int days, longestStreak;
   final DateTime busiestDay;
@@ -65,6 +81,7 @@ class YearRecap {
     Iterable<(String, int)> plays,
     Map<String, Track> tracks, {
     Map<(String, int), int> heard = const {},
+    List<String> Function(Track)? genreOf,
   }) {
     final inYear = <(String, int, DateTime)>[];
     for (final (id, at) in plays) {
@@ -82,6 +99,8 @@ class YearRecap {
     final bySong = <String, (int, int)>{};
     final byArtist = <String, (int, int, Track)>{};
     final byAlbum = <String, (int, int, Track)>{};
+    final byGenre = <String, int>{};
+    var genrePlays = 0;
     final byDay = <DateTime, int>{};
     final byMonth = List.filled(13, 0);
     for (final (id, at, time) in inYear) {
@@ -95,6 +114,11 @@ class YearRecap {
         seconds += t.duration?.inSeconds ?? average;
       }
       bySong[id] = ((bySong[id]?.$1 ?? 0) + 1, at);
+      final genre = (genreOf?.call(t) ?? t.genres).firstOrNull;
+      if (genre != null) {
+        byGenre[genre] = (byGenre[genre] ?? 0) + 1;
+        genrePlays++;
+      }
       final artist = Track.primaryArtist(t.artist);
       final a = byArtist[artist.toLowerCase()];
       byArtist[artist.toLowerCase()] = ((a?.$1 ?? 0) + 1, at, a?.$3 ?? t);
@@ -115,6 +139,16 @@ class YearRecap {
         });
       return [for (final k in keys.take(limit)) make(k, counts[k] as T)];
     }
+
+    final genres = byGenre.entries.toList()
+      ..sort((a, b) {
+        final byPlays = b.value.compareTo(a.value);
+        return byPlays != 0 ? byPlays : a.key.compareTo(b.key);
+      });
+    final unknown = [
+      for (final e in bySong.entries)
+        if ((genreOf?.call(tracks[e.key]!) ?? tracks[e.key]!.genres).isEmpty) e,
+    ]..sort((a, b) => b.value.$1.compareTo(a.value.$1));
 
     final days = byDay.keys.toList()..sort();
     var streak = 1, longest = 1;
@@ -141,6 +175,9 @@ class YearRecap {
       topSongs: ranked<(int, int)>(bySong, (v) => v.$1, (v) => v.$2, (id, v) => (track: tracks[id]!, name: tracks[id]!.title, plays: v.$1), playlistSize),
       topArtists: ranked<(int, int, Track)>(byArtist, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: Track.primaryArtist(v.$3.artist), plays: v.$1), 5),
       topAlbums: ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.album, plays: v.$1), 5),
+      topGenres: [for (final e in genres.take(5)) (name: e.key, plays: e.value)],
+      genrePlays: genrePlays,
+      needGenres: [for (final e in unknown.take(300)) tracks[e.key]!],
       days: days.length,
       longestStreak: longest,
       busiestDay: busiest.key,

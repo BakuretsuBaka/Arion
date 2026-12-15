@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/genre_lookup.dart';
+import '../services/library.dart';
 import '../services/listening_history.dart';
 import '../services/player.dart';
 import '../services/recap_playlist.dart';
@@ -77,11 +79,14 @@ class _RecapPageState extends State<RecapPage> {
   @override
   Widget build(BuildContext context) {
     final history = context.watch<ListeningHistory>();
+    // Remade when genres were found for songs.
+    context.watch<LibraryService?>();
     final years = history.years;
     final now = DateTime.now();
     final year = years.contains(_year) ? _year! : (years.contains(now.year) ? now.year : (years.isEmpty ? now.year : years.first));
     final recap = history.recap(year);
     final shown = recap != null && recap.isWorthShowing ? recap : null;
+    if (shown != null) GenreLookup.shared?.want(shown.needGenres);
     final slides = shown == null ? const <Widget>[] : _slides(context, shown);
     _syncMusic(shown, year);
     final dark = Theme.of(context).copyWith(brightness: Brightness.dark);
@@ -212,6 +217,25 @@ class _RecapPageState extends State<RecapPage> {
           const SizedBox(height: 12),
           for (final (i, a) in r.topAlbums.indexed) _Row(i + 1, a.track, a.name, a.track.artist, _plays(a.plays)),
         ]),
+      if (r.topGenres.isNotEmpty)
+        _Slide(8, children: [
+          _Small(tr('Your top genre')),
+          const SizedBox(height: 12),
+          _Big(r.topGenres.first.name, size: 44),
+          const SizedBox(height: 8),
+          _Small(_plays(r.topGenres.first.plays)),
+          const SizedBox(height: 24),
+          _Small(tr('Your top genres')),
+          const SizedBox(height: 8),
+          for (final (i, g) in r.topGenres.indexed) _GenreRow(i + 1, g.name, _plays(g.plays)),
+          if (r.genrePlays * 10 < r.plays * 9) ...[
+            const SizedBox(height: 16),
+            Text(
+              tr('Based on the {0}% of your plays that have a known genre.', ['${(r.genrePlays * 100 / r.plays).round()}']),
+              style: const TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+          ],
+        ]),
       _Slide(6, children: [
         _Small(tr('Your habits')),
         const SizedBox(height: 16),
@@ -339,6 +363,23 @@ class _Row extends StatelessWidget {
             Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 14)),
         ]),
       ),
+      const SizedBox(width: 8),
+      Text(plays, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+    ]),
+  );
+}
+
+class _GenreRow extends StatelessWidget {
+  const _GenreRow(this.rank, this.name, this.plays);
+  final int rank;
+  final String name, plays;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(children: [
+      SizedBox(width: 28, child: Text('$rank', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
+      Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700))),
       const SizedBox(width: 8),
       Text(plays, style: const TextStyle(color: Colors.white70, fontSize: 14)),
     ]),

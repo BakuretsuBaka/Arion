@@ -14,9 +14,11 @@ import '../core/credits.dart';
 import '../core/track.dart';
 import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
+import 'genre_lookup.dart';
 import 'song_match.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
+import '../core/genres.dart';
 import '../l10n/tr.dart';
 
 class Album {
@@ -58,6 +60,13 @@ class Artist {
       .firstOrNull;
 }
 
+/// Your songs of one genre.
+class Genre {
+  Genre(this.name, this.tracks);
+  final String name;
+  final List<Track> tracks;
+}
+
 enum SongSort { title, artist, album, recentlyAdded, duration }
 
 /// Your library: local files merged with songs you saved from online sources.
@@ -81,6 +90,7 @@ class LibraryService extends ChangeNotifier {
   List<Track>? _liked;
   List<Album>? _albums;
   List<Artist>? _artists;
+  List<Genre>? _genres;
   final _sorted = <(SongSort, bool), List<Track>>{};
   List<(Track, String, String, String)>? _searchIndex;
   int _tracksRevision;
@@ -151,6 +161,34 @@ class LibraryService extends ChangeNotifier {
 
   /// A name with "&" or "," in it turned out to be one artist (or not): the
   /// list of artists is made again.
+  /// Your songs by genre, the biggest first. A song counts under each of its
+  /// genres; those whose genre isn't known (yet) are under none.
+  List<Genre> get genres => _genres ??= _groupGenres();
+
+  List<Genre> _groupGenres() {
+    final lookup = GenreLookup.shared;
+    final map = <String, List<Track>>{};
+    for (final t in tracks) {
+      if (t.isPodcast || t.isRadio) continue;
+      for (final g in lookup?.of(t) ?? t.genres) {
+        map.putIfAbsent(g, () => []).add(t);
+      }
+    }
+    final list = [for (final e in map.entries) Genre(e.key, List.unmodifiable(e.value))]
+      ..sort((a, b) {
+        final bySize = b.tracks.length.compareTo(a.tracks.length);
+        return bySize != 0 ? bySize : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    return List.unmodifiable(list);
+  }
+
+  /// Genres were found for songs: the list is made again.
+  void genresChanged() {
+    if (_disposed) return;
+    _genres = null;
+    notifyListeners();
+  }
+
   void artistNamesChanged() {
     if (_disposed) return;
     _artists = null;
@@ -167,6 +205,7 @@ class LibraryService extends ChangeNotifier {
     _liked = null;
     _albums = null;
     _artists = null;
+    _genres = null;
     _sorted.clear();
     _searchIndex = null;
     if (notify) notifyListeners();
@@ -381,6 +420,7 @@ class LibraryService extends ChangeNotifier {
       uri: raw.path,
       path: raw.path,
       year: raw.year,
+      genres: raw.genres,
       trackNumber: raw.trackNumber,
       discNumber: raw.discNumber,
       addedAt: DateTime.fromMillisecondsSinceEpoch(raw.modifiedMs),
@@ -481,6 +521,7 @@ class LibraryService extends ChangeNotifier {
               uri: r.path,
               path: r.path,
               year: r.year,
+              genres: r.genres,
               trackNumber: r.trackNumber,
               discNumber: r.discNumber,
               addedAt: DateTime.fromMillisecondsSinceEpoch(_added![path]!),
@@ -520,13 +561,15 @@ class _RawTrack {
     this.year,
     this.trackNumber,
     this.discNumber,
-    this.modifiedMs,
-  );
+    this.modifiedMs, [
+    this.genres = const [],
+  ]);
   final String path, title, artist, album;
   final Uint8List? art;
   final String? artPath;
   final int? durationMs, year, trackNumber, discNumber;
   final int modifiedMs;
+  final List<String> genres;
 
   Map<String, Object?> toCache() => {
     'title': title,
@@ -538,6 +581,7 @@ class _RawTrack {
     'trackNumber': trackNumber,
     'discNumber': discNumber,
     'modifiedMs': modifiedMs,
+    'genres': genres,
   };
 
   factory _RawTrack.fromCache(String path, Map<dynamic, dynamic> data) =>
@@ -553,6 +597,7 @@ class _RawTrack {
         data['trackNumber'] as int?,
         data['discNumber'] as int?,
         data['modifiedMs'] as int,
+        [for (final g in (data['genres'] as List? ?? const [])) if (g is String) g],
       );
 }
 
@@ -590,13 +635,16 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
   }
   final indexFile = covers == null || onlyPath != null
       ? null
-      // v2 added disc numbers; files are read once more to fill them in.
-      : File(p.join(covers, 'metadata-v2.json'));
+      // v2 added disc numbers and v3 genres; files are read once more to
+      // fill them in.
+      : File(p.join(covers, 'metadata-v3.json'));
   if (indexFile != null) {
-    try {
-      File(p.join(covers!, 'metadata-v1.json')).deleteSync();
-    } on FileSystemException {
-      // Already gone.
+    for (final old in const ['metadata-v1.json', 'metadata-v2.json']) {
+      try {
+        File(p.join(covers!, old)).deleteSync();
+      } on FileSystemException {
+        // Already gone.
+      }
     }
   }
   final cached = stamps.isEmpty
@@ -646,6 +694,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
     Uint8List? art;
     String? artPath;
     int? durationMs, year, trackNumber, discNumber;
+    var genres = const <String>[];
     try {
       final m = readMetadata(e, getImage: true);
       if ((m.title ?? '').trim().isNotEmpty) title = cleanTag(m.title!);
@@ -656,6 +705,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       year = m.year?.year;
       trackNumber = m.trackNumber;
       discNumber = m.discNumber;
+      genres = _genresIn(e);
     } catch (_) {
       // Fall back to "Artist - Title" file names.
       final parts = base.split(' - ');
@@ -697,6 +747,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
         trackNumber,
         discNumber,
         stat.modified.millisecondsSinceEpoch,
+        genres,
       ),
     );
   }
@@ -723,6 +774,21 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
     }
   }
   return out;
+}
+
+/// The genres a file's tags name; none for a format that has no such tag.
+List<String> _genresIn(File file) {
+  try {
+    return cleanGenres(switch (readAllMetadata(file, getImage: false)) {
+      Mp3Metadata a => a.genres,
+      VorbisMetadata a => a.genres,
+      Mp4Metadata a => [a.genre],
+      RiffMetadata a => [a.genre],
+      ApeMetadata a => a.genres,
+    });
+  } catch (_) {
+    return const [];
+  }
 }
 
 Iterable<File> _libraryFiles(List<String> directories) sync* {

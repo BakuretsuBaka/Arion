@@ -22,11 +22,12 @@ import '../playlist_page.dart';
 import '../smart_playlists.dart';
 import '../widgets/track_actions.dart';
 import 'albums_tab.dart';
+import 'genres_tab.dart';
 import 'radio_tab.dart';
 import 'songs_tab.dart';
 import '../../l10n/tr.dart';
 
-enum LibraryView { playlists, albums, artists, songs, stations, podcasts }
+enum LibraryView { playlists, albums, artists, genres, songs, stations, podcasts }
 
 class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key, required this.onGoSearch});
@@ -52,6 +53,7 @@ class _LibraryTabState extends State<LibraryTab> {
     LibraryView.playlists: tr('Playlists'),
     LibraryView.albums: tr('Albums'),
     LibraryView.artists: tr('Artists'),
+    LibraryView.genres: tr('Genres'),
     LibraryView.songs: tr('Songs'),
     LibraryView.stations: tr('Stations'),
     LibraryView.podcasts: tr('Podcasts'),
@@ -146,6 +148,7 @@ class _LibraryTabState extends State<LibraryTab> {
               artists: true,
               query: _search.text,
             ),
+            LibraryView.genres => GenresTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.stations => const _Stations(),
             LibraryView.podcasts => PodcastsLibraryView(onGoSearch: widget.onGoSearch),

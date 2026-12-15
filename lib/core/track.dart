@@ -1,3 +1,4 @@
+import 'genres.dart';
 import 'dart:typed_data';
 
 import 'names.dart';
@@ -42,6 +43,7 @@ class Track {
     this.path,
     this.openedFile,
     this.year,
+    this.genres = const [],
     this.trackNumber,
     this.discNumber,
     this.addedAt,
@@ -82,6 +84,10 @@ class Track {
   /// library download and deliberately omitted from saved track metadata.
   final String? openedFile;
   final int? year;
+
+  /// What the source or the file's tags say, as [cleanGenres] writes them.
+  /// Empty when none does; GenreLookup knows more for those.
+  final List<String> genres;
   final int? trackNumber;
 
   /// Which disc of a multi-disc album (from the file's tags).
@@ -165,7 +171,7 @@ class Track {
   /// a new field can't be forgotten in one of several hand-written copies.
   Track copyWith({
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
-    String? album, int? year, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
+    String? album, int? year, List<String>? genres, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
     String? openedFile, List<String>? alternateUris,
     String? id, TrackOrigin? origin, String? albumId,
   }) => Track(
@@ -184,6 +190,7 @@ class Track {
         path: path ?? this.path,
         openedFile: openedFile ?? this.openedFile,
         year: year ?? this.year,
+        genres: genres ?? this.genres,
         trackNumber: trackNumber ?? this.trackNumber,
         discNumber: discNumber ?? this.discNumber,
         addedAt: addedAt ?? this.addedAt,
@@ -208,6 +215,7 @@ class Track {
         if (pageUrl != null) 'pageUrl': pageUrl,
         if (path != null) 'path': path,
         if (year != null) 'year': year,
+        if (genres.isNotEmpty) 'genres': genres,
         if (trackNumber != null) 'trackNumber': trackNumber,
         if (discNumber != null) 'discNumber': discNumber,
         if (downloadExtension != null) 'ext': downloadExtension,
@@ -232,6 +240,7 @@ class Track {
         pageUrl: j['pageUrl'] as String?,
         path: j['path'] as String?,
         year: j['year'] as int?,
+        genres: j['genres'] is List ? cleanGenres((j['genres'] as List).whereType<String>()) : const [],
         trackNumber: j['trackNumber'] as int?,
         discNumber: j['discNumber'] as int?,
         downloadExtension: j['ext'] as String?,

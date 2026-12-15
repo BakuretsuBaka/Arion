@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/genres.dart';
 import '../core/track.dart';
 import 'source.dart';
 
@@ -54,6 +55,7 @@ class AudiusSource extends OnlineSource {
       uri: '$_api/tracks/$id/stream',
       pageUrl: permalink == null ? null : 'https://audius.co$permalink',
       year: released?.year,
+      genres: cleanGenres([j['genre'] as String?]),
       albumId: albumId,
       downloadExtension: 'mp3',
     );

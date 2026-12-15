@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
 import 'services/artist_names.dart';
+import 'services/genre_lookup.dart';
 import 'services/archive_account.dart';
 import 'services/auto_backup.dart';
 import 'services/sharing.dart' show backupData;
@@ -309,6 +310,10 @@ Future<void> main(List<String> args) async {
   await names.load();
   ArtistNames.shared = names;
   names.addListener(library.artistNamesChanged);
+  final genreLookup = GenreLookup(File(p.join(support.path, 'genres.json')));
+  await genreLookup.load();
+  GenreLookup.shared = genreLookup;
+  genreLookup.addListener(library.genresChanged);
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
