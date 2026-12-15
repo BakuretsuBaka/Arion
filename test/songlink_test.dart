@@ -25,7 +25,10 @@ String _page({String id = 'amazon|song|B005CZRYPW', Map<String, dynamic>? entity
 })}</script></body></html>''';
 
 void main() {
-  setUp(() => SongLink.enabled = true);
+  setUp(() {
+    SongLink.enabled = true;
+    SongLink.shareAsSongLink = false;
+  });
 
   test('Amazon, Napster, Pandora, Yandex and song.link links become song.link pages', () {
     String? page(String s) => SongLink.page(s)?.toString();
@@ -95,5 +98,29 @@ void main() {
     expect(() => SongLink.parse('<html>Not Found</html>'), throwsA(anything));
     expect(() => SongLink.parse(_page()), throwsA(anything));
     expect(() => SongLink.parse('<script id="__NEXT_DATA__" type="application/json">{oops</script>'), throwsA(anything));
+  });
+
+  test('Copy link gives song.link pages only when asked to, and only for sources it knows', () {
+    const yt = 'https://music.youtube.com/watch?v=fJ9rUzIMcZQ';
+    expect(SongLink.share(yt), yt);
+    expect(SongLink.share(null), isNull);
+    SongLink.shareAsSongLink = true;
+    expect(SongLink.share(yt), 'https://song.link/$yt');
+    expect(SongLink.share('https://music.youtube.com/browse/MPREb_abc'), 'https://song.link/https://music.youtube.com/browse/MPREb_abc');
+    expect(SongLink.share('https://soundcloud.com/artist/track'), 'https://song.link/https://soundcloud.com/artist/track');
+    expect(SongLink.share('https://tidal.com/browse/track/534050211'), 'https://song.link/https://tidal.com/browse/track/534050211');
+    expect(SongLink.share('https://tidal.com/browse/album/534050196'), 'https://song.link/https://tidal.com/browse/album/534050196');
+    // Playlists, sets and sources song.link doesn't know stay as they are.
+    for (final own in [
+      'https://music.youtube.com/playlist?list=PL123',
+      'https://music.youtube.com/browse/VLPL123',
+      'https://soundcloud.com/artist/sets/mix',
+      'https://tidal.com/browse/playlist/0d1e8e3a-1111-2222-3333-444455556666',
+      'https://www.jiosaavn.com/song/x/abc',
+      'https://musify.club/track/x-1',
+      'http://soundcloud.com/artist/track',
+    ]) {
+      expect(SongLink.share(own), own);
+    }
   });
 }

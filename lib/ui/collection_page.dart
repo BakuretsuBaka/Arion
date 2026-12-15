@@ -16,6 +16,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../services/sharing.dart';
+import '../services/songlink.dart';
 import '../sources/source.dart';
 import 'playlist_actions.dart';
 import 'widgets/artist_links.dart';
@@ -444,7 +445,7 @@ class _CollectionPageState extends State<CollectionPage> {
         .split(' • ')
         .where((part) => loading || !_songCount.hasMatch(part.trim()))
         .join(' • ');
-    final link = widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null);
+    final link = SongLink.share(widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null));
     // An album's artists are links on their own line: when the page already
     // names them, and when it was opened with only a year (or nothing).
     final lead = widget.isAlbum && !loading ? albumArtists(list) : null;

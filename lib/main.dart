@@ -268,6 +268,8 @@ Future<void> main(List<String> args) async {
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
   artistImages.lookupsEnabled = settings.lookupArtistPhotos;
   watch(() => settings.lookupArtistPhotos, (v) => artistImages.lookupsEnabled = v);
+  SongLink.shareAsSongLink = settings.shareSongLinks;
+  watch(() => settings.shareSongLinks, (v) => SongLink.shareAsSongLink = v);
   SongLink.enabled = settings.songLinkLookup;
   watch(() => settings.songLinkLookup, (v) => SongLink.enabled = v);
   SongDetails.lookupAnyCover = settings.lookupCovers;

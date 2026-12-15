@@ -559,6 +559,13 @@ class _SettingsPageState extends State<SettingsPage> {
               : tr('Shared playlists say “{0} shared a playlist”', [s.shareName])),
           onTap: () => _editShareName(context, s),
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.share_outlined),
+          title: Text(tr('Share song.link links')),
+          subtitle: Text(tr('“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.')),
+          value: s.shareSongLinks,
+          onChanged: (v) => s.shareSongLinks = v,
+        ),
 
         SettingsHeader(tr('Backup')),
         ListTile(

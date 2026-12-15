@@ -17,6 +17,7 @@ import '../ui/widgets/track_actions.dart' show toast;
 import 'playlist_file.dart';
 import 'listening_history.dart';
 import 'settings.dart';
+import 'songlink.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
@@ -35,7 +36,7 @@ Future<void> shareText(BuildContext context, String text, {required String copie
 }
 
 /// The song's page on its site, or null for local files.
-String? songLink(Track t) => t.isLocal ? null : t.pageUrl;
+String? songLink(Track t) => t.isLocal ? null : SongLink.share(t.pageUrl);
 
 Future<void> shareSong(BuildContext context, Track t) async {
   final link = songLink(t);

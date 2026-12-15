@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Share song.link links': 'Partager des liens song.link',
+  '“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.': '« Copier le lien » donne une page song.link pour les titres et albums de YouTube Music, SoundCloud et Tidal. Elle s’ouvre sur n’importe quel service de streaming. Les autres liens restent inchangés.',
   'Open links from more services': 'Ouvrir les liens d’autres services',
   'Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.': 'Les liens Amazon Music, Napster, Pandora, Yandex Music et song.link sont recherchés via song.link, qui reçoit le lien que vous ouvrez.',
   'Support the creator': 'Soutenir le créateur',

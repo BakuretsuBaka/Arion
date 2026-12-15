@@ -69,6 +69,31 @@ class SongLink {
 
   static bool handles(String text) => enabled && page(text) != null;
 
+  /// Whether "Copy link" gives a song.link page (a setting, off by default).
+  static bool shareAsSongLink = false;
+
+  /// [url] as a song.link address, for the songs and albums of YouTube Music,
+  /// SoundCloud and Tidal, which song.link knows; any other address (or
+  /// playlist) is returned as it is, and so is [url] when the setting is off.
+  static String? share(String? url) {
+    if (url == null || !shareAsSongLink) return url;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return url;
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
+    final seg = [for (final s in uri.pathSegments) if (s.isNotEmpty) s];
+    final known = switch (host) {
+      'music.youtube.com' || 'youtube.com' =>
+        (seg.firstOrNull == 'watch' && (uri.queryParameters['v'] ?? '').isNotEmpty) ||
+            (seg.length == 2 && seg[0] == 'browse' && seg[1].startsWith('MPRE')),
+      'soundcloud.com' =>
+        seg.length == 2 && !const {'sets', 'likes', 'tracks', 'albums', 'reposts', 'followers', 'following', 'popular-tracks'}.contains(seg[1]),
+      'tidal.com' || 'listen.tidal.com' =>
+        (seg.firstOrNull == 'browse' ? seg.length == 3 : seg.length == 2) && const {'track', 'album'}.contains(seg[seg.length - 2]),
+      _ => false,
+    };
+    return known ? 'https://song.link/$url' : url;
+  }
+
   /// Asks song.link about [text]. [get] is for tests: the page's text.
   static Future<SongLinkInfo> lookup(String text, {Future<String> Function(Uri)? get}) async {
     final uri = page(text);
