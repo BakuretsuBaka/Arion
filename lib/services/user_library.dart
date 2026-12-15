@@ -129,6 +129,9 @@ class UserLibrary extends ChangeNotifier {
   /// Playlist folders, oldest first.
   final List<PlaylistFolder> folders = [];
 
+  /// Artists you follow, by [followKey], with their name as you saw it.
+  final Map<String, String> _followed = {};
+
   /// Albums saved with their heart, like Spotify: in your library, but only
   /// downloaded when you turn on their download.
   final List<Playlist> savedAlbums = [];
@@ -482,6 +485,7 @@ class UserLibrary extends ChangeNotifier {
           j['albums'],
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
         );
+        part(() => lib._followed.addAll(_followedIn(j!['followedArtists'])));
         // archive.org albums were once kept under the artist's name; keep
         // their heart filled.
         for (var i = 0; i < lib.savedAlbums.length; i++) {
@@ -637,6 +641,7 @@ class UserLibrary extends ChangeNotifier {
           },
           'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
+          if (_followed.isNotEmpty) 'followedArtists': {..._followed},
           if (_mixes.isNotEmpty) 'mixes': [for (final m in _mixes) _playlistSnapshot(m)],
           if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
@@ -747,6 +752,7 @@ class UserLibrary extends ChangeNotifier {
       'albums': [
         for (final a in savedAlbums) _portable(a),
       ],
+      if (_followed.isNotEmpty) 'followedArtists': {..._followed},
       'stations': [for (final t in stations) t.toJson()],
       if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
       if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
@@ -796,6 +802,7 @@ class UserLibrary extends ChangeNotifier {
         PlaylistFolder.fromJson((raw as Map).cast()),
     ];
 
+    final importedFollowed = _followedIn(j['followedArtists']);
     importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
     if (j['episodes'] case final Map<dynamic, dynamic> m) {
       final incoming = Playlist.fromJson(m.cast());
@@ -850,6 +857,9 @@ class UserLibrary extends ChangeNotifier {
     }
     for (final t in importedStations) {
       if (!isStationSaved(t)) stations.add(t);
+    }
+    for (final e in importedFollowed.entries) {
+      _followed.putIfAbsent(e.key, () => e.value);
     }
     for (final a in importedAlbums) {
       if (a.savedFrom == null || savedAlbum(a.savedFrom!) != null) continue;
@@ -1513,6 +1523,33 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- saved albums ----
+  /// How an artist's name is compared when following: not by case or spaces.
+  static String followKey(String name) => name.trim().toLowerCase();
+
+  /// The names that [raw] (a stored or backed-up map) holds, as many as can
+  /// be real.
+  static Map<String, String> _followedIn(Object? raw) => {
+    if (raw is Map)
+      for (final e in raw.entries.take(5000))
+        if (e.key is String && e.value is String && (e.value as String).trim().isNotEmpty && (e.value as String).length <= 200)
+          followKey(e.value as String): (e.value as String).trim(),
+  };
+
+  /// The artists you follow, in the order of their names.
+  List<String> get followedArtists => _followed.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+  bool isFollowing(String artist) => _followed.containsKey(followKey(artist));
+
+  void follow(String artist) {
+    if (artist.trim().isEmpty || isFollowing(artist)) return;
+    _followed[followKey(artist)] = artist.trim();
+    _changed(tracksChanged: false);
+  }
+
+  void unfollow(String artist) {
+    if (_followed.remove(followKey(artist)) != null) _changed(tracksChanged: false);
+  }
+
   /// The saved album for [key] (see [albumSaveKey]), if any.
   Playlist? savedAlbum(String key) =>
       savedAlbums.where((a) => a.savedFrom == key).firstOrNull;

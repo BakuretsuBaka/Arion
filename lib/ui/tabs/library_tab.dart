@@ -136,6 +136,18 @@ class _LibraryTabState extends State<LibraryTab> {
                     );
                   }),
                 ],
+                if (shown == LibraryView.artists) ...[
+                  const SizedBox(width: 8),
+                  Builder(builder: (context) {
+                    final settings = context.watch<SettingsService>();
+                    return FilterChip(
+                      label: Text(tr('Followed only')),
+                      tooltip: tr('Only artists you follow'),
+                      selected: settings.artistsFollowedOnly,
+                      onSelected: (v) => settings.artistsFollowedOnly = v,
+                    );
+                  }),
+                ],
               ],
             ),
           ),

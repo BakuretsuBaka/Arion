@@ -83,6 +83,10 @@ class SettingsService extends ChangeNotifier {
   set downloadLiked(bool v) => _set(() => _prefs.setBool('downloadLiked', v));
 
   /// Your Library › Albums: only albums you added, not every album your songs belong to.
+  /// The Artists list shows only the artists you follow.
+  bool get artistsFollowedOnly => _prefs.getBool('artistsFollowedOnly') ?? false;
+  set artistsFollowedOnly(bool v) => _set(() => _prefs.setBool('artistsFollowedOnly', v));
+
   bool get albumsAddedOnly => _prefs.getBool('albumsAddedOnly') ?? false;
   set albumsAddedOnly(bool v) => _set(() => _prefs.setBool('albumsAddedOnly', v));
 

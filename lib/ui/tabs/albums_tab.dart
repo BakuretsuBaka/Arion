@@ -29,8 +29,11 @@ class AlbumsTab extends StatelessWidget {
     final q = query.trim().toLowerCase();
     bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
     final addedOnly = !artists && context.select<SettingsService, bool>((s) => s.albumsAddedOnly);
-    final user = addedOnly ? context.watch<UserLibrary>() : null;
-    final artistItems = artists ? [for (final a in lib.artists) if (matches(a.name, '')) a] : const <Artist>[];
+    final followedOnly = artists && context.select<SettingsService, bool>((s) => s.artistsFollowedOnly);
+    final user = addedOnly || followedOnly ? context.watch<UserLibrary>() : null;
+    final artistItems = artists
+        ? [for (final a in lib.artists) if (matches(a.name, '') && (!followedOnly || user!.isFollowing(a.name))) a]
+        : const <Artist>[];
     final albumItems = artists
         ? const <Album>[]
         : [
@@ -43,6 +46,19 @@ class AlbumsTab extends StatelessWidget {
           padding: const EdgeInsets.all(32),
           child: Text(
             tr(addedOnly && q.isEmpty ? 'No albums added yet. Tap the heart on an album to add it.' : 'No albums found'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+
+    if (artists && artistItems.isEmpty && (followedOnly || q.isNotEmpty)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            tr(followedOnly && q.isEmpty ? 'No followed artists yet. Tap the heart on an artist to follow it.' : 'No artists found'),
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
