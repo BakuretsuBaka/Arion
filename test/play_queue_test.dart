@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:arion/core/play_queue.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
@@ -27,14 +29,21 @@ List<String> ids(Iterable<Track> tracks) => [for (final t in tracks) t.title];
 class _QuietPlayer extends PlatformPlayer {
   _QuietPlayer() : super(configuration: const PlayerConfiguration());
 
+  Media? opened;
+  Duration? sought;
+
   @override
   Future<void> stop() async => playingController.add(false);
 
   @override
-  Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+  Future<void> open(Playable playable, {bool play = true}) async {
+    opened = playable as Media;
+    sought = null;
+    playingController.add(play);
+  }
 
   @override
-  Future<void> seek(Duration duration) async {}
+  Future<void> seek(Duration duration) async => sought = duration;
 
   void finish() => completedController.add(true);
 }
@@ -124,19 +133,77 @@ void main() {
     late Directory dir;
     late UserLibrary user;
     late PlayerService player;
+    late _QuietPlayer engine;
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('arion_queue');
       user = await UserLibrary.load(directory: dir);
+      engine = _QuietPlayer();
       player = PlayerService(
         user,
         StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()),
-        player: Player(platformPlayer: _QuietPlayer()),
+        player: Player(platformPlayer: engine),
       );
     });
     tearDown(() async {
       player.dispose();
       user.dispose();
       await dir.delete(recursive: true);
+    });
+
+    const checkpoint = Duration(seconds: 72);
+
+    Future<void> restorePausedSong() async {
+      final session = File('${dir.path}/queue.json');
+      await session.writeAsString(jsonEncode({
+        'order': [song('saved').toJson()],
+        'index': 0,
+        'positionMs': checkpoint.inMilliseconds,
+      }));
+      player.sessionFile = session;
+      await player.restoreSession();
+      player.sessionFile = null;
+      expect(player.position, checkpoint);
+    }
+
+    test('a tapped song starts at zero even when it uses the restored queue index', () async {
+      await restorePausedSong();
+      await player.playOne(song('new selection'));
+      expect(player.current?.title, 'new selection');
+      expect(engine.opened?.start, isNull);
+      expect(engine.sought, isNull);
+    });
+
+    test('tapping the restored queue row starts the song over', () async {
+      await restorePausedSong();
+      await player.jumpTo(0);
+      expect(engine.opened?.start, isNull);
+      expect(engine.sought, isNull);
+    });
+
+    test('the Play control still resumes a restored session', () async {
+      await restorePausedSong();
+      await player.toggle();
+      expect(engine.opened?.start, checkpoint);
+      expect(engine.sought, checkpoint);
+    });
+
+    test('a tapped podcast uses its own progress over the previous session position', () async {
+      final podcasts = await PodcastLibrary.load(dir);
+      addTearDown(podcasts.dispose);
+      final episode = song('episode').copyWith(
+        id: 'pod:episode',
+        origin: TrackOrigin.podcast,
+        duration: const Duration(minutes: 20),
+      );
+      const progress = Duration(minutes: 4);
+      podcasts.report(episode, progress, episode.duration!);
+      player.podcasts = podcasts;
+
+      await restorePausedSong();
+      await player.playOne(episode);
+      expect(engine.opened?.start, progress);
+      expect(engine.sought, progress);
+      await podcasts.flush();
     });
 
     test('playing in order keeps your shuffle setting', () async {

@@ -64,7 +64,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
-        if (_needsOpen) return;
+        if (_needsOpen || (_loading && !_openingMedia)) return;
         position = v;
         if (podcasts case final library?) {
           final playing = current;
@@ -217,7 +217,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (user.playableFile(track) == null) {
         lastError = _unavailableOffline;
       } else if (wasPlaying) {
-        unawaited(_playAt(index));
+        unawaited(_playAt(index, resumeAt: _resumeAt));
       }
     }
     notifyListeners();
@@ -518,12 +518,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return (media, r.formatId);
   }
 
-  /// Starts the song at [i] in the queue.
+  /// Starts the song at [i]. Reopening the current item can pass its position.
   Future<void> _playAt(
     int i, {
     bool fresh = false,
     bool play = true,
     String? excludeFormat,
+    Duration? resumeAt,
   }) async {
     if (i < 0 || i >= _order.length) return;
     if (!canPlay(_order[i])) {
@@ -531,7 +532,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       notifyListeners();
       return;
     }
-    if (i != index) _resumeAt = null;
+    _resumeAt = resumeAt;
     _needsOpen = false;
     _openingMedia = false;
     _openingError = null;
@@ -743,12 +744,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }) async {
     _retried = true;
     _links.remove(track.id);
-    _resumeAt = at;
     await _playAt(
       index,
       fresh: true,
       play: play,
       excludeFormat: _playingFormat,
+      resumeAt: at,
     );
   }
 
@@ -796,9 +797,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _replacements[track.id] = other;
     _links.remove(track.id);
-    _resumeAt = at;
     _retried = false;
-    await _playAt(index, fresh: true, play: play);
+    await _playAt(index, fresh: true, play: play, resumeAt: at);
     return true;
   }
 
@@ -818,8 +818,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
     if (_retryUnreadableDownload(track, error)) {
-      _resumeAt ??= position;
-      await _playAt(index, fresh: true, play: play);
+      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
     }
     if (await _playElsewhere(track, play: play)) return;
@@ -1016,14 +1015,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _links.remove(song.id);
     _replacements.remove(song.id);
     _stopFallbacks();
-    _resumeAt = song.isRadio ? null : position;
-    await _playAt(index, fresh: true, play: playing);
+    await _playAt(index, fresh: true, play: playing, resumeAt: song.isRadio ? null : position);
   }
 
   Future<void> toggle() async {
     if (current == null) return;
     if (_needsOpen) {
-      return _playAt(index);
+      return _playAt(index, resumeAt: _resumeAt);
     }
     // After the queue ended, play starts the last song again.
     if (!playing && _player.state.completed) return _playAt(index);
@@ -1064,8 +1062,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final wasPlaying = playing || _loading;
     await native.setProperty('af', '');
     if (gen == _generation && !_needsOpen) {
-      _resumeAt = at;
-      await _playAt(index, play: wasPlaying);
+      await _playAt(index, play: wasPlaying, resumeAt: at);
     }
     notifyListeners();
     return true;
