@@ -95,12 +95,12 @@ void main() {
     );
 
     await show();
-    expect(find.text('Alpha'), findsOneWidget);
-    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('Alpha'), findsWidgets);
+    expect(find.text('Beta'), findsWidgets);
     settings.artistsFollowedOnly = true;
     await show();
     expect(find.text('Alpha'), findsNothing);
-    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('Beta'), findsWidgets);
     user.unfollow('Beta');
     await tester.pump();
     expect(find.textContaining('No followed artists yet'), findsOneWidget);

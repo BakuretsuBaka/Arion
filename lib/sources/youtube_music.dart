@@ -68,6 +68,10 @@ class YouTubeMusicSource extends OnlineSource {
   static String? _pageType(Map<String, dynamic> run) => run['navigationEndpoint']?['browseEndpoint']
       ?['browseEndpointContextSupportedConfigs']?['browseEndpointContextMusicConfig']?['pageType'] as String?;
 
+  /// The grey silhouette YouTube Music shows for an artist it has no photo
+  /// of. It is no picture of them.
+  static bool isStockAvatar(String url) => url.contains('/youtube/media/ytm/images/artist_avatar');
+
   static String? _thumb(Object? thumbnailHolder) {
     final out = <Map<String, dynamic>>[];
     _find(thumbnailHolder, 'thumbnail', out);
@@ -75,6 +79,7 @@ class YouTubeMusicSource extends OnlineSource {
       final list = t['thumbnails'] as List?;
       if (list != null && list.isNotEmpty) {
         final url = list.last['url'] as String;
+        if (isStockAvatar(url)) return null;
         return url.replaceFirst(RegExp(r'=w\d+-h\d+'), '=w544-h544');
       }
     }

@@ -235,7 +235,7 @@ class ArtistArtwork extends StatelessWidget {
         icon: Icons.person_rounded,
         fallback: tracks.isEmpty && albumCoverUrl == null
             ? null
-            : _ArtistReleaseCover(tracks: tracks, albumCoverUrl: albumCoverUrl, size: size),
+            : _ArtistReleaseCover(name: name, tracks: tracks, albumCoverUrl: albumCoverUrl, size: size),
       ),
     );
   }
@@ -243,11 +243,13 @@ class ArtistArtwork extends StatelessWidget {
 
 class _ArtistReleaseCover extends StatelessWidget {
   const _ArtistReleaseCover({
+    required this.name,
     required this.tracks,
     required this.albumCoverUrl,
     required this.size,
   });
 
+  final String name;
   final List<Track> tracks;
   final String? albumCoverUrl;
   final double? size;
@@ -294,6 +296,8 @@ class _ArtistReleaseCover extends StatelessWidget {
       size: size,
       radius: 0,
       icon: Icons.person_rounded,
+      // Nothing of theirs has a cover either: their name, not a blank.
+      name: name,
     );
   }
 }

@@ -98,9 +98,10 @@ class ArtistImageService extends ChangeNotifier {
 
   File get _index => File(p.join(_dir!.path, 'index.json'));
 
-  Future<void> load() async {
+  /// [directory] is where the photos are kept (the app's own folder by default).
+  Future<void> load({Directory? directory}) async {
     try {
-      final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'artist_images'));
+      final dir = directory ?? Directory(p.join((await getApplicationSupportDirectory()).path, 'artist_images'));
       await dir.create(recursive: true);
       _dir = dir;
     } catch (_) {
@@ -113,10 +114,38 @@ class ArtistImageService extends ChangeNotifier {
     } catch (_) {
       // First run.
     }
+    await _dropStockAvatars();
     if (_disposed) return;
     _ready = true;
     notifyListeners();
     _pump();
+  }
+
+  /// SHA-256 of the grey "artist avatar" YouTube Music used to send for an
+  /// artist without a photo (two sizes of it).
+  static const _stockAvatars = {
+    'e6599e5db7546d21fc3031d6388c0a6932850b595c1727cdee17272d91ad3d3a',
+    'de9241c388efb4def8750145a1ebbdaa9ee41e179acdd7b2cf1bdfb0941c1e25',
+  };
+
+  /// Photos saved before that was refused: forgotten, so the artist is
+  /// looked up again (and shows a cover of theirs meanwhile).
+  Future<void> _dropStockAvatars() async {
+    var dropped = false;
+    for (final key in [for (final e in _files.entries) if (e.value.isNotEmpty) e.key]) {
+      try {
+        final file = File(p.join(_dir!.path, _files[key]!));
+        if (await file.length() > 100 * 1024) continue;
+        if (!_stockAvatars.contains(sha256.convert(await file.readAsBytes()).toString())) continue;
+        await file.delete();
+        _files.remove(key);
+        _checked.remove(key);
+        dropped = true;
+      } catch (_) {
+        // Not readable: left as it is.
+      }
+    }
+    if (dropped) _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
   }
 
   bool _offline = false;

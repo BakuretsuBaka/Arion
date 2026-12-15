@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:arion/services/artist_images.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/sources/youtube_music.dart';
@@ -19,6 +22,54 @@ class _Artists extends OnlineSource {
 OnlineResult _artist(String title, String? art) => OnlineResult(title: title, subtitle: '', kind: ResultKind.artist, artUrl: art);
 
 void main() {
+  test('a grey stand-in saved earlier is forgotten, real photos stay', () async {
+    final dir = Directory.systemTemp.createTempSync('arion_artist_photos');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    // The stand-in as YouTube Music sent it, and a photo of someone.
+    final stock = File('${dir.path}/stock.jpg')..writeAsBytesSync(File('test/fixtures/youtube_artist_avatar.png').readAsBytesSync());
+    final real = File('${dir.path}/real.jpg')..writeAsBytesSync([1, 2, 3, 4]);
+    File('${dir.path}/index.json').writeAsStringSync(jsonEncode({
+      'files': {'nobodyknown': 'stock.jpg', 'somebody': 'real.jpg', 'unknown': ''},
+      'checked': {'nobodyknown': DateTime.now().millisecondsSinceEpoch, 'somebody': 1, 'unknown': 1},
+    }));
+    final s = ArtistImageService(YouTubeMusicSource(), lookups: [(_) async => null])..offline = true;
+    await s.load(directory: dir);
+    expect(s.cachedPathFor('Nobody Known'), isNull);
+    expect(stock.existsSync(), isFalse);
+    expect(s.cachedPathFor('Somebody'), real.path);
+    expect(real.existsSync(), isTrue);
+    s.dispose();
+  });
+
+  test('YouTube Music’s grey stand-in is no photo, so the next lookup answers', () async {
+    HttpOverrides.global = null;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    Map<String, dynamic> artist(String name, String url) => {
+      'musicResponsiveListItemRenderer': {
+        'flexColumns': [
+          {'musicResponsiveListItemFlexColumnRenderer': {'text': {'runs': [{'text': name}]}}},
+        ],
+        'thumbnail': {'musicThumbnailRenderer': {'thumbnail': {'thumbnails': [{'url': url}]}}},
+      },
+    };
+    final answers = <String, String>{
+      'Nobody Known': 'https://www.gstatic.com/youtube/media/ytm/images/artist_avatar@1200.png?sqp=abc',
+      'Somebody': 'https://yt3.googleusercontent.com/abc=w60-h60-p-l90-rj',
+    };
+    server.listen((request) async {
+      final query = (jsonDecode(await utf8.decoder.bind(request).join()) as Map)['query'] as String;
+      request.response
+        ..write(jsonEncode({'contents': [artist(query, answers[query]!)]}))
+        ..close();
+    });
+    final youtube = YouTubeMusicSource(api: 'http://127.0.0.1:${server.port}');
+    expect(await youtube.artistImage('Nobody Known'), isNull);
+    expect(await youtube.artistImage('Somebody'), 'https://yt3.googleusercontent.com/abc=w544-h544-p-l90-rj');
+    expect(YouTubeMusicSource.isStockAvatar('https://www.gstatic.com/youtube/media/ytm/images/artist_avatar@400.png'), isTrue);
+    expect(YouTubeMusicSource.isStockAvatar('https://yt3.googleusercontent.com/abc'), isFalse);
+  });
+
   test('then the sources’ own artist pictures, for the exact name only', () async {
     final s = ArtistImageService(YouTubeMusicSource(), lookups: null)
       ..sources = () => [
