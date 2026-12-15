@@ -131,18 +131,24 @@ class _ArtistPageState extends State<ArtistPage> {
       byType.putIfAbsent(c.collectionType, () => []).add(c);
     }
     final image = data.image ?? widget.artist.artUrl;
+    final albumCoverUrl = byType['album']?.map((album) => album.artUrl).nonNulls.firstOrNull;
     // No picture from anywhere: you can give one.
     final name = widget.artist.title;
     final none = image == null &&
         context.select((UserLibrary? user) => user?.coverPath(artistCoverKey(name))) == null &&
         context.select((ArtistImageService? images) => images?.cachedPathFor(name)) == null;
     final VoidCallback? addCover = none ? () => applyArtistImage(context, name) : null;
+    final portrait = ArtistArtwork(
+      name: name,
+      tracks: data.topSongs,
+      albumCoverUrl: albumCoverUrl,
+      size: 180,
+    );
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
-        // Without a picture from the source, the photo Arion has for the name.
         child: image == null
-            ? EditableCover(onEdit: addCover, radius: 90, child: ArtistArtwork(name: name, size: 180))
-            : ClipOval(child: Artwork(url: image, size: 180, radius: 0, icon: Icons.person_rounded)),
+            ? EditableCover(onEdit: addCover, radius: 90, child: portrait)
+            : ClipOval(child: Artwork(url: image, size: 180, radius: 0, fallback: portrait)),
       ),
       const SizedBox(height: 16),
       Text(widget.artist.title,

@@ -17,9 +17,12 @@ import 'package:arion/sources/source.dart';
 import 'package:arion/ui/artist_page.dart';
 import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/widgets/artist_links.dart';
+import 'package:arion/ui/widgets/artwork.dart';
+import 'package:arion/ui/widgets/cover_image.dart';
 import 'package:arion/ui/widgets/track_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -168,13 +171,14 @@ void main() {
     expect(find.text('You liked'), findsNothing);
   });
 
-  testWidgets('your songs by an artist link to their online profile', (tester) async {
+  testWidgets('your songs by an artist supply a missing portrait and link to their profile', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-library-artist');
     addTearDown(() => dir.deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
     final user = (await tester.runAsync(() => _library(dir)))!;
     final library = LibraryService(user);
+    final tracks = library.liked.take(2).toList();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -186,11 +190,29 @@ void main() {
           ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
           Provider<List<OnlineSource>>.value(value: const []),
         ],
-        child: MaterialApp(home: CollectionPage(title: 'Same Artist', subtitle: '2 songs', tracks: library.liked.take(2).toList(), artistName: 'Same Artist')),
+        child: MaterialApp(home: CollectionPage(title: 'Same Artist', subtitle: '2 songs', tracks: tracks, artistName: 'Same Artist')),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    final header = find.descendant(of: find.byType(ArtistArtwork), matching: find.byType(Image));
+    expect(header, findsNothing);
+    final picture = img.encodePng(img.Image(width: 4, height: 4));
+    final songId = tracks.last.id;
+    await tester.runAsync(() => user.setCover(songId, picture));
+    await tester.pump();
+    String headerFile() {
+      final image = tester.widget<Image>(header).image as CoverImage<FileImage>;
+      return (image.source as FileImage).file.path;
+    }
+    expect(headerFile(), user.coverPath(songId));
+    expect(tracks.last.artPath, isNull);
+
+    final artistId = artistCoverKey('Same Artist');
+    await tester.runAsync(() => user.setCover(artistId, picture));
+    await tester.pump();
+    expect(headerFile(), user.coverPath(artistId));
+
     await tester.tap(find.text('Artist profile'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

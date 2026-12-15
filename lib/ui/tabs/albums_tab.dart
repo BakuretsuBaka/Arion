@@ -77,7 +77,7 @@ class AlbumsTab extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(children: [
               if (artists)
-                ArtistArtwork(name: name, file: file, bytes: art, url: url)
+                ArtistArtwork(name: name, file: file, bytes: art, url: url, tracks: tracks)
               else
                 Artwork(file: file, bytes: art, url: url, radius: 20, icon: Icons.album_rounded),
               Positioned(

@@ -528,6 +528,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           file: widget.artPath,
                           bytes: widget.artBytes,
                           url: widget.artUrl,
+                          tracks: list,
                           size: 180,
                         ),
                       )

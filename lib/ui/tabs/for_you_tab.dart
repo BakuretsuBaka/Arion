@@ -250,6 +250,7 @@ class _ForYouTabState extends State<ForYouTab> {
                         file: artists[i].artPath,
                         bytes: artists[i].artBytes,
                         url: artists[i].artUrl,
+                        tracks: artists[i].tracks,
                         size: 96,
                       ),
                       const SizedBox(height: 6),

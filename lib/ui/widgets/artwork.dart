@@ -26,6 +26,7 @@ class Artwork extends StatelessWidget {
     this.radius = 12,
     this.icon = Icons.music_note_rounded,
     this.name,
+    this.fallback,
   });
 
   final Uint8List? bytes;
@@ -38,6 +39,7 @@ class Artwork extends StatelessWidget {
   final double? size;
   final double radius;
   final IconData icon;
+  final Widget? fallback;
 
   /// When set (radio stations), a missing picture becomes a coloured tile
   /// with this name on it instead of an icon.
@@ -69,7 +71,7 @@ class Artwork extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     Widget placeholderIcon(double side) =>
         Icon(icon, size: side * 0.42, color: scheme.onSurfaceVariant);
-    final placeholder = name != null && name!.trim().isNotEmpty
+    final placeholder = fallback ?? (name != null && name!.trim().isNotEmpty
         ? NameTile(name: name!)
         : Container(
             color: scheme.surfaceContainerHighest,
@@ -82,7 +84,7 @@ class Artwork extends StatelessWidget {
                       return placeholderIcon(side.isFinite ? side : 48);
                     },
                   ),
-          );
+          ));
     final isArchive = track?.origin == TrackOrigin.archive;
     final cache = context.read<ArtworkCache?>();
     final offline =
@@ -199,12 +201,16 @@ class ArtistArtwork extends StatelessWidget {
     this.url,
     this.file,
     this.size,
+    this.tracks = const [],
+    this.albumCoverUrl,
   });
   final String name;
   final Uint8List? bytes;
   final String? url;
   final String? file;
   final double? size;
+  final List<Track> tracks;
+  final String? albumCoverUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +233,67 @@ class ArtistArtwork extends StatelessWidget {
         size: size,
         radius: 0,
         icon: Icons.person_rounded,
+        fallback: tracks.isEmpty && albumCoverUrl == null
+            ? null
+            : _ArtistReleaseCover(tracks: tracks, albumCoverUrl: albumCoverUrl, size: size),
       ),
+    );
+  }
+}
+
+class _ArtistReleaseCover extends StatelessWidget {
+  const _ArtistReleaseCover({
+    required this.tracks,
+    required this.albumCoverUrl,
+    required this.size,
+  });
+
+  final List<Track> tracks;
+  final String? albumCoverUrl;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = context.read<LibraryService?>();
+    final user = context.read<UserLibrary?>();
+    if (library != null) {
+      context.select((LibraryService library) => library.contentRevision);
+    } else {
+      context.select((UserLibrary? user) => (user?.tracksRevision, user?.downloadsRevision));
+    }
+    final offline = context.select((SettingsService? settings) => settings?.offlineMode ?? false);
+    final details = SongDetails.shared;
+    final covers = <(Track, String?)>[];
+    for (final original in tracks) {
+      final track = library?.resolveForDisplay(original) ?? user?.resolveForDisplay(original) ?? original;
+      final url = SongDetails.needsCover(track) && !details.showsArtistPhoto(track)
+          ? details.knownCover(track) ?? track.artUrl
+          : track.artUrl;
+      covers.add((track, url));
+      if (track.artPath != null || track.artBytes != null) break;
+    }
+    final local = covers.where((cover) => cover.$1.artPath != null || cover.$1.artBytes != null).firstOrNull;
+    final cachedIndex = local == null ? context.select((ArtworkCache? cache) {
+      if (cache == null) return null;
+      for (final (index, (track, url)) in covers.indexed) {
+        if (cache.archivePathFor(track, verify: false) != null ||
+            (url != null && cache.pathForDisplay(url) != null)) {
+          return index;
+        }
+      }
+      return null;
+    }) : null;
+    final candidate = local ?? (cachedIndex != null
+        ? covers[cachedIndex]
+        : offline ? null : covers.where((cover) => cover.$2?.isNotEmpty == true).firstOrNull);
+    return Artwork(
+      track: candidate?.$1,
+      resolveLocalArt: false,
+      bytes: candidate?.$1.artBytes,
+      url: candidate?.$2 ?? (candidate == null ? albumCoverUrl : null),
+      size: size,
+      radius: 0,
+      icon: Icons.person_rounded,
     );
   }
 }
