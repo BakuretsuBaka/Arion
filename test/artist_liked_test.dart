@@ -175,6 +175,40 @@ void main() {
     expect(shown.any((i) => i.toString().contains('no-photo.png')), isFalse);
   });
 
+  testWidgets('the You liked picture stays round under the app’s compact theme', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-round-liked');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => _library(dir)))!;
+    final photo = File(p.join(dir.path, 'photo.png'))..writeAsBytesSync(img.encodePng(img.Image(width: 64, height: 36)));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider.value(value: LibraryService(user)),
+          ChangeNotifierProvider<ArtistImageService>.value(value: _Photo(photo.path)),
+          ChangeNotifierProvider<PlayerService>.value(value: _RecordingPlayer()),
+          ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+          Provider<List<OnlineSource>>.value(value: const []),
+        ],
+        child: MaterialApp(
+          // As in the app: denser tiles with less padding.
+          theme: ThemeData(useMaterial3: true, visualDensity: VisualDensity.compact, listTileTheme: const ListTileThemeData(minVerticalPadding: 6)),
+          home: ArtistPage(artist: OnlineResult(title: 'Same Artist', subtitle: '', kind: ResultKind.artist), source: _Source()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final sizes = [for (final e in find.byType(ClipOval).evaluate()) tester.getSize(find.byWidget(e.widget))];
+    expect(sizes, isNotEmpty);
+    for (final size in sizes) {
+      expect(size.width, size.height);
+    }
+  });
+
   testWidgets('an artist page shows how many of their songs you liked', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-you-liked');
     addTearDown(() => dir.deleteSync(recursive: true));

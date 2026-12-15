@@ -74,10 +74,18 @@ class _ArtistPageState extends State<ArtistPage> {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: ListTile(
+        // The compact theme gives a leading widget 48 px of height: an oval, not a circle.
         leading: SizedBox(
           width: 56,
-          height: 56,
-          child: Stack(clipBehavior: Clip.none, children: [
+          child: OverflowBox(
+          minWidth: 56,
+          maxWidth: 56,
+          minHeight: 56,
+          maxHeight: 56,
+          child: SizedBox(
+            width: 56,
+            height: 56,
+            child: Stack(clipBehavior: Clip.none, children: [
             if (image == null)
               ArtistArtwork(name: name, tracks: tracks, albumCoverUrl: albumCoverUrl, size: 56)
             else
@@ -98,6 +106,8 @@ class _ArtistPageState extends State<ArtistPage> {
               ),
             ),
           ]),
+          ),
+          ),
         ),
         title: Text(tr('You liked')),
         subtitle: Text('${songCountText(count)} • $name'),
