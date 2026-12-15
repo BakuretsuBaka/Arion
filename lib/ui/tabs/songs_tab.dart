@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/track_query.dart';
 import '../../services/library.dart';
+import '../../services/genre_lookup.dart';
 import '../../services/player.dart';
 import '../widgets/track_tile.dart';
 import 'empty_library.dart';
@@ -37,9 +38,11 @@ class _SongsTabState extends State<SongsTab> {
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: widget.onGoOnline);
     final q = widget.query.trim();
     final sorted = lib.sorted(sort, reverse: reverse);
+    // A genre search looks up the genres of songs that have none yet.
+    if (q.toLowerCase().contains('genre:')) GenreLookup.shared?.want(lib.tracks);
     final list = q.isEmpty
         ? sorted
-        : sorted.where(trackMatcher(q)).toList();
+        : sorted.where(trackMatcher(q, genresOf: GenreLookup.genresOf)).toList();
     return Column(children: [
       SortBar(
         label: labels[sort]!,

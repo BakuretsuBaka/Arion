@@ -10,6 +10,30 @@ void main() {
     _t('Beta', TrackOrigin.youtube),
     _t('Gamma', TrackOrigin.local),
   ];
+  final genred = [
+    Track(id: 'p', title: 'Poppy', origin: TrackOrigin.local, artist: 'A', genres: const ['Pop']),
+    Track(id: 'k', title: 'Kay', origin: TrackOrigin.local, artist: 'A', genres: const ['K-Pop', 'Dance']),
+    Track(id: 'h', title: 'Hippy', origin: TrackOrigin.local, artist: 'A', genres: const ['Hip-Hop/Rap']),
+    Track(id: 'n', title: 'None', origin: TrackOrigin.local, artist: 'A'),
+  ];
+  List<String> genre(String q, {List<String> Function(Track)? genresOf}) =>
+      [for (final t in genred.where(trackMatcher(q, genresOf: genresOf))) t.title];
+
+  test('genre: keeps songs of a genre, however it is spelled', () {
+    expect(genre('genre:pop'), ['Poppy', 'Kay']);
+    expect(genre('Genre:POP'), ['Poppy', 'Kay']);
+    expect(genre('genre:k-pop'), ['Kay']);
+    expect(genre('genre:hiphop'), ['Hippy']);
+    expect(genre('genre:hip-hop/rap'), ['Hippy']);
+    expect(genre('genre:pop genre:rap'), ['Poppy', 'Kay', 'Hippy']);
+    expect(genre('kay genre:pop'), ['Kay']);
+    expect(genre('poppy genre:rap'), isEmpty);
+    expect(genre('genre:jazz'), isEmpty);
+    expect(genre('genre:'), ['Poppy', 'Kay', 'Hippy', 'None']);
+    // What was looked up counts too.
+    expect(genre('genre:jazz', genresOf: (t) => t.id == 'n' ? ['Jazz'] : t.genres), ['None']);
+  });
+
   List<String> find(String q) => [for (final t in tracks.where(trackMatcher(q))) t.title];
 
   test('source: keeps songs from a source, with or without words', () {

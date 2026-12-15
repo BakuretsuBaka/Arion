@@ -69,6 +69,9 @@ class GenreLookup extends ChangeNotifier {
     }
   }
 
+  /// [of] for whoever is asking without holding a lookup.
+  static List<String> genresOf(Track t) => shared?.of(t) ?? t.genres;
+
   /// The genres of [t]: its own, else what was found for it. Empty when none
   /// is known (yet).
   List<String> of(Track t) => t.genres.isNotEmpty ? t.genres : _answers[key(t)]?.genres ?? const [];

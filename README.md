@@ -46,7 +46,8 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Downloads** for offline listening, with an offline mode.
 - **Tag and cover editing**, and optional adding of missing album covers.
 - **On Repeat and Repeat Rewind**, made from your listening history.
-- **Yearly Recap.** Minutes listened, top artists, songs and albums, and a "Your Top Songs" playlist of your 100 most played songs, made in December.
+- **Genres.** Your songs grouped by genre in the library. The genre comes from the song's source or the file's tags; for the rest Arion asks Deezer and Apple in the background and remembers the answer. In your songs, type `genre:pop` (or `genre:hiphop`) to keep one genre, like `source:musify` keeps one source.
+- **Yearly Recap.** Minutes listened, top genres, top artists, songs and albums, and a "Your Top Songs" playlist of your 100 most played songs, made in December.
 
 **Together and across devices**
 - **Sync** two of your devices over Wi-Fi, without an account or a server.
