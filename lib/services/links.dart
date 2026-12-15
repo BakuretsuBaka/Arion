@@ -124,7 +124,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text) async {
     if (found == null) throw Exception('Not found');
     await player.playQueue([found], from: found.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    navigator.push(NowPlayingPage.route());
+    NowPlayingPage.open(navigator);
   } catch (e) {
     logError('Could not open a song link', e);
     if (context.mounted) toast(context, tr('Couldn’t find that song in your sources.'));
@@ -239,7 +239,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       if (t == null) throw Exception('That song wasn’t found');
       await player.playQueue([t], from: t.artist);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      navigator.push(NowPlayingPage.route());
+      NowPlayingPage.open(navigator);
       return true;
     }
 
@@ -308,7 +308,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
     final t = cover == null ? song.track : song.track.copyWith(artPath: cover);
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    navigator.push(NowPlayingPage.route());
+    NowPlayingPage.open(navigator);
   } catch (e) {
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }
@@ -327,7 +327,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
     final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    navigator.push(NowPlayingPage.route());
+    NowPlayingPage.open(navigator);
   } catch (e) {
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }

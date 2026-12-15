@@ -47,6 +47,23 @@ class NowPlayingPage extends StatefulWidget {
         ),
       );
 
+  static Route<void>? _open;
+
+  /// Opens the page, once: a second tap while it slides up, a link that starts
+  /// a song, or the player bar on a page reached from here would otherwise
+  /// stack another copy, and closing would take two goes. A copy further down
+  /// is gone back to instead. [route] is for tests.
+  static void open(NavigatorState navigator, {Route<void> Function()? route}) {
+    final current = _open;
+    if (current != null && current.isActive && current.navigator == navigator) {
+      if (!current.isCurrent) navigator.popUntil((r) => r == current);
+      return;
+    }
+    final next = (route ?? NowPlayingPage.route)();
+    _open = next;
+    navigator.push(next);
+  }
+
   @override
   State<NowPlayingPage> createState() => _NowPlayingPageState();
 }

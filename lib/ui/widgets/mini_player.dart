@@ -47,7 +47,7 @@ class MiniPlayer extends StatelessWidget {
   }
 }
 
-void _openNowPlaying(BuildContext context) => Navigator.of(context).push(NowPlayingPage.route());
+void _openNowPlaying(BuildContext context) => NowPlayingPage.open(Navigator.of(context));
 void _openQueue(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
 
 Widget _playPauseIcon(PlayerService p, {double size = 30, Color? color}) => p.buffering && !p.playing
