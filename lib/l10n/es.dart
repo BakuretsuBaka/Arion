@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Genres per song': 'Géneros por canción',
+  'The most genres a song is listed under in Genres and genre: searches.': 'El máximo de géneros bajo los que aparece una canción en Géneros y en búsquedas genre:.',
   'Prefer FLAC when available': 'Preferir FLAC si está disponible',
   'Sources that offer both MP3 and FLAC give you the FLAC. Files are several times larger.': 'Las fuentes que ofrecen MP3 y FLAC te dan el FLAC. Los archivos son varias veces más grandes.',
   'Your top genres': 'Tus géneros favoritos',

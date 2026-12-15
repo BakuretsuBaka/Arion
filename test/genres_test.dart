@@ -6,6 +6,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/deezer_catalog.dart';
 import 'package:arion/services/genre_lookup.dart';
 import 'package:arion/services/library.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/year_recap.dart';
 import 'package:arion/sources/audius.dart';
@@ -15,6 +16,7 @@ import 'package:arion/sources/soundcloud.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 Track song(String id, {String title = 'Song', String artist = 'Band', String album = 'Record', List<String> genres = const []}) =>
     Track(id: id, title: title, artist: artist, album: album, origin: TrackOrigin.saavn, uri: 'https://x.invalid/$id', genres: genres);
@@ -54,9 +56,27 @@ void main() {
     final t = song('a', genres: const ['Pop', 'Rock']);
     expect(Track.fromJson(t.toJson()).genres, ['Pop', 'Rock']);
     expect(song('b').toJson().containsKey('genres'), isFalse);
-    expect(Track.fromJson({...song('c').toJson(), 'genres': ['rap', 'Other', 7, 'Pop', 'Jazz', 'Blues', 'Soul', 'Folk']}).genres, ['Hip-Hop/Rap', 'Pop', 'Jazz', 'Blues', 'Soul']);
+    expect(Track.fromJson({...song('c').toJson(), 'genres': ['rap', 'Other', 7, 'Pop', 'Jazz', 'Blues', 'Soul', 'Folk']}).genres, ['Hip-Hop/Rap', 'Pop', 'Jazz', 'Blues', 'Soul', 'Folk']);
     expect(t.copyWith(title: 'New').genres, ['Pop', 'Rock']);
     expect(t.copyWith(genres: const ['Jazz']).genres, ['Jazz']);
+  });
+
+  test('only the first few genres count, as many as you chose', () async {
+    addTearDown(() => GenreLookup.limit = GenreLookup.defaultLimit);
+    final t = song('many', genres: const ['A', 'B', 'C', 'D', 'E']);
+    expect(GenreLookup.limit, 3);
+    expect(GenreLookup.genresOf(t), ['A', 'B', 'C']);
+    GenreLookup.limit = 5;
+    expect(GenreLookup.genresOf(t), ['A', 'B', 'C', 'D', 'E']);
+    GenreLookup.limit = 1;
+    expect(GenreLookup.genresOf(t), ['A']);
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    expect(settings.genreLimit, 3);
+    settings.genreLimit = 99;
+    expect(settings.genreLimit, storedGenres);
+    settings.genreLimit = 0;
+    expect(settings.genreLimit, 1);
   });
 
   test('Audius says the genre', () {

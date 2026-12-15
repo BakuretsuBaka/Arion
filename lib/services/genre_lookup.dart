@@ -70,12 +70,17 @@ class GenreLookup extends ChangeNotifier {
     }
   }
 
-  /// [of] for whoever is asking without holding a lookup.
-  static List<String> genresOf(Track t) => shared?.of(t) ?? t.genres;
+  /// The most genres shown for a song (a setting): its first few.
+  static int limit = defaultLimit;
+  static const defaultLimit = 3;
 
-  /// The genres of [t]: its own, else what was found for it. Empty when none
-  /// is known (yet).
-  List<String> of(Track t) => t.genres.isNotEmpty ? t.genres : _answers[key(t)]?.genres ?? const [];
+  /// [of] for whoever is asking without holding a lookup.
+  static List<String> genresOf(Track t) => shared?.of(t) ?? t.genres.take(limit).toList();
+
+  /// The genres of [t], at most [limit]: its own, else what was found for it.
+  /// Empty when none is known (yet).
+  List<String> of(Track t) =>
+      (t.genres.isNotEmpty ? t.genres : _answers[key(t)]?.genres ?? const <String>[]).take(limit).toList();
 
   bool _fresh(Track t) {
     final answer = _answers[key(t)];

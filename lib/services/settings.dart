@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/genres.dart';
+import 'genre_lookup.dart';
+
 class SettingsService extends ChangeNotifier {
   SettingsService(this._prefs);
 
@@ -215,6 +218,10 @@ class SettingsService extends ChangeNotifier {
   /// This and [genericPages] stay on this device: they're no part of backups.
   /// FLAC instead of MP3 from every source that offers both (for now KHInsider
   /// and Zophar's Domain).
+  /// How many genres a song is listed under in Genres and `genre:` searches.
+  int get genreLimit => (_prefs.getInt('genreLimit') ?? GenreLookup.defaultLimit).clamp(1, storedGenres);
+  set genreLimit(int v) => _set(() => _prefs.setInt('genreLimit', v.clamp(1, storedGenres)));
+
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 
@@ -294,7 +301,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };

@@ -166,11 +166,10 @@ class LibraryService extends ChangeNotifier {
   List<Genre> get genres => _genres ??= _groupGenres();
 
   List<Genre> _groupGenres() {
-    final lookup = GenreLookup.shared;
     final map = <String, List<Track>>{};
     for (final t in tracks) {
       if (t.isPodcast || t.isRadio) continue;
-      for (final g in lookup?.of(t) ?? t.genres) {
+      for (final g in GenreLookup.genresOf(t)) {
         map.putIfAbsent(g, () => []).add(t);
       }
     }
@@ -637,9 +636,9 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       ? null
       // v2 added disc numbers and v3 genres; files are read once more to
       // fill them in.
-      : File(p.join(covers, 'metadata-v4.json'));
+      : File(p.join(covers, 'metadata-v5.json'));
   if (indexFile != null) {
-    for (final old in const ['metadata-v1.json', 'metadata-v2.json', 'metadata-v3.json']) {
+    for (final old in const ['metadata-v1.json', 'metadata-v2.json', 'metadata-v3.json', 'metadata-v4.json']) {
       try {
         File(p.join(covers!, old)).deleteSync();
       } on FileSystemException {

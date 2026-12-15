@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/genres.dart';
 import '../services/listening_history.dart';
 import '../services/auto_backup.dart';
 import '../services/music_app.dart';
@@ -493,6 +494,26 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: y.busy ? null : () => y.update(force: true),
           );
         })),
+        ListTile(
+          leading: const Icon(Icons.category_rounded),
+          title: Text(tr('Genres per song')),
+          subtitle: Text(tr('The most genres a song is listed under in Genres and genre: searches.')),
+          trailing: SizedBox(
+            width: 190,
+            child: Row(children: [
+              Expanded(
+                child: Slider(
+                  min: 1,
+                  max: storedGenres.toDouble(),
+                  divisions: storedGenres - 1,
+                  value: s.genreLimit.toDouble(),
+                  onChanged: (v) => s.genreLimit = v.round(),
+                ),
+              ),
+              SizedBox(width: 20, child: Text('${s.genreLimit}', textAlign: TextAlign.end)),
+            ]),
+          ),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.high_quality_rounded),
           title: Text(tr('Prefer FLAC when available')),

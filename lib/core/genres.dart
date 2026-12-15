@@ -72,9 +72,13 @@ String? cleanGenre(String? raw) {
   return words.join(' ');
 }
 
+/// How many genres a song keeps. Showing fewer is a setting, so the rest are
+/// kept here.
+const storedGenres = 10;
+
 /// The distinct genres in [raw], cleaned, in order. A tag can hold several in
 /// one string ("Pop; Rock"); [max] keeps the first few.
-List<String> cleanGenres(Iterable<String?> raw, {int max = 5}) {
+List<String> cleanGenres(Iterable<String?> raw, {int max = storedGenres}) {
   final seen = <String>{};
   final out = <String>[];
   for (final value in raw) {

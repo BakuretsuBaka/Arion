@@ -314,6 +314,11 @@ Future<void> main(List<String> args) async {
   await genreLookup.load();
   GenreLookup.shared = genreLookup;
   genreLookup.addListener(library.genresChanged);
+  GenreLookup.limit = settings.genreLimit;
+  watch(() => settings.genreLimit, (v) {
+    GenreLookup.limit = v;
+    library.genresChanged();
+  });
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
