@@ -11,7 +11,7 @@ void main() {
   test('the Artists list names each artist of a credit once, however it is written', () async {
     final dir = Directory.systemTemp.createTempSync('arion-credits');
     addTearDown(() => dir.deleteSync(recursive: true));
-    final credits = ['XXXTENTACION & Trippie Redd', 'XXXTentacion', 'Trippie Redd feat. Ski Mask', 'Tyler, The Creator', 'Florence + the Machine', 'Simon & Garfunkel x Paul'];
+    final credits = ['XXXTENTACION & Trippie Redd', 'XXXTentacion', 'Trippie Redd feat. Ski Mask', 'Tyler, The Creator', 'Florence + the Machine', 'Simon & Garfunkel', 'DJ Jazzy Jeff & The Fresh Prince', 'Earth, Wind & Fire', 'Florence & The Machine'];
     final songs = [
       for (final (i, a) in credits.indexed)
         Track(id: '$i', title: 'Song $i', artist: a, uri: 'https://example.com/$i', origin: TrackOrigin.saavn),
@@ -27,5 +27,10 @@ void main() {
     expect(names['ski mask'], 1);
     expect(names.containsKey('xxxtentacion & trippie redd'), isFalse);
     expect(names.containsKey('tyler'), isFalse);
+    // Names with "&" in them stay one artist.
+    for (final whole in ['dj jazzy jeff & the fresh prince', 'simon & garfunkel', 'earth, wind & fire', 'florence & the machine', 'florence + the machine']) {
+      expect(names[whole], 1, reason: whole);
+    }
+    expect(names.keys.where((n) => const ['dj jazzy jeff', 'simon', 'earth', 'wind', 'fire'].contains(n)), isEmpty);
   });
 }
