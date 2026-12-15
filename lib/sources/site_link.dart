@@ -5,7 +5,8 @@ import '../services/ytdlp.dart';
 /// Songs from a pasted link to any site yt-dlp has an extractor for (Vimeo,
 /// Mixcloud, Twitch and so on). Only those sites: yt-dlp's fallback that
 /// searches any page for media is switched off, so an address it has no
-/// extractor for fails at once instead of being opened.
+/// extractor for fails at once instead of being opened. The user can allow it
+/// for links they paste themselves.
 class SiteLink {
   /// The address in [text] when it could be a link to a page, else null.
   static Uri? parse(String text) {
@@ -20,30 +21,42 @@ class SiteLink {
 
   /// The song for [text]; throws a readable error when no extractor knows
   /// the address or the page is not one song.
-  static Future<Track> load(YtDlp ytdlp, String text) async {
+  /// With [openedAny], a page no extractor knows is searched for media too,
+  /// and reported to it when that found the song.
+  static Future<Track> load(YtDlp ytdlp, String text, {void Function(String page)? openedAny}) async {
     final link = parse(text);
     if (link == null) throw Exception(tr('That isn’t a link yt-dlp can open'));
-    final Map<String, dynamic> info;
+    bool unknown(YtDlpException error) => error.message.contains('No suitable extractor') || error.message.contains('Unsupported URL');
+    final cant = Exception(tr('Arion can’t play links from that site'));
     try {
-      info = await ytdlp.info(link.toString(), onlyKnownSites: true);
+      return fromInfo(await ytdlp.info(link.toString(), onlyKnownSites: true), link.toString());
     } on YtDlpException catch (error) {
-      if (error.message.contains('No suitable extractor') || error.message.contains('Unsupported URL')) {
-        throw Exception(tr('Arion can’t play links from that site'));
-      }
+      if (!unknown(error)) rethrow;
+      if (openedAny == null) throw cant;
+    }
+    final Track track;
+    try {
+      track = fromInfo(await ytdlp.info(link.toString(), onlyKnownSites: true, anyPage: true), link.toString(), searched: true);
+    } on YtDlpException catch (error) {
+      if (unknown(error)) throw cant;
       rethrow;
     }
-    return fromInfo(info, link.toString());
+    openedAny(track.uri!.substring('ytdlp:'.length));
+    return track;
   }
 
-  static Track fromInfo(Map<String, dynamic> info, String fallbackPage) {
+  static Track fromInfo(Map<String, dynamic> info, String fallbackPage, {bool searched = false}) {
     if (info['_type'] == 'playlist' || info['entries'] != null) {
       throw Exception(tr('That link is a playlist; paste a link to one song'));
     }
     String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
     final page = text(info['webpage_url']) ?? fallbackPage;
     final site = (text(info['extractor_key']) ?? Uri.parse(page).host).toLowerCase();
-    final id = text(info['id']) ?? page;
-    final title = text(info['track']) ?? text(info['title']) ?? 'Untitled';
+    // The fallback's ids are made from file names, the same on many pages.
+    final id = searched ? page : text(info['id']) ?? page;
+    var title = text(info['track']) ?? text(info['title']) ?? 'Untitled';
+    // It also numbers what it finds, even when there is only one.
+    if (searched) title = title.replaceFirst(RegExp(r' \(1\)$'), '');
     final secs = info['duration'] is num ? (info['duration'] as num).toDouble() : null;
     final art = text(info['thumbnail']);
     return Track(

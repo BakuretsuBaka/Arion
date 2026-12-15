@@ -493,6 +493,13 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: y.busy ? null : () => y.update(force: true),
           );
         })),
+        SwitchListTile(
+          secondary: const Icon(Icons.travel_explore_rounded),
+          title: Text(tr('Try links from unsupported sites')),
+          subtitle: Text(tr('yt-dlp searches the page for media. Only for links you paste yourself; it often finds nothing.')),
+          value: s.genericLinks,
+          onChanged: (v) => s.genericLinks = v,
+        ),
 
         SettingsHeader(tr('Sharing')),
         ListTile(

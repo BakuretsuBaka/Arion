@@ -320,10 +320,11 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
 Future<void> openSiteLink(BuildContext context, String text) async {
   final player = context.read<PlayerService>();
   final ytdlp = context.read<YtDlp>();
+  final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
-    final t = await SiteLink.load(ytdlp, text);
+    final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     navigator.push(NowPlayingPage.route());

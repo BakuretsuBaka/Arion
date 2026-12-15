@@ -32,6 +32,8 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Try links from unsupported sites': 'Links von nicht unterstützten Seiten versuchen',
+  'yt-dlp searches the page for media. Only for links you paste yourself; it often finds nothing.': 'yt-dlp durchsucht die Seite nach Medien. Nur für Links, die du selbst einfügst; oft findet es nichts.',
   'Arion can’t write tags into {0} files': 'Arion kann keine Tags in {0}-Dateien schreiben',
   'Couldn’t find that album in your sources.': 'Dieses Album wurde in deinen Quellen nicht gefunden.',
   'Couldn’t find that song in your sources.': 'Dieser Song wurde in deinen Quellen nicht gefunden.',

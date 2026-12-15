@@ -27,6 +27,10 @@ class StreamResolver {
   final KhinsiderSource khinsider;
   final YtDlp ytdlp;
 
+  /// Whether yt-dlp may search this page for media, though it has no extractor
+  /// for the site: only addresses the user pasted, with that setting on.
+  bool Function(String page) anyPage = (_) => false;
+
   static const ytdlpScheme = 'ytdlp:';
 
   static bool usesYtDlp(Track t) => t.uri?.startsWith(ytdlpScheme) ?? false;
@@ -43,6 +47,7 @@ class StreamResolver {
         t.uri!.substring(ytdlpScheme.length),
         excludeFormat: excludeFormat,
         onlyKnownSites: t.origin == TrackOrigin.site,
+        anyPage: anyPage(t.uri!.substring(ytdlpScheme.length)),
       );
       return ResolvedStream(s.url, s.headers, s.formatId);
     }

@@ -697,6 +697,7 @@ class DownloadService extends ChangeNotifier {
       staging.path,
       'audio',
       onlyKnownSites: track.origin == TrackOrigin.site,
+      anyPage: resolver.anyPage(track.uri!.substring(StreamResolver.ytdlpScheme.length)),
     ),
   );
 

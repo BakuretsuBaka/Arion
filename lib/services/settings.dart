@@ -211,6 +211,21 @@ class SettingsService extends ChangeNotifier {
 
   /// Both on until you switch them off; the history can be cleared in Settings.
   /// Shows what is playing on your Discord profile. Off until you turn it on.
+  /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
+  /// This and [genericPages] stay on this device: they're no part of backups.
+  bool get genericLinks => _prefs.getBool('genericLinks') ?? false;
+  set genericLinks(bool v) => _set(() => _prefs.setBool('genericLinks', v));
+
+  /// Pages the user pasted that only opened that way. Songs from other people
+  /// never get here, so their addresses stay limited to known sites.
+  List<String> get genericPages => _prefs.getStringList('genericPages') ?? const [];
+  void trustPage(String page) {
+    if (genericPages.contains(page)) return;
+    _set(() => _prefs.setStringList('genericPages', [...genericPages, page]));
+  }
+
+  bool mayOpenAnyPage(String page) => genericLinks && genericPages.contains(page);
+
   bool get discordPresence => _prefs.getBool('discordPresence') ?? false;
   set discordPresence(bool v) => _set(() => _prefs.setBool('discordPresence', v));
 

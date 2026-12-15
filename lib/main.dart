@@ -119,6 +119,7 @@ Future<void> main(List<String> args) async {
     khinsider,
     archive: archiveAccount,
   );
+  resolver.anyPage = settings.mayOpenAnyPage;
   final downloads = DownloadService(
     resolver,
     artwork: artwork,
