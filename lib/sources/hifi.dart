@@ -388,7 +388,8 @@ class HifiSource extends OnlineSource {
       _hosts,
       (host) async => _media(_data(await _playbackResponse(host, id, quality))),
       usable: (media) => media != null,
-      timeout: const Duration(seconds: 3),
+      // A server may queue a track and be polled each second while it prepares it.
+      timeout: const Duration(seconds: 12),
     );
     if (media == null) {
       throw StateError('No HiFi server returned a full, playable track');
