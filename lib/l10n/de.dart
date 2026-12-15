@@ -32,6 +32,7 @@ const Map<String, String> de = {
   'Appearance': 'Darstellung',
   'Arion can’t open this kind of link': 'Arion kann diese Art von Link nicht öffnen',
   'Arion can’t open this file': 'Arion kann diese Datei nicht öffnen',
+  'Arion can’t write tags into {0} files': 'Arion kann keine Tags in {0}-Dateien schreiben',
   'Couldn’t find that album in your sources.': 'Dieses Album wurde in deinen Quellen nicht gefunden.',
   'Couldn’t find that song in your sources.': 'Dieser Song wurde in deinen Quellen nicht gefunden.',
   'The Saavn catalog, another way in': 'Der Saavn-Katalog, auf anderem Weg',

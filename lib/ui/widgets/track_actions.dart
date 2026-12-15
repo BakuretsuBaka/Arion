@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -378,8 +379,15 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
     [
       if (!track.isPodcast && !hasCover(context, track))
         _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track)),
-      if (file != null && TrackMetadata.supports(file))
-        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, file)),
+      // Offered for every file, so a format that can't be written says so.
+      if (file != null)
+        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () {
+          if (TrackMetadata.editable(file)) {
+            editTrackMetadata(context, track, file);
+          } else {
+            toast(context, tr('Arion can’t write tags into {0} files', [p.extension(file).replaceFirst('.', '').toUpperCase()]));
+          }
+        }),
       if (nowPlaying)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
       if (!offline && track.isPlayable && !track.isPodcast)

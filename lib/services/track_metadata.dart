@@ -27,6 +27,10 @@ class TrackMetadata {
   static bool supports(String path) =>
       extensions.contains(p.extension(path).toLowerCase());
 
+  /// Whether title, artist and album can be written into this file. WAV takes
+  /// those, but no cover, so it isn't among [extensions].
+  static bool editable(String path) => supports(path) || p.extension(path).toLowerCase() == '.wav';
+
   static Future<void> write(
     String path, {
     required String title,
@@ -114,8 +118,34 @@ class TrackMetadata {
     } else {
       final extension = p.extension(copy.path).toLowerCase();
       if (extension == '.m4a' || extension == '.mp4') ensureMp4TagBox(copy);
+      if (extension == '.wav') _ensureWavInfo(copy);
       replaceMetadata(copy, tags);
     }
+  }
+
+  /// The tag writer only fills a list of tags that is already there, and
+  /// silently drops them from a WAV file without one: add an empty list.
+  static void _ensureWavInfo(File file) {
+    final bytes = file.readAsBytesSync();
+    final view = ByteData.sublistView(bytes);
+    String name(int at) => String.fromCharCodes(bytes, at, at + 4);
+    if (bytes.length < 12 || name(0) != 'RIFF' || name(8) != 'WAVE') return;
+    var at = 12;
+    while (at + 8 <= bytes.length) {
+      final size = view.getUint32(at + 4, Endian.little);
+      if (name(at) == 'LIST' && at + 12 <= bytes.length && name(at + 8) == 'INFO') return;
+      at += 8 + size + (size & 1);
+    }
+    final out = BytesBuilder()
+      ..add(bytes)
+      // A last part of odd length is missing its padding byte.
+      ..add([if (bytes.length.isOdd) 0])
+      ..add('LIST'.codeUnits)
+      ..add([4, 0, 0, 0])
+      ..add('INFO'.codeUnits);
+    final result = out.takeBytes();
+    ByteData.sublistView(result).setUint32(4, result.length - 8, Endian.little);
+    file.writeAsBytesSync(result);
   }
 
   /// The performer. For MP3 the library's summary prefers the album artist
@@ -204,7 +234,7 @@ class TrackMetadata {
 
   static Future<bool> _edit(String path, bool Function(File) edit) async {
     final absolute = p.normalize(p.absolute(path));
-    if (!supports(absolute)) {
+    if (!editable(absolute)) {
       throw const FileSystemException('This audio format cannot be edited.');
     }
     if (!_writing.add(absolute)) {
