@@ -54,7 +54,7 @@ void main() {
     final t = song('a', genres: const ['Pop', 'Rock']);
     expect(Track.fromJson(t.toJson()).genres, ['Pop', 'Rock']);
     expect(song('b').toJson().containsKey('genres'), isFalse);
-    expect(Track.fromJson({...song('c').toJson(), 'genres': ['rap', 'Other', 7, 'Pop', 'Jazz', 'Blues']}).genres, ['Hip-Hop/Rap', 'Pop', 'Jazz']);
+    expect(Track.fromJson({...song('c').toJson(), 'genres': ['rap', 'Other', 7, 'Pop', 'Jazz', 'Blues', 'Soul', 'Folk']}).genres, ['Hip-Hop/Rap', 'Pop', 'Jazz', 'Blues', 'Soul']);
     expect(t.copyWith(title: 'New').genres, ['Pop', 'Rock']);
     expect(t.copyWith(genres: const ['Jazz']).genres, ['Jazz']);
   });

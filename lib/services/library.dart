@@ -637,9 +637,9 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       ? null
       // v2 added disc numbers and v3 genres; files are read once more to
       // fill them in.
-      : File(p.join(covers, 'metadata-v3.json'));
+      : File(p.join(covers, 'metadata-v4.json'));
   if (indexFile != null) {
-    for (final old in const ['metadata-v1.json', 'metadata-v2.json']) {
+    for (final old in const ['metadata-v1.json', 'metadata-v2.json', 'metadata-v3.json']) {
       try {
         File(p.join(covers!, old)).deleteSync();
       } on FileSystemException {
