@@ -11,6 +11,7 @@ import 'api_host_pool.dart';
 import 'archive.dart';
 import 'audius.dart';
 import 'bandcamp.dart';
+import 'hifi.dart';
 import 'khinsider.dart';
 import 'listenfree.dart';
 import 'mailru.dart';
@@ -235,6 +236,9 @@ Future<List<Track>> Function()? fullAlbumLoader(
   final id = t.albumId;
   if (id == null) return null;
   return switch (t.origin) {
+    TrackOrigin.hifi => sources.whereType<HifiSource>().firstOrNull.let(
+      (s) => () => s.album(id),
+    ),
     TrackOrigin.saavn => sources.whereType<SaavnSource>().firstOrNull.let(
       (s) =>
           () => s.album(id),
@@ -282,6 +286,7 @@ String? albumLink(List<Track> tracks) {
     // A number is JioSaavn's internal id, which has no page.
     TrackOrigin.saavn => RegExp(r'^\d+$').hasMatch(id) ? null : 'https://www.jiosaavn.com/album/album/$id',
     TrackOrigin.archive => 'https://archive.org/details/$id',
+    TrackOrigin.hifi => HifiSource.trackId(id) ? HifiSource.page('album', id) : null,
     TrackOrigin.bandcamp || TrackOrigin.khinsider || TrackOrigin.zophar => web(id),
     TrackOrigin.musify => web(id.startsWith('/') ? '${MusifySource.base}$id' : id),
     _ => null,

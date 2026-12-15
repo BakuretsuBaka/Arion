@@ -21,8 +21,10 @@ Track? trackFromExternalJson(Object? raw) {
   if (prefix == null || !id.startsWith(prefix) || id.length == prefix.length) {
     return null;
   }
+  if (origin == TrackOrigin.hifi && !RegExp(r'^hifi:\d+$').hasMatch(id)) return null;
   final uri = j['uri'];
   if (uri != null && (uri is! String || !_uriAllowed(origin, uri))) return null;
+  if (origin == TrackOrigin.hifi && uri != null && uri != id) return null;
   final ext = _string(j['ext']);
   return Track(
     id: id,
@@ -59,6 +61,7 @@ const _idPrefix = {
   TrackOrigin.soundcloud: 'sc:',
   TrackOrigin.khinsider: 'khinsider:',
   TrackOrigin.zophar: 'zophar:',
+  TrackOrigin.hifi: 'hifi:',
   TrackOrigin.bandcamp: 'bandcamp:',
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
@@ -71,6 +74,7 @@ const _idPrefix = {
 
 bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.archive => _https(uri, const ['archive.org']),
+  TrackOrigin.hifi => RegExp(r'^hifi:\d+$').hasMatch(uri),
   TrackOrigin.musify => RegExp(r'^musify:[A-Za-z0-9_-]+$').hasMatch(uri),
   TrackOrigin.khinsider =>
     uri.startsWith('khinsider:') &&

@@ -2,12 +2,15 @@ import '../core/track.dart';
 import '../services/archive_account.dart';
 import '../services/ytdlp.dart';
 import 'bandcamp.dart';
+import 'hifi.dart';
 import 'khinsider.dart';
 import 'musify.dart';
 
 /// A playable link plus any HTTP headers the server expects with it.
 class ResolvedStream {
-  const ResolvedStream(this.url, [this.headers, this.formatId]);
+  const ResolvedStream(this.url, [this.headers, this.formatId]) : extension = null;
+  const ResolvedStream.withExtension(this.url, this.extension) : headers = null, formatId = null;
+  final String? extension;
   final String? formatId;
   final String url;
   final Map<String, String>? headers;
@@ -17,9 +20,10 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, BandcampSource? bandcamp})
+  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, this.hifi, BandcampSource? bandcamp})
     : bandcamp = bandcamp ?? BandcampSource();
   final BandcampSource bandcamp;
+  final HifiSource? hifi;
   final MusifySource musify;
 
   /// Signed-in archive.org session, for items only members can play.
@@ -39,6 +43,7 @@ class StreamResolver {
       (t.uri?.startsWith(MusifySource.scheme) ?? false) ||
       (t.uri?.startsWith(KhinsiderSource.scheme) ?? false) ||
       (t.uri?.startsWith(BandcampSource.scheme) ?? false) ||
+      (t.uri?.startsWith(HifiSource.scheme) ?? false) ||
       usesYtDlp(t);
 
   Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
@@ -53,6 +58,9 @@ class StreamResolver {
     }
     if (t.uri!.startsWith(KhinsiderSource.scheme)) return khinsider.stream(t);
     if (t.uri!.startsWith(BandcampSource.scheme)) return bandcamp.stream(t);
+    if (t.uri!.startsWith(HifiSource.scheme)) {
+      return (hifi ?? (throw StateError('HiFi source is unavailable'))).stream(t);
+    }
     if (t.origin == TrackOrigin.archive &&
         (archive?.signedIn ?? false) &&
         ArchiveAccount.isArchiveUrl(t.uri!)) {

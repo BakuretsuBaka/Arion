@@ -58,6 +58,7 @@ import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
 import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
+import 'sources/hifi.dart';
 import 'sources/khinsider.dart';
 import 'sources/zophar.dart';
 import 'sources/musify.dart';
@@ -110,6 +111,7 @@ Future<void> main(List<String> args) async {
   final ytdlp = YtDlp();
   offlineMode.bind((v) => ytdlp.offline = v);
   final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac);
+  final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac);
   final youtube = YouTubeMusicSource();
   final artistImages = ArtistImageService(youtube);
   offlineMode.bind((v) => artistImages.offline = v);
@@ -119,6 +121,7 @@ Future<void> main(List<String> args) async {
     ytdlp,
     khinsider,
     archive: archiveAccount,
+    hifi: hifi,
   );
   resolver.anyPage = settings.mayOpenAnyPage;
   final downloads = DownloadService(
@@ -306,6 +309,7 @@ Future<void> main(List<String> args) async {
     MailRuSource(),
     listenFree,
     ZopharSource(preferFlac: () => settings.preferFlac),
+    hifi,
   ];
   artistImages.sources = () => [
     for (final s in onlineSources)

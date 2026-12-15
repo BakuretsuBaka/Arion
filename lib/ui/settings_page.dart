@@ -22,6 +22,7 @@ import '../services/sharing.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
 import '../services/ytdlp.dart';
+import '../sources/hifi.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'app_pages.dart';
@@ -496,6 +497,12 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: Text(s.saavnHost.isEmpty ? tr('Default ({0})', [SaavnSource.defaultHost]) : s.saavnHost),
           onTap: () => _editSaavnHost(context, s),
         ),
+        ListTile(
+          leading: const Icon(Icons.dns_rounded),
+          title: Text(tr('HiFi API server')),
+          subtitle: Text(s.hifiHost.isEmpty ? tr('Public mirrors') : s.hifiHost),
+          onTap: () => _editHifiHost(context, s),
+        ),
         SettingsWords([tr('yt-dlp (YouTube Music, SoundCloud)')], Builder(builder: (context) {
           final y = context.watch<YtDlp>();
           return ListTile(
@@ -804,6 +811,48 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (value != null) s.shareName = value;
+  }
+
+  Future<void> _editHifiHost(BuildContext context, SettingsService s) async {
+    final form = GlobalKey<FormState>();
+    var host = s.hifiHost;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('HiFi API server')),
+        content: Form(
+          key: form,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('Enter a HiFi API server to try it first, or leave blank to use public mirrors.')),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: host,
+              keyboardType: TextInputType.url,
+              autofocus: true,
+              onChanged: (value) => host = value,
+              validator: (value) => (value?.trim().isEmpty ?? true) ||
+                      HifiSource.serverUri(value!) != null
+                  ? null
+                  : tr('Enter an HTTP or HTTPS server URL.'),
+              decoration: const InputDecoration(
+                hintText: 'https://hifi.example.com',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, host);
+            },
+            child: Text(tr('Save')),
+          ),
+        ],
+      ),
+    );
+    if (value != null) s.hifiHost = value;
   }
 
   Future<void> _editSaavnHost(BuildContext context, SettingsService s) async {

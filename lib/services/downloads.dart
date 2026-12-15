@@ -762,15 +762,22 @@ class DownloadService extends ChangeNotifier {
     RequestCancellation cancellation,
   ) async {
     final resolved = await resolver.resolve(track);
-    final fromUrl = p.extension(Uri.parse(resolved.url).path).replaceFirst('.', '');
+    final uri = Uri.parse(resolved.url);
+    final fromUrl = p.extension(uri.path).replaceFirst('.', '');
     // A game soundtrack may come as FLAC though its song says MP3.
-    final candidate =
-        (track.origin == TrackOrigin.khinsider || track.origin == TrackOrigin.zophar) && fromUrl.toLowerCase() == 'flac'
-        ? 'flac'
-        : track.downloadExtension ?? fromUrl;
+    final gameFlac =
+        (track.origin == TrackOrigin.khinsider || track.origin == TrackOrigin.zophar) &&
+        fromUrl.toLowerCase() == 'flac';
+    final candidate = resolved.extension ?? (gameFlac ? 'flac' : track.downloadExtension ?? fromUrl);
     final extension = RegExp(r'^[a-zA-Z0-9]{1,8}$').hasMatch(candidate)
         ? candidate
         : 'm4a';
+    if (track.origin == TrackOrigin.hifi && uri.scheme == 'file') {
+      final part = File(p.join(staging.path, 'hifi.part'));
+      await File.fromUri(uri).copy(part.path);
+      if (cancellation.isCancelled) throw const SocketException('Download paused');
+      return part.rename(p.join(staging.path, 'audio.$extension'));
+    }
     return downloadDirect(resolved, staging, extension, cancellation, (value) {
       // Only the start of the transfer changes what rows show (a spinner
       // becomes a ring); later ticks go to that one row.

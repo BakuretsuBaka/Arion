@@ -71,6 +71,9 @@ class SettingsService extends ChangeNotifier {
   set downloadFolder(String v) => _set(() => _prefs.setString('downloadFolder', v));
 
   /// Base URL of the JioSaavn API (github.com/ODSkyler/jiosaavn-api). Empty = built-in default.
+  String get hifiHost => _prefs.getString('hifiHost') ?? '';
+  set hifiHost(String v) => _set(() => _prefs.setString('hifiHost', v.trim()));
+
   String get saavnHost => _prefs.getString('saavnHost') ?? '';
   set saavnHost(String v) => _set(() => _prefs.setString('saavnHost', v.trim().replaceFirst(RegExp(r'/+$'), '')));
 

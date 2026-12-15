@@ -44,14 +44,18 @@ class HlsFlattener {
     );
   }
 
-  Future<String> _flatten(Uri base, String key, Map<String, String>? headers) async {
-    await cacheDir.create(recursive: true);
-    final now = DateTime.now();
-    if (_lastCleanup == null || now.difference(_lastCleanup!) > const Duration(hours: 1)) {
-      _lastCleanup = now;
-      await _cleanUp();
-    }
+  /// Joins the initialization segment and audio fragments of an MP4 stream.
+  Future<String> joinMp4Segments(List<Uri> parts) {
+    final key = sha256.convert(utf8.encode(parts.join('\n'))).toString();
+    return _inFlight.putIfAbsent(
+      key,
+      () => _join(parts, key, 'm4a', null).whenComplete(() {
+        _inFlight.remove(key);
+      }),
+    );
+  }
 
+  Future<String> _flatten(Uri base, String key, Map<String, String>? headers) async {
     var playlist = await _text(base, headers);
     // A master playlist points at the real one(s); take the first.
     if (playlist.contains('#EXT-X-STREAM-INF')) {
@@ -79,10 +83,19 @@ class HlsFlattener {
     final segments = [for (final l in _lines(playlist)) if (!l.startsWith('#')) base.resolve(l)];
     if (segments.isEmpty) throw const HttpException('Empty HLS playlist');
     final ext = init != null || segments.first.path.endsWith('.m4s') || segments.first.path.endsWith('.mp4') ? 'm4a' : 'ts';
+    final parts = [if (init != null) base.resolve(init), ...segments];
+    return _join(parts, key, ext, headers);
+  }
+
+  Future<String> _join(List<Uri> parts, String key, String ext, Map<String, String>? headers) async {
+    await cacheDir.create(recursive: true);
+    final now = DateTime.now();
+    if (_lastCleanup == null || now.difference(_lastCleanup!) > const Duration(hours: 1)) {
+      _lastCleanup = now;
+      await _cleanUp();
+    }
     final out = File(p.join(cacheDir.path, '$key.$ext'));
     if (await out.exists() && await out.length() > 0) return out.path;
-
-    final parts = [if (init != null) base.resolve(init), ...segments];
     final tmp = File('${out.path}.part');
     final sink = tmp.openWrite();
     try {

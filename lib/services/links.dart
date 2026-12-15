@@ -13,6 +13,7 @@ import '../sources/archive.dart';
 import '../sources/direct_link.dart';
 import '../sources/site_link.dart';
 import 'ytdlp.dart';
+import '../sources/hifi.dart';
 import '../sources/khinsider.dart';
 import '../sources/saavn.dart';
 import '../sources/soundcloud.dart';
@@ -79,6 +80,21 @@ class MusicLink {
         }
         return null;
 
+      case 'tidal.com':
+      case 'listen.tidal.com':
+        final item = seg.firstOrNull == 'browse' ? seg.skip(1).toList() : seg;
+        if (item.length < 2) return null;
+        final id = item.last;
+        final type = item[item.length - 2];
+        if (type == 'playlist' && HifiSource.playlistId(id)) {
+          return MusicLink(HifiSource.sourceId, LinkKind.playlist, id);
+        }
+        if (!HifiSource.trackId(id)) return null;
+        return switch (type) {
+          'track' => MusicLink(HifiSource.sourceId, LinkKind.song, id),
+          'album' => MusicLink(HifiSource.sourceId, LinkKind.album, id),
+          _ => null,
+        };
       case 'jiosaavn.com':
         if (seg.length < 2) return null;
         final token = seg.last;
@@ -225,6 +241,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       final library = context.read<LibraryService?>();
       final known = switch (link.source) {
         'youtube' => library?.byId('yt:${link.id}'),
+        HifiSource.sourceId => library?.byId('${HifiSource.scheme}${link.id}'),
         'saavn' || 'soundcloud' => library?.tracks.where(
           (track) => track.pageUrl != null && MusicLink.parse(track.pageUrl!) == link,
         ).firstOrNull,
@@ -232,6 +249,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       };
       final Track? t = known?.isPlayable == true ? known : switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
+        HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
         'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
         _ => null,
@@ -252,6 +270,9 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
               ? src<SaavnSource>()?.album(link.id, pageUrl: text.trim())
               : src<SaavnSource>()?.playlist(link.id, pageUrl: text.trim())) ??
           const [],
+      HifiSource.sourceId => await (link.kind == LinkKind.album
+              ? src<HifiSource>()?.album(link.id)
+              : src<HifiSource>()?.playlist(link.id)) ?? const [],
       'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
                 title: link.id,
                 subtitle: '',
@@ -272,6 +293,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     final page = switch (link.source) {
       'youtube' => YouTubeMusicSource.browseUrl(link.id),
       'zophar' => link.id,
+      HifiSource.sourceId => HifiSource.page(album ? 'album' : 'playlist', link.id),
       _ => text.trim(),
     };
     navigator.push(MaterialPageRoute(
