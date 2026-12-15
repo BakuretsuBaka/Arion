@@ -27,15 +27,18 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     // The stand-in as YouTube Music sent it, and a photo of someone.
     final stock = File('${dir.path}/stock.jpg')..writeAsBytesSync(File('test/fixtures/youtube_artist_avatar.png').readAsBytesSync());
+    final logo = File('${dir.path}/logo.jpg')..writeAsBytesSync(File('test/fixtures/jiosaavn_share_image.png').readAsBytesSync());
     final real = File('${dir.path}/real.jpg')..writeAsBytesSync([1, 2, 3, 4]);
     File('${dir.path}/index.json').writeAsStringSync(jsonEncode({
-      'files': {'nobodyknown': 'stock.jpg', 'somebody': 'real.jpg', 'unknown': ''},
-      'checked': {'nobodyknown': DateTime.now().millisecondsSinceEpoch, 'somebody': 1, 'unknown': 1},
+      'files': {'nobodyknown': 'stock.jpg', 'saavnlogo': 'logo.jpg', 'somebody': 'real.jpg', 'unknown': ''},
+      'checked': {'nobodyknown': DateTime.now().millisecondsSinceEpoch, 'saavnlogo': 1, 'somebody': 1, 'unknown': 1},
     }));
     final s = ArtistImageService(YouTubeMusicSource(), lookups: [(_) async => null])..offline = true;
     await s.load(directory: dir);
     expect(s.cachedPathFor('Nobody Known'), isNull);
     expect(stock.existsSync(), isFalse);
+    expect(s.cachedPathFor('Saavn Logo'), isNull);
+    expect(logo.existsSync(), isFalse);
     expect(s.cachedPathFor('Somebody'), real.path);
     expect(real.existsSync(), isTrue);
     s.dispose();

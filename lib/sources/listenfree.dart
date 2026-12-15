@@ -76,7 +76,7 @@ class ListenFreeSource extends OnlineSource {
   static String? _art(Object? images) {
     final list = images is List ? images : const [];
     final url = list.isEmpty ? null : (list.last is Map ? (list.last as Map)['url'] : list.last);
-    if (url is! String || url.isEmpty || url.contains('default')) return null;
+    if (url is! String || url.isEmpty || url.contains('default') || url.contains('share-image')) return null;
     return url.replaceFirst(RegExp(r'\d+x\d+(?=\.\w+$)'), '500x500').replaceFirst('http://', 'https://');
   }
 

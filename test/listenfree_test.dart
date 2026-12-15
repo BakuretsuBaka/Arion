@@ -119,11 +119,11 @@ void main() {
           return ok({'results': [{'id': '1', 'name': 'Closer', 'year': 2016, 'artists': {'primary': [{'name': 'The Chainsmokers'}]}, 'image': []}]});
         }
         if (p.endsWith('/search/playlists')) return ok({'results': [{'id': '2', 'name': 'Hits', 'songCount': 30}]});
-        if (p.endsWith('/search/artists')) return ok({'results': [{'id': '3', 'name': 'The Weeknd'}]});
+        if (p.endsWith('/search/artists')) return ok({'results': [{'id': '3', 'name': 'The Weeknd', 'image': [{'url': 'https://static.saavncdn.com/_i/share-image-2.png'}]}]});
         if (p.endsWith('/albums')) return ok({'name': 'Collage EP', 'year': 2015, 'songs': [song(), song(id: 'b')]});
         if (p.endsWith('/playlists')) return ok({'songs': [song()]});
         if (p.endsWith('/artists/3')) {
-          return ok({'name': 'The Weeknd', 'topSongs': [song()], 'topAlbums': [{'id': '9', 'name': 'Album', 'year': 2020}], 'singles': []});
+          return ok({'name': 'The Weeknd', 'topSongs': [song()], 'topAlbums': [{'id': '9', 'name': 'Album', 'year': 2020}], 'singles': [], 'image': [{'url': 'https://static.saavncdn.com/_i/share-image-2.png'}]});
         }
         throw Exception('unexpected ${uri.path}');
       },
@@ -139,7 +139,10 @@ void main() {
     expect((await source.expand(list)).length, 1);
     final artist = (await source.searchArtists('weeknd')).single;
     expect(artist.kind, ResultKind.artist);
+    // JioSaavn's logo is what it sends for an artist without a photo.
+    expect(artist.artUrl, isNull);
     final page = await source.artist(artist);
+    expect(page.image, isNull);
     expect((page.topSongs.length, page.collections.single.collectionId), (1, '9'));
   });
 }

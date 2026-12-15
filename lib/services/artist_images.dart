@@ -126,6 +126,8 @@ class ArtistImageService extends ChangeNotifier {
   static const _stockAvatars = {
     'e6599e5db7546d21fc3031d6388c0a6932850b595c1727cdee17272d91ad3d3a',
     'de9241c388efb4def8750145a1ebbdaa9ee41e179acdd7b2cf1bdfb0941c1e25',
+    // JioSaavn's logo, which its artist pages send for artists without a photo.
+    '83210a73c4590ff676af822393c7a6ce8ee8614353c18a630b5bb23f096913b1',
   };
 
   /// Photos saved before that was refused: forgotten, so the artist is
