@@ -77,7 +77,7 @@ class DiscordPresence {
 
   /// What to show for [track], or null for nothing: only a song that is
   /// playing, and not a station or a podcast.
-  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now}) {
+  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true}) {
     if (track == null || !playing || track.isRadio || track.isPodcast) return null;
     String clip(String s) {
       final t = s.trim();
@@ -98,7 +98,7 @@ class DiscordPresence {
         if (track.album != 'Unknown album' && track.album.trim().length > 1) 'large_text': clip(track.album),
       },
       // Two at most. Discord shows them to others, not on your own profile.
-      'buttons': [
+      if (buttons) 'buttons': [
         if (listen != null) {'label': 'Listen to this song', 'url': listen},
         {'label': 'Get Arion', 'url': _getArion},
       ],
@@ -147,7 +147,7 @@ class DiscordPresence {
 
   Future<void> _update({bool force = false}) async {
     final activity = settings.discordPresence
-        ? activityFor(player.current, playing: player.playing, position: player.position, duration: player.duration, now: _now())
+        ? activityFor(player.current, playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons)
         : null;
     if (activity == null && _shown == null && _connection == null) return;
     // What is shown, without the clock: sent again only when it changes (a new

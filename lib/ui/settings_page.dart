@@ -660,6 +660,14 @@ class _SettingsPageState extends State<SettingsPage> {
             value: s.discordPresence,
             onChanged: (v) => s.discordPresence = v,
           ),
+        if (desktop)
+          SwitchListTile(
+            secondary: const Icon(Icons.smart_button_rounded),
+            title: Text(tr('Buttons on Discord')),
+            subtitle: Text(tr('“Listen to this song” and “Get Arion” under your status')),
+            value: s.discordButtons,
+            onChanged: s.discordPresence ? (v) => s.discordButtons = v : null,
+          ),
         SwitchListTile(
           secondary: const Icon(Icons.auto_awesome_rounded),
           title: Text(tr('Smart playlists')),

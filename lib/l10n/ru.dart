@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Buttons on Discord': 'Кнопки в Discord',
+  '“Listen to this song” and “Get Arion” under your status': '«Listen to this song» и «Get Arion» под вашим статусом',
   'Share song.link links': 'Делиться ссылками song.link',
   '“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.': '«Копировать ссылку» даёт страницу song.link для песен и альбомов YouTube Music, SoundCloud и Tidal. Она открывается в любом стриминговом сервисе. Остальные ссылки не меняются.',
   'Open links from more services': 'Открывать ссылки других сервисов',

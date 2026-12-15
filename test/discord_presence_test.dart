@@ -83,6 +83,9 @@ void main() {
     expect(buttons(from(TrackOrigin.link, 'https://files.example.com/a.mp3?token=secret')), [getArion]);
     expect(buttons(from(TrackOrigin.link, 'https://user:pass@example.com/a.mp3')), [getArion]);
     expect(buttons(from(TrackOrigin.youtube, 'https://example.com/${'a' * 600}')), [getArion]);
+    // Switched off, the status is as it was before there were buttons.
+    final plain = DiscordPresence.activityFor(song(), playing: true, position: Duration.zero, duration: Duration.zero, now: now, buttons: false)!;
+    expect(plain.containsKey('buttons'), isFalse);
   });
 
   test('messages and where Discord listens', () {
