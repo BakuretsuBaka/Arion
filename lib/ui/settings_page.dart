@@ -495,8 +495,8 @@ class _SettingsPageState extends State<SettingsPage> {
         })),
         SwitchListTile(
           secondary: const Icon(Icons.high_quality_rounded),
-          title: Text(tr('Prefer FLAC for game soundtracks')),
-          subtitle: Text(tr("KHInsider and Zophar's Domain, where they have it. Files are several times larger.")),
+          title: Text(tr('Prefer FLAC when available')),
+          subtitle: Text(tr('Sources that offer both MP3 and FLAC give you the FLAC. Files are several times larger.')),
           value: s.preferFlac,
           onChanged: (v) => s.preferFlac = v,
         ),

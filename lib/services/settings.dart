@@ -213,7 +213,8 @@ class SettingsService extends ChangeNotifier {
   /// Shows what is playing on your Discord profile. Off until you turn it on.
   /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
   /// This and [genericPages] stay on this device: they're no part of backups.
-  /// Game soundtracks from KHInsider and Zophar as FLAC where they have it.
+  /// FLAC instead of MP3 from every source that offers both (for now KHInsider
+  /// and Zophar's Domain).
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 
