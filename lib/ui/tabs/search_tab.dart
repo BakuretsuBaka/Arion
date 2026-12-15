@@ -50,6 +50,7 @@ enum SearchFilter {
   audius,
   mailru,
   listenfree,
+  hifi,
   podcasts,
 }
 
@@ -673,6 +674,7 @@ class _SearchTabState extends State<SearchTab>
                     (SearchFilter.audius, 'Audius'),
                     (SearchFilter.mailru, 'Mail.ru'),
                     (SearchFilter.listenfree, 'ListenFree'),
+                    (SearchFilter.hifi, 'HiFi'),
                   ], (chip) => _sourceOf(chip.$1)!),
                   (SearchFilter.podcasts, 'Podcasts'),
                 ])
@@ -880,6 +882,7 @@ class _SearchTabState extends State<SearchTab>
       SearchFilter.bandcamp ||
       SearchFilter.audius ||
       SearchFilter.mailru ||
+      SearchFilter.hifi ||
       SearchFilter.listenfree => _sourceView(context, filter.name),
     };
   }

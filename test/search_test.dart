@@ -1,4 +1,5 @@
 import 'package:arion/services/settings.dart';
+import 'package:arion/sources/hifi.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +43,42 @@ void main() {
     final all = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'));
     expect(all.selected, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the HiFi chip searches HiFi when All omits it', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'podcasts': false,
+      'sourceOrder': ['hifi'],
+      'notInAllSearch': ['hifi'],
+    });
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final requests = <Uri>[];
+    final hifi = HifiSource(
+      mirrors: const ['https://hifi.example'],
+      fetch: (uri) async {
+        requests.add(uri);
+        return '{"data":{"items":[]}}';
+      },
+    );
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        Provider<List<OnlineSource>>.value(value: [hifi]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+
+    await tester.enterText(find.byType(EditableText), 'hifi fixture');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+
+    final chip = find.widgetWithText(ChoiceChip, 'HiFi');
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(requests.map((uri) => uri.queryParameters['s']), contains('hifi fixture'));
+    expect(find.text('No results on this source'), findsOneWidget);
   });
 
   test('interleave mixes sources evenly', () {
