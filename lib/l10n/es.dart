@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Prefer FLAC for game soundtracks': 'Preferir FLAC para bandas sonoras de juegos',
+  'KHInsider and Zophar\'s Domain, where they have it. Files are several times larger.': 'KHInsider y Zophar\'s Domain, donde esté disponible. Los archivos son varias veces más grandes.',
   'Your top genres': 'Tus géneros favoritos',
   'Based on the {0}% of your plays that have a known genre.': 'Basado en el {0} % de tus reproducciones con género conocido.',
   'Genres': 'Géneros',

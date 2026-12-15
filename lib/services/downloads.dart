@@ -762,9 +762,12 @@ class DownloadService extends ChangeNotifier {
     RequestCancellation cancellation,
   ) async {
     final resolved = await resolver.resolve(track);
+    final fromUrl = p.extension(Uri.parse(resolved.url).path).replaceFirst('.', '');
+    // A game soundtrack may come as FLAC though its song says MP3.
     final candidate =
-        track.downloadExtension ??
-        p.extension(Uri.parse(resolved.url).path).replaceFirst('.', '');
+        (track.origin == TrackOrigin.khinsider || track.origin == TrackOrigin.zophar) && fromUrl.toLowerCase() == 'flac'
+        ? 'flac'
+        : track.downloadExtension ?? fromUrl;
     final extension = RegExp(r'^[a-zA-Z0-9]{1,8}$').hasMatch(candidate)
         ? candidate
         : 'm4a';

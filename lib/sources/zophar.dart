@@ -8,8 +8,12 @@ import 'source.dart';
 
 /// Game rips listed on Zophar's Domain, with one MP3 per track.
 class ZopharSource extends OnlineSource {
-  ZopharSource({Future<String> Function(Uri)? fetch})
-    : _fetch = fetch ?? getText;
+  ZopharSource({Future<String> Function(Uri)? fetch, bool Function()? preferFlac})
+    : _fetch = fetch ?? getText,
+      _preferFlac = preferFlac ?? (() => false);
+
+  /// Asked when a game's songs are listed: the FLAC where the game has one.
+  final bool Function() _preferFlac;
 
   static final _site = Uri.https('www.zophar.net', '/music');
   static final _variantFile = RegExp(r'^\d+([a-z]) ');
@@ -189,6 +193,12 @@ class ZopharSource extends OnlineSource {
           !audioPaths.add(audio.path)) {
         continue;
       }
+      final flac = _preferFlac()
+          ? [
+              for (final link in row.querySelectorAll('.download a'))
+                ?_media(page, link.attributes['href'], 'soundfiles'),
+            ].where((u) => u.path.toLowerCase().endsWith('.flac') && u.path.startsWith(audio.path.substring(0, audio.path.length - 4))).firstOrNull
+          : null;
       // Zophar renders numbered variants as "a Track name" for "11a Track name.mp3".
       final variant = _variantFile.firstMatch(audio.pathSegments.last)?.group(1);
       final trackTitle = variant != null && name.startsWith('$variant ')
@@ -203,13 +213,13 @@ class ZopharSource extends OnlineSource {
           origin: TrackOrigin.zophar,
           artUrl: cover,
           duration: _duration(row.querySelector('.length')?.text.trim()),
-          uri: audio.toString(),
+          uri: (flac ?? audio).toString(),
           pageUrl: albumUrl,
           albumId: albumUrl,
           gameRipPlatform: platform,
           year: year,
           trackNumber: tracks.length + 1,
-          downloadExtension: 'mp3',
+          downloadExtension: flac == null ? 'mp3' : 'flac',
         ),
       );
     }

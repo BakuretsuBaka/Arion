@@ -12,7 +12,12 @@ import 'source.dart';
 /// `khinsider:<song page>` uri that is resolved to the MP3 on the file server
 /// at play / download time.
 class KhinsiderSource extends OnlineSource {
-  KhinsiderSource({Future<String> Function(Uri)? fetch}) : _fetch = fetch ?? _fetchFromMirror;
+  KhinsiderSource({Future<String> Function(Uri)? fetch, bool Function()? preferFlac})
+    : _fetch = fetch ?? _fetchFromMirror,
+      _preferFlac = preferFlac ?? (() => false);
+
+  /// Asked each time a song is played or downloaded.
+  final bool Function() _preferFlac;
 
   static const base = 'https://khinsider.squid.wtf';
   static const scheme = 'khinsider:';
@@ -136,10 +141,12 @@ class KhinsiderSource extends OnlineSource {
   Future<List<Track>> expand(OnlineResult result) async =>
       result.collectionId == null ? const [] : album(result.collectionId!);
 
-  /// The MP3 on KHInsider's file server for a `khinsider:` track.
+  /// The MP3 on KHInsider's file server for a `khinsider:` track, or its FLAC
+  /// when you asked for FLAC and the album has one.
   Future<ResolvedStream> stream(Track t) async {
     final j = await _get('/api/resolve', {'url': t.uri!.substring(scheme.length)});
-    final mp3 = j['mp3'] as String? ?? j['directUrl'] as String?;
+    final flac = j['flac'];
+    final mp3 = _preferFlac() && flac is String && flac.isNotEmpty ? flac : j['mp3'] as String? ?? j['directUrl'] as String?;
     if (mp3 == null) throw Exception('KHInsider has no file for this song');
     return ResolvedStream(mp3, {'User-Agent': userAgent});
   }

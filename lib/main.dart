@@ -109,7 +109,7 @@ Future<void> main(List<String> args) async {
   final musify = MusifySource();
   final ytdlp = YtDlp();
   offlineMode.bind((v) => ytdlp.offline = v);
-  final khinsider = KhinsiderSource();
+  final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac);
   final youtube = YouTubeMusicSource();
   final artistImages = ArtistImageService(youtube);
   offlineMode.bind((v) => artistImages.offline = v);
@@ -295,7 +295,7 @@ Future<void> main(List<String> args) async {
     AudiusSource(),
     MailRuSource(),
     listenFree,
-    ZopharSource(),
+    ZopharSource(preferFlac: () => settings.preferFlac),
   ];
   artistImages.sources = () => [
     for (final s in onlineSources)
