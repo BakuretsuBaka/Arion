@@ -114,6 +114,23 @@ class _NoPhotos extends ChangeNotifier implements ArtistImageService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Photo extends ChangeNotifier implements ArtistImageService {
+  _Photo(this.path);
+  final String path;
+  @override
+  String? cachedPathFor(String name) => path;
+  @override
+  String? pathFor(String name) => path;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Sends a stand-in picture, as a source does for an artist it has no photo of.
+class _StandIn extends _Source {
+  @override
+  Future<ArtistPageData> artist(OnlineResult r) async => ArtistPageData(const [], const [], image: 'https://example.com/no-photo.png');
+}
+
 class _Source extends OnlineSource {
   @override
   String get name => 'Saavn';
@@ -128,6 +145,34 @@ void main() {
     expect(credits('Same Artist, Other', 'same artist'), isTrue);
     expect(credits('Tyler, The Creator', 'Tyler, The Creator'), isTrue);
     expect(credits('Same Artist Band', 'Same Artist'), isFalse);
+  });
+
+  testWidgets('an artist page uses their cached photo before a source’s own picture', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-artist-photo');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => _library(dir)))!;
+    final photo = File(p.join(dir.path, 'photo.png'))..writeAsBytesSync(img.encodePng(img.Image(width: 4, height: 4)));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider.value(value: LibraryService(user)),
+          ChangeNotifierProvider<ArtistImageService>.value(value: _Photo(photo.path)),
+          ChangeNotifierProvider<PlayerService>.value(value: _RecordingPlayer()),
+          ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+          Provider<List<OnlineSource>>.value(value: const []),
+        ],
+        child: MaterialApp(home: ArtistPage(artist: OnlineResult(title: 'Same Artist', subtitle: '', kind: ResultKind.artist), source: _StandIn())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final shown = [for (final w in tester.widgetList<Image>(find.byType(Image))) w.image];
+    expect(shown.any((i) => i is CoverImage<FileImage> && (i.source as FileImage).file.path == photo.path), isTrue);
+    expect(shown.any((i) => i.toString().contains('no-photo.png')), isFalse);
   });
 
   testWidgets('an artist page shows how many of their songs you liked', (tester) async {

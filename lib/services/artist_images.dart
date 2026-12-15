@@ -8,19 +8,80 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../sources/source.dart' show OnlineSource, httpClient;
 import '../sources/youtube_music.dart';
 import 'snapshot_writer.dart';
 import '../core/names.dart';
-import '../sources/source.dart' show httpClient;
+import 'artist_names.dart';
 
-/// Artist photos from YouTube Music, saved to disk so they still show offline.
+/// Artist photos from YouTube Music, or Deezer when that has none, saved to disk so they still show offline.
 ///
 /// [pathFor] answers from the disk cache right away and looks up missing
 /// photos in the background (a few at a time); listeners are notified as they
 /// arrive. Artists without a photo are remembered for a week.
 class ArtistImageService extends ChangeNotifier {
-  ArtistImageService(this.youtube);
+  /// [lookups] are asked in turn for a photo's address; the first to have one
+  /// wins, so one that is down or has none leaves the next to answer.
+  ArtistImageService(this.youtube, {List<Future<String?> Function(String name)>? lookups}) : _lookups = lookups;
   final YouTubeMusicSource youtube;
+  final List<Future<String?> Function(String name)>? _lookups;
+
+  /// The online sources to ask for an artist picture last, in order.
+  List<OnlineSource> Function() sources = () => const [];
+
+  /// YouTube Music, then Deezer, then every source with an artist search.
+  List<Future<String?> Function(String name)> get lookups =>
+      _lookups ?? [youtube.artistImage, (name) async => await ArtistNames.shared?.picture(name), _fromSources];
+
+  /// The picture of an artist with exactly this name, from the first source
+  /// (in order) that has one. All are asked at once.
+  Future<String?> _fromSources(String name) async {
+    final key = normalizeName(name);
+    Future<String?> ask(OnlineSource source) async {
+      final hits = await source.searchArtists(name).timeout(const Duration(seconds: 10));
+      for (final hit in hits) {
+        final url = hit.artUrl;
+        if (url != null && url.startsWith('http') && normalizeName(hit.title) == key) return url;
+      }
+      return null;
+    }
+
+    // Started together so the slowest doesn't hold up the rest.
+    final asked = [for (final s in sources()) if (s.id != youtube.id) ask(s).then<(String?, Object?)>((u) => (u, null), onError: (Object e) => (null, e))];
+    Object? failure;
+    var answered = 0;
+    for (final answer in asked) {
+      final (url, error) = await answer;
+      if (url != null) return url;
+      if (error == null) {
+        answered++;
+      } else {
+        failure ??= error;
+      }
+    }
+    // Some sources are always down or blocked: only when none answered is
+    // "no photo" not something to remember.
+    if (answered == 0 && failure != null) throw failure;
+    return null;
+  }
+
+  /// The address of [name]'s photo from the first lookup that has one. Null
+  /// when none has; throws when none had one and one failed, so a hiccup
+  /// isn't remembered as "no photo".
+  @visibleForTesting
+  Future<String?> findUrl(String name) async {
+    Object? failure;
+    for (final lookup in lookups) {
+      try {
+        final url = await lookup(name);
+        if (url != null && url.isNotEmpty) return url;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    if (failure != null) throw failure;
+    return null;
+  }
 
   Directory? _dir;
   final Map<String, String> _files = {}; // key -> file name ('' = no photo)
@@ -103,7 +164,7 @@ class ArtistImageService extends ChangeNotifier {
     try {
       final checked = _checked[key];
       if (checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
-      final url = await youtube.artistImage(name);
+      final url = await findUrl(name);
       var file = '';
       if (offline) return;
       if (url != null) {

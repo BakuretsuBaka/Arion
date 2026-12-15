@@ -130,10 +130,14 @@ class _ArtistPageState extends State<ArtistPage> {
     for (final c in data.collections) {
       byType.putIfAbsent(c.collectionType, () => []).add(c);
     }
-    final image = data.image ?? widget.artist.artUrl;
+    final name = widget.artist.title;
+    // The artist's YouTube Music photo, as on your own artist page, goes before
+    // the source's picture: some sources send a stand-in where they have none.
+    final photo = context.select((ArtistImageService? images) => images?.cachedPathFor(name));
+    if (photo == null) context.read<ArtistImageService?>()?.pathFor(name);
+    final image = photo != null ? null : data.image ?? widget.artist.artUrl;
     final albumCoverUrl = byType['album']?.map((album) => album.artUrl).nonNulls.firstOrNull;
     // No picture from anywhere: you can give one.
-    final name = widget.artist.title;
     final none = image == null &&
         context.select((UserLibrary? user) => user?.coverPath(artistCoverKey(name))) == null &&
         context.select((ArtistImageService? images) => images?.cachedPathFor(name)) == null;

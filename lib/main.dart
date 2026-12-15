@@ -296,6 +296,10 @@ Future<void> main(List<String> args) async {
     listenFree,
     ZopharSource(),
   ];
+  artistImages.sources = () => [
+    for (final s in onlineSources)
+      if (settings.sourceEnabled(s.id)) s,
+  ];
   player.findReplacements = (song) => findReplacements(song, [
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,
