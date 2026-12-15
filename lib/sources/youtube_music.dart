@@ -199,6 +199,39 @@ class YouTubeMusicSource extends OnlineSource {
     return null;
   }
 
+  /// The words of a song as YouTube Music shows them (plain text, from
+  /// Musixmatch), or null. The song is found by artist and title, and has to
+  /// be that one: same title, and about the same length where both are known.
+  Future<String?> lyricsFor(String artist, String title, {Duration? duration}) async {
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final hits = await search('$artist $title');
+    String? videoId;
+    for (final hit in hits) {
+      final t = hit.track;
+      if (t == null || norm(t.title) != norm(title) || !norm(t.artist).contains(norm(artist))) continue;
+      if (duration != null && t.duration != null && (duration - t.duration!).abs() > const Duration(seconds: 7)) continue;
+      videoId = Uri.tryParse(t.pageUrl ?? '')?.queryParameters['v'];
+      if (videoId != null) break;
+    }
+    if (videoId == null) return null;
+    final next = await _post('next', {'videoId': videoId, 'isAudioOnly': true});
+    final tabs = <Map<String, dynamic>>[];
+    _find(next, 'tabRenderer', tabs);
+    final browseId = [
+      for (final tab in tabs)
+        if (tab['endpoint']?['browseEndpoint']?['browseId'] case final String id when id.startsWith('MPLY')) id,
+    ].firstOrNull;
+    if (browseId == null) return null;
+    final page = await _post('browse', {'browseId': browseId});
+    final shelves = <Map<String, dynamic>>[];
+    _find(page, 'musicDescriptionShelfRenderer', shelves);
+    for (final shelf in shelves) {
+      final text = [for (final run in shelf['description']?['runs'] as List? ?? const []) '${(run as Map)['text']}'].join().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
   /// Songs YouTube Music suggests after [videoId] (its "radio"), first the song itself.
   Future<List<Track>> radio(String videoId) async {
     final json = await _post('next', {

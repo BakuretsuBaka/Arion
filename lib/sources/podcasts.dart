@@ -190,11 +190,55 @@ class PodcastSource {
     return result;
   }
 
+  /// Whether fyyd.de is asked too when Apple finds nothing or can't be reached.
+  bool otherDirectories = true;
+
   Future<List<PodcastShow>> _search(String query) async {
     final uri = Uri.parse(_searchApi).replace(
       queryParameters: {'media': 'podcast', 'entity': 'podcast', 'limit': '25', 'term': query},
     );
-    return parseSearch(await getText(uri));
+    Object? failure;
+    try {
+      final shows = parseSearch(await getText(uri));
+      if (shows.isNotEmpty || !otherDirectories) return shows;
+    } catch (error) {
+      if (!otherDirectories) rethrow;
+      failure = error;
+    }
+    try {
+      final shows = parseFyyd(await getText(Uri.https('api.fyyd.de', '/0.2/search/podcast', {'title': query})));
+      if (shows.isNotEmpty || failure == null) return shows;
+    } catch (_) {
+      // Both are down: Apple's error is the one to show.
+      if (failure == null) rethrow;
+    }
+    throw failure;
+  }
+
+  /// The shows in an answer from fyyd.de, a free podcast directory.
+  static List<PodcastShow> parseFyyd(String body) {
+    final Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      return const [];
+    }
+    final data = json is Map ? json['data'] : null;
+    if (data is! List) return const [];
+    final seen = <String>{};
+    return [
+      for (final r in data.take(25))
+        if (r is Map)
+          if (webUrl(r['xmlURL']) case final feed? when seen.add(feed))
+            if (r['title'] case final String name when name.trim().isNotEmpty)
+              PodcastShow(
+                feedUrl: feed,
+                title: _clip(name, 200),
+                author: r['author'] is String ? _clip(r['author'] as String, 200) : '',
+                artUrl: webUrl(r['imgURL'] ?? r['layoutImageURL']),
+                description: r['description'] is String ? _clip(r['description'] as String, 1000) : '',
+              ),
+    ];
   }
 
   Future<PodcastFeed> feed(String feedUrl) async {

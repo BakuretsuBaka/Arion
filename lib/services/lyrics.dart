@@ -120,6 +120,11 @@ class LyricsService extends ChangeNotifier {
   static const _retryMissingAfter = Duration(days: 7);
 
   bool enabled = true;
+
+  /// Asked for the words when LRCLIB has none or can't be reached (plain
+  /// text only); null in tests. [otherSources] is its setting.
+  Future<String?> Function(String artist, String title, Duration? duration)? otherSource;
+  bool otherSources = true;
   final Map<_LyricsKey, Lyrics?> _memory = {};
   final Map<_LyricsKey, DateTime> _missingSince = {};
   final Map<_LyricsKey, Future<Lyrics?>> _inFlight = {};
@@ -278,6 +283,32 @@ class LyricsService extends ChangeNotifier {
   static String _firstArtist(String s) => Track.primaryArtist(s);
 
   Future<Map<String, dynamic>?> _fetch(Track t) async {
+    Object? failure;
+    Map<String, dynamic>? hit;
+    try {
+      hit = await _fetchFromLrclib(t);
+    } catch (error) {
+      failure = error;
+    }
+    if (hit != null || !otherSources || otherSource == null) {
+      if (failure != null) throw failure;
+      return hit;
+    }
+    final title = cleanTitle(t.title);
+    final artist = _firstArtist(t.artist);
+    if (title.isNotEmpty && artist.isNotEmpty && artist != 'Unknown artist') {
+      try {
+        final text = await otherSource!(artist, title, t.duration).timeout(const Duration(seconds: 20));
+        if (text != null && text.trim().isNotEmpty) return {'plainLyrics': text};
+      } catch (_) {
+        // Nothing from there either.
+      }
+    }
+    if (failure != null) throw failure;
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> _fetchFromLrclib(Track t) async {
     final title = cleanTitle(t.title);
     final artist = _firstArtist(t.artist);
     if (title.isEmpty || artist.isEmpty || artist == 'Unknown artist') return null;

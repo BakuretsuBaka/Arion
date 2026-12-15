@@ -180,9 +180,9 @@ class _FoundCover extends StatefulWidget {
 }
 
 class _FoundCoverState extends State<_FoundCover> {
-  late final _url = widget.track.origin == TrackOrigin.mailru
-      ? SongDetails.shared.listCover(widget.track)
-      : MusifySource.coverFor(widget.track.artist, widget.track.title);
+  late final _url = widget.track.origin == TrackOrigin.musify
+      ? MusifySource.coverFor(widget.track.artist, widget.track.title)
+      : SongDetails.shared.listCover(widget.track);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(

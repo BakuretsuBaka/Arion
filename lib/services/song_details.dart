@@ -30,8 +30,23 @@ class SongDetails {
   /// Now Playing screen shows.
   final Future<String?> Function(String artist, String title)? sharpCover;
 
-  /// A Mail.ru song with no picture, or only the artist's profile picture.
-  static bool needsCover(Track t) => t.origin == TrackOrigin.mailru && !_ownCover(t);
+  /// Whether any song with no cover is looked up too (a setting, off by
+  /// default: it sends the song's name out).
+  static bool lookupAnyCover = false;
+
+  /// A Mail.ru song with no picture, or only the artist's profile picture; with
+  /// [lookupAnyCover], any song that has none.
+  static bool needsCover(Track t) =>
+      t.origin == TrackOrigin.mailru
+          ? !_ownCover(t)
+          : lookupAnyCover &&
+                t.artUrl == null &&
+                t.artPath == null &&
+                t.artBytes == null &&
+                !t.isRadio &&
+                !t.isPodcast &&
+                t.artist != 'Unknown artist' &&
+                t.title.trim().isNotEmpty;
 
   final _listCovers = <String, Future<String?>>{};
   final _knownCovers = <String, String>{};

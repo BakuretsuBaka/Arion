@@ -47,6 +47,9 @@ class GenreLookup extends ChangeNotifier {
   Timer? _tell;
   bool _disposed = false;
 
+  /// Whether songs are looked up at all (a setting).
+  bool enabled = true;
+
   /// A song nobody knew a genre of is asked about again after this.
   static const retryAfter = Duration(days: 3);
 
@@ -91,6 +94,7 @@ class GenreLookup extends ChangeNotifier {
   /// Looks up the songs that have no genre yet, at most [limit] of them, in
   /// order. Songs already asked about are skipped.
   void want(Iterable<Track> tracks, {int limit = 400}) {
+    if (!enabled) return;
     var added = 0;
     for (final t in tracks) {
       if (added >= limit) break;

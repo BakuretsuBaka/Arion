@@ -299,11 +299,25 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.lyricsEnabled = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.library_music_outlined),
+          title: Text(tr('Lyrics from YouTube Music too')),
+          subtitle: Text(tr('When LRCLIB has none. Plain text only, no timing, and now and then another version of the song.')),
+          value: s.lyricsOtherSources,
+          onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),
           subtitle: Text(tr('Search and follow podcasts. Episodes come straight from each show’s own feed.')),
           value: s.podcasts,
           onChanged: (v) => s.podcasts = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.manage_search_rounded),
+          title: Text(tr('Search fyyd for podcasts too')),
+          subtitle: Text(tr('When Apple finds nothing or can’t be reached. A smaller directory.')),
+          value: s.podcastsOtherDirectories,
+          onChanged: s.podcasts ? (v) => s.podcastsOtherDirectories = v : null,
         ),
         if (desktop)
           ListTile(
@@ -582,6 +596,34 @@ class _SettingsPageState extends State<SettingsPage> {
         })),
 
         SettingsHeader(tr('Privacy & storage')),
+        SwitchListTile(
+          secondary: const Icon(Icons.category_outlined),
+          title: Text(tr('Find genres online')),
+          subtitle: Text(tr('Asks Deezer and Apple for the genre of songs that have none. Sends the song’s artist and title.')),
+          value: s.lookupGenres,
+          onChanged: (v) => s.lookupGenres = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.account_circle_outlined),
+          title: Text(tr('Find artist photos online')),
+          subtitle: Text(tr('Looks up a photo for artists that have none. Sends the artist’s name.')),
+          value: s.lookupArtistPhotos,
+          onChanged: (v) => s.lookupArtistPhotos = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.groups_outlined),
+          title: Text(tr('Check artist names online')),
+          subtitle: Text(tr('Finds out whether “A & B” is one artist or two, with Deezer, or Apple when Deezer is down.')),
+          value: s.lookupArtistNames,
+          onChanged: (v) => s.lookupArtistNames = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.image_search_rounded),
+          title: Text(tr('Find covers for songs without one')),
+          subtitle: Text(tr('Includes your own files. Sends the song’s artist and title to Deezer and Apple, and can pick the wrong album.')),
+          value: s.lookupCovers,
+          onChanged: (v) => s.lookupCovers = v,
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.timeline_rounded),
           title: Text(tr('Listening history')),

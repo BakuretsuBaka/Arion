@@ -148,6 +148,9 @@ class ArtistImageService extends ChangeNotifier {
     if (dropped) _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
   }
 
+  /// Whether missing photos are looked up online (a setting); saved ones show either way.
+  bool lookupsEnabled = true;
+
   bool _offline = false;
   bool get offline => _offline;
   set offline(bool value) {
@@ -170,7 +173,7 @@ class ArtistImageService extends ChangeNotifier {
     if (cached != null) return cached;
     final checked = _checked[key];
     final fresh = checked != null && DateTime.now().difference(checked) < const Duration(days: 7);
-    if (!offline && !fresh && _pending.add(key)) {
+    if (lookupsEnabled && !offline && !fresh && _pending.add(key)) {
       _queue.add(name);
       _pump();
     }

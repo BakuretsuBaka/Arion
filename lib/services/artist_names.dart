@@ -22,6 +22,10 @@ class ArtistNames extends ChangeNotifier {
   final Duration spacing;
   final _writer = SnapshotWriter();
 
+  /// Whether names are looked up online at all (a setting), and whether Apple
+  /// is asked when Deezer can't answer.
+  bool enabled = true;
+
   /// Lowercase name → whether it is one artist.
   final _answers = <String, bool>{};
   final _asked = <String>{};
@@ -60,6 +64,7 @@ class ArtistNames extends ChangeNotifier {
   }
 
   void check(String credit) {
+    if (!enabled) return;
     for (final name in candidates(credit)) {
       final key = name.toLowerCase();
       if (key.isEmpty || _answers.containsKey(key)) continue;
@@ -120,15 +125,43 @@ class ArtistNames extends ChangeNotifier {
 
   static String _plain(String s) => s.toLowerCase().replaceAll(' and ', ' & ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
+  /// Whether Apple lists an artist with exactly this name; for when Deezer
+  /// can't say. Apple shows no followers, so this only counts a name it has.
+  Future<bool?> _appleSays(String name) async {
+    try {
+      final body = jsonDecode(await _get(Uri.https('itunes.apple.com', '/search', {'term': name, 'entity': 'musicArtist', 'limit': '5'}))) as Map;
+      final results = body['results'];
+      if (results is! List) return null;
+      return results.whereType<Map>().any((a) => _plain('${a['artistName']}') == _plain(name));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _ask(String name, String key) async {
     try {
-      final data = await _search(name);
-      // An error answer says nothing about the name.
-      if (data == null) return;
-      // People list pairings as artists too: those have no albums of their
-      // own, or hardly anyone following them.
-      final one = data.whereType<Map>().any((a) =>
-          _plain('${a['name']}') == _plain(name) && ((a['nb_fan'] as int?) ?? 0) >= 1000 && ((a['nb_album'] as int?) ?? 0) > 0);
+      List? data;
+      try {
+        data = await _search(name);
+      } catch (_) {
+        // Deezer is down: Apple may know.
+      }
+      bool one;
+      if (data == null) {
+        // An error answer says nothing about the name, so ask Apple, and
+        // when it can't say either, ask again another time.
+        final apple = await _appleSays(name);
+        if (apple == null) {
+          _asked.remove(key);
+          return;
+        }
+        one = apple;
+      } else {
+        // People list pairings as artists too: those have no albums of their
+        // own, or hardly anyone following them.
+        one = data.whereType<Map>().any((a) =>
+            _plain('${a['name']}') == _plain(name) && ((a['nb_fan'] as int?) ?? 0) >= 1000 && ((a['nb_album'] as int?) ?? 0) > 0);
+      }
       _answers[key] = one;
       unawaited(_writer.saveLatestJson(_file, {..._answers}));
       if (one) {

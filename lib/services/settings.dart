@@ -226,6 +226,31 @@ class SettingsService extends ChangeNotifier {
   int get genreLimit => (_prefs.getInt('genreLimit') ?? GenreLookup.defaultLimit).clamp(1, storedGenres);
   set genreLimit(int v) => _set(() => _prefs.setInt('genreLimit', v.clamp(1, storedGenres)));
 
+  /// When LRCLIB has no lyrics, YouTube Music's (plain text, no timing).
+  bool get lyricsOtherSources => _prefs.getBool('lyricsOtherSources') ?? true;
+  set lyricsOtherSources(bool v) => _set(() => _prefs.setBool('lyricsOtherSources', v));
+
+  /// When Apple's directory finds no podcast (or is down), fyyd's.
+  bool get podcastsOtherDirectories => _prefs.getBool('podcastsOtherDirectories') ?? true;
+  set podcastsOtherDirectories(bool v) => _set(() => _prefs.setBool('podcastsOtherDirectories', v));
+
+  /// Songs are looked up online (Deezer, Apple) for their genre.
+  bool get lookupGenres => _prefs.getBool('lookupGenres') ?? true;
+  set lookupGenres(bool v) => _set(() => _prefs.setBool('lookupGenres', v));
+
+  /// Artists are looked up online for a photo.
+  bool get lookupArtistPhotos => _prefs.getBool('lookupArtistPhotos') ?? true;
+  set lookupArtistPhotos(bool v) => _set(() => _prefs.setBool('lookupArtistPhotos', v));
+
+  /// Credits like "A & B" are looked up online: one artist or two?
+  bool get lookupArtistNames => _prefs.getBool('lookupArtistNames') ?? true;
+  set lookupArtistNames(bool v) => _set(() => _prefs.setBool('lookupArtistNames', v));
+
+  /// Songs with no cover of their own, including your files, are looked up
+  /// online. Off: it sends their names out.
+  bool get lookupCovers => _prefs.getBool('lookupCovers') ?? false;
+  set lookupCovers(bool v) => _set(() => _prefs.setBool('lookupCovers', v));
+
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 
@@ -305,7 +330,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'genreLimit', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };

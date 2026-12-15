@@ -259,6 +259,16 @@ Future<void> main(List<String> args) async {
     (_) => applyAudio(),
   );
   watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
+  lyrics.otherSource = (artist, title, duration) => youtube.lyricsFor(artist, title, duration: duration);
+  lyrics.otherSources = settings.lyricsOtherSources;
+  watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
+  artistImages.lookupsEnabled = settings.lookupArtistPhotos;
+  watch(() => settings.lookupArtistPhotos, (v) => artistImages.lookupsEnabled = v);
+  SongDetails.lookupAnyCover = settings.lookupCovers;
+  watch(() => settings.lookupCovers, (v) {
+    SongDetails.lookupAnyCover = v;
+    library.genresChanged();
+  });
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);
   watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));
@@ -309,10 +319,14 @@ Future<void> main(List<String> args) async {
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;
+  names.enabled = settings.lookupArtistNames;
+  watch(() => settings.lookupArtistNames, (v) => names.enabled = v);
   names.addListener(library.artistNamesChanged);
   final genreLookup = GenreLookup(File(p.join(support.path, 'genres.json')));
   await genreLookup.load();
   GenreLookup.shared = genreLookup;
+  genreLookup.enabled = settings.lookupGenres;
+  watch(() => settings.lookupGenres, (v) => genreLookup.enabled = v);
   genreLookup.addListener(library.genresChanged);
   GenreLookup.limit = settings.genreLimit;
   watch(() => settings.genreLimit, (v) {
@@ -350,7 +364,8 @@ Future<void> main(List<String> args) async {
   final jam = JamService(player, onlineSources, files: jamFiles);
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
-  final podcastSource = PodcastSource();
+  final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
+  watch(() => settings.podcastsOtherDirectories, (v) => podcastSource.otherDirectories = v);
   NewEpisodes(
     podcasts: podcasts,
     user: user,
