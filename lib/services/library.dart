@@ -149,6 +149,14 @@ class LibraryService extends ChangeNotifier {
     _invalidate(metadataChanged: metadataChanged);
   }
 
+  /// A name with "&" or "," in it turned out to be one artist (or not): the
+  /// list of artists is made again.
+  void artistNamesChanged() {
+    if (_disposed) return;
+    _artists = null;
+    notifyListeners();
+  }
+
   void _invalidate({bool notify = true, bool metadataChanged = true}) {
     if (metadataChanged) {
       _metadataRevision++;

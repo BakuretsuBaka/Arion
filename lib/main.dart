@@ -308,6 +308,7 @@ Future<void> main(List<String> args) async {
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;
+  names.addListener(library.artistNamesChanged);
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
   PlayCounter(player, settings, history);
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);

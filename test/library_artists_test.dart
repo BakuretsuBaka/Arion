@@ -21,6 +21,17 @@ void main() {
       'liked': {for (final s in songs) s.id: 1},
     }));
     final library = LibraryService(await UserLibrary.load(directory: dir));
+    // A duo found out later, as the background lookup does.
+    final before = library.artists.length;
+    Track.wholeArtistNames.add('xxxtentacion & trippie redd');
+    addTearDown(() => Track.wholeArtistNames.remove('xxxtentacion & trippie redd'));
+    var told = 0;
+    library.addListener(() => told++);
+    library.artistNamesChanged();
+    expect(told, 1);
+    expect(library.artists.length, isNot(before));
+    Track.wholeArtistNames.remove('xxxtentacion & trippie redd');
+    library.artistNamesChanged();
     final names = {for (final a in library.artists) a.name.toLowerCase(): a.tracks.length};
     expect(names['xxxtentacion'], 2);
     expect(names['trippie redd'], 2);
