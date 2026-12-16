@@ -357,7 +357,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
-    final song = await DirectLink.load(text);
+    final song = await DirectLink.load(text, known: (id) => user.stored(id) != null);
     if (song.cover != null) await user.setCover(song.track.id, song.cover!);
     final cover = user.coverPath(song.track.id);
     final t = cover == null ? song.track : song.track.copyWith(artPath: cover);

@@ -39,15 +39,37 @@ class DirectLink {
 
   static bool isAudio(String text) => parse(text) != null;
 
+  /// No host, this computer or a home network.
+  static final ownNetwork = RegExp(r'^($|localhost$|.*\.local$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)');
+
+  /// The `https` address worth trying for an `http` link, or null. Home
+  /// network servers and unusual ports hardly ever have one.
+  static Uri? secured(Uri link) =>
+      link.scheme != 'http' || link.hasPort || ownNetwork.hasMatch(link.host) ? null : link.replace(scheme: 'https');
+
   /// The song id for [link]: the same link is the same song everywhere.
   static String idOf(Uri link) => 'link:$link';
 
   /// The song behind [text]; throws a readable error when the link does not
   /// answer or is not audio.
-  static Future<LinkedSong> load(String text, {http.Client? client}) async {
-    final link = parse(text);
-    if (link == null) throw Exception(tr('That isn’t a link to an audio file'));
-    final (head, size) = await _head(link, client ?? httpClient);
+  ///
+  /// An `http` link is taken over `https` when that serves the audio too. Not
+  /// for one already saved ([known]), which would otherwise appear twice.
+  static Future<LinkedSong> load(String text, {http.Client? client, bool Function(String id)? known}) async {
+    final pasted = parse(text);
+    if (pasted == null) throw Exception(tr('That isn’t a link to an audio file'));
+    var link = pasted;
+    (Uint8List, int?)? start;
+    final secure = secured(link);
+    if (secure != null && !(known?.call(idOf(link)) ?? false)) {
+      try {
+        start = await _head(secure, client ?? httpClient, answerIn: const Duration(seconds: 3), audioOnly: true);
+        link = secure;
+      } catch (_) {
+        // No https there: the link as it was pasted.
+      }
+    }
+    final (head, size) = start ?? await _head(link, client ?? httpClient);
     final tags = await _tags(head, size, p.extension(link.pathSegments.last).toLowerCase());
     final named = _fromName(link);
     String? pick(String? tag) => tag == null || tag.trim().isEmpty ? null : cleanTag(tag);
@@ -87,18 +109,20 @@ class DirectLink {
 
   /// The start of the file: the whole ID3 tag (and some audio after it) for
   /// MP3, [maxHead] bytes of anything else. Only that much is downloaded.
-  static Future<(Uint8List, int?)> _head(Uri link, http.Client client) async {
+  static Future<(Uint8List, int?)> _head(Uri link, http.Client client, {Duration answerIn = const Duration(seconds: 12), bool audioOnly = false}) async {
     final done = Completer<void>();
     try {
       final request = http.AbortableRequest('GET', link, abortTrigger: done.future)
         ..headers['Range'] = 'bytes=0-${maxHead - 1}'
         ..headers['User-Agent'] = userAgent;
-      final response = await client.send(request).timeout(const Duration(seconds: 12));
+      final response = await client.send(request).timeout(answerIn);
       if (response.statusCode != 200 && response.statusCode != 206) {
         throw Exception(tr('The server answered {0} for that link', ['${response.statusCode}']));
       }
       final type = (response.headers['content-type'] ?? '').toLowerCase();
-      if (type.startsWith('text/') || type.contains('html') || type.contains('json')) {
+      // Over https, unasked: only what clearly is the file.
+      final audio = RegExp(r'^(audio/|video/|application/(ogg|octet-stream))').hasMatch(type);
+      if (type.startsWith('text/') || type.contains('html') || type.contains('json') || (audioOnly && !audio)) {
         throw Exception(tr('That isn’t a link to an audio file'));
       }
       // The whole file's size, which the length of a song is worked out from.

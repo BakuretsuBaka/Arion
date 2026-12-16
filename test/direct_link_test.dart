@@ -42,6 +42,34 @@ void main() {
     expect(DirectLink.isAudio('https://example.com/a song.mp3'), isFalse);
   });
 
+  test('an http link is taken over https when that serves the file', () async {
+    final body = await _mp3();
+    final asked = <String>[];
+    http.Client server({required String secureType, int secureStatus = 206}) => MockClient.streaming((request, _) async {
+          asked.add(request.url.scheme);
+          final secure = request.url.scheme == 'https';
+          return http.StreamedResponse(Stream.value(body), secure ? secureStatus : 206, headers: {'content-type': secure ? secureType : 'audio/mpeg'});
+        });
+    Future<String> loaded(String url, http.Client client, {bool Function(String)? known}) async {
+      asked.clear();
+      return (await DirectLink.load(url, client: client, known: known)).track.uri!;
+    }
+
+    const link = 'http://files.example.com/a.mp3';
+    expect(await loaded(link, server(secureType: 'audio/mpeg')), 'https://files.example.com/a.mp3');
+    expect(asked, ['https']);
+    for (final broken in [server(secureType: 'text/html'), server(secureType: 'image/png'), server(secureType: 'audio/mpeg', secureStatus: 404)]) {
+      expect(await loaded(link, broken), link);
+      expect(asked, ['https', 'http']);
+    }
+    // Saved before as it was: kept, so it isn't added a second time.
+    expect(await loaded(link, server(secureType: 'audio/mpeg'), known: (id) => id == 'link:$link'), link);
+    expect(asked, ['http']);
+    for (final own in ['http://192.168.1.5/a.mp3', 'http://files.example.com:8080/a.mp3']) {
+      expect(await loaded(own, server(secureType: 'audio/mpeg')), own);
+    }
+  });
+
   test('a tagged file brings its own title, artist and album', () async {
     final song = await DirectLink.load('https://example.com/dl/0042.mp3', client: _serving(await _mp3(title: 'Real Title')));
     expect(song.track.title, 'Real Title');
