@@ -1,5 +1,176 @@
-<!DOCTYPE html>
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<title>Arion</title>
-<meta http-equiv="refresh" content="0; url=https://github.com/BakuretsuBaka/Arion">
-<a href="https://github.com/BakuretsuBaka/Arion">Arion on GitHub</a>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arion — take back control of your music</title>
+<meta name="description" content="A free, open-source music player for Android, macOS, Windows and Linux. No account, no ads, no subscription.">
+<meta name="theme-color" content="#121212">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top wrap">
+  <a class="brand" href="#"><img src="img/icon.png" alt="" width="34" height="34">Arion</a>
+  <nav>
+    <a href="#tour">Tour</a>
+    <a href="#features">Features</a>
+    <a class="keep" href="guide.html">Guide</a>
+    <a href="#download">Download</a>
+    <a class="coffee small" href="https://buymeacoffee.com/bakubaka" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero wrap">
+  <div class="record" aria-hidden="true"><span></span></div>
+  <p class="kicker">Android · macOS · Windows · Linux</p>
+  <h1>Take back control<br>of <em>your music.</em></h1>
+  <p class="lede">Your own files and the whole internet of songs in one player. It feels like the streaming apps you know, minus the account, the ads and the monthly bill.</p>
+  <div class="actions">
+    <a class="btn primary" id="smart" href="#download">Download Arion — free</a>
+    <a class="btn" href="#tour">Take the tour</a>
+  </div>
+  <p class="fine">Open source · AGPL-3.0 · Version 1.20.29</p>
+
+  <div class="stage">
+    <figure class="window">
+      <div class="chrome"><i></i><i></i><i></i></div>
+      <img src="img/mac-player.jpg" width="2000" height="1250" alt="Arion on macOS playing a song, with cover art and synced lyrics">
+    </figure>
+    <figure class="phone float">
+      <img src="img/android-home.jpg" width="1080" height="2338" alt="Arion's home screen on Android">
+    </figure>
+  </div>
+</section>
+
+<div class="ticker" aria-label="Sources Arion searches">
+  <p>YouTube Music <b>✦</b> JioSaavn <b>✦</b> SoundCloud <b>✦</b> Bandcamp <b>✦</b> Audius <b>✦</b> Internet Archive <b>✦</b> Mail.ru <b>✦</b> Musify <b>✦</b> KHInsider <b>✦</b> Zophar's Domain <b>✦</b> ListenFree <b>✦</b> Your own files</p>
+</div>
+
+<section class="myth wrap">
+  <p class="kicker">Liner notes</p>
+  <div class="cols">
+    <h2>The singer the sea <em>couldn't keep.</em></h2>
+    <div>
+      <p>In the Greek legend, Arion was a musician robbed at sea and thrown overboard. He sang one last song, and a dolphin that had been listening carried him home.</p>
+      <p>This Arion has the same instinct: <strong>keep the music with its owner.</strong> Your library stays on your devices. If one source drops a song, Arion looks for the same recording on another and plays that.</p>
+    </div>
+  </div>
+  <svg class="waves" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 30q50-24 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0"/>
+    <path d="M0 46q50-18 100 0t100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0 100 0"/>
+  </svg>
+</section>
+
+<section class="tour wrap" id="tour">
+  <p class="kicker">The tour</p>
+  <h2>Big screen. <em>Pocket screen.</em></h2>
+
+  <h3 class="sub">On the desktop</h3>
+  <div class="tabs" role="group" aria-label="Choose a desktop screen">
+    <button aria-pressed="true" data-img="mac-search" data-cap="One search for everything: songs, albums, artists and playlists from every source, with a top result first.">Search</button>
+    <button aria-pressed="false" data-img="mac-songs" data-cap="Narrow it with chips. Each result says where it comes from.">Songs</button>
+    <button aria-pressed="false" data-img="mac-albums" data-cap="Albums with their covers and release years. Play, shuffle, save or download.">Albums</button>
+    <button aria-pressed="false" data-img="mac-playlists" data-cap="Playlists from across your sources, side by side.">Playlists</button>
+    <button aria-pressed="false" data-img="mac-artist" data-cap="Artist pages with popular songs and the ones you already love.">Artist</button>
+    <button aria-pressed="false" data-img="mac-radio" data-cap="Internet radio by genre and country.">Radio</button>
+    <button aria-pressed="false" data-img="mac-player" data-cap="Now playing, with lyrics that follow the song.">Player</button>
+  </div>
+  <figure class="window">
+    <div class="chrome"><i></i><i></i><i></i></div>
+    <a id="shot-link" href="img/mac-search.jpg" target="_blank"><img id="shot" src="img/mac-search.jpg" width="2000" height="1250" alt="Arion desktop screenshot: Search"></a>
+  </figure>
+  <p class="caption" id="cap">One search for everything: songs, albums, artists and playlists from every source, with a top result first.</p>
+
+  <h3 class="sub">On Android</h3>
+  <div class="phones">
+    <figure><div class="phone"><img loading="lazy" src="img/android-home.jpg" width="1080" height="2338" alt="Android home screen with Liked Songs, On Repeat and recently played"></div><figcaption><strong>Home.</strong> Pick up where you left off.</figcaption></figure>
+    <figure><div class="phone"><img loading="lazy" src="img/android-player.jpg" width="1080" height="2338" alt="Android now playing screen"></div><figcaption><strong>Player.</strong> Big art, queue, sleep timer, lyrics.</figcaption></figure>
+    <figure><div class="phone"><img loading="lazy" src="img/android-search.jpg" width="1080" height="2338" alt="Android search results from several sources"></div><figcaption><strong>Search.</strong> Every source, one list.</figcaption></figure>
+  </div>
+  <p class="note">Android screens are emulated previews.</p>
+</section>
+
+<section class="paper" id="features">
+  <div class="wrap">
+    <p class="kicker">The tracklist</p>
+    <h2>Everything on the record.</h2>
+    <div class="sides">
+      <div>
+        <h3>Side A <span>— listening</span></h3>
+        <ol>
+          <li><b>One search, every source</b><p>Paste a link instead and Arion opens or plays it.</p></li>
+          <li><b>A queue that behaves</b><p>Play next in the order you added. Shuffle and repeat are modes, not surprises.</p></li>
+          <li><b>Studio comforts</b><p>Gapless playback, up to 12 s crossfade, volume normalization and an equalizer.</p></li>
+          <li><b>Synced lyrics</b><p>Full-screen view from LRCLIB. Tap a line to jump there.</p></li>
+          <li><b>Podcasts &amp; radio</b><p>Follow shows from their feeds, browse stations by country.</p></li>
+          <li><b>Offline</b><p>Download songs, albums, playlists or all your likes.</p></li>
+        </ol>
+      </div>
+      <div>
+        <h3>Side B <span>— yours</span></h3>
+        <ol start="7">
+          <li><b>Your own files</b><p>Scan your folders, fix tags and covers, mix them with online songs.</p></li>
+          <li><b>Bring your playlists</b><p>Import from Spotify, Deezer or Apple Music links, or CSV and JSON.</p></li>
+          <li><b>Sync without a server</b><p>Two devices, one Wi-Fi, a short code. Done.</p></li>
+          <li><b>Jam</b><p>Friends nearby join with a code and add to the queue.</p></li>
+          <li><b>On Repeat &amp; Yearly Recap</b><p>Your statistics, kept on your devices.</p></li>
+          <li><b>Make it yours</b><p>Light, dark or pure black, any accent colour. English, German, French, Spanish, Russian.</p></li>
+        </ol>
+      </div>
+    </div>
+    <a class="more" href="guide.html">Read the full guide →</a>
+  </div>
+</section>
+
+<section class="zeros wrap">
+  <div><strong>0</strong><span>accounts</span></div>
+  <div><strong>0</strong><span>ads in the app</span></div>
+  <div><strong>0</strong><span>subscriptions</span></div>
+  <div><strong>4</strong><span>platforms</span></div>
+</section>
+
+<section class="download wrap" id="download">
+  <p class="kicker">Get the app</p>
+  <h2>Press <em>play.</em></h2>
+  <div class="cards">
+    <a class="card" data-os="android" href="https://filespay.vip/rmdfgh1i86fq" target="_blank" rel="noopener">
+      <h3>Android</h3><p>Universal APK · 93 MB</p><code>Arion-android-universal.apk</code>
+      <small>Allow installs from your browser when Android asks.</small><span class="go">Download ↓</span>
+    </a>
+    <a class="card" data-os="windows" href="https://filespay.vip/1vqv5kpj2wse" target="_blank" rel="noopener">
+      <h3>Windows</h3><p>x64 installer · 47 MB</p><code>Arion-windows-x64-setup.exe</code>
+      <small>No admin rights needed.</small><span class="go">Download ↓</span>
+    </a>
+    <a class="card" data-os="mac" href="https://filespay.vip/kmj27he5nvpb" target="_blank" rel="noopener">
+      <h3>macOS</h3><p>Intel + Apple Silicon · 51 MB</p><code>Arion-macos-universal.dmg</code>
+      <small>Not notarized: if macOS blocks it, choose Open Anyway in System Settings → Privacy &amp; Security.</small><span class="go">Download ↓</span>
+    </a>
+    <a class="card" data-os="linux" href="https://filespay.vip/3l3xyyy2jjyp" target="_blank" rel="noopener">
+      <h3>Linux</h3><p>x64 tarball · 14 MB</p><code>Arion-linux-x64.tar.gz</code>
+      <small>Needs libmpv: <kbd>sudo apt install libmpv2</kbd></small><span class="go">Download ↓</span>
+    </a>
+  </div>
+  <p class="note">Downloads are served by an ad-supported file host, which may ask you to pause your ad blocker. Only save the file named on the card. After installing, Arion updates itself.</p>
+</section>
+
+<section class="support wrap">
+  <img src="img/icon.png" alt="" width="88" height="88" loading="lazy">
+  <h2>Free to play. <em>Fuelled by coffee.</em></h2>
+  <p>Arion has no subscription and no ads inside. If it earns a spot on your devices, you can buy its maker a cup.</p>
+  <a class="coffee" href="https://buymeacoffee.com/bakubaka" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p><a href="guide.html">User guide</a> · <a href="https://github.com/BakuretsuBaka/Arion" target="_blank" rel="noopener">Source on GitHub</a> · <a href="https://github.com/BakuretsuBaka/Arion/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a> · <a href="https://buymeacoffee.com/bakubaka" target="_blank" rel="noopener">Buy me a coffee</a></p>
+  <p>Arion is only a client and hosts no music. Online sources are unofficial and can stop working. Use them within their terms and your local laws, and support the artists you listen to. Names and artwork shown belong to their owners.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

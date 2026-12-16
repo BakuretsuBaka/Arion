@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arion guide — how everything works</title>
+<meta name="description" content="A plain-language guide to using Arion: finding music, playlists, podcasts, offline listening, Jam, sync, settings and more.">
+<meta name="theme-color" content="#121212">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top wrap">
+  <a class="brand" href="index.html"><img src="img/icon.png" alt="" width="34" height="34">Arion</a>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="index.html#download">Download</a>
+    <a class="coffee small" href="https://buymeacoffee.com/bakubaka" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+  </nav>
+</header>
+
+<div class="guide-head wrap">
+  <p class="kicker">The guide</p>
+  <h1>How Arion <em>works.</em></h1>
+  <p class="lede">Everything you can do in the app, in everyday language. Read it top to bottom or jump to what you need.</p>
+</div>
+
+<div class="guide wrap">
+<nav class="toc" aria-label="Guide contents">
+  <a href="#start">Getting started</a>
+  <a href="#around">Finding your way</a>
+  <a href="#home">Home</a>
+  <a href="#search">Finding music</a>
+  <a href="#sources">Sources</a>
+  <a href="#links">Opening links</a>
+  <a href="#play">Playing</a>
+  <a href="#library">Your library</a>
+  <a href="#files">Your own files</a>
+  <a href="#import">Moving your playlists</a>
+  <a href="#offline">Offline and storage</a>
+  <a href="#radio">Radio</a>
+  <a href="#podcasts">Podcasts</a>
+  <a href="#jam">Jam</a>
+  <a href="#sync">Sync and backup</a>
+  <a href="#share">Sharing</a>
+  <a href="#recap">Your listening</a>
+  <a href="#device">Phone and computer extras</a>
+  <a href="#look">Make it yours</a>
+  <a href="#privacy">Privacy</a>
+  <a href="#help">If something goes wrong</a>
+</nav>
+
+<main>
+
+<section id="start">
+  <h2>Getting started</h2>
+  <p>There is no sign-up. Install Arion, open it, and it asks a few quick questions: where your music should come from, whether you have music files of your own, whether you want podcasts and radio, whether it should remember what you play, and how it should look. You can skip this and change everything later in <b>Settings</b>.</p>
+  <h3>Installing</h3>
+  <ul>
+    <li><b>Android:</b> open the downloaded file. If Android asks, allow your browser to install apps.</li>
+    <li><b>Windows:</b> run the installer. You don't need to be an administrator.</li>
+    <li><b>macOS:</b> drag Arion into Applications. If your Mac refuses to open it, go to System Settings → Privacy &amp; Security and choose <b>Open Anyway</b>.</li>
+    <li><b>Linux:</b> unpack the file and start <kbd>arion</kbd> inside the Arion folder. You need the libmpv audio library installed (<kbd>sudo apt install libmpv2</kbd>).</li>
+  </ul>
+  <p>On a computer, the first launch downloads a small helper called yt-dlp, which Arion needs for YouTube Music and SoundCloud. It keeps itself up to date.</p>
+  <h3>Updates</h3>
+  <p>Arion updates itself on all four systems. It checks when it starts, which you can turn off, or you can choose <b>Settings → Check for updates</b>.</p>
+</section>
+
+<section id="around">
+  <h2>Finding your way</h2>
+  <p>There are four main places: <b>Home</b>, <b>Search</b>, <b>Radio</b> and <b>Your Library</b>. They sit on the left on a computer and along the bottom on a phone. The <b>⋯</b> button at the top right opens Settings, offline mode and a rescan of your music folders.</p>
+  <p>The bar at the bottom shows what's playing. Tap or click it to open the full player. On a phone, swipe it sideways to skip.</p>
+  <h3>Menus and gestures</h3>
+  <p>For more choices on any song, use its <b>⋯</b> button, press and hold it on a phone, or right-click it on a computer. From there you can play it next, add it to the queue or a playlist, like it, download it, save it as a file, share it and more. On a phone, you can also swipe a song to the right to add it to the queue.</p>
+</section>
+
+<section id="home">
+  <h2>Home</h2>
+  <p>Home keeps your music close: shortcuts to what you played lately, <b>Recently played</b>, <b>Recently added</b>, and suggested albums and artists from your library. Followed podcasts have their own rows.</p>
+  <p>Further down, <b>Discover</b> shows new releases, charts and playlists picked by your online sources.</p>
+</section>
+
+<section id="search">
+  <h2>Finding music</h2>
+  <p>Type a song, artist, album or playlist into Search. Arion looks in your sources and your own files at once and puts the best match on top. The buttons under the search box narrow the results, for example to albums only or to one source. Your recent searches are remembered until you clear them.</p>
+  <figure class="window"><img src="img/mac-search.jpg" width="2000" height="1250" loading="lazy" alt="Search results for one word from several sources"></figure>
+  <h3>Albums and artists</h3>
+  <p>Open an album or playlist to play it, shuffle it, save it, download it, add it to the queue or copy its songs into a playlist of yours. You can search inside it and sort its songs. An artist's page gathers their music, and you can <b>Follow</b> the artists you care about.</p>
+  <h3>Playing from the results</h3>
+  <p>By default, clicking a song in Search plays the other results after it. If you would rather hear just that song, turn off <b>Settings → Queue search results</b>.</p>
+  <h3>Song radio</h3>
+  <p>Like a song and want more of the same? Choose <b>Start song radio</b> in its menu.</p>
+</section>
+
+<section id="sources">
+  <h2>Sources</h2>
+  <p>A source is a place Arion can get music from.</p>
+  <table>
+    <tr><th>YouTube Music</th><td>Songs, albums and playlists</td></tr>
+    <tr><th>JioSaavn</th><td>Indian and international hits, up to 320 kbps</td></tr>
+    <tr><th>ListenFree</th><td>The JioSaavn catalog, reached another way</td></tr>
+    <tr><th>HiFi</th><td>TIDAL music through third-party servers</td></tr>
+    <tr><th>SoundCloud</th><td>Remixes and independent uploads</td></tr>
+    <tr><th>Bandcamp</th><td>Independent artists</td></tr>
+    <tr><th>Audius</th><td>Independent music</td></tr>
+    <tr><th>Mail.ru</th><td>Songs uploaded by its users</td></tr>
+    <tr><th>Musify</th><td>A large library of MP3s</td></tr>
+    <tr><th>Internet Archive</th><td>Free concerts and old recordings</td></tr>
+    <tr><th>KHInsider</th><td>Video game soundtracks</td></tr>
+    <tr><th>Zophar's Domain</th><td>Video game music, searched by game</td></tr>
+  </table>
+  <h3>Choosing your sources</h3>
+  <p>In <b>Settings → Sources</b> you can switch each one off and drag them into your preferred order. <b>Main search</b> picks which ones a normal search asks; the rest are searched only when you tap their button above the results. This is handy for slow or specialised ones.</p>
+  <h3>Quality and accounts</h3>
+  <ul>
+    <li>Choose the JioSaavn quality: 96, 160 or 320 kbps.</li>
+    <li><b>Prefer FLAC when available</b> gets lossless files where a source offers them. They are several times larger.</li>
+    <li>You can sign in to archive.org to play items that are only for members. Your password is not saved.</li>
+    <li>If you run your own JioSaavn or HiFi server, you can enter its address.</li>
+  </ul>
+  <p>These sources are unofficial ways in, so any of them can stop working for a while when a website changes.</p>
+</section>
+
+<section id="links">
+  <h2>Opening links</h2>
+  <p>Paste a link into Search and Arion does the sensible thing with it.</p>
+  <table>
+    <tr><th>YouTube Music, SoundCloud, JioSaavn, archive.org, KHInsider</th><td>Opens the song, album or playlist</td></tr>
+    <tr><th>Spotify, Deezer or Apple Music</th><td>Songs, albums and artists are found in your own sources. Playlists are imported.</td></tr>
+    <tr><th>Zophar's Domain game page</th><td>Opens that game's soundtrack</td></tr>
+    <tr><th>Shared Arion playlist</th><td>Offers to add it</td></tr>
+    <tr><th>A direct audio file</th><td>Plays it</td></tr>
+    <tr><th>Video sites such as Vimeo</th><td>Plays the sound</td></tr>
+  </table>
+  <p>Two extra options in Settings widen this. <b>Open links from more services</b> covers Amazon Music, Napster, Pandora, Yandex Music and song.link. <b>Try links from unsupported sites</b> looks for audio on any other web page.</p>
+  <p>On Android, Arion can also open music links you tap in other apps. Turn this on in your phone under <b>App info → Open by default → Add link</b>.</p>
+</section>
+
+<section id="play">
+  <h2>Playing</h2>
+  <ul>
+    <li><b>Queue:</b> songs you add play next, in the order you added them. Open the queue to see what's coming, remove things or clear it. The player also shows what you're playing from.</li>
+    <li><b>Shuffle and repeat:</b> switch them on and off with the buttons beside play.</li>
+    <li><b>Lyrics:</b> when timed lyrics exist, they scroll along with the song, in the player or full screen. Tap a line to jump there. You can also allow plain, untimed lyrics from YouTube Music when there are no timed ones.</li>
+    <li><b>Sleep timer:</b> the moon button stops the music after a set time or at the end of the song.</li>
+    <li><b>Playback speed:</b> in the menu of the song that's playing.</li>
+    <li><b>Mini player:</b> on a computer, a small window that stays on top of your other apps.</li>
+  </ul>
+  <h3>Sound</h3>
+  <p>In <b>Settings → Playback</b> you can turn on gapless playback, fade one song into the next (up to 12 seconds) and even out loud and quiet songs. The equalizer has five bands and ready-made settings: Flat, Bass boost, Treble boost, Vocal, Acoustic and Electronic.</p>
+  <h3>When a song won't play</h3>
+  <p>Arion looks for the same recording in your other sources and plays that instead. Your likes and playlists stay as they are. If nothing works, it can stop with a message or skip to the next song, as you prefer.</p>
+  <p>Close the app and come back later: your queue and your place in the song are still there.</p>
+</section>
+
+<section id="library">
+  <h2>Your library</h2>
+  <p>Tap the <b>♡</b> on a song to add it to Liked Songs. You can also save albums, artists, playlists and radio stations. Your library is split into Playlists, Albums, Artists, Genres, Songs, Stations and Podcasts, with a search box of its own.</p>
+  <h3>Playlists</h3>
+  <p>Make your own with a name, description and cover. Pin your favourites to the top and sort the rest into folders. Playlists can be sorted by title, artist, album, length or date added.</p>
+  <h3>Genres</h3>
+  <p>Arion groups your songs by genre, looking up any that are missing in the background. In your songs you can type <kbd>genre:pop</kbd> to show one genre, or <kbd>source:musify</kbd> to show one source.</p>
+  <h3>Smart playlists</h3>
+  <p>With listening history on, <b>On Repeat</b> holds what you're playing a lot now and <b>Repeat Rewind</b> what you used to play. They appear once there is enough history.</p>
+</section>
+
+<section id="files">
+  <h2>Your own files</h2>
+  <p>In Settings, choose <b>Add music folder</b>. Your files then appear in the same Albums and Artists as the songs you saved online. After adding new files, choose <b>Rescan library</b>. You can also open an audio file with Arion straight from your file manager.</p>
+  <h3>Tidying up</h3>
+  <ul>
+    <li><b>Edit metadata</b> fixes a song's title, artist and other details. Not every file type allows it.</li>
+    <li>Give songs, albums, playlists and artists your own picture, or search for a cover.</li>
+    <li>Arion can find missing covers, artist photos and genres online. It can also write missing covers into your files.</li>
+    <li>It can check whether "A &amp; B" is one artist or two.</li>
+  </ul>
+  <p>Each of these lookups has its own switch in Settings.</p>
+</section>
+
+<section id="import">
+  <h2>Moving your playlists</h2>
+  <p>Go to <b>Your Library → Import a playlist</b> and paste a link to a public Spotify, Deezer or Apple Music playlist. You can also choose a CSV or JSON file exported from a tool such as Exportify, or a playlist file from Arion. A file named "liked songs" goes to your Liked Songs.</p>
+  <p>Arion searches for each song one by one. A few may not be found, or a different version may be picked, and it tells you which were missed. Keep YouTube Music, JioSaavn, Musify or SoundCloud switched on for this.</p>
+</section>
+
+<section id="offline">
+  <h2>Offline and storage</h2>
+  <ul>
+    <li>Use the download button on a song, album or playlist.</li>
+    <li>Turn on <b>Download Liked Songs</b> and every song you like is saved automatically. Unliking it removes the download.</li>
+    <li>If a download keeps failing, Arion gets the song from another source.</li>
+    <li><b>Download on Wi-Fi only</b> (Android) protects your mobile data.</li>
+    <li><b>Offline mode</b> (in the ⋯ menu) shows and plays only what is on your device.</li>
+    <li><b>Save file as…</b> in a song's menu puts a copy wherever you like.</li>
+    <li>You can choose where downloads are kept. On a Mac they can also be added to the Apple Music app.</li>
+  </ul>
+  <p><b>Settings → Storage</b> shows what takes up space and lets you clear temporary files. Your downloads are kept when you do.</p>
+</section>
+
+<section id="radio">
+  <h2>Radio</h2>
+  <p>Live stations from around the world. Browse by genre, search by name, change the country, and tap ♡ to keep a station under <b>Your stations</b>. When a station names the song it's playing, you can jump from it to Search.</p>
+  <p>Not a radio person? You can move the Radio page into the ⋯ menu or hide it.</p>
+</section>
+
+<section id="podcasts">
+  <h2>Podcasts</h2>
+  <p>Switch podcasts on during setup or in Settings. Search for a show, or pick from <b>Popular podcasts</b>, and follow it.</p>
+  <ul>
+    <li><b>Continue listening</b> picks up half-finished episodes.</li>
+    <li>Skip back or forward 15 seconds, change the speed, and mark episodes as played.</li>
+    <li>Save episodes to <b>Your Episodes</b> to keep them, also for offline.</li>
+    <li><b>Download new episodes</b> fetches the newest one and removes it once you've heard it.</li>
+  </ul>
+  <p>Episodes come straight from each show's own feed. A second directory, fyyd, can be switched on for shows the main one doesn't find.</p>
+</section>
+
+<section id="jam">
+  <h2>Jam: listen together</h2>
+  <p>One person's device plays the music and everyone nearby helps choose it.</p>
+  <ol>
+    <li>Connect everyone to the same Wi-Fi, or to the host's phone hotspot.</li>
+    <li>The host opens <b>Your Library → Jam</b> and chooses <b>Start a Jam</b>.</li>
+    <li>Guests choose <b>Join a Jam</b>, add their name if they like, and type the code. On Android and Mac they can scan the QR code.</li>
+  </ol>
+  <p>Guests see what's playing and what's up next, and can search and add songs. They can also add songs from their own music files, and tap ♡ on one of the host's files to keep a copy. The host decides whether guests can skip, can remove a guest, and can end the Jam at any time.</p>
+</section>
+
+<section id="sync">
+  <h2>Sync and backup</h2>
+  <h3>Keep two devices the same</h3>
+  <p>Open <b>Your Library → Sync</b>. Choose <b>Show a code</b> on one device and <b>Enter a code</b> on the other. From then on, whenever Arion is open on both and they share a Wi-Fi, your liked songs, playlists, albums, podcasts, recently played, your place in what you were hearing and your music files stay in step.</p>
+  <h3>Copy your music once</h3>
+  <p><b>Share this device's music</b> on one device and <b>Get music from another device</b> on the other copies the songs over, without keeping the two linked.</p>
+  <h3>Backups</h3>
+  <p><b>Export library and settings</b> saves one file you can import on any device. Importing only adds, it never deletes, and you choose whether to take the settings too. <b>Automatic backups</b> saves a copy once a day, when something changed, to a folder you pick, and keeps the last seven.</p>
+  <p>Nothing here needs an account or a server.</p>
+</section>
+
+<section id="share">
+  <h2>Sharing</h2>
+  <ul>
+    <li><b>A song:</b> share a link to its page on the site it comes from.</li>
+    <li><b>A playlist:</b> share a link to a simple web page listing its songs, with a button to open it in Arion. The playlist travels inside the link, so nothing is uploaded. Long playlists can be sent as a file.</li>
+    <li><b>Your name:</b> add one in Settings if shared playlists should say who sent them.</li>
+    <li><b>song.link:</b> optionally share links that open on any streaming service, for songs from YouTube Music, SoundCloud and TIDAL.</li>
+  </ul>
+  <p>Songs that exist only as files on your device can't be shared as links.</p>
+</section>
+
+<section id="recap">
+  <h2>Your listening</h2>
+  <p>In December, Arion makes your <b>Yearly Recap</b>: minutes listened, your top artists, songs, albums and genres, your busiest month and day, your longest streak, and a playlist of your 100 most played songs.</p>
+  <p>A song counts as played after 30 seconds, or half of a short one, and the same recording from two sources counts once. History stays on your devices and backups. You can switch it off or clear it at any time.</p>
+</section>
+
+<section id="device">
+  <h2>Phone and computer extras</h2>
+  <h3>Your system's own controls</h3>
+  <p>Arion shows up in the Android notification and lock screen, in the Mac's Now Playing, in Windows' media overlay and in Linux media controls. Headphone buttons and media keys work. It pauses for calls and when you unplug your headphones.</p>
+  <h3>Tray icon</h3>
+  <p>On a computer, a small icon near the clock or in the menu bar lets you play, pause, skip, open the mini player or quit. Some Linux desktops don't show it.</p>
+  <h3>Discord</h3>
+  <p>On a computer, you can show the song you're playing on your Discord profile. It is off unless you turn it on.</p>
+  <h3>Keyboard shortcuts</h3>
+  <table>
+    <tr><th><kbd>Space</kbd></th><td>Play or pause</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>→</kbd> <kbd>←</kbd></th><td>Next or previous song</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></th><td>Volume up or down</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>F</kbd></th><td>Search</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>R</kbd></th><td>Reload the page</td></tr>
+  </table>
+</section>
+
+<section id="look">
+  <h2>Make it yours</h2>
+  <p>In <b>Settings → Appearance</b> you can:</p>
+  <ul>
+    <li>Pick light, dark or follow your system, with a pure black option for dark.</li>
+    <li>Choose any accent colour.</li>
+    <li>Use English, German, French, Spanish or Russian.</li>
+    <li>Decide which page opens first.</li>
+    <li>Reorder the main pages, and move the ones you don't use into the ⋯ menu or hide them.</li>
+  </ul>
+  <p>Settings has its own search box, so you don't have to hunt for a switch.</p>
+</section>
+
+<section id="privacy">
+  <h2>Privacy</h2>
+  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
+</section>
+
+<section id="help">
+  <h2>If something goes wrong</h2>
+  <details><summary>A song won't play</summary><p>Arion first looks for the same recording in your other sources. If none has it, try another search result. Updating Arion often helps. Age-restricted and members-only videos can't be played.</p></details>
+  <details><summary>A SoundCloud song stops after 30 seconds</summary><p>SoundCloud only offers a preview of some tracks. Pick the same song from another source.</p></details>
+  <details><summary>JioSaavn is missing songs</summary><p>JioSaavn shows a smaller catalog outside India. Try another source.</p></details>
+  <details><summary>My own files don't show up</summary><p>Check that their folder is added in Settings, then choose Rescan library. On Android, also check that Arion is allowed to read your music.</p></details>
+  <details><summary>Sync or Jam can't find the other device</summary><p>Both need to be on the same network with Arion open. Guest and public Wi-Fi often block this; try a phone hotspot.</p></details>
+  <details><summary>Something else is broken</summary><p>Choose <b>Settings → Report a problem</b>.</p></details>
+</section>
+
+</main>
+</div>
+
+<footer class="wrap">
+  <p><a href="index.html">Home</a> · <a href="index.html#download">Download</a> · <a href="https://buymeacoffee.com/bakubaka" target="_blank" rel="noopener">Buy me a coffee</a></p>
+  <p>Arion is only a client and hosts no music. Use online sources within their terms and your local laws, and support the artists you listen to.</p>
+</footer>
+
+</body>
+</html>
