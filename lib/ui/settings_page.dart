@@ -815,8 +815,8 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context) => AlertDialog(
         title: Text(tr('Your name')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Shown on playlists you share, as “Name shared a playlist”. Any name works: it’s only '
-              'kept on this device and put into the links you share, not an account. Leave empty to share without a name.')),
+          Text(tr('Shown on playlists you share, as “Name shared a playlist”, and filled in when you join a Jam. '
+              'Any name works: it’s not an account. Leave empty to go without a name.')),
           const SizedBox(height: 12),
           TextField(
             controller: controller,

@@ -1,8 +1,8 @@
 import 'dart:async';
-
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/jam_page.dart';
 import 'package:arion/ui/jam_qr.dart';
@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 
 Track song(String title, {String artist = 'A'}) =>
     Track(id: 'x:$title', title: title, artist: artist, album: 'Al', origin: TrackOrigin.saavn, uri: 'http://x/$title', artUrl: 'http://x/$title.jpg');
@@ -133,19 +135,30 @@ class _JamCamera extends MobileScannerPlatform {
   Future<void> dispose() async => released = true;
 }
 
-Future<void> _showJam(WidgetTester tester, JamService jam) async {
+Future<void> _showJam(WidgetTester tester, JamService jam, {String name = ''}) async {
   final player = _IdlePlayer();
   addTearDown(player.dispose);
+  SharedPreferences.setMockInitialValues({'shareName': name});
+  final settings = SettingsService(await SharedPreferences.getInstance());
   await tester.pumpWidget(MultiProvider(
     providers: [
       ChangeNotifierProvider<PlayerService>.value(value: player),
       ChangeNotifierProvider<JamService>.value(value: jam),
+      ChangeNotifierProvider<SettingsService>.value(value: settings),
     ],
     child: const MaterialApp(home: JamPage()),
   ));
 }
 
 void main() {
+  testWidgets('joining a Jam starts with your name from Settings', (tester) async {
+    final jam = _JamForm();
+    addTearDown(jam.dispose);
+    await _showJam(tester, jam, name: 'A name that is much longer than a Jam takes');
+    final field = tester.widget<TextField>(find.byType(TextField).at(1));
+    expect(field.controller!.text, 'A name that is much long');
+  });
+
   testWidgets('the host QR follows the same code when switching networks', (tester) async {
     final jam = _JamForm()
       ..role = JamRole.host

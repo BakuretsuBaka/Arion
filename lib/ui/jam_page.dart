@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import '../services/settings.dart';
 import 'jam_qr.dart';
 import 'queue_page.dart';
 import 'widgets/findable.dart';
@@ -43,6 +44,13 @@ class _StartState extends State<_Start> {
   final _code = TextEditingController();
   final _name = TextEditingController();
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Your name from Settings, ready filled in; change it just for this Jam.
+    _name.text = String.fromCharCodes(context.read<SettingsService>().shareName.runes.take(24));
+  }
 
   @override
   void dispose() {
