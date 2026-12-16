@@ -61,7 +61,7 @@ class DiscordPresence {
   int _nonce = 0;
 
   static const _fallbackArt = 'arion';
-  static const _getArion = 'https://github.com/BakuretsuBaka/Arion';
+  static const _getArion = 'https://bakuretsubaka.github.io/Arion/';
 
   /// The page others can listen to [track] on, or null: not for your own
   /// files, nor for addresses that may hold a key to something private.

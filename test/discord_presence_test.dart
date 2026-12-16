@@ -74,7 +74,7 @@ void main() {
       for (final b in DiscordPresence.activityFor(track, playing: true, position: Duration.zero, duration: Duration.zero, now: now)!['buttons']! as List)
         '${(b as Map)['label']}|${b['url']}',
     ];
-    const getArion = 'Get Arion|https://github.com/BakuretsuBaka/Arion';
+    const getArion = 'Get Arion|https://bakuretsubaka.github.io/Arion/';
     Track from(TrackOrigin origin, String? page) => Track(id: 'b', title: 'Song', artist: 'Band', origin: origin, uri: 'x', pageUrl: page);
     expect(buttons(from(TrackOrigin.youtube, 'https://music.youtube.com/watch?v=abc')),
         ['Listen to this song|https://music.youtube.com/watch?v=abc', getArion]);
