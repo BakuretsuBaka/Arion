@@ -8,7 +8,7 @@ extension UserLibrarySync on UserLibrary {
     final state = SyncState();
     void song(String id) {
       final track = _tracks[id] ?? _historyTracks[id];
-      if (track != null && !track.isLocal) state['track:$id'] = track.toJson()..remove('path');
+      if (track != null && !track.isLocal) state['track:$id'] = track.toPortableJson();
     }
 
     for (final MapEntry(key: id, value: at) in _liked.entries) {
@@ -76,7 +76,7 @@ extension UserLibrarySync on UserLibrary {
       final context = item.context;
       Object? sent;
       if (item.track case final t?) {
-        sent = t.isLocal ? out(t.id) : (t.toJson()..remove('path'));
+        sent = t.isLocal ? out(t.id) : t.toPortableJson();
       } else if (context != null) {
         sent = context.toJson()
           ..['trackIds'] = [

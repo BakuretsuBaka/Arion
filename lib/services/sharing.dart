@@ -106,7 +106,7 @@ class PlaylistCode {
       'n': name,
       if (by != null && by.trim().isNotEmpty) 'b': by.trim(),
       if (description != null && description.isNotEmpty) 'd': description,
-      't': [for (final t in tracks) if (!t.isLocal) t.toJson()..remove('path')],
+      't': [for (final t in tracks) if (!t.isLocal) t.toPortableJson()],
     };
     final raw = utf8.encode(jsonEncode(j));
     if (raw.length > playlistCodeLimit) return null;
@@ -141,7 +141,8 @@ class PlaylistCode {
 }
 
 Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks) async {
-  final shareable = tracks.where((t) => !t.isLocal).toList();
+  final user = context.read<UserLibrary>();
+  final shareable = [for (final t in tracks) if (!t.isLocal) user.forSharing(t)];
   if (shareable.isEmpty) {
     toast(context, tr('Only songs from online sources can be shared'));
     return;
@@ -163,7 +164,8 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
 /// The playlist as a file, with its cover: saved where you choose on desktop,
 /// handed to the share sheet on phones.
 Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tracks) async {
-  final shareable = tracks.where((t) => !t.isLocal).toList();
+  final user = context.read<UserLibrary>();
+  final shareable = [for (final t in tracks) if (!t.isLocal) user.forSharing(t)];
   if (shareable.isEmpty) {
     toast(context, tr('Only songs from online sources can be shared'));
     return;

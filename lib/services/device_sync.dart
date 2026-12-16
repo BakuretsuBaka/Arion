@@ -763,8 +763,7 @@ class DeviceSyncService extends ChangeNotifier {
       final id = json['id'] as String;
       if (id.startsWith('local:')) return _out(id);
       // The online song itself, not this device's downloaded copy.
-      final source = user.stored(id)?.toJson() ?? json.cast<String, dynamic>();
-      return {...source}..remove('path');
+      return (user.stored(id) ?? Track.fromJson(json.cast<String, dynamic>())).toPortableJson();
     }
 
     final order = <Object>[];

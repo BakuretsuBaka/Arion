@@ -731,7 +731,7 @@ class UserLibrary extends ChangeNotifier {
       'tracks': {
         for (final id in ids)
           if (_tracks[id] case final t? when !t.isLocal)
-            id: t.toJson()..remove('path'),
+            id: t.toPortableJson(),
       },
       'liked': {
         for (final e in _liked.entries)
@@ -1129,6 +1129,13 @@ class UserLibrary extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  /// [t] with its web address again, for sharing: a downloaded copy plays
+  /// from disk, and only the saved song still knows where it came from.
+  Track forSharing(Track t) {
+    final saved = stored(t.id);
+    return t.path == null || saved == null || saved.path != null || saved.uri == null ? t : t.copyWith(uri: saved.uri);
   }
 
   /// Plays downloaded copies from disk instead of streaming.

@@ -203,6 +203,30 @@ class Track {
 
   Track withAddedAt(DateTime? at) => at == null ? this : copyWith(addedAt: at);
 
+  /// [toJson] for anything that leaves this device (a shared playlist, a
+  /// backup, sync). A downloaded song is played from its file, but that path
+  /// means nothing elsewhere and names your folders: its web address goes
+  /// instead, or none when it can't be told from the song's page.
+  Map<String, dynamic> toPortableJson() {
+    final j = toJson()..remove('path');
+    final address = uri;
+    if (address == null || !_filePath.hasMatch(address)) return j;
+    final page = pageUrl;
+    final source = switch (origin) {
+      TrackOrigin.youtube || TrackOrigin.soundcloud || TrackOrigin.site => page == null ? null : 'ytdlp:$page',
+      TrackOrigin.bandcamp => page == null ? null : 'bandcamp:$page',
+      TrackOrigin.khinsider => page == null ? null : 'khinsider:$page',
+      TrackOrigin.musify || TrackOrigin.hifi => id,
+      TrackOrigin.link => page,
+      _ => null,
+    };
+    source == null ? j.remove('uri') : j['uri'] = source;
+    return j;
+  }
+
+  /// A file on this device: `/…`, `C:\…`, `\\server\…`, `file:` or `content:`.
+  static final _filePath = RegExp(r'^(/|[A-Za-z]:[\\/]|\\\\|file:|content:)');
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,

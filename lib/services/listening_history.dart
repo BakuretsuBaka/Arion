@@ -100,7 +100,7 @@ class ListeningHistory extends ChangeNotifier {
   Map<String, dynamic> toBackup() => {
     'tracks': {
       for (final t in _tracks.values)
-        if (!t.isLocal) t.id: t.toJson()..remove('path'),
+        if (!t.isLocal) t.id: t.toPortableJson(),
     },
     'plays': [
       for (final (id, at) in _plays)

@@ -30,7 +30,7 @@ class PlaylistFile {
     if (by != null && by!.trim().isNotEmpty) 'by': by!.trim(),
     if (description != null && description!.isNotEmpty) 'description': description,
     if (cover != null && cover!.length <= _maxCover) 'cover': {'type': coverExt, 'data': base64Encode(cover!)},
-    'tracks': [for (final t in tracks) if (!t.isLocal) t.toJson()..remove('path')],
+    'tracks': [for (final t in tracks) if (!t.isLocal) t.toPortableJson()],
   }));
 
   /// Null when [text] isn't one of these files. Anyone can write one, so only
