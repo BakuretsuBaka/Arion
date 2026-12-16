@@ -80,6 +80,9 @@ void main() {
         ['Listen to this song|https://music.youtube.com/watch?v=abc', getArion]);
     expect(buttons(from(TrackOrigin.local, 'https://example.com/x')), [getArion]);
     expect(buttons(from(TrackOrigin.saavn, null)), [getArion]);
+    // Mail.ru gives no page address; the file's id is enough for one.
+    final mail = Track(id: 'mailru:ca6cd71a', title: 'Song', artist: 'Band', origin: TrackOrigin.mailru, uri: 'https://moosic.my.mail.ru/file/ca6cd71a.mp3');
+    expect(buttons(mail), ['Listen to this song|https://my.mail.ru/music/songs/ca6cd71a', getArion]);
     expect(buttons(from(TrackOrigin.link, 'https://files.example.com/a.mp3?token=secret')), [getArion]);
     expect(buttons(from(TrackOrigin.link, 'https://user:pass@example.com/a.mp3')), [getArion]);
     expect(buttons(from(TrackOrigin.youtube, 'https://example.com/${'a' * 600}')), [getArion]);

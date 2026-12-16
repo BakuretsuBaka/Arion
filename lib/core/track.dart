@@ -40,7 +40,7 @@ class Track {
     this.duration,
     this.uri,
     this.alternateUris = const [],
-    this.pageUrl,
+    String? pageUrl,
     this.path,
     this.openedFile,
     this.year,
@@ -52,7 +52,14 @@ class Track {
     this.albumId,
     this.gameRipPlatform,
     this.explicit = false,
-  });
+  }) : pageUrl = pageUrl ?? _pageFromId(origin, id);
+
+  /// Mail.ru's search gives no page address, but every file has one. Also for
+  /// songs saved before this.
+  static String? _pageFromId(TrackOrigin origin, String id) {
+    final file = origin == TrackOrigin.mailru && id.startsWith('mailru:') ? id.substring(7) : '';
+    return RegExp(r'^[A-Za-z0-9]+$').hasMatch(file) ? 'https://my.mail.ru/music/songs/$file' : null;
+  }
 
   /// Marked as having explicit lyrics by the source (shown as an "E").
   final bool explicit;
