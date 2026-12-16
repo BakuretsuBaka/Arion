@@ -64,10 +64,33 @@ class PlayQueue {
   /// A new queue: [order] as it will play, [original] as the album or
   /// playlist lists it. Nothing is marked as added to the queue. [index]
   /// is left for the caller to set when the song actually starts.
-  void replace(List<Track> order, List<Track> original) {
+  /// Songs added with "Add to queue" that haven't been played yet.
+  List<Track> get waiting => index < 0 ? const [] : [for (var k = index + 1; k < _order.length; k++) if (_queued[k]) _order[k]];
+
+  /// A new queue. [waiting] songs stay in it, to play right after the song at
+  /// [after].
+  void replace(List<Track> order, List<Track> original, {List<Track> waiting = const [], int after = 0}) {
     _original = original;
     _order = order;
     _queued = List.filled(order.length, false, growable: true);
+    if (waiting.isEmpty) return;
+    final at = min(after + 1, order.length);
+    _order.insertAll(at, waiting);
+    _queued.insertAll(at, List.filled(waiting.length, true));
+  }
+
+  /// Before jumping ahead to [to], past the songs added to the queue: they
+  /// are moved along, to stay next. Returns where the song at [to] ends up.
+  int keepQueuedAfter(int to) {
+    final n = queuedCount;
+    if (n == 0 || to <= index + n || to >= _order.length) return to;
+    final songs = _order.sublist(index + 1, index + 1 + n);
+    _order.removeRange(index + 1, index + 1 + n);
+    _queued.removeRange(index + 1, index + 1 + n);
+    final target = to - n;
+    _order.insertAll(target + 1, songs);
+    _queued.insertAll(target + 1, List.filled(n, true));
+    return target;
   }
 
   /// Puts [add] after the current song: after earlier "Add to queue" songs,

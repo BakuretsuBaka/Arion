@@ -238,6 +238,32 @@ void main() {
       expect(lone.playing, isTrue);
     });
 
+    test('songs added to the queue stay when you play or jump to another song', () async {
+      await player.playQueue([for (final n in ['a', 'b', 'c']) song(n)], shuffled: false);
+      player.addToQueue(song('x'));
+      player.addToQueue(song('y'));
+      // Another song somewhere else: the added ones come next, then its list.
+      await player.playQueue([for (final n in ['d', 'e', 'f']) song(n)], start: 1, shuffled: false);
+      expect(player.current!.title, 'e');
+      expect(ids(player.queue), ['d', 'e', 'x', 'y', 'f']);
+      expect(player.queuedCount, 2);
+      // Also with shuffle on, in the order they were added.
+      await player.playQueue([for (final n in ['g', 'h', 'i']) song(n)], start: 0, shuffled: true);
+      expect(ids(player.upNext).take(2).toList(), ['x', 'y']);
+      // Jumping past them in the queue keeps them next.
+      await player.playQueue([for (final n in ['a', 'b', 'c']) song(n)], start: 0, shuffled: false);
+      expect(ids(player.queue), ['a', 'x', 'y', 'b', 'c']);
+      await player.jumpTo(3);
+      expect(player.current!.title, 'b');
+      expect(ids(player.queue), ['a', 'b', 'x', 'y', 'c']);
+      expect(player.queuedCount, 2);
+      // One that was played is not carried along again.
+      await player.next();
+      expect(player.current!.title, 'x');
+      await player.playQueue([song('d')]);
+      expect(ids(player.queue), ['d', 'y']);
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');

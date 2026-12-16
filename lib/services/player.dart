@@ -942,7 +942,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     playingFrom = from;
     playingContext = context;
     shuffle = shuffled;
-    _queue.replace(order, playable);
+    // Songs added with "Add to queue" stay next, like Spotify (the recap's
+    // background music doesn't take them along).
+    _queue.replace(order, playable, waiting: _startingPreview ? const [] : _queue.waiting, after: ready);
     _failuresInARow = 0; // a new queue gets its own chances
     _savedQueue = null;
     await _playAt(ready);
@@ -1000,7 +1002,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
-  Future<void> jumpTo(int i) => _playAt(i);
+  Future<void> jumpTo(int i) {
+    if (i < 0 || i >= _order.length || !canPlay(_order[i])) return _playAt(i);
+    final at = _queue.keepQueuedAfter(i);
+    if (at != i) _savedQueue = null;
+    return _playAt(at);
+  }
 
   /// ⌘R in Now Playing: fetches the current song again, from its own source,
   /// and carries on where it was.
