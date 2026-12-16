@@ -220,7 +220,7 @@ class SettingsService extends ChangeNotifier {
   set gapless(bool v) => _set(() => _prefs.setBool('gapless', v));
 
   /// Both on until you switch them off; the history can be cleared in Settings.
-  /// Shows what is playing on your Discord profile. Off until you turn it on.
+  /// Shows what is playing on your Discord profile. On unless you turn it off.
   /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
   /// This and [genericPages] stay on this device: they're no part of backups.
   /// FLAC instead of MP3 from every source that offers both (for now KHInsider
@@ -283,7 +283,7 @@ class SettingsService extends ChangeNotifier {
 
   bool mayOpenAnyPage(String page) => genericLinks && genericPages.contains(page);
 
-  bool get discordPresence => _prefs.getBool('discordPresence') ?? false;
+  bool get discordPresence => _prefs.getBool('discordPresence') ?? true;
   set discordPresence(bool v) => _set(() => _prefs.setBool('discordPresence', v));
 
   bool get recordHistory => _prefs.getBool('recordHistory') ?? true;

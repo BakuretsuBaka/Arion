@@ -97,7 +97,7 @@ void main() {
     expect(DiscordPresence.socketPaths(const {}, windows: true).first, r'\\.\pipe\discord-ipc-0');
   });
 
-  test('it shows what plays, only when turned on, and clears when it stops', () async {
+  test('it shows what plays, nothing when turned off, and clears when it stops', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
     final dir = await Directory.systemTemp.createTemp('arion_discord');
@@ -117,7 +117,9 @@ void main() {
     });
     Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 700));
 
-    expect(settings.discordPresence, isFalse, reason: 'off by default');
+    expect(settings.discordPresence, isTrue, reason: 'on by default');
+    expect(settings.discordButtons, isTrue);
+    settings.discordPresence = false;
     await player.playOne(song());
     await settle();
     expect(connects, 0);

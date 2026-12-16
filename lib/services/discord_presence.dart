@@ -24,7 +24,7 @@ abstract class DiscordConnection {
 }
 
 /// Shows what is playing on your Discord profile ("Listening to Arion"), by
-/// talking to the Discord app on the same computer. Off unless you turn it on.
+/// talking to the Discord app on the same computer. On unless you turn it off.
 /// Nothing leaves the computer except through Discord itself.
 class DiscordPresence {
   DiscordPresence(

@@ -55,7 +55,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Sync** two of your devices over Wi-Fi, without an account or a server.
 - **Jam.** People nearby join with a code and add songs to the queue.
 - **Sharing** of songs and playlists as links or files.
-- **Discord.** Optionally shows the song you are playing on your profile (desktop, off by default).
+- **Discord.** Shows the song you are playing on your profile (desktop, on by default; turn it off in Settings).
 
 **The app**
 - Light, dark and pure black themes, plus any accent colour.
@@ -169,7 +169,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 - **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years and similar details.
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp.
-- **Discord** is only told about your song if you turn that on.
+- **Discord**, if it is open on your computer, is told about your song unless you turn that off.
 
 ## Building
 
