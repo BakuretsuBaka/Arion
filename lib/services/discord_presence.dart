@@ -63,6 +63,9 @@ class DiscordPresence {
   static const _fallbackArt = 'arion';
   static const _getArion = 'https://bakuretsubaka.github.io/Arion/';
 
+  /// No host, this computer or a home network: nobody else could open it.
+  static final _ownNetwork = RegExp(r'^($|localhost$|.*\.local$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)');
+
   /// The page others can listen to [track] on, or null: not for your own
   /// files, nor for addresses that may hold a key to something private.
   static String? _listenLink(Track track) {
@@ -70,7 +73,8 @@ class DiscordPresence {
     final url = SongLink.share(track.pageUrl);
     if (url == null || url.length > 512) return null;
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.userInfo.isNotEmpty) return null;
+    if (_ownNetwork.hasMatch(uri.host)) return null;
     if (track.origin == TrackOrigin.link && uri.hasQuery) return null;
     return url;
   }
