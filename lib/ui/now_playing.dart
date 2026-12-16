@@ -330,6 +330,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth > 760;
           if (wide) {
+            // Room is kept for the lyrics card whether or not there is one
+            // (yet), so the controls above it stay where they are.
+            final steady = !(Platform.isAndroid || Platform.isIOS) &&
+                context.select<SettingsService, bool>((s) => s.steadyPlayer && s.lyricsEnabled);
             return Padding(
               padding: const EdgeInsets.all(40),
               child: Row(
@@ -344,7 +348,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             controls,
                             const SizedBox(height: 20),
-                            const LyricsCard(maxLines: 4),
+                            if (steady)
+                              // Four lines, even ones that wrap, fit in this.
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 300),
+                                child: const Align(alignment: Alignment.topCenter, heightFactor: 1, child: LyricsCard(maxLines: 4)),
+                              )
+                            else
+                              const LyricsCard(maxLines: 4),
                           ]),
                         ),
                       ),

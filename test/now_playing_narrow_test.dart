@@ -27,9 +27,12 @@ class _Quiet extends PlatformPlayer {
   Future<void> seek(Duration duration) async {}
 }
 
+/// Lyrics for the song playing, or none.
+String? words;
+
 class _NoLyrics extends ChangeNotifier implements LyricsService {
   @override
-  Lyrics? cached(Track t) => null;
+  Lyrics? cached(Track t) => words == null ? null : Lyrics(plain: words);
   @override
   bool knownMissing(Track t) => true;
   @override
@@ -69,6 +72,47 @@ void main() {
       expect(tester.getRect(find.byTooltip('Shuffle')).left, greaterThanOrEqualTo(24), reason: origin.name);
       expect(tester.getRect(find.byTooltip('Repeat')).right, lessThanOrEqualTo(336), reason: origin.name);
     }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
+  testWidgets('the large player on desktop stays put when lyrics appear, unless switched off', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-steady-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1400, 900);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
+
+    Future<double> titleTop(String? lyrics) async {
+      words = lyrics;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+          ChangeNotifierProvider.value(value: DownloadService(resolver)),
+        ],
+        child: const MaterialApp(home: NowPlayingPage()),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      return tester.getTopLeft(find.text('Song')).dy;
+    }
+
+    const long = 'one\ntwo\nthree\nfour';
+    final still = await titleTop(null);
+    expect(await titleTop(long), still);
+    settings.steadyPlayer = false;
+    expect(await titleTop(long), lessThan(await titleTop(null)));
+    words = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     player.dispose();

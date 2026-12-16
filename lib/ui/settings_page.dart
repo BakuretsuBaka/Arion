@@ -306,6 +306,14 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lyricsOtherSources,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
         ),
+        if (desktop)
+          SwitchListTile(
+            secondary: const Icon(Icons.vertical_align_center_rounded),
+            title: Text(tr('Keep the player still')),
+            subtitle: Text(tr('In the large player, the controls don’t move when lyrics appear')),
+            value: s.steadyPlayer,
+            onChanged: s.lyricsEnabled ? (v) => s.steadyPlayer = v : null,
+          ),
         SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),

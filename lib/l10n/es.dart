@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Keep the player still': 'Mantener el reproductor quieto',
+  'In the large player, the controls don’t move when lyrics appear': 'En el reproductor grande, los controles no se mueven cuando aparece la letra',
   'Sources that offer both MP3 and FLAC give you the FLAC. With HiFi enabled, songs from other sources are looked up there first. Files are several times larger.': 'Las fuentes con MP3 y FLAC dan el FLAC. Con HiFi activado, las canciones de otras fuentes se buscan primero allí. Los archivos pesan varias veces más.',
   'Shown on playlists you share, as “Name shared a playlist”, and filled in when you join a Jam. Any name works: it’s not an account. Leave empty to go without a name.': 'Se muestra en las listas que compartes, como «Nombre compartió una lista», y aparece ya escrito al unirte a un Jam. Sirve cualquier nombre: no es una cuenta. Déjalo vacío para no usar nombre.',
   'Buttons on Discord': 'Botones en Discord',

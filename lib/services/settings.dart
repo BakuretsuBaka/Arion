@@ -173,6 +173,10 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
   set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
 
+  /// Desktop: the full player keeps its place when lyrics appear.
+  bool get steadyPlayer => _prefs.getBool('steadyPlayer') ?? true;
+  set steadyPlayer(bool v) => _set(() => _prefs.setBool('steadyPlayer', v));
+
   /// Android: download only over Wi-Fi.
   bool get wifiOnlyDownloads => _prefs.getBool('wifiOnlyDownloads') ?? false;
   set wifiOnlyDownloads(bool v) => _set(() => _prefs.setBool('wifiOnlyDownloads', v));
@@ -346,7 +350,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
