@@ -14,6 +14,7 @@ import '../core/task_slots.dart';
 import '../core/track.dart';
 import '../sources/listenfree.dart';
 import '../sources/resolver.dart';
+import 'flac_first.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'mp4_defragment.dart';
@@ -578,7 +579,8 @@ class DownloadService extends ChangeNotifier {
         }
         try {
           return await cancellation.run(
-            () => isYtDlp ? _fetchYtDlp(source, staging) : _fetch(source, staging, job, cancellation),
+            () async => await _fetchFlac(source, staging, job, cancellation) ??
+                (isYtDlp ? await _fetchYtDlp(source, staging) : await _fetch(source, staging, job, cancellation)),
           );
         } catch (error) {
           if (cancellation.isCancelled || attempt >= 2 || !_retryable(error)) rethrow;
@@ -673,6 +675,9 @@ class DownloadService extends ChangeNotifier {
   /// the file is saved for the song that was asked for.
   Stream<Track> Function(Track song)? findReplacements;
 
+  /// Downloads the HiFi FLAC of a song instead, when that is wanted and there.
+  FlacFirst? flac;
+
   static final _temporaryYtDlpError = RegExp(
     r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',
     caseSensitive: false,
@@ -755,13 +760,37 @@ class DownloadService extends ChangeNotifier {
       return track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
   }
 
-  Future<File> _fetch(
+  /// The HiFi FLAC of [track] when that is preferred and there, or null.
+  Future<File?> _fetchFlac(
     Track track,
     Directory staging,
     DownloadJob job,
     RequestCancellation cancellation,
   ) async {
-    final resolved = await resolver.resolve(track);
+    final found = await flac?.find(track, cancellation);
+    if (found == null) return null;
+    // On its own, so a half-fetched FLAC is never mistaken for the song.
+    final folder = Directory(p.join(staging.path, 'flac'));
+    try {
+      await folder.create();
+      return await _fetch(found.track, folder, job, cancellation, found.stream);
+    } catch (_) {
+      if (cancellation.isCancelled) rethrow;
+      flac?.failed();
+      job.progress = 0;
+      if (await folder.exists()) await folder.delete(recursive: true);
+      return null;
+    }
+  }
+
+  Future<File> _fetch(
+    Track track,
+    Directory staging,
+    DownloadJob job,
+    RequestCancellation cancellation, [
+    ResolvedStream? ready,
+  ]) async {
+    final resolved = ready ?? await resolver.resolve(track);
     final uri = Uri.parse(resolved.url);
     final fromUrl = p.extension(uri.path).replaceFirst('.', '');
     // A game soundtrack may come as FLAC though its song says MP3.

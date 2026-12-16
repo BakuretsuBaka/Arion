@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
+import 'flac_first.dart';
 import '../core/play_context.dart';
 import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
@@ -420,6 +421,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Songs playing from another source this session, by their own id. The
   /// song itself isn't changed, so likes and playlists stay as they are.
   final _replacements = <String, Track>{};
+
+  /// Plays the HiFi FLAC of a song instead, when that is wanted and there.
+  FlacFirst? flac;
+
+  /// The songs in [_replacements] that are there for their FLAC.
+  final _flacIds = <String>{};
   (String, StreamIterator<Track>)? _fallbacks;
   Track _source(Track t) => _replacements[t.id] ?? t;
 
@@ -482,6 +489,23 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         throw const FileSystemException('The downloaded file is missing.');
       }
       t = original;
+    }
+    if (_flacIds.contains(t.id) && !(flac?.wants(t) ?? false)) {
+      _flacIds.remove(t.id);
+      _replacements.remove(t.id);
+    }
+    if (!_replacements.containsKey(t.id)) {
+      final found = await flac?.find(t, cancellation);
+      if (cancellation.isCancelled) throw const _CancelledPlaybackLookup();
+      if (found != null) {
+        _replacements[t.id] = found.track;
+        _flacIds.add(t.id);
+        final media = Media(found.stream.url, httpHeaders: found.stream.headers);
+        _links.remove(found.track.id);
+        if (_links.length >= 64) _links.remove(_links.keys.first);
+        _links[found.track.id] = (media, null, DateTime.now().add(_linkTtl));
+        return (media, null);
+      }
     }
     t = _source(t);
     final cached = _links[t.id];
@@ -655,7 +679,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (track != null && track.id == _backgroundResolution?.$1) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
-    if (_offlineMode || track == null || !resolver.needsResolve(_source(track))) return;
+    if (_offlineMode || track == null || !(resolver.needsResolve(_source(track)) || (flac?.wants(track) ?? false))) return;
     final cancellation = RequestCancellation();
     final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();
@@ -818,6 +842,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
     if (_retryUnreadableDownload(track, error)) {
+      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      return;
+    }
+    // The FLAC didn't play: the song's own source comes first again.
+    if (_flacIds.remove(track.id)) {
+      _replacements.remove(track.id);
+      _links.remove(track.id);
+      flac?.failed();
+      _retried = false;
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
     }
@@ -1021,6 +1054,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _links.remove(song.id);
     _replacements.remove(song.id);
+    _flacIds.remove(song.id);
     _stopFallbacks();
     await _playAt(index, fresh: true, play: playing, resumeAt: song.isRadio ? null : position);
   }

@@ -24,6 +24,7 @@ import 'services/album_folders.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/device_sync.dart';
 import 'services/downloads.dart';
+import 'services/flac_first.dart';
 import 'services/library.dart';
 import 'services/listening_history.dart';
 import 'services/discord_presence.dart';
@@ -326,6 +327,13 @@ Future<void> main(List<String> args) async {
       if (settings.sourceEnabled(s.id)) s,
   ]);
   downloads.findReplacements = player.findReplacements;
+  final flac = FlacFirst(
+    enabled: () => settings.preferFlac && settings.sourceEnabled(HifiSource.sourceId) && !settings.offlineMode,
+    search: hifi.search,
+    stream: hifi.stream,
+  );
+  player.flac = flac;
+  downloads.flac = flac;
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;

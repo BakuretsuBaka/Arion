@@ -384,7 +384,7 @@ class HifiSource extends OnlineSource {
     if (!trackId(id)) throw const FormatException('Invalid HiFi track id');
     final quality = _preferFlac() ? 'HI_RES_LOSSLESS' : 'HIGH';
 
-    final media = await _playback.read<({String extension, List<Uri> parts})?>(
+    final media = await _playback.read<({String extension, List<Uri> parts, bool lossless})?>(
       _hosts,
       (host) async => _media(_data(await _playbackResponse(host, id, quality))),
       usable: (media) => media != null,
@@ -398,6 +398,7 @@ class HifiSource extends OnlineSource {
       return ResolvedStream.withExtension(
         media.parts.single.toString(),
         media.extension,
+        lossless: media.lossless,
       );
     }
     final join = _joinSegments;
@@ -410,6 +411,7 @@ class HifiSource extends OnlineSource {
     return ResolvedStream.withExtension(
       Uri.file(path).toString(),
       media.extension,
+      lossless: media.lossless,
     );
   }
 
@@ -425,7 +427,7 @@ class HifiSource extends OnlineSource {
         : null;
   }
 
-  static ({String extension, List<Uri> parts})? _media(
+  static ({String extension, List<Uri> parts, bool lossless})? _media(
     Map<String, dynamic> data,
   ) {
     if (data['assetPresentation'] != 'FULL' || data['manifest'] is! String) {
@@ -435,7 +437,8 @@ class HifiSource extends OnlineSource {
       final text = utf8.decode(base64Decode(data['manifest'] as String));
       if (data['manifestMimeType'] == 'application/dash+xml') {
         final parts = _dash(text);
-        return parts == null ? null : (extension: 'm4a', parts: parts);
+        final lossless = RegExp('codecs="(flac|alac)', caseSensitive: false).hasMatch(text);
+        return parts == null ? null : (extension: 'm4a', parts: parts, lossless: lossless);
       }
       if (data['manifestMimeType'] != 'application/vnd.tidal.bts') return null;
       final manifest = _map(jsonDecode(text));
@@ -450,7 +453,7 @@ class HifiSource extends OnlineSource {
         _ => null,
       };
       if (url == null || extension == null) return null;
-      return (extension: extension, parts: [url]);
+      return (extension: extension, parts: [url], lossless: extension == 'flac');
     } on FormatException {
       return null;
     } on XmlException {

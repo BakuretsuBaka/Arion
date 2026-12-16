@@ -8,8 +8,11 @@ import 'musify.dart';
 
 /// A playable link plus any HTTP headers the server expects with it.
 class ResolvedStream {
-  const ResolvedStream(this.url, [this.headers, this.formatId]) : extension = null;
-  const ResolvedStream.withExtension(this.url, this.extension) : headers = null, formatId = null;
+  const ResolvedStream(this.url, [this.headers, this.formatId]) : extension = null, lossless = false;
+  const ResolvedStream.withExtension(this.url, this.extension, {this.lossless = false}) : headers = null, formatId = null;
+
+  /// Known to be FLAC or ALAC (HiFi says so).
+  final bool lossless;
   final String? extension;
   final String? formatId;
   final String url;
