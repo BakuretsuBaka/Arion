@@ -41,6 +41,7 @@ import 'services/jam.dart';
 import 'services/loudness.dart';
 import 'services/jam_files.dart';
 import 'services/media_session.dart';
+import 'ui/switch_theme.dart';
 import 'ui/widgets/portrait_phones.dart';
 import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
@@ -717,19 +718,7 @@ class _ArionAppState extends State<ArionApp> {
       ),
       // Accent only where Spotify uses green: switches/checkboxes that are
       // on, the selected chip, the big Play button, the playing song.
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? Colors.white
-              : scheme.onSurfaceVariant,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected)
-              ? scheme.primary
-              : scheme.surfaceContainerHighest,
-        ),
-        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
-      ),
+      switchTheme: appSwitchTheme(scheme),
       chipTheme: ChipThemeData(
         labelStyle: WidgetStateTextStyle.resolveWith(
           (s) => TextStyle(
