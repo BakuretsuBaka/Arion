@@ -181,61 +181,68 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         else
           PlaybackSeekBar(key: ValueKey(t.id)),
         const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: tr('Shuffle'),
-              onPressed: player.toggleShuffle,
-              icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
+        // Narrow phones (and a podcast's extra buttons) can't fit the row at
+        // full size: it shrinks as a whole, staying centred.
+        Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: tr('Shuffle'),
+                  onPressed: player.toggleShuffle,
+                  icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
+                ),
+                const SizedBox(width: 12),
+                if (t.isPodcast) ...[
+                  IconButton(
+                    tooltip: tr('Back 15 seconds'),
+                    onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
+                    icon: const SkipIcon(seconds: 15, forward: false),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                IconButton(
+                  tooltip: tr('Previous'),
+                  iconSize: 40,
+                  onPressed: player.previous,
+                  icon: const Icon(Icons.skip_previous_rounded),
+                ),
+                const SizedBox(width: 16),
+                SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                    onPressed: player.toggle,
+                    child: player.buffering && !player.playing
+                        ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.surface, strokeWidth: 3))
+                        : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                IconButton(tooltip: tr('Next'), iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+                if (t.isPodcast) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: tr('Forward 15 seconds'),
+                    onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
+                    icon: const SkipIcon(seconds: 15),
+                  ),
+                ],
+                const SizedBox(width: 12),
+                IconButton(
+                  tooltip: tr('Repeat'),
+                  onPressed: player.cycleRepeat,
+                  icon: Icon(
+                    player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                    color: player.repeat == LoopMode.off ? null : scheme.primary,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            if (t.isPodcast) ...[
-              IconButton(
-                tooltip: tr('Back 15 seconds'),
-                onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
-                icon: const SkipIcon(seconds: 15, forward: false),
-              ),
-              const SizedBox(width: 4),
-            ],
-            IconButton(
-              tooltip: tr('Previous'),
-              iconSize: 40,
-              onPressed: player.previous,
-              icon: const Icon(Icons.skip_previous_rounded),
-            ),
-            const SizedBox(width: 16),
-            SizedBox(
-              width: 72,
-              height: 72,
-              child: FilledButton(
-                style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
-                onPressed: player.toggle,
-                child: player.buffering && !player.playing
-                    ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.surface, strokeWidth: 3))
-                    : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44),
-              ),
-            ),
-            const SizedBox(width: 16),
-            IconButton(tooltip: tr('Next'), iconSize: 40, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
-            if (t.isPodcast) ...[
-              const SizedBox(width: 4),
-              IconButton(
-                tooltip: tr('Forward 15 seconds'),
-                onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
-                icon: const SkipIcon(seconds: 15),
-              ),
-            ],
-            const SizedBox(width: 12),
-            IconButton(
-              tooltip: tr('Repeat'),
-              onPressed: player.cycleRepeat,
-              icon: Icon(
-                player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-                color: player.repeat == LoopMode.off ? null : scheme.primary,
-              ),
-            ),
-          ],
+          ),
         ),
         if (!(Platform.isAndroid || Platform.isIOS))
           Padding(

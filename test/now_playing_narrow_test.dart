@@ -1,0 +1,76 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/lyrics.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/ui/now_playing.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {}
+  @override
+  Future<void> seek(Duration duration) async {}
+}
+
+class _NoLyrics extends ChangeNotifier implements LyricsService {
+  @override
+  Lyrics? cached(Track t) => null;
+  @override
+  bool knownMissing(Track t) => true;
+  @override
+  bool isLoading(Track t) => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  testWidgets('the player’s controls fit a narrow phone, for songs and podcasts', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-narrow-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+
+    for (final origin in [TrackOrigin.saavn, TrackOrigin.podcast]) {
+      await tester.runAsync(() => player.playQueue([Track(id: '${origin.name}:a', title: 'Song', artist: 'Band', origin: origin, uri: 'https://a.invalid/a.mp3')]));
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+          ChangeNotifierProvider.value(value: DownloadService(resolver)),
+        ],
+        // As in the app.
+        child: MaterialApp(theme: ThemeData(useMaterial3: true, visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap), home: const NowPlayingPage()),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull, reason: origin.name);
+      expect(tester.getRect(find.byTooltip('Shuffle')).left, greaterThanOrEqualTo(24), reason: origin.name);
+      expect(tester.getRect(find.byTooltip('Repeat')).right, lessThanOrEqualTo(336), reason: origin.name);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+}
