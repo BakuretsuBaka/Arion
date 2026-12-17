@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -385,7 +384,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           if (TrackMetadata.editable(file)) {
             editTrackMetadata(context, track, file);
           } else {
-            toast(context, tr('Arion can’t write tags into {0} files', [p.extension(file).replaceFirst('.', '').toUpperCase()]));
+            editTrackMetadata(context, track, file, appOnly: true);
           }
         }),
       if (nowPlaying)

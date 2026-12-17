@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../core/genres.dart';
@@ -11,20 +12,23 @@ import '../services/settings.dart';
 import '../services/track_metadata.dart';
 import '../services/user_library.dart';
 
+/// [appOnly]: the file can't be written to, so the changes are kept in Arion.
 Future<void> editTrackMetadata(
   BuildContext context,
   Track track,
-  String path,
-) => showDialog<void>(
+  String path, {
+  bool appOnly = false,
+}) => showDialog<void>(
   context: context,
-  builder: (_) => _EditTrackDialog(track: track, path: path),
+  builder: (_) => _EditTrackDialog(track: track, path: path, appOnly: appOnly),
 );
 
 class _EditTrackDialog extends StatefulWidget {
-  const _EditTrackDialog({required this.track, required this.path});
+  const _EditTrackDialog({required this.track, required this.path, required this.appOnly});
 
   final Track track;
   final String path;
+  final bool appOnly;
 
   @override
   State<_EditTrackDialog> createState() => _EditTrackDialogState();
@@ -56,6 +60,12 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       _saving = true;
       _error = null;
     });
+    if (widget.appOnly) {
+      user.editInApp(track.id, title: title, artist: artist, album: album, genres: genres);
+      player.refreshTrack(user.resolve(track.copyWith(title: title, artist: artist, album: album, genres: genres)));
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     try {
       await TrackMetadata.write(
         widget.path,
@@ -130,6 +140,14 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
                     decoration: InputDecoration(labelText: tr('Genres'), helperText: tr('Separate them with commas')),
                   ),
                 ),
+                if (widget.appOnly)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      tr('Arion can’t write tags into {0} files, so these changes stay in Arion.', [p.extension(widget.path).replaceFirst('.', '').toUpperCase()]),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
                 if (_error != null)
                   Text(
                     _error!,
@@ -143,6 +161,17 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
         ),
       ),
       actions: [
+        if (widget.appOnly && context.read<UserLibrary>().hasAppEdit(widget.track.id))
+          TextButton(
+            onPressed: _saving
+                ? null
+                : () {
+                    final user = context.read<UserLibrary>();
+                    user.undoAppEdit(widget.track.id);
+                    Navigator.pop(context);
+                  },
+            child: Text(tr('Undo changes')),
+          ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.pop(context),
           child: Text(tr('Cancel')),

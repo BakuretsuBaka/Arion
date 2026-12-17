@@ -50,4 +50,27 @@ void main() {
     }
     expect(saavn().toPortableJson()['uri'], saavn().uri);
   });
+
+  test('tags changed only inside Arion show, are kept, and can be undone', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-app-edits');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final song = Track(id: 'local:/music/a.ogg', title: 'File title', artist: 'File artist', album: 'File album', origin: TrackOrigin.local, uri: '/music/a.ogg', path: '/music/a.ogg', genres: const ['Rock']);
+    var user = await UserLibrary.load(directory: dir);
+    user.editInApp(song.id, title: 'New', artist: 'Someone', album: 'Record', genres: ['Pop', 'Jazz']);
+    final shown = user.resolveForDisplay(song);
+    expect((shown.title, shown.artist, shown.album), ('New', 'Someone', 'Record'));
+    expect(shown.genres, ['Pop', 'Jazz']);
+    expect(user.resolve(song).title, 'New');
+    await user.flush();
+    user.dispose();
+
+    user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    expect(user.hasAppEdit(song.id), isTrue);
+    expect(user.resolveForDisplay(song).genres, ['Pop', 'Jazz']);
+    user.undoAppEdit(song.id);
+    expect(user.hasAppEdit(song.id), isFalse);
+    expect(user.resolveForDisplay(song).title, 'File title');
+    expect(user.resolveForDisplay(song).genres, ['Rock']);
+  });
 }

@@ -230,6 +230,23 @@ class UserLibrary extends ChangeNotifier {
   final _unreadableDownloads = <String>{};
   final _editedTags = <String>{};
 
+  /// Tags changed inside Arion only, for files that can't be written to: song
+  /// id → title, artist, album and genres.
+  final _appEdits = <String, Map<String, Object>>{};
+
+  bool hasAppEdit(String id) => _appEdits.containsKey(id);
+
+  /// Keeps [t]'s tags as given here instead of writing them into its file.
+  void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres}) {
+    _appEdits[id] = {'title': title, 'artist': artist, 'album': album, 'genres': genres};
+    _changed();
+  }
+
+  /// Back to what the file says.
+  void undoAppEdit(String id) {
+    if (_appEdits.remove(id) != null) _changed();
+  }
+
   /// Covers given to songs that had none: song id → file in [_coverFolder].
   final _covers = <String, String>{};
   Directory get _coverFolder => Directory(p.join(_file.parent.path, 'song_covers'));
@@ -512,6 +529,20 @@ class UserLibrary extends ChangeNotifier {
         );
         each(j['editedTags'], (t) => lib._editedTags.add(t as String));
         part(
+          () => ((j!['appEdits'] as Map?) ?? {}).forEach((k, v) {
+            if (k is! String || v is! Map) return;
+            final genres = v['genres'];
+            if (v['title'] is String && v['artist'] is String && v['album'] is String && genres is List) {
+              lib._appEdits[k] = {
+                'title': v['title'] as String,
+                'artist': v['artist'] as String,
+                'album': v['album'] as String,
+                'genres': [for (final g in genres) if (g is String) g],
+              };
+            }
+          }),
+        );
+        part(
           () => ((j!['songCovers'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String && p.basename(v) == v) {
               lib._covers[k] = v;
@@ -650,6 +681,7 @@ class UserLibrary extends ChangeNotifier {
           if (_unreadableDownloads.isNotEmpty)
             'unreadableDownloads': _unreadableDownloads.toList(),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
+          if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           'offline': _offline.toList(),
           // Recently played lives in library-history.json only (it changes
@@ -674,12 +706,21 @@ class UserLibrary extends ChangeNotifier {
 
   Track _withEditedTags(Track track) {
     final stored = _editedTags.contains(track.id) ? _tracks[track.id] : null;
-    return stored == null
+    final edited = stored == null
         ? track
         : track.copyWith(
             title: stored.title,
             artist: stored.artist,
             album: stored.album,
+          );
+    final app = _appEdits[track.id];
+    return app == null
+        ? edited
+        : edited.copyWith(
+            title: app['title'] as String,
+            artist: app['artist'] as String,
+            album: app['album'] as String,
+            genres: (app['genres'] as List).cast<String>().toList(),
           );
   }
 
