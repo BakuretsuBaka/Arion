@@ -76,6 +76,18 @@ void main() {
     expect(exported.sublist(exported.length - 20 * frame.length), [for (var i = 0; i < 20; i++) ...frame]);
   });
 
+  test('genres are written into an mp3, kept when not given, and cleared', () async {
+    final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
+    final file = File(p.join(dir.path, 'g.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
+    await TrackMetadata.write(file.path, title: 'T', artist: 'A', album: 'B', genres: ['pop', 'Synth Wave', 'Pop']);
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Synth Wave']);
+    await TrackMetadata.write(file.path, title: 'T2', artist: 'A', album: 'B');
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Synth Wave']);
+    expect(readMetadata(file).title, 'T2');
+    await TrackMetadata.write(file.path, title: 'T2', artist: 'A', album: 'B', genres: []);
+    expect(TrackMetadata.genresIn(file), isEmpty);
+  });
+
   test('a name cut off at 30 characters is completed', () async {
     final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
     final file = File(p.join(dir.path, 'a.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);

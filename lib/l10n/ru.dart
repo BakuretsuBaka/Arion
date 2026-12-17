@@ -33,6 +33,7 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Separate them with commas': 'Разделяйте запятыми',
   'Keep the player still': 'Не сдвигать плеер',
   'In the large player, the controls don’t move when lyrics appear': 'В большом плеере элементы управления не сдвигаются, когда появляется текст песни',
   'Sources that offer both MP3 and FLAC give you the FLAC. With HiFi enabled, songs from other sources are looked up there first. Files are several times larger.': 'Источники с MP3 и FLAC отдают FLAC. Если включён HiFi, песни из других источников сначала ищутся там. Файлы в несколько раз больше.',

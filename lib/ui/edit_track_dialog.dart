@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/genres.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/library.dart';
@@ -32,6 +34,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
   late final _title = TextEditingController(text: widget.track.title);
   late final _artist = TextEditingController(text: widget.track.artist);
   late final _album = TextEditingController(text: widget.track.album);
+  late final _genres = TextEditingController(text: widget.track.genres.join(', '));
   final _form = GlobalKey<FormState>();
   bool _saving = false;
   String? _error;
@@ -46,6 +49,9 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
         artist = _artist.text.trim(),
         album = _album.text.trim();
     final track = widget.track;
+    // Left as it was, the file's own genre tag isn't rewritten.
+    final genres = cleanGenres(_genres.text.split(RegExp(r'[,;/|\n]')));
+    final genresChanged = !listEquals(genres, cleanGenres(track.genres));
     setState(() {
       _saving = true;
       _error = null;
@@ -56,11 +62,13 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
         title: title,
         artist: artist,
         album: album,
+        genres: genresChanged ? genres : null,
       );
       final updated = (user.stored(track.id) ?? track).copyWith(
         title: title,
         artist: artist,
         album: album,
+        genres: genresChanged ? genres : null,
       );
       user.updateTrack(updated);
       player.refreshTrack(user.resolve(updated));
@@ -80,6 +88,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
     _title.dispose();
     _artist.dispose();
     _album.dispose();
+    _genres.dispose();
     super.dispose();
   }
 
@@ -113,6 +122,14 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
                           : null,
                     ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextFormField(
+                    controller: _genres,
+                    enabled: !_saving,
+                    decoration: InputDecoration(labelText: tr('Genres'), helperText: tr('Separate them with commas')),
+                  ),
+                ),
                 if (_error != null)
                   Text(
                     _error!,

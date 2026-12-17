@@ -4,8 +4,10 @@ import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 
+import '../core/genres.dart';
 import '../core/track.dart';
 import 'mp4_tag_box.dart';
 
@@ -36,23 +38,55 @@ class TrackMetadata {
     required String title,
     required String artist,
     required String album,
+    List<String>? genres,
   }) async {
+    final wanted = genres == null ? null : cleanGenres(genres);
     await _edit(path, (copy) {
       final tags = readAllMetadata(copy, getImage: true);
       tags.setTitle(title);
       tags.setArtist(artist);
       tags.setAlbum(album);
+      if (wanted != null) {
+        // MP4 and WAV files hold one genre text: "Pop; Rock", read back as two.
+        final joined = wanted.isEmpty ? null : wanted.join('; ');
+        if (tags is Mp4Metadata) {
+          tags.genre = joined;
+        } else if (tags is RiffMetadata) {
+          tags.genre = joined;
+        } else {
+          tags.setGenres(wanted);
+          // An ID3 tag keeps its old genre text unless this is cleared too.
+          if (tags is Mp3Metadata) tags.contentType = null;
+        }
+      }
       _store(copy, tags);
       final verified = readMetadata(copy, getImage: false);
       if (verified.title != title ||
           _artistIn(copy) != artist ||
-          verified.album != album) {
+          verified.album != album ||
+          (wanted != null && !listEquals(genresIn(copy), wanted))) {
         throw const FileSystemException(
           'Could not write these tags to this file.',
         );
       }
       return true;
     });
+  }
+
+  /// The genres a file's tags name, cleaned; none for a format that has no
+  /// such tag.
+  static List<String> genresIn(File file) {
+    try {
+      return cleanGenres(switch (readAllMetadata(file, getImage: false)) {
+        Mp3Metadata a => a.genres,
+        VorbisMetadata a => a.genres,
+        Mp4Metadata a => [a.genre],
+        RiffMetadata a => [a.genre],
+        ApeMetadata a => a.genres,
+      });
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Fills in what the file doesn't say about itself from what Arion knows

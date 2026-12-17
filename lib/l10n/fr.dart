@@ -27,6 +27,7 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Separate them with commas': 'Séparez-les par des virgules',
   'Keep the player still': 'Garder le lecteur immobile',
   'In the large player, the controls don’t move when lyrics appear': 'Dans le grand lecteur, les commandes ne bougent pas quand les paroles apparaissent',
   'Sources that offer both MP3 and FLAC give you the FLAC. With HiFi enabled, songs from other sources are looked up there first. Files are several times larger.': 'Les sources proposant MP3 et FLAC donnent le FLAC. Avec HiFi activé, les titres d’autres sources y sont d’abord cherchés. Les fichiers sont bien plus gros.',

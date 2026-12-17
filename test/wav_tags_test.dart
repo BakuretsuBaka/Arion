@@ -29,4 +29,14 @@ void main() {
       }
     });
   }
+
+  test('writes genres into a WAV file, leaves them alone without any, and clears them', () async {
+    final file = wav(8000);
+    await TrackMetadata.write(file.path, title: 'T', artist: 'A', album: 'B', genres: ['pop', 'Synth Wave']);
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Synth Wave']);
+    await TrackMetadata.write(file.path, title: 'T2', artist: 'A', album: 'B');
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Synth Wave']);
+    await TrackMetadata.write(file.path, title: 'T2', artist: 'A', album: 'B', genres: []);
+    expect(TrackMetadata.genresIn(file), isEmpty);
+  });
 }

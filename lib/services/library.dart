@@ -16,9 +16,9 @@ import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
 import 'genre_lookup.dart';
 import 'song_match.dart';
+import 'track_metadata.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
-import '../core/genres.dart';
 import '../l10n/tr.dart';
 
 class Album {
@@ -775,20 +775,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
   return out;
 }
 
-/// The genres a file's tags name; none for a format that has no such tag.
-List<String> _genresIn(File file) {
-  try {
-    return cleanGenres(switch (readAllMetadata(file, getImage: false)) {
-      Mp3Metadata a => a.genres,
-      VorbisMetadata a => a.genres,
-      Mp4Metadata a => [a.genre],
-      RiffMetadata a => [a.genre],
-      ApeMetadata a => a.genres,
-    });
-  } catch (_) {
-    return const [];
-  }
-}
+List<String> _genresIn(File file) => TrackMetadata.genresIn(file);
 
 Iterable<File> _libraryFiles(List<String> directories) sync* {
   final pending = [for (final directory in directories) Directory(directory)];
