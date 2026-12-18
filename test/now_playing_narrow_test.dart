@@ -90,7 +90,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
 
-    Future<double> titleTop(String? lyrics) async {
+    Future<double> titleTop(String? lyrics, {String title = 'Song'}) async {
       words = lyrics;
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(MultiProvider(
@@ -104,7 +104,7 @@ void main() {
         child: const MaterialApp(home: NowPlayingPage()),
       ));
       await tester.pump(const Duration(seconds: 1));
-      return tester.getTopLeft(find.text('Song')).dy;
+      return tester.getTopLeft(find.text(title)).dy;
     }
 
     const long = 'one\ntwo\nthree\nfour';
@@ -112,6 +112,17 @@ void main() {
     expect(await titleTop(long), still);
     settings.steadyPlayer = false;
     expect(await titleTop(long), lessThan(await titleTop(null)));
+    settings.steadyPlayer = true;
+    // A long title that wraps doesn't push the controls down either.
+    Future<double> playTop(String title) async {
+      await tester.runAsync(() => player.playQueue([Track(id: 'saavn:b', title: title, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/b.mp3')]));
+      await titleTop(null, title: title);
+      return tester.getTopLeft(find.byTooltip('Shuffle')).dy;
+    }
+    final short = await playTop('Song');
+    expect(await playTop('A very long song title that is surely long enough to wrap onto a second line in the large player, really'), short);
+    settings.steadyPlayer = false;
+    expect(await playTop('A very long song title that is surely long enough to wrap onto a second line in the large player, really'), greaterThan(await playTop('Song')));
     words = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

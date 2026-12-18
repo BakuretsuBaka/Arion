@@ -310,7 +310,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SwitchListTile(
             secondary: const Icon(Icons.vertical_align_center_rounded),
             title: Text(tr('Keep the player still')),
-            subtitle: Text(tr('In the large player, the controls don’t move when lyrics appear')),
+            subtitle: Text(tr('In the large player, the controls stay in place, whether or not there are lyrics and however long the title is')),
             value: s.steadyPlayer,
             onChanged: s.lyricsEnabled ? (v) => s.steadyPlayer = v : null,
           ),

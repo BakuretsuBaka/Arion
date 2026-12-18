@@ -117,6 +117,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
     );
 
+    // On a desktop-wide window with "Keep the player still", the room for a
+    // two-line title is always there, so a long title doesn't push the
+    // controls down.
+    final steadyTitle = !(Platform.isAndroid || Platform.isIOS) &&
+        MediaQuery.sizeOf(context).width > 760 &&
+        context.select<SettingsService, bool>((s) => s.steadyPlayer && s.lyricsEnabled);
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,7 +134,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
-                child: Column(
+                child: _TitleRoom(
+                  on: steadyTitle,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(t.title,
@@ -167,6 +176,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ]));
                   }),
                 ],
+              ),
               ),
               ),
             ),
@@ -400,5 +410,32 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
       ),
     ));
+  }
+}
+
+/// Gives the title and artist the room of a two-line title, the extra
+/// appearing below them, so what follows doesn't move with the title's length.
+class _TitleRoom extends StatelessWidget {
+  const _TitleRoom({required this.on, required this.style, required this.child});
+  final bool on;
+  final TextStyle? style;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on) return child;
+    return Stack(children: [
+      ExcludeSemantics(
+        child: Opacity(
+          opacity: 0,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('\n', maxLines: 2, style: style),
+            const SizedBox(height: 4),
+            const Text(' ', style: TextStyle(fontSize: 16)),
+          ]),
+        ),
+      ),
+      child,
+    ]);
   }
 }
