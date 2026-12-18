@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../services/desktop_window.dart';
+import '../../services/jam.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
+import '../jam_page.dart';
 import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
@@ -32,6 +34,14 @@ class MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
     final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
+    // In someone's Jam the player is the Jam's, until you play something
+    // of your own.
+    final inJam = context.select<JamService?, bool>((j) => j?.role == JamRole.guest) && !context.select((PlayerService p) => p.playing);
+    if (inJam) {
+      return wide
+          ? const SafeArea(top: false, child: _JamBar(wide: true))
+          : SafeArea(top: false, bottom: !aboveNavBar, child: const _JamBar(wide: false));
+    }
     context.select((PlayerService p) {
       final current = p.current;
       if (current == null) return null;
@@ -44,6 +54,64 @@ class MiniPlayer extends StatelessWidget {
     if (t == null) return const SizedBox.shrink();
     if (wide) return _PlayerBar(player: player, track: t);
     return SafeArea(top: false, bottom: !aboveNavBar, child: _PhoneMiniPlayer(player: player, track: t));
+  }
+}
+
+/// A guest's player: what the host is playing and the next button, in place
+/// of the bar for your own songs. The sound comes from the host's device.
+class _JamBar extends StatelessWidget {
+  const _JamBar({required this.wide});
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final jam = context.watch<JamService>();
+    final scheme = Theme.of(context).colorScheme;
+    final now = jam.nowPlaying;
+    final row = Row(children: [
+      if (now != null) Artwork(url: now.artUrl, size: wide ? 56 : 42, radius: 6) else Icon(Icons.groups_rounded, size: wide ? 40 : 30, color: scheme.primary),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            now == null ? tr('Jam') : '${tr('Jam')} · ${jam.playing ? tr('Now playing') : tr('Paused')}',
+            style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            now?.title ?? tr('Nothing is playing. Add a song!'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          if (now != null) Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        ]),
+      ),
+      if (now != null && jam.hostAllowsSkip) IconButton(tooltip: tr('Next'), onPressed: jam.skip, icon: const Icon(Icons.skip_next_rounded)),
+    ]);
+    void open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage()));
+    if (wide) {
+      return Material(
+        color: scheme.surfaceContainerLow,
+        child: InkWell(
+          onTap: open,
+          child: Container(
+            height: 84,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)))),
+            child: row,
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      child: Material(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: open, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 4, 8), child: row)),
+      ),
+    );
   }
 }
 

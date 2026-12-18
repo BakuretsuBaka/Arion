@@ -1,0 +1,105 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/jam.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/ui/widgets/mini_player.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {}
+  @override
+  Future<void> seek(Duration duration) async {}
+  @override
+  Future<void> playOrPause({bool notify = true}) async {
+    state = state.copyWith(playing: !state.playing);
+    playingController.add(state.playing);
+  }
+}
+
+class _Nobody extends ChangeNotifier implements JamPlayer {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => switch (invocation.memberName) {
+        #current => null,
+        #playing => false,
+        #index => -1,
+        #queueLength => 0,
+        #queue || #upNext => const <Track>[],
+        _ => super.noSuchMethod(invocation),
+      };
+}
+
+void main() {
+  for (final size in [const Size(390, 800), const Size(1300, 800)]) {
+    testWidgets('a guest’s player bar shows the Jam, at ${size.width.round()} wide', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('arion-jam-bar');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsService(await SharedPreferences.getInstance());
+      final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+      final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+      final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+      final jam = JamService(_Nobody(), const []);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'My own song', artist: 'Me', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
+
+      Future<void> show() async {
+        await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settings),
+            ChangeNotifierProvider.value(value: user),
+            ChangeNotifierProvider<PlayerService>.value(value: player),
+            ChangeNotifierProvider<JamService>.value(value: jam),
+          ],
+          child: const MaterialApp(home: Scaffold(bottomNavigationBar: MiniPlayer())),
+        ));
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      await show();
+      expect(find.text('My own song'), findsOneWidget);
+      expect(find.text('Jam'), findsNothing);
+
+      jam.role = JamRole.guest;
+      jam.nowPlaying = const JamTrack(id: 'x', title: 'Shared song', artist: 'Host fave');
+      jam.playing = true;
+      jam.notifyListeners();
+      await show();
+      expect(find.text('Shared song'), findsOneWidget);
+      expect(find.text('My own song'), findsNothing);
+      expect(find.byTooltip('Next'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      jam.hostAllowsSkip = false;
+      jam.notifyListeners();
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsNothing);
+
+      // Playing something of your own brings your own bar back.
+      await tester.runAsync(player.play);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('My own song'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+      player.dispose();
+    });
+  }
+}

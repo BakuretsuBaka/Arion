@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import '../services/player.dart';
 import '../services/settings.dart';
 import 'jam_qr.dart';
 import 'queue_page.dart';
@@ -22,7 +23,8 @@ class JamPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final jam = context.watch<JamService>();
     return Scaffold(
-      bottomNavigationBar: const MiniPlayer(),
+      // A guest's bar would only repeat what this page shows.
+      bottomNavigationBar: jam.role == JamRole.guest ? null : const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Jam'))),
       body: switch (jam.role) {
         JamRole.off => const _Start(),
@@ -63,6 +65,10 @@ class _StartState extends State<_Start> {
     setState(() => _busy = true);
     final err = await job();
     if (!mounted) return;
+    // Joining a Jam: your own song stops, the Jam is what plays now.
+    if (err == null && context.read<JamService>().role == JamRole.guest) {
+      context.read<PlayerService?>()?.pause().ignore();
+    }
     setState(() => _busy = false);
     if (err != null) toast(context, err);
   }
