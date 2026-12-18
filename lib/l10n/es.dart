@@ -33,6 +33,8 @@ const Map<String, String> es = {
   'Appearance': 'Apariencia',
   'Arion can’t open this kind of link': 'Arion no puede abrir este tipo de enlace',
   'Arion can’t open this file': 'Arion no puede abrir este archivo',
+  'Couldn’t add that song to the Jam': 'No se pudo añadir esa canción al Jam',
+  'Couldn’t add {0} songs to the Jam': 'No se pudieron añadir {0} canciones al Jam',
   'Arion can’t write tags into {0} files, so these changes stay in Arion.': 'Arion no puede escribir etiquetas en archivos {0}, así que estos cambios se quedan en Arion.',
   'Undo changes': 'Deshacer cambios',
   'Separate them with commas': 'Sepáralos con comas',

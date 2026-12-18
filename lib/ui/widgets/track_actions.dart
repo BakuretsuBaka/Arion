@@ -30,6 +30,13 @@ import 'artwork.dart';
 import 'save_track_file.dart';
 import '../../l10n/tr.dart';
 
+/// For messages from outside any page (the app's own messenger).
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
+
+void toastAnywhere(String msg) => appMessenger.currentState
+  ?..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

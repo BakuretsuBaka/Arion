@@ -32,7 +32,7 @@ class _Player extends ChangeNotifier implements JamPlayer {
   }
 
   @override
-  void addToQueue(Track t) {
+  void addToQueue(Track t, {bool next = false}) {
     songs.add(t);
     notifyListeners();
   }

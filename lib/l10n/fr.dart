@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Couldn’t add that song to the Jam': 'Impossible d’ajouter ce morceau au Jam',
+  'Couldn’t add {0} songs to the Jam': 'Impossible d’ajouter {0} morceaux au Jam',
   'Arion can’t write tags into {0} files, so these changes stay in Arion.': 'Arion ne peut pas écrire de tags dans les fichiers {0} : ces modifications restent dans Arion.',
   'Undo changes': 'Annuler les modifications',
   'Separate them with commas': 'Séparez-les par des virgules',

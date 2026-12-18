@@ -102,4 +102,32 @@ void main() {
       player.dispose();
     });
   }
+
+  testWidgets('while in a Jam, adding to the queue goes to the Jam and the own queue stays', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-jam-takeover');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    Track song(String t) => Track(id: 'saavn:$t', title: t, artist: 'A', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$t.mp3');
+    await tester.runAsync(() => player.playQueue([song('one')]));
+
+    final taken = <String>[];
+    var inJam = true;
+    player.jamTakeover = (tracks, {bool next = false}) {
+      if (!inJam) return false;
+      taken.add('${[for (final t in tracks) t.title].join('+')}${next ? ' (next)' : ''}');
+      return true;
+    };
+    player.addToQueue(song('two'));
+    player.addToQueue(song('three'), next: true);
+    player.addAllToQueue([song('four'), song('five')]);
+    expect(taken, ['two', 'three (next)', 'four+five']);
+    expect(player.queue.map((t) => t.title), ['one']);
+
+    inJam = false;
+    player.addToQueue(song('six'));
+    expect(player.queue.map((t) => t.title), ['one', 'six']);
+    player.dispose();
+  });
 }

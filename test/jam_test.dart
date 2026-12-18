@@ -35,6 +35,15 @@ class FakeSource extends OnlineSource {
       ];
 }
 
+/// Finds the same songs whatever it is asked.
+class AnySource extends FakeSource {
+  AnySource(super.tracks);
+  @override
+  Future<List<OnlineResult>> search(String query) async => [
+        for (final t in tracks) OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, track: t)
+      ];
+}
+
 class FakePlayer extends ChangeNotifier implements JamPlayer {
   final List<Track> _q = [];
   @override
@@ -60,8 +69,12 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   }
 
   @override
-  void addToQueue(Track t) {
-    _q.add(t);
+  void addToQueue(Track t, {bool next = false}) {
+    if (next && index >= 0) {
+      _q.insert(index + 1, t);
+    } else {
+      _q.add(t);
+    }
     notifyListeners();
   }
 
@@ -302,5 +315,33 @@ void main() {
     await until(() => guest.role == JamRole.off);
     expect(guest.notice, isNotNull);
     expect(host.guests, isEmpty);
+  });
+
+  test('a guest can put any song into the Jam, to play last or next, and the host finds it itself', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [AnySource([song('Alpha', artist: 'Band'), song('Gamma', artist: 'Other')])],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    final notices = <String>[];
+    guest.onNotice = notices.add;
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+
+    Track other(String title, String artist) => Track(id: 'else:$title', title: title, artist: artist, origin: TrackOrigin.youtube, uri: 'https://a.invalid/$title');
+    expect(await guest.addFromAnywhere(other('Alpha', 'Band')), isTrue);
+    await until(() => player.current?.title == 'Alpha');
+    expect(await guest.addFromAnywhere(other('Gamma', 'Other')), isTrue);
+    expect(player.queue.map((t) => t.title), ['Alpha', 'Gamma']);
+    // Play next goes right after the song playing, not to the end.
+    expect(await guest.addFromAnywhere(other('Alpha', 'Band'), next: true), isTrue);
+    expect(player.queue.map((t) => t.title), ['Alpha', 'Alpha', 'Gamma']);
+    // A song the host can't find isn't added; the guest is told.
+    await guest.addAllFromAnywhere([other('Nothing like it', 'Nobody')]);
+    expect(player.queue.length, 3);
+    expect(notices, hasLength(1));
   });
 }

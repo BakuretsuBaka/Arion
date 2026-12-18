@@ -33,6 +33,8 @@ const Map<String, String> ru = {
   'Appearance': 'Оформление',
   'Arion can’t open this kind of link': 'Arion не может открыть такую ссылку',
   'Arion can’t open this file': 'Arion не может открыть этот файл',
+  'Couldn’t add that song to the Jam': 'Не удалось добавить эту песню в Jam',
+  'Couldn’t add {0} songs to the Jam': 'Не удалось добавить песни в Jam: {0}',
   'Arion can’t write tags into {0} files, so these changes stay in Arion.': 'Arion не может записывать теги в файлы {0}, поэтому эти изменения остаются только в Arion.',
   'Undo changes': 'Отменить изменения',
   'Separate them with commas': 'Разделяйте запятыми',

@@ -9,6 +9,7 @@ import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
 import 'jam_files.dart';
+import 'song_match.dart' show findSong;
 import 'wrong_code_guard.dart';
 import '../core/errors.dart';
 
@@ -29,7 +30,7 @@ abstract interface class JamPlayer implements Listenable {
   List<Track> get queue;
   List<Track> get upNext;
   Future<void> playQueue(List<Track> tracks);
-  void addToQueue(Track t);
+  void addToQueue(Track t, {bool next = false});
   void removeAt(int i);
   Future<void> next();
 }
@@ -132,6 +133,7 @@ class _Peer {
   /// Lets this guest send and fetch song files.
   final String key = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
   int sent = 0;
+  int finds = 0;
   final int id;
   final WebSocket socket;
   String name = '';
@@ -196,6 +198,12 @@ class JamService extends ChangeNotifier {
   /// Most songs one guest may send in a Jam.
   static const maxSent = 100;
 
+  /// Most songs one guest may ask the host to look up.
+  static const maxFinds = 200;
+
+  /// Called with something to tell the user outside the Jam page.
+  void Function(String message)? onNotice;
+
   /// A file's path stays private: guests know it by a made-up name.
   final _publicIds = <String, String>{};
   final _public = <String, Track>{};
@@ -250,6 +258,7 @@ class JamService extends ChangeNotifier {
   WebSocket? _ws;
   int _req = 0;
   final Map<int, Completer<List<JamTrack>>> _pending = {};
+  final Map<int, Completer<bool>> _finding = {};
   JamTrack? nowPlaying;
   bool playing = false;
   List<JamTrack> upNext = const [];
@@ -349,7 +358,7 @@ class JamService extends ChangeNotifier {
           res.statusCode = HttpStatus.unsupportedMediaType;
           return;
         }
-        await _queue(peer, track);
+        await _queue(peer, track, next: req.uri.queryParameters['next'] == '1');
       } else {
         // Only what is playing or coming up can be taken.
         final track = _public[req.uri.queryParameters['id']];
@@ -380,12 +389,12 @@ class JamService extends ChangeNotifier {
     }
   }
 
-  Future<void> _queue(_Peer p, Track t) async {
+  Future<void> _queue(_Peer p, Track t, {bool next = false}) async {
     _addedBy[_publicId(t)] = p.id;
     if (player.current == null) {
       await player.playQueue([t]);
     } else {
-      player.addToQueue(t);
+      player.addToQueue(t, next: next);
     }
     _lastKey = '';
     _onPlayer();
@@ -491,6 +500,24 @@ class JamService extends ChangeNotifier {
         final t = _found[m['id']] ?? _public[m['id']];
         if (t == null) return;
         await _queue(p, t);
+      case 'find':
+        // A song from anywhere in the guest's app: the host looks it up in
+        // its own sources, so nothing the guest sends is ever opened.
+        if (!p.joined || p.finds >= maxFinds) return;
+        p.finds++;
+        final id = m['id'];
+        final title = m['title'], artist = m['artist'];
+        if (id is! int || title is! String || artist is! String || title.trim().isEmpty || title.length > 200 || artist.length > 200) return;
+        final ms = m['ms'];
+        final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
+        Track? t;
+        try {
+          t = await findSong('${artist.trim()} - ${title.trim()}', chosen, duration: ms is int && ms > 0 ? Duration(milliseconds: ms) : null);
+        } catch (_) {
+          t = null;
+        }
+        if (t != null) await _queue(p, t, next: m['next'] == true);
+        _send(p, {'t': 'found', 'id': id, 'ok': t != null});
       case 'skip':
         if (p.joined && allowSkip) await player.next();
       case 'remove':
@@ -618,6 +645,8 @@ class JamService extends ChangeNotifier {
       case 'results':
         final c = _pending.remove(m['id']);
         c?.complete([for (final x in (m['items'] is List ? m['items'] as List : const [])) ?JamTrack.fromJson(x)]);
+      case 'found':
+        _finding.remove(m['id'])?.complete(m['ok'] == true);
       case 'kicked':
         _guestEnded(tr('The host removed you from the Jam.'));
       case 'closed':
@@ -646,13 +675,13 @@ class JamService extends ChangeNotifier {
       Uri(scheme: 'http', host: _hostAddress!.host, port: _hostAddress!.port, path: '/jam/song', queryParameters: query);
 
   /// Sends one of your files into the host's queue.
-  Future<bool> sendSong(Track t) async {
+  Future<bool> sendSong(Track t, {bool next = false}) async {
     if (!canShareFiles || !working.add(t.id)) return false;
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final file = File(t.path!);
-      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last}));
+      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last, if (next) 'next': '1'}));
       request.headers.set('x-jam-key', _fileKey!);
       request.contentLength = file.lengthSync();
       await request.addStream(file.openRead());
@@ -690,6 +719,44 @@ class JamService extends ChangeNotifier {
     }
   }
 
+  /// Puts a song from anywhere in the app into the Jam: your own file is
+  /// sent over, any other is looked up by the host. False when it didn't work.
+  Future<bool> addFromAnywhere(Track t, {bool next = false}) async {
+    final ws = _ws;
+    if (ws == null || t.isRadio || t.isPodcast) return false;
+    if (t.isLocal && t.path != null) return sendSong(t, next: next);
+    final id = ++_req;
+    final c = Completer<bool>();
+    _finding[id] = c;
+    ws.add(jsonEncode({
+      't': 'find',
+      'id': id,
+      'title': t.title,
+      'artist': t.artist == 'Unknown artist' ? '' : t.artist,
+      if (t.duration != null) 'ms': t.duration!.inMilliseconds,
+      if (next) 'next': true,
+    }));
+    return c.future.timeout(const Duration(seconds: 40), onTimeout: () {
+      _finding.remove(id);
+      return false;
+    });
+  }
+
+  /// "Add to queue" and "Play next" while you are a guest: they go to the Jam,
+  /// in order. Whatever couldn't be added is reported at the end.
+  Future<void> addAllFromAnywhere(List<Track> tracks, {bool next = false}) async {
+    var failed = 0;
+    // "Play next" puts each song right after the current one, so the last
+    // goes first.
+    for (final t in next ? tracks.reversed : tracks) {
+      if (role != JamRole.guest) return;
+      if (!await addFromAnywhere(t, next: next)) failed++;
+    }
+    if (failed > 0) {
+      onNotice?.call(failed == 1 && tracks.length == 1 ? tr('Couldn’t add that song to the Jam') : tr('Couldn’t add {0} songs to the Jam', ['$failed']));
+    }
+  }
+
   void addSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'add', 'id': t.id}));
   void skip() => _ws?.add(jsonEncode({'t': 'skip'}));
   void removeSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'remove', 'id': t.id}));
@@ -701,6 +768,10 @@ class JamService extends ChangeNotifier {
       if (!c.isCompleted) c.complete(const []);
     }
     _pending.clear();
+    for (final c in _finding.values) {
+      if (!c.isCompleted) c.complete(false);
+    }
+    _finding.clear();
     try {
       ws?.close();
     } catch (_) {

@@ -43,6 +43,7 @@ import 'services/loudness.dart';
 import 'services/jam_files.dart';
 import 'services/media_session.dart';
 import 'ui/switch_theme.dart';
+import 'ui/widgets/track_actions.dart' show appMessenger, toastAnywhere;
 import 'ui/widgets/portrait_phones.dart';
 import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
@@ -379,7 +380,13 @@ Future<void> main(List<String> args) async {
   );
   // What an earlier Jam left behind.
   unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
-  final jam = JamService(player, onlineSources, files: jamFiles);
+  final jam = JamService(player, onlineSources, files: jamFiles)..onNotice = toastAnywhere;
+  // In someone's Jam, "Add to queue" and "Play next" are for that Jam.
+  player.jamTakeover = (tracks, {bool next = false}) {
+    if (jam.role != JamRole.guest) return false;
+    unawaited(jam.addAllFromAnywhere(tracks, next: next));
+    return true;
+  };
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
@@ -821,6 +828,7 @@ class _ArionAppState extends State<ArionApp> {
       });
     }
     return MaterialApp(
+      scaffoldMessengerKey: appMessenger,
       title: 'Arion',
       debugShowCheckedModeBanner: false,
       themeMode: mode,

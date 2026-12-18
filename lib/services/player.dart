@@ -992,7 +992,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void addToQueue(Track t, {bool next = false}) =>
       addAllToQueue([t], next: next);
 
+  /// A guest's songs go to the Jam instead: set when this device is in
+  /// someone's Jam, it says whether it took them.
+  bool Function(List<Track> tracks, {bool next})? jamTakeover;
+
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
+    if (jamTakeover?.call(tracks, next: next) ?? false) return;
     // The same check as playQueue, so both agree about downloads.
     final add = tracks.map(user.resolveForDisplay).where(canPlay).toList();
     if (add.isEmpty) return;
