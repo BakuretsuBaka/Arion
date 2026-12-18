@@ -7,7 +7,10 @@ import 'package:flutter/foundation.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../sources/musify.dart';
+import '../sources/saavn.dart';
 import '../sources/source.dart';
+import '../sources/youtube_music.dart';
 import 'jam_files.dart';
 import 'song_match.dart' show findSong;
 import 'wrong_code_guard.dart';
@@ -512,7 +515,12 @@ class JamService extends ChangeNotifier {
         final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
         Track? t;
         try {
-          t = await findSong('${artist.trim()} - ${title.trim()}', chosen, duration: ms is int && ms > 0 ? Duration(milliseconds: ms) : null);
+          t = await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms);
+        } catch (_) {
+          t = null;
+        }
+        try {
+          t ??= await findSong('${artist.trim()} - ${title.trim()}', chosen, duration: ms is int && ms > 0 ? Duration(milliseconds: ms) : null);
         } catch (_) {
           t = null;
         }
@@ -532,6 +540,45 @@ class JamService extends ChangeNotifier {
           }
         }
     }
+  }
+
+  /// The very song the guest means, when it comes from a source the host has
+  /// and the guest sent its id: no search, so no other version. Only the
+  /// source's own id format is accepted, so nothing else is ever opened.
+  /// Null when it isn't one of those, or the host can't get it.
+  Future<Track?> _byId(Object? tid, Object? page, String title, String artist, Object? ms) async {
+    if (tid is! String || tid.length > 100) return null;
+    final length = ms is int && ms > 0 ? Duration(milliseconds: ms) : null;
+    final who = artist.isEmpty ? 'Unknown artist' : artist;
+    if (tid.startsWith('yt:') && sources.any((s) => s.id == 'youtube')) {
+      final video = tid.substring(3);
+      if (!RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(video)) return null;
+      return YouTubeMusicSource.track(videoId: video, title: title, artist: artist, duration: length);
+    }
+    if (tid.startsWith(MusifySource.scheme) && sources.any((s) => s.id == 'musify')) {
+      final song = tid.substring(MusifySource.scheme.length);
+      if (!RegExp(r'^[0-9]{1,12}$').hasMatch(song)) return null;
+      return Track(
+        id: tid,
+        title: title,
+        artist: who,
+        album: title,
+        origin: TrackOrigin.musify,
+        duration: length,
+        uri: tid,
+        pageUrl: '${MusifySource.base}/track/$song',
+        downloadExtension: 'mp3',
+      );
+    }
+    if (tid.startsWith('saavn:') && page is String && page.length <= 300) {
+      final token = RegExp(r'^https://www\.jiosaavn\.com/song/[^/]+/([A-Za-z0-9_-]{1,60})$').firstMatch(page)?.group(1);
+      if (token == null) return null;
+      for (final s in sources.whereType<SaavnSource>()) {
+        final t = await s.song(token, pageUrl: page).timeout(const Duration(seconds: 12));
+        if (t != null && t.isPlayable) return t;
+      }
+    }
+    return null;
   }
 
   /// Songs for a guest's search: a few of the best from each of the main
@@ -733,6 +780,9 @@ class JamService extends ChangeNotifier {
       'id': id,
       'title': t.title,
       'artist': t.artist == 'Unknown artist' ? '' : t.artist,
+      // The song's own id and page, so the host can get exactly this one.
+      if (!t.isLocal && t.id.length <= 100) 'tid': t.id,
+      if (t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
       if (t.duration != null) 'ms': t.duration!.inMilliseconds,
       if (next) 'next': true,
     }));

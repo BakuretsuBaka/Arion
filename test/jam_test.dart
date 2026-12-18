@@ -344,4 +344,30 @@ void main() {
     expect(player.queue.length, 3);
     expect(notices, hasLength(1));
   });
+
+  test('a song with an id the host knows is added as exactly that song, not searched for', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [AnySource([song('Alpha', artist: 'Band')])],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+
+    Track online(String id, String title, {String? page}) =>
+        Track(id: id, title: title, artist: 'Nobody', origin: TrackOrigin.youtube, uri: 'https://a.invalid/x', pageUrl: page);
+    // Nothing like this is found by searching, but its id is enough.
+    expect(await guest.addFromAnywhere(online('yt:abcdefghijk', 'Unfindable')), isTrue);
+    await until(() => player.current?.title == 'Unfindable');
+    expect(player.current!.id, 'yt:abcdefghijk');
+    expect(player.current!.uri, 'ytdlp:https://music.youtube.com/watch?v=abcdefghijk');
+    expect(await guest.addFromAnywhere(online('musify:12345', 'Also unfindable')), isFalse);
+    // An id that isn't the source's own format is never opened; it falls back to searching.
+    expect(await guest.addFromAnywhere(online('yt:../../etc', 'Nothing like it')), isFalse);
+    expect(await guest.addFromAnywhere(online('yt:abcdefghijk&x=1', 'Nothing like it')), isFalse);
+    expect(player.queue.length, 1);
+  });
 }
