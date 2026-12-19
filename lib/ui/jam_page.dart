@@ -217,9 +217,10 @@ class _Host extends StatelessWidget {
       const SizedBox(height: 8),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: Text(tr('Guests can skip songs')),
-        value: jam.allowSkip,
-        onChanged: jam.setAllowSkip,
+        title: Text(tr('Let guests change what’s playing')),
+        subtitle: Text(tr('They can skip, play a song now, reorder and remove songs. Adding songs is always allowed.')),
+        value: jam.allowControl,
+        onChanged: jam.setAllowControl,
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -356,7 +357,7 @@ class _GuestState extends State<_Guest> {
                     ]),
                   ),
                   ?heart(now),
-                  if (jam.hostAllowsSkip)
+                  if (jam.hostAllowsControl)
                     IconButton(tooltip: tr('Next'), icon: const Icon(Icons.skip_next_rounded), onPressed: jam.skip),
                 ]),
         ),
@@ -431,9 +432,32 @@ class _GuestState extends State<_Guest> {
       for (final t in jam.upNext)
         tile(
           t,
-          trailing: jam.mine.contains(t.id)
-              ? IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => jam.removeSong(t))
-              : null,
+          trailing: jam.hostAllowsControl
+              ? PopupMenuButton<String>(
+                  tooltip: tr('More'),
+                  onSelected: (v) {
+                    final i = jam.upNext.indexOf(t);
+                    switch (v) {
+                      case 'now':
+                        jam.playNow(t);
+                      case 'up':
+                        jam.moveSong(t, i - 1);
+                      case 'down':
+                        jam.moveSong(t, i + 1);
+                      case 'remove':
+                        jam.removeSong(t);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'now', child: Text(tr('Play now'))),
+                    PopupMenuItem(value: 'up', child: Text(tr('Move up'))),
+                    PopupMenuItem(value: 'down', child: Text(tr('Move down'))),
+                    PopupMenuItem(value: 'remove', child: Text(tr('Remove'))),
+                  ],
+                )
+              : jam.mine.contains(t.id)
+                  ? IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => jam.removeSong(t))
+                  : null,
         ),
       if (jam.moreCount > 0) Padding(padding: const EdgeInsets.all(8), child: Text(tr('+ {0} more', ['${jam.moreCount}']))),
       if (jam.others.isNotEmpty) ...[

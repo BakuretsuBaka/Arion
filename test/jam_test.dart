@@ -85,8 +85,30 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   }
 
   @override
+  void move(int from, int to) {
+    _q.insert(to, _q.removeAt(from));
+    notifyListeners();
+  }
+
+  @override
   Future<void> next() async {
     if (index < _q.length - 1) index++;
+    notifyListeners();
+  }
+
+  @override
+  Duration position = Duration.zero;
+  @override
+  Future<void> seek(Duration to) async => position = to;
+  @override
+  Future<void> pause() async {
+    playing = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> play() async {
+    playing = true;
     notifyListeners();
   }
 }
@@ -298,15 +320,15 @@ void main() {
     // Guests can remove their own songs, and skip when allowed.
     guest.removeSong(guest.upNext.first);
     await until(() => player.queue.length == 1);
-    host.setAllowSkip(false);
-    await until(() => !guest.hostAllowsSkip);
+    host.setAllowControl(false);
+    await until(() => !guest.hostAllowsControl);
     guest.addSong(found.first);
     await until(() => guest.upNext.isNotEmpty);
     guest.skip();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(player.index, 0);
-    host.setAllowSkip(true);
-    await until(() => guest.hostAllowsSkip);
+    host.setAllowControl(true);
+    await until(() => guest.hostAllowsControl);
     guest.skip();
     await until(() => player.index == 1);
 
@@ -369,5 +391,55 @@ void main() {
     expect(await guest.addFromAnywhere(online('yt:../../etc', 'Nothing like it')), isFalse);
     expect(await guest.addFromAnywhere(online('yt:abcdefghijk&x=1', 'Nothing like it')), isFalse);
     expect(player.queue.length, 1);
+  });
+
+  test('guests can play a song now, move and remove songs only when the host allows it', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [AnySource([song('Alpha', artist: 'Band')])],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await player.playQueue([song('One'), song('Two'), song('Three')]);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    await until(() => guest.upNext.length == 2);
+
+    Track other(String title) => Track(id: 'else:$title', title: title, artist: 'Band', origin: TrackOrigin.youtube, uri: 'https://a.invalid/$title');
+    // Allowed (the default): a tapped song plays now and the rest stays behind it.
+    expect(guest.hostAllowsControl, isTrue);
+    await guest.playFromAnywhere(other('Alpha'));
+    await until(() => player.current?.title == 'Alpha');
+    expect(player.upNext.map((t) => t.title), ['Two', 'Three']);
+
+    await until(() => guest.upNext.length == 2);
+    guest.moveSong(guest.upNext[1], 0);
+    await until(() => player.upNext.first.title == 'Three');
+    await until(() => guest.upNext.first.title == 'Three');
+    guest.removeSong(guest.upNext.first);
+    await until(() => player.upNext.length == 1);
+    await until(() => guest.upNext.length == 1);
+    guest.playNow(guest.upNext.first);
+    await until(() => player.current?.title == 'Two');
+
+    // Not allowed: the song only goes to the end, with a notice, and nothing else moves.
+    final notices = <String>[];
+    guest.onNotice = notices.add;
+    host.setAllowControl(false);
+    await until(() => !guest.hostAllowsControl);
+    await player.playQueue([song('One'), song('Two'), song('Three')]);
+    await until(() => guest.upNext.length == 2);
+    await guest.playFromAnywhere(other('Alpha'));
+    await until(() => player.queue.length == 4);
+    expect(player.current?.title, 'One');
+    expect(player.queue.last.title, 'Alpha');
+    expect(notices, hasLength(1));
+    guest.moveSong(guest.upNext[1], 0);
+    guest.removeSong(guest.upNext.first);
+    guest.playNow(guest.upNext.last);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(player.queue.map((t) => t.title), ['One', 'Two', 'Three', 'Alpha']);
   });
 }

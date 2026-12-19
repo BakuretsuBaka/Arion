@@ -86,7 +86,7 @@ class _JamBar extends StatelessWidget {
           if (now != null) Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
         ]),
       ),
-      if (now != null && jam.hostAllowsSkip) IconButton(tooltip: tr('Next'), onPressed: jam.skip, icon: const Icon(Icons.skip_next_rounded)),
+      if (now != null && jam.hostAllowsControl) IconButton(tooltip: tr('Next'), onPressed: jam.skip, icon: const Icon(Icons.skip_next_rounded)),
     ]);
     void open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage()));
     if (wide) {

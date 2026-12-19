@@ -178,6 +178,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   LoopMode repeat = LoopMode.off;
   final _position = ValueNotifier(Duration.zero);
   ValueListenable<Duration> get positionListenable => _position;
+  @override
   Duration get position => _position.value;
   set position(Duration value) => _position.value = value;
   Duration duration = Duration.zero;
@@ -1035,6 +1036,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   /// Moves a queue entry (indexes as in [queue]).
+  @override
   void move(int from, int to) {
     if (!_queue.move(from, to)) return;
     _savedQueue = null;
@@ -1084,11 +1086,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   /// Plays / pauses (media keys, headphone buttons, notification).
+  @override
   Future<void> play() async {
     if (current == null || playing) return;
     return toggle();
   }
 
+  @override
   Future<void> pause() async {
     if (playing) await _player.pause();
   }
@@ -1243,6 +1247,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   int _seekRevision = 0;
   int get seekRevision => _seekRevision;
 
+  @override
   Future<void> seek(Duration d) async {
     if (_needsOpen) {
       // Not loaded yet (restored session): remember where to start.

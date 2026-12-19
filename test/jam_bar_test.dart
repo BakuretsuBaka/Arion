@@ -86,7 +86,7 @@ void main() {
       expect(find.byTooltip('Next'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      jam.hostAllowsSkip = false;
+      jam.hostAllowsControl = false;
       jam.notifyListeners();
       await tester.pump();
       expect(find.byTooltip('Next'), findsNothing);

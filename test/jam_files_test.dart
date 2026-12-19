@@ -40,7 +40,17 @@ class _Player extends ChangeNotifier implements JamPlayer {
   @override
   void removeAt(int i) => songs.removeAt(i);
   @override
+  void move(int from, int to) => songs.insert(to, songs.removeAt(from));
+  @override
   Future<void> next() async => index++;
+  @override
+  Duration position = Duration.zero;
+  @override
+  Future<void> seek(Duration to) async => position = to;
+  @override
+  Future<void> pause() async => playing = false;
+  @override
+  Future<void> play() async => playing = true;
 }
 
 class _Device {

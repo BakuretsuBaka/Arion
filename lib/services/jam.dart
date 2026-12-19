@@ -35,7 +35,12 @@ abstract interface class JamPlayer implements Listenable {
   Future<void> playQueue(List<Track> tracks);
   void addToQueue(Track t, {bool next = false});
   void removeAt(int i);
+  void move(int from, int to);
   Future<void> next();
+  Duration get position;
+  Future<void> seek(Duration to);
+  Future<void> pause();
+  Future<void> play();
 }
 
 const _alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -250,8 +255,9 @@ class JamService extends ChangeNotifier {
   String _lastKey = '';
   Timer? _push;
 
-  /// Guests may skip the current song (host's setting).
-  bool allowSkip = true;
+  /// Guests may change what's playing: skip, play a song now, reorder and
+  /// remove upcoming songs (host's setting). Adding songs is always allowed.
+  bool allowControl = true;
 
   String? get code => role == JamRole.host && address != null ? encodeJamCode(address!.ip, _port, _token) : null;
   List<String> get guestNames => [for (final p in _peers.values) if (p.joined) p.name];
@@ -267,7 +273,7 @@ class JamService extends ChangeNotifier {
   List<JamTrack> upNext = const [];
   int moreCount = 0;
   List<String> others = const [];
-  bool hostAllowsSkip = true;
+  bool hostAllowsControl = true;
   Set<String> mine = {};
 
   bool get active => role != JamRole.off;
@@ -361,7 +367,7 @@ class JamService extends ChangeNotifier {
           res.statusCode = HttpStatus.unsupportedMediaType;
           return;
         }
-        await _queue(peer, track, next: req.uri.queryParameters['next'] == '1');
+        await _queue(peer, track, next: req.uri.queryParameters['next'] == '1', now: req.uri.queryParameters['now'] == '1');
       } else {
         // Only what is playing or coming up can be taken.
         final track = _public[req.uri.queryParameters['id']];
@@ -392,10 +398,15 @@ class JamService extends ChangeNotifier {
     }
   }
 
-  Future<void> _queue(_Peer p, Track t, {bool next = false}) async {
+  /// [now] plays it right away (only if guests may change what's playing),
+  /// leaving the rest of the queue after it.
+  Future<void> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
     _addedBy[_publicId(t)] = p.id;
     if (player.current == null) {
       await player.playQueue([t]);
+    } else if (now && allowControl) {
+      player.addToQueue(t, next: true);
+      await player.next();
     } else {
       player.addToQueue(t, next: next);
     }
@@ -444,7 +455,9 @@ class JamService extends ChangeNotifier {
       'up': [for (final t in up.take(40)) _shown(t).toJson()],
       'more': max(0, up.length - 40),
       'guests': [for (final q in _peers.values) if (q.joined) q.name],
-      'skip': allowSkip,
+      'control': allowControl,
+      // What guests of an earlier version read.
+      'skip': allowControl,
       'mine': [for (final e in _addedBy.entries) if (e.value == p.id) e.key],
     };
   }
@@ -464,8 +477,8 @@ class JamService extends ChangeNotifier {
     _push = Timer(const Duration(milliseconds: 200), _sendAll);
   }
 
-  void setAllowSkip(bool v) {
-    allowSkip = v;
+  void setAllowControl(bool v) {
+    allowControl = v;
     notifyListeners();
     _sendAll();
   }
@@ -524,21 +537,35 @@ class JamService extends ChangeNotifier {
         } catch (_) {
           t = null;
         }
-        if (t != null) await _queue(p, t, next: m['next'] == true);
+        if (t != null) await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
         _send(p, {'t': 'found', 'id': id, 'ok': t != null});
       case 'skip':
-        if (p.joined && allowSkip) await player.next();
+        if (p.joined && allowControl) await player.next();
       case 'remove':
         final id = m['id'];
-        if (!p.joined || id is! String || _addedBy[id] != p.id) return;
-        final q = player.queue;
-        for (var i = q.length - 1; i > player.index; i--) {
-          if (_publicId(q[i]) == id) {
-            player.removeAt(i);
-            _addedBy.remove(id);
-            break;
-          }
+        // Anyone may take back their own song; the rest only if allowed.
+        if (!p.joined || id is! String || (_addedBy[id] != p.id && !allowControl)) return;
+        final at = _upcomingIndex(id);
+        if (at != null) {
+          player.removeAt(at);
+          _addedBy.remove(id);
         }
+      case 'play':
+        // A song in the queue, now.
+        final id = m['id'];
+        if (!p.joined || !allowControl || id is! String) return;
+        final at = _upcomingIndex(id);
+        if (at == null) return;
+        player.move(at, player.index + 1);
+        await player.next();
+      case 'move':
+        final id = m['id'], to = m['to'];
+        if (!p.joined || !allowControl || id is! String || to is! int) return;
+        final at = _upcomingIndex(id);
+        final count = player.upNext.length;
+        if (at == null || count == 0) return;
+        final target = player.index + 1 + to.clamp(0, count - 1);
+        if (target != at) player.move(at, target);
     }
   }
 
@@ -577,6 +604,15 @@ class JamService extends ChangeNotifier {
         final t = await s.song(token, pageUrl: page).timeout(const Duration(seconds: 12));
         if (t != null && t.isPlayable) return t;
       }
+    }
+    return null;
+  }
+
+  /// Where the upcoming song a guest means is in the queue.
+  int? _upcomingIndex(String publicId) {
+    final q = player.queue;
+    for (var i = q.length - 1; i > player.index; i--) {
+      if (_publicId(q[i]) == publicId) return i;
     }
     return null;
   }
@@ -685,7 +721,7 @@ class JamService extends ChangeNotifier {
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
         moreCount = m['more'] is int ? m['more'] as int : 0;
         others = [for (final x in (m['guests'] is List ? m['guests'] as List : const [])) '$x'];
-        hostAllowsSkip = m['skip'] != false;
+        hostAllowsControl = (m['control'] ?? m['skip']) != false;
         mine = {for (final x in (m['mine'] is List ? m['mine'] as List : const [])) '$x'};
         if (role == JamRole.guest) notifyListeners();
         return true;
@@ -722,13 +758,13 @@ class JamService extends ChangeNotifier {
       Uri(scheme: 'http', host: _hostAddress!.host, port: _hostAddress!.port, path: '/jam/song', queryParameters: query);
 
   /// Sends one of your files into the host's queue.
-  Future<bool> sendSong(Track t, {bool next = false}) async {
+  Future<bool> sendSong(Track t, {bool next = false, bool now = false}) async {
     if (!canShareFiles || !working.add(t.id)) return false;
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final file = File(t.path!);
-      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last, if (next) 'next': '1'}));
+      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last, if (next) 'next': '1', if (now) 'now': '1'}));
       request.headers.set('x-jam-key', _fileKey!);
       request.contentLength = file.lengthSync();
       await request.addStream(file.openRead());
@@ -768,10 +804,10 @@ class JamService extends ChangeNotifier {
 
   /// Puts a song from anywhere in the app into the Jam: your own file is
   /// sent over, any other is looked up by the host. False when it didn't work.
-  Future<bool> addFromAnywhere(Track t, {bool next = false}) async {
+  Future<bool> addFromAnywhere(Track t, {bool next = false, bool now = false}) async {
     final ws = _ws;
     if (ws == null || t.isRadio || t.isPodcast) return false;
-    if (t.isLocal && t.path != null) return sendSong(t, next: next);
+    if (t.isLocal && t.path != null) return sendSong(t, next: next, now: now);
     final id = ++_req;
     final c = Completer<bool>();
     _finding[id] = c;
@@ -785,6 +821,7 @@ class JamService extends ChangeNotifier {
       if (t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
       if (t.duration != null) 'ms': t.duration!.inMilliseconds,
       if (next) 'next': true,
+      if (now) 'now': true,
     }));
     return c.future.timeout(const Duration(seconds: 40), onTimeout: () {
       _finding.remove(id);
@@ -806,6 +843,23 @@ class JamService extends ChangeNotifier {
       onNotice?.call(failed == 1 && tracks.length == 1 ? tr('Couldn’t add that song to the Jam') : tr('Couldn’t add {0} songs to the Jam', ['$failed']));
     }
   }
+
+  /// Tapping a song while in a Jam: it plays now if the host lets guests
+  /// change what's playing, otherwise it goes to the end of the queue.
+  Future<void> playFromAnywhere(Track t) async {
+    final allowed = hostAllowsControl;
+    final ok = await addFromAnywhere(t, now: allowed);
+    if (!ok) {
+      onNotice?.call(tr('Couldn’t add that song to the Jam'));
+    } else if (!allowed) {
+      onNotice?.call(tr('Added to the Jam queue. The host doesn’t let guests change what’s playing.'));
+    }
+  }
+
+  void playNow(JamTrack t) => _ws?.add(jsonEncode({'t': 'play', 'id': t.id}));
+
+  /// Moves an upcoming song to place [to] in the queue (0 is next).
+  void moveSong(JamTrack t, int to) => _ws?.add(jsonEncode({'t': 'move', 'id': t.id, 'to': to}));
 
   void addSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'add', 'id': t.id}));
   void skip() => _ws?.add(jsonEncode({'t': 'skip'}));
