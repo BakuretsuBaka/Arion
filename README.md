@@ -143,7 +143,7 @@ Add your music folders in Settings, then **Rescan library** when files change. Y
 - **Automatic backups** write that file to a folder you pick.
 
 ### Listening together and sharing
-- **Jam:** the music plays on the host's device. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can skip.
+- **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing.
 - **Share a song** as a link to its page on the source site.
 - **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so nothing is uploaded. Long playlists can be shared as a file instead.
 
