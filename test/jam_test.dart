@@ -137,7 +137,7 @@ class _JamForm extends JamService {
   String? get code => address == null ? null : encodeJamCode(address!.ip, 51234, 0xBEEF);
 
   @override
-  Future<String?> join(String codeText, String name) async {
+  Future<String?> join(String codeText, String name, {bool listen = false}) async {
     joinedWith = (codeText, name);
     return null;
   }
@@ -232,6 +232,8 @@ void main() {
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'typed');
     await tester.enterText(fields.at(1), 'Sam');
+    await tester.ensureVisible(find.text('Scan QR code'));
+    await tester.pump();
     await tester.tap(find.text('Scan QR code'));
     await tester.pumpAndSettle();
     expect(MobileScannerController.platformSessionOwner?.value.isRunning, isTrue);
@@ -256,6 +258,8 @@ void main() {
     expect(tester.widget<TextField>(fields.at(1)).controller!.text, 'Sam');
     expect(jam.joinedWith, isNull);
 
+    await tester.ensureVisible(find.text('Join'));
+    await tester.pump();
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(jam.joinedWith, (code, 'Sam'));
@@ -441,5 +445,35 @@ void main() {
     guest.playNow(guest.upNext.last);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(player.queue.map((t) => t.title), ['One', 'Two', 'Three', 'Alpha']);
+  });
+
+  test('a guest who listens on their own device plays the host’s song at the host’s place, and stops when leaving', () async {
+    final hostPlayer = FakePlayer();
+    final host = JamService(hostPlayer, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final own = FakePlayer();
+    final guest = JamService(own, [AnySource([song('One', artist: 'Band'), song('Two', artist: 'Band')])]);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await hostPlayer.playQueue([song('One', artist: 'Band'), song('Two', artist: 'Band')]);
+    hostPlayer.playing = true;
+    hostPlayer.position = const Duration(seconds: 4);
+    expect(await guest.join(host.code!, 'Sam', listen: true), isNull);
+    expect(guest.listenHere, isTrue);
+    await until(() => own.current?.title == 'One' && own.position.inSeconds >= 4);
+    expect(own.playing, isTrue);
+
+    // The host skips; this device follows.
+    hostPlayer.position = Duration.zero;
+    await hostPlayer.next();
+    await until(() => own.current?.title == 'Two');
+
+    // Switched off, this device goes quiet and the host carries on.
+    guest.setListenHere(false);
+    await until(() => !own.playing);
+    expect(guest.listenHere, isFalse);
+    expect(hostPlayer.current?.title, 'Two');
   });
 }

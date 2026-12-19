@@ -46,6 +46,7 @@ class _StartState extends State<_Start> {
   final _code = TextEditingController();
   final _name = TextEditingController();
   bool _busy = false;
+  bool _listen = false;
 
   @override
   void initState() {
@@ -135,9 +136,18 @@ class _StartState extends State<_Start> {
               maxLength: 24,
               decoration: InputDecoration(labelText: tr('Your name (optional)'), border: const OutlineInputBorder()),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Listen on this device')),
+              subtitle: Text(tr('Plays the Jam’s music here too, in step with the host. Without it, the music only plays on the host’s device and you control it from here.')),
+              value: _listen,
+              onChanged: (v) => setState(() => _listen = v),
+            ),
+            Text(tr('You need to be on the same Wi-Fi as the host.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.icon(
-                onPressed: _busy ? null : () => _run(() => jam.join(_code.text, _name.text)),
+                onPressed: _busy ? null : () => _run(() => jam.join(_code.text, _name.text, listen: _listen)),
                 icon: const Icon(Icons.login_rounded),
                 label: Text(tr('Join')),
               ),
@@ -362,6 +372,25 @@ class _GuestState extends State<_Guest> {
                 ]),
         ),
       ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(tr('Listen on this device')),
+        subtitle: Text(jam.listenHere
+            ? tr('Pausing here only silences this device. When you press play again you catch up with the host.')
+            : tr('The music only plays on the host’s device.')),
+        value: jam.listenHere,
+        onChanged: jam.setListenHere,
+      ),
+      if (jam.listenHere && jam.cantPlay != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            jam.cantPlay!.file
+                ? tr('“{0}” is a file on the host’s device, so it can’t play here', [jam.cantPlay!.title])
+                : tr('None of your sources has “{0}”, so it can’t play here', [jam.cantPlay!.title]),
+            style: TextStyle(color: scheme.error),
+          ),
+        ),
       const SizedBox(height: 12),
       Findable(
         onFind: () {

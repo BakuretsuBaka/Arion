@@ -12,6 +12,7 @@ import '../sources/saavn.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import 'jam_files.dart';
+import 'jam_follower.dart';
 import 'song_match.dart' show findSong;
 import 'wrong_code_guard.dart';
 import '../core/errors.dart';
@@ -91,7 +92,10 @@ JamAddress? decodeJamCode(String text) {
 
 /// What a guest sees of a song.
 class JamTrack {
-  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false});
+  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page});
+
+  /// Where the song's page is, which lets a guest's device find the same one.
+  final String? page;
 
   /// A file on the host's device, which a guest can keep a copy of.
   final bool file;
@@ -108,6 +112,7 @@ class JamTrack {
         artist: t.artist,
         artUrl: t.artUrl != null && t.artUrl!.startsWith('http') ? t.artUrl : null,
         durationMs: t.duration?.inMilliseconds,
+        page: !t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300 ? t.pageUrl : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -117,6 +122,7 @@ class JamTrack {
         if (artUrl != null) 'art': artUrl,
         if (durationMs != null) 'ms': durationMs,
         if (file) 'file': true,
+        if (page != null) 'page': page,
       };
 
   static JamTrack? fromJson(Object? j) {
@@ -131,6 +137,7 @@ class JamTrack {
       artUrl: art is String && art.startsWith('http') ? art : null,
       durationMs: j['ms'] is int ? j['ms'] as int : null,
       file: j['file'] == true,
+      page: j['page'] is String && (j['page'] as String).length <= 300 ? j['page'] as String : null,
     );
   }
 }
@@ -276,6 +283,17 @@ class JamService extends ChangeNotifier {
   bool hostAllowsControl = true;
   Set<String> mine = {};
 
+  /// Whether this device plays the Jam's music itself, in step with the host.
+  bool get listenHere => _follower?.active ?? false;
+  JamFollower? _follower;
+
+  /// Set while this device is playing the Jam's song itself, so that its own
+  /// player's "play" isn't taken for a guest adding a song.
+  bool get rendering => _follower?.busy ?? false;
+
+  /// A song of the Jam this device can't play (shown on the Jam page).
+  JamTrack? cantPlay;
+
   bool get active => role != JamRole.off;
 
   // ======================= host =======================
@@ -299,8 +317,21 @@ class JamService extends ChangeNotifier {
     _lastKey = '';
     _server!.listen(_onRequest, onError: (_) {});
     player.addListener(_onPlayer);
+    // Guests listening on their own devices keep their place against this.
+    _tick = Timer.periodic(const Duration(seconds: 3), (_) => _sendPosition());
     notifyListeners();
     return null;
+  }
+
+  Timer? _tick;
+
+  void _sendPosition() {
+    final now = player.current;
+    if (role != JamRole.host || now == null) return;
+    final m = {'t': 'pos', 'id': _publicId(now), 'ms': player.position.inMilliseconds, 'playing': player.playing};
+    for (final p in _peers.values.where((p) => p.joined)) {
+      _send(p, m);
+    }
   }
 
   void selectAddress(LocalAddress a) {
@@ -451,6 +482,7 @@ class JamService extends ChangeNotifier {
       'you': p.id,
       if (files != null) 'key': p.key,
       'playing': player.playing,
+      'pos': player.position.inMilliseconds,
       if (player.current != null) 'now': _shown(player.current!).toJson(),
       'up': [for (final t in up.take(40)) _shown(t).toJson()],
       'more': max(0, up.length - 40),
@@ -657,7 +689,7 @@ class JamService extends ChangeNotifier {
   // ======================= guest =======================
 
   /// Joins a Jam. Returns an error message, or null when it worked.
-  Future<String?> join(String codeText, String name) async {
+  Future<String?> join(String codeText, String name, {bool listen = false}) async {
     if (active) return null;
     final a = decodeJamCode(codeText);
     if (a == null) return tr('That code doesn’t look right. It has 13 letters and digits.');
@@ -699,8 +731,60 @@ class JamService extends ChangeNotifier {
       return err;
     }
     role = JamRole.guest;
+    cantPlay = null;
+    if (listen) setListenHere(true);
     notifyListeners();
     return null;
+  }
+
+  /// Plays the Jam's music on this device too, in step with the host (or
+  /// stops doing so). Only the host's playing and pausing is shared: pausing
+  /// here silences only this device.
+  void setListenHere(bool on) {
+    if (on == listenHere || role == JamRole.off && _ws == null) return;
+    if (on) {
+      _follower = JamFollower(
+        player: player,
+        resolve: _own,
+        onUnavailable: (t) {
+          cantPlay = t;
+          notifyListeners();
+          onNotice?.call(t.file ? tr('“{0}” is a file on the host’s device, so it can’t play here', [t.title]) : tr('None of your sources has “{0}”, so it can’t play here', [t.title]));
+        },
+      )..start();
+      final s = _lastState;
+      if (s != null) _follower!.onHost(now: nowPlaying, playing: playing, positionMs: s);
+    } else {
+      final f = _follower;
+      _follower = null;
+      cantPlay = null;
+      unawaited(f?.stop());
+    }
+    notifyListeners();
+  }
+
+  /// The host's position when its state last arrived.
+  int? _lastState;
+
+  /// This device's own copy of one of the Jam's songs: by its id where that
+  /// source is here too, else the best match by title, artist and length.
+  Future<Track?> _own(JamTrack t) async {
+    Track? found;
+    try {
+      found = await _byId(t.id, t.page, t.title, t.artist, t.durationMs);
+    } catch (_) {
+      found = null;
+    }
+    if (found == null) {
+      final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
+      try {
+        found = await findSong('${t.artist.trim()} - ${t.title.trim()}',
+            chosen, duration: t.durationMs != null && t.durationMs! > 0 ? Duration(milliseconds: t.durationMs!) : null);
+      } catch (_) {
+        found = null;
+      }
+    }
+    return found != null && found.artUrl == null && t.artUrl != null ? found.copyWith(artUrl: t.artUrl) : found;
   }
 
   bool _onHostMessage(dynamic data) {
@@ -723,8 +807,13 @@ class JamService extends ChangeNotifier {
         others = [for (final x in (m['guests'] is List ? m['guests'] as List : const [])) '$x'];
         hostAllowsControl = (m['control'] ?? m['skip']) != false;
         mine = {for (final x in (m['mine'] is List ? m['mine'] as List : const [])) '$x'};
+        _lastState = m['pos'] is int ? m['pos'] as int : 0;
+        _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _lastState!);
         if (role == JamRole.guest) notifyListeners();
         return true;
+      case 'pos':
+        final id = m['id'], ms = m['ms'];
+        if (id is String && ms is int) _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms);
       case 'results':
         final c = _pending.remove(m['id']);
         c?.complete([for (final x in (m['items'] is List ? m['items'] as List : const [])) ?JamTrack.fromJson(x)]);
@@ -868,6 +957,10 @@ class JamService extends ChangeNotifier {
   void _closeGuest() {
     final ws = _ws;
     _ws = null;
+    final f = _follower;
+    _follower = null;
+    cantPlay = null;
+    unawaited(f?.stop());
     for (final c in _pending.values) {
       if (!c.isCompleted) c.complete(const []);
     }
@@ -900,6 +993,7 @@ class JamService extends ChangeNotifier {
     if (role == JamRole.host) {
       player.removeListener(_onPlayer);
       _push?.cancel();
+      _tick?.cancel();
       for (final p in _peers.values.toList()) {
         _send(p, {'t': 'closed'});
         try {

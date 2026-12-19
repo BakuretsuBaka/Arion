@@ -389,7 +389,7 @@ Future<void> main(List<String> args) async {
   };
   // Playing a song while in a Jam plays it in the Jam, not on this device.
   player.jamPlay = (tapped) {
-    if (jam.role != JamRole.guest || tapped.isRadio || tapped.isPodcast) return false;
+    if (jam.role != JamRole.guest || jam.rendering || tapped.isRadio || tapped.isPodcast) return false;
     unawaited(jam.playFromAnywhere(tapped));
     return true;
   };
