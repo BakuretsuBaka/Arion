@@ -13,6 +13,7 @@ import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'device_sync.dart';
 import 'loudness.dart';
+import 'non_music_skips.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart';
@@ -67,6 +68,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _player.stream.position.listen((v) {
         if (_needsOpen || (_loading && !_openingMedia)) return;
         position = v;
+        _skipNonMusic(v);
         if (podcasts case final library?) {
           final playing = current;
           // Not while the next one loads: the position is still the old one's.
@@ -573,6 +575,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     index = i;
     lastError = null;
     liveTitle = null;
+    unawaited(_loadSkips(_order[i], gen));
     position = Duration.zero;
     duration = _order[i].duration ?? Duration.zero;
     _loading = true;
@@ -1247,8 +1250,44 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   int _seekRevision = 0;
   int get seekRevision => _seekRevision;
 
+  /// Finds the parts of a YouTube video that aren't the song; null when the
+  /// setting is off.
+  NonMusicSkips? nonMusic;
+  List<SkipSegment> _skips = const [];
+  DateTime _noSkipUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> _loadSkips(Track t, int gen) async {
+    _skips = const [];
+    final finder = nonMusic;
+    if (finder == null) return;
+    try {
+      final found = await finder.segments(t);
+      if (gen == _generation) _skips = found;
+    } catch (_) {
+      // Played whole.
+    }
+  }
+
+  /// Jumps over a part that isn't the song when the song reaches it.
+  void _skipNonMusic(Duration at) {
+    if (_skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil)) return;
+    for (final s in _skips) {
+      if (at >= s.start && at < s.end - const Duration(milliseconds: 300)) {
+        _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));
+        if (duration > Duration.zero && s.end >= duration - const Duration(seconds: 1)) {
+          unawaited(next());
+        } else {
+          unawaited(_player.seek(s.end));
+        }
+        return;
+      }
+    }
+  }
+
   @override
   Future<void> seek(Duration d) async {
+    // Someone who goes back into such a part meant to hear it.
+    _noSkipUntil = DateTime.now().add(const Duration(seconds: 4));
     if (_needsOpen) {
       // Not loaded yet (restored session): remember where to start.
       _resumeAt = d;

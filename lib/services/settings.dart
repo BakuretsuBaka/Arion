@@ -242,6 +242,14 @@ class SettingsService extends ChangeNotifier {
   set podcastsOtherDirectories(bool v) => _set(() => _prefs.setBool('podcastsOtherDirectories', v));
 
   /// Songs are looked up online (Deezer, Apple) for their genre.
+  /// Skip the parts of YouTube music videos that aren't the song (SponsorBlock).
+  bool get skipNonMusic => _prefs.getBool('skipNonMusic') ?? false;
+  set skipNonMusic(bool v) => _set(() => _prefs.setBool('skipNonMusic', v));
+
+  /// Also those nobody has voted on yet.
+  bool get skipNonMusicUnrated => _prefs.getBool('skipNonMusicUnrated') ?? false;
+  set skipNonMusicUnrated(bool v) => _set(() => _prefs.setBool('skipNonMusicUnrated', v));
+
   bool get lookupGenres => _prefs.getBool('lookupGenres') ?? true;
   set lookupGenres(bool v) => _set(() => _prefs.setBool('lookupGenres', v));
 
@@ -350,7 +358,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };

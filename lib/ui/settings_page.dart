@@ -307,6 +307,20 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lyricsOtherSources,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.skip_next_outlined),
+          title: Text(tr('Skip the parts that aren’t music')),
+          subtitle: Text(tr('In YouTube music videos, jumps over talking and skits that people marked on SponsorBlock. Sends a short code made from the video’s id to sponsor.ajay.app. Segments: SponsorBlock, CC BY-NC-SA 4.0.')),
+          value: s.skipNonMusic,
+          onChanged: (v) => s.skipNonMusic = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.how_to_vote_outlined),
+          title: Text(tr('Also skip parts nobody has voted on')),
+          subtitle: Text(tr('Without this, only parts someone voted up or a moderator confirmed are skipped. Parts with more downvotes than upvotes are never skipped.')),
+          value: s.skipNonMusicUnrated,
+          onChanged: s.skipNonMusic ? (v) => s.skipNonMusicUnrated = v : null,
+        ),
         if (desktop)
           SwitchListTile(
             secondary: const Icon(Icons.vertical_align_center_rounded),
