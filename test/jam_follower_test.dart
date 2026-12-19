@@ -67,7 +67,7 @@ void main() {
     final missing = <String>[];
     final follower = JamFollower(
       player: player,
-      resolve: (t) async => t.id == 'gone' ? null : own(t),
+      resolve: (t) async => t.id == 'gone' || t.file ? null : own(t),
       onUnavailable: (t) => missing.add(t.id),
       clock: () => now,
     );

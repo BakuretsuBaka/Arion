@@ -167,4 +167,48 @@ void main() {
     await host.user.flush();
     await guest.user.flush();
   }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a listening guest plays the host’s own files straight from the host, with seeking', () async {
+    final host = await _Device.open('host'), guest = await _Device.open('guest');
+    addTearDown(() async {
+      await guest.jam.stop();
+      await host.jam.stop();
+    });
+    final theirs = host.library.tracks.single;
+    final bytes = List<int>.generate(1000, (i) => i % 251);
+    File(theirs.uri!).writeAsBytesSync(bytes);
+    expect(await host.jam.startHosting(), isNull);
+    await host.player.playQueue([theirs]);
+    host.player.playing = true;
+    expect(await guest.jam.join(host.jam.code!, 'G', listen: true), isNull);
+    await _until(() => guest.player.current != null);
+    final uri = Uri.parse(guest.player.current!.uri!);
+    expect(uri.host, '127.0.0.1');
+
+    Future<(int, List<int>, String?)> get(String? range, {bool key = true}) async {
+      final c = HttpClient();
+      try {
+        final r = await c.getUrl(key ? uri : uri.replace(queryParameters: {'id': uri.queryParameters['id']!}));
+        if (range != null) r.headers.set(HttpHeaders.rangeHeader, range);
+        final res = await r.close();
+        final body = <int>[];
+        await for (final part in res) {
+          body.addAll(part);
+        }
+        return (res.statusCode, body, res.headers.value(HttpHeaders.contentRangeHeader));
+      } finally {
+        c.close(force: true);
+      }
+    }
+
+    expect((await get(null)).$2, bytes);
+    final part = await get('bytes=100-199');
+    expect(part.$1, 206);
+    expect(part.$2, bytes.sublist(100, 200));
+    expect(part.$3, 'bytes 100-199/1000');
+    expect((await get('bytes=-10')).$2, bytes.sublist(990));
+    expect((await get('bytes=900-')).$2, bytes.sublist(900));
+    expect((await get('bytes=5000-')).$1, 416);
+    expect((await get(null, key: false)).$1, 403);
+  });
 }

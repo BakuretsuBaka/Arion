@@ -386,7 +386,7 @@ class _GuestState extends State<_Guest> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
             jam.cantPlay!.file
-                ? tr('“{0}” is a file on the host’s device, so it can’t play here', [jam.cantPlay!.title])
+                ? tr('“{0}” is a file on the host’s device, and the host doesn’t share files, so it can’t play here', [jam.cantPlay!.title])
                 : tr('None of your sources has “{0}”, so it can’t play here', [jam.cantPlay!.title]),
             style: TextStyle(color: scheme.error),
           ),

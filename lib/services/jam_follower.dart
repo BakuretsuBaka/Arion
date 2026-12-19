@@ -125,7 +125,7 @@ class JamFollower {
     }
     if (pausedForSelf) return;
     if (_rendered != now.id) {
-      final song = now.file ? null : await resolve(now);
+      final song = await resolve(now);
       if (gen != _gen || !_active) return;
       if (song == null) {
         if (_failed != now.id) {

@@ -381,7 +381,9 @@ class JamService extends ChangeNotifier {
   Future<void> _onSong(HttpRequest req) async {
     final res = req.response;
     try {
-      final key = req.headers.value('x-jam-key');
+      // A player that streams a song can't send headers of its own, so the
+      // key may also come in the address.
+      final key = req.headers.value('x-jam-key') ?? req.uri.queryParameters['key'];
       final peer = _peers.values.where((p) => p.joined && p.key == key).firstOrNull;
       final files = this.files;
       if (peer == null || files == null) {
@@ -410,8 +412,29 @@ class JamService extends ChangeNotifier {
           return;
         }
         res.headers.set('x-jam-name', Uri.encodeComponent(file.uri.pathSegments.last));
-        res.contentLength = file.lengthSync();
-        await res.addStream(file.openRead());
+        res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+        final size = file.lengthSync();
+        // Players that stream a song ask for parts of it to seek.
+        final range = RegExp(r'^bytes=(\d*)-(\d*)$').firstMatch(req.headers.value(HttpHeaders.rangeHeader) ?? '');
+        var from = 0, to = size - 1;
+        if (range != null) {
+          final a = int.tryParse(range.group(1)!), b = int.tryParse(range.group(2)!);
+          if (a == null && b != null) {
+            from = (size - b).clamp(0, size);
+          } else if (a != null) {
+            from = a;
+            if (b != null) to = b < to ? b : to;
+          }
+          if (from > to || (a == null && b == null)) {
+            res.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+            res.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$size');
+            return;
+          }
+          res.statusCode = HttpStatus.partialContent;
+          res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $from-$to/$size');
+        }
+        res.contentLength = size == 0 ? 0 : to - from + 1;
+        if (size > 0) await res.addStream(file.openRead(from, to + 1));
       }
     } catch (e) {
       debugPrint('A song did not get through: ${e.runtimeType}');
@@ -749,7 +772,7 @@ class JamService extends ChangeNotifier {
         onUnavailable: (t) {
           cantPlay = t;
           notifyListeners();
-          onNotice?.call(t.file ? tr('“{0}” is a file on the host’s device, so it can’t play here', [t.title]) : tr('None of your sources has “{0}”, so it can’t play here', [t.title]));
+          onNotice?.call(t.file ? tr('“{0}” is a file on the host’s device, and the host doesn’t share files, so it can’t play here', [t.title]) : tr('None of your sources has “{0}”, so it can’t play here', [t.title]));
         },
       )..start();
       final s = _lastState;
@@ -769,6 +792,19 @@ class JamService extends ChangeNotifier {
   /// This device's own copy of one of the Jam's songs: by its id where that
   /// source is here too, else the best match by title, artist and length.
   Future<Track?> _own(JamTrack t) async {
+    // One of the host's own files is played straight from the host.
+    if (t.file) {
+      if (!canShareFiles) return null;
+      return Track(
+        id: 'jam:${t.id}',
+        title: t.title,
+        artist: t.artist,
+        duration: t.durationMs == null ? null : Duration(milliseconds: t.durationMs!),
+        origin: TrackOrigin.link,
+        uri: _songUri({'id': t.id, 'key': _fileKey!}).toString(),
+        artUrl: t.artUrl,
+      );
+    }
     Track? found;
     try {
       found = await _byId(t.id, t.page, t.title, t.artist, t.durationMs);
