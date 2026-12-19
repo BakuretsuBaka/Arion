@@ -23,7 +23,7 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
     builder: (context) => AlertDialog(
       title: Text(tr('Write found genres into your files?')),
       content: Text(tr(
-        '{0} songs have no genre in their file. Arion looks each one up online (Deezer and Apple, which are sent the artist and title) and writes what it finds into the file. A file that already has a genre is never changed. A found genre can be wrong; Edit metadata changes it.',
+        'Songs with no genre in their file: {0}. Arion looks up each one online (Deezer and Apple, which are sent the artist and title) and writes what it finds into the file. A file that already has a genre is never changed. A found genre can be wrong; Edit metadata changes it.',
         ['${songs.length}'],
       )),
       actions: [

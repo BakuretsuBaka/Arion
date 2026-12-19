@@ -128,4 +128,39 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     player.dispose();
   });
+
+  testWidgets('a self-titled album is shown in the player, a podcast’s show is not shown twice', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-selftitled');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+
+    for (final (origin, shown) in [(TrackOrigin.saavn, 1), (TrackOrigin.podcast, 0)]) {
+      await tester.runAsync(() => player.playQueue([
+            Track(id: '${origin.name}:a', title: 'Hide Away', artist: 'Daya', album: 'Daya', origin: origin, uri: 'https://a.invalid/a.mp3'),
+          ]));
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+          ChangeNotifierProvider.value(value: DownloadService(resolver)),
+        ],
+        child: MaterialApp(theme: ThemeData(useMaterial3: true, visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap), home: const NowPlayingPage()),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      // Artist plus album for a song; only the show for a podcast.
+      expect(find.text('Daya'), findsNWidgets(1 + shown), reason: origin.name);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
 }
