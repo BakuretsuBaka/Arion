@@ -53,3 +53,22 @@ if (os) {
     try { localStorage.setItem('arion-downloads', JSON.stringify({ n, at: Date.now() })); } catch {}
   } catch {}
 })();
+
+// The version shown is the latest GitHub release; the text in the page is what
+// is shown if GitHub can't be reached.
+(async () => {
+  const out = document.getElementById('version');
+  if (!out) return;
+  const show = tag => { if (/^\d+(\.\d+)+$/.test(tag)) out.textContent = tag; };
+  try {
+    const kept = JSON.parse(localStorage.getItem('arion-version') || 'null');
+    if (kept && Date.now() - kept.at < 600e3) return show(kept.tag);
+  } catch {}
+  try {
+    const r = await fetch('https://api.github.com/repos/BakuretsuBaka/Arion/releases/latest');
+    if (!r.ok) return;
+    const tag = String((await r.json()).tag_name || '').replace(/^v/, '');
+    show(tag);
+    try { localStorage.setItem('arion-version', JSON.stringify({ tag, at: Date.now() })); } catch {}
+  } catch {}
+})();
