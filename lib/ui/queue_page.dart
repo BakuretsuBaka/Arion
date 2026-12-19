@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/queue_summary.dart';
 import '../services/player.dart';
+import '../services/settings.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
@@ -13,6 +14,7 @@ class QueuePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
+    final totals = context.select<SettingsService, bool>((s) => s.queueTotals);
     final current = player.current;
     final upNextCount = player.upNextCount;
     final start = player.index + 1;
@@ -82,7 +84,7 @@ class QueuePage extends StatelessWidget {
         if (queued > 0) ...[
           SliverToBoxAdapter(
             child: heading(tr('Next in queue'),
-                details: summary(start, queued),
+                details: totals ? summary(start, queued) : null,
                 trailing: TextButton(onPressed: player.clearQueued, child: Text(tr('Clear queue')))),
           ),
           section(start, queued),
@@ -91,7 +93,7 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(
             child: heading(
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
-              details: summary(start + queued, upNextCount - queued),
+              details: totals ? summary(start + queued, upNextCount - queued) : null,
               trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),

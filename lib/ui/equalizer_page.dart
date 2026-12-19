@@ -55,7 +55,17 @@ class EqualizerPage extends StatelessWidget {
           icon: const Icon(Icons.volume_down_rounded),
           label: Text(tr('Remove EQ boosts')),
           onPressed: gains.any((gain) => gain > 0)
-              ? () => s.eqGains = removeEqBoosts(gains)
+              ? () {
+                  final before = gains;
+                  s.eqGains = removeEqBoosts(gains);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(
+                      content: Text(tr('EQ boosts removed')),
+                      behavior: SnackBarBehavior.floating,
+                      action: SnackBarAction(label: tr('Undo'), onPressed: () => s.eqGains = before),
+                    ));
+                }
               : null,
         ),
         const SizedBox(height: 12),

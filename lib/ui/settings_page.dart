@@ -251,6 +251,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.gapless = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.timer_outlined),
+          title: Text(tr('Totals in the queue')),
+          subtitle: Text(tr('Song count and total time for each part of the queue')),
+          value: s.queueTotals,
+          onChanged: (v) => s.queueTotals = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),
           title: Text(tr('Normalize volume')),
           subtitle: Text(tr('Keeps loud and quiet songs at a similar level')),

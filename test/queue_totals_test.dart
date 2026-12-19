@@ -1,0 +1,98 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/ui/equalizer_page.dart';
+import 'package:arion/ui/queue_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {}
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('totals in the queue are off until turned on', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    expect(settings.queueTotals, isFalse);
+    settings.queueTotals = true;
+    expect(settings.queueTotals, isTrue);
+  });
+
+  Future<(SettingsService, PlayerService, UserLibrary)> setUpApp(WidgetTester tester) async {
+    late SettingsService settings;
+    late UserLibrary user;
+    late PlayerService player;
+    late Directory dir;
+    // Real files and timers: outside the test's fake clock.
+    await tester.runAsync(() async {
+      SharedPreferences.setMockInitialValues({});
+      settings = SettingsService(await SharedPreferences.getInstance());
+      dir = await Directory.systemTemp.createTemp('arion_totals');
+      user = await UserLibrary.load(directory: dir);
+      player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    });
+    addTearDown(() async {
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    return (settings, player, user);
+  }
+
+  final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
+  Widget app(SettingsService settings, PlayerService player, UserLibrary user, Widget page) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider<SettingsService>.value(value: settings),
+      ChangeNotifierProvider<PlayerService>.value(value: player),
+      ChangeNotifierProvider<UserLibrary>.value(value: user),
+      ChangeNotifierProvider<DownloadService>.value(value: downloads),
+    ],
+    child: MaterialApp(home: Scaffold(body: page)),
+  );
+
+  testWidgets('the queue shows counts and times only when the setting is on', (tester) async {
+    final (settings, player, user) = await setUpApp(tester);
+    Track song(String n) => Track(id: 'saavn:$n', title: n, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$n', duration: const Duration(minutes: 3, seconds: 30));
+    await tester.runAsync(() => player.playQueue([song('a'), song('b'), song('c')]));
+    await tester.pumpWidget(app(settings, player, user, const QueuePage()));
+    expect(find.textContaining('7:00'), findsNothing);
+    settings.queueTotals = true;
+    await tester.pump();
+    expect(find.textContaining('7:00'), findsOneWidget);
+    settings.queueTotals = false;
+    await tester.pump();
+    expect(find.textContaining('7:00'), findsNothing);
+  });
+
+  testWidgets('Remove EQ boosts can be undone', (tester) async {
+    final (settings, player, user) = await setUpApp(tester);
+    settings.eqGains = [4, 2, -2, 2, 4];
+    await tester.pumpWidget(app(settings, player, user, const EqualizerPage()));
+    await tester.tap(find.text('Remove EQ boosts'));
+    await tester.pump();
+    expect(settings.eqGains, [0, -2, -6, -2, 0]);
+    expect(find.text('EQ boosts removed'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // the message finishes sliding in
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(settings.eqGains, [4, 2, -2, 2, 4]);
+  });
+}
