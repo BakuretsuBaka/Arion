@@ -30,6 +30,7 @@ import 'playlist_actions.dart' show setLikedDownloads;
 import 'equalizer_page.dart';
 import 'storage_page.dart';
 import 'update_dialog.dart';
+import 'write_genres_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show toast;
@@ -631,6 +632,12 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: Text(tr('Asks Deezer and Apple for the genre of songs that have none. Sends the song’s artist and title.')),
           value: s.lookupGenres,
           onChanged: (v) => s.lookupGenres = v,
+        ),
+        ListTile(
+          leading: const Icon(Icons.edit_note_rounded),
+          title: Text(tr('Write found genres into my files')),
+          subtitle: Text(tr('Adds a genre to songs whose file has none, from Deezer and Apple. Songs that have one are left alone.')),
+          onTap: () => writeGenresIntoFiles(context),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.account_circle_outlined),

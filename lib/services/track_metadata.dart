@@ -92,7 +92,9 @@ class TrackMetadata {
   /// Fills in what the file doesn't say about itself from what Arion knows
   /// about [track]: title, artist, album, year, track and disc number and the
   /// cover. The file's own tags stay. Returns false when nothing was missing.
-  static Future<bool> tag(String path, Track track, {Uint8List? cover}) async {
+  ///
+  /// [genres] are written only into a file that names no genre itself.
+  static Future<bool> tag(String path, Track track, {Uint8List? cover, List<String> genres = const []}) async {
     if (!supports(path)) return false;
     String? known(String value, [String unknown = '']) =>
         value.trim().isEmpty || value == unknown ? null : value.trim();
@@ -103,13 +105,21 @@ class TrackMetadata {
       year: track.year,
       trackNumber: track.trackNumber,
       discNumber: track.discNumber,
+      genres: cleanGenres(genres),
     );
     return _edit(path, _tagger(wanted, cover));
   }
 
+  /// Writes [genres] into a file that names none; false when it already does
+  /// (its own are never replaced) or there is nothing to write.
+  static Future<bool> addGenres(String path, List<String> genres) => _edit(
+    path,
+    _tagger((title: null, artist: null, album: null, year: null, trackNumber: null, discNumber: null, genres: cleanGenres(genres)), null),
+  );
+
   // Its own function, so the closure sent to the isolate holds only these.
   static bool Function(File) _tagger(
-    ({String? title, String? artist, String? album, int? year, int? trackNumber, int? discNumber}) wanted,
+    ({String? title, String? artist, String? album, int? year, int? trackNumber, int? discNumber, List<String> genres}) wanted,
     Uint8List? cover,
   ) => (copy) {
     final original = readMetadata(copy, getImage: true);
@@ -122,7 +132,8 @@ class TrackMetadata {
     final number = take(wanted.trackNumber, original.trackNumber) ? wanted.trackNumber : null;
     final disc = take(wanted.discNumber, original.discNumber) ? wanted.discNumber : null;
     final mime = cover == null || original.pictures.isNotEmpty ? null : _imageMime(cover);
-    if (title == null && artist == null && album == null && year == null && number == null && disc == null && mime == null) {
+    final genres = wanted.genres.isEmpty || genresIn(copy).isNotEmpty ? const <String>[] : wanted.genres;
+    if (title == null && artist == null && album == null && year == null && number == null && disc == null && mime == null && genres.isEmpty) {
       return false;
     }
 
@@ -133,13 +144,25 @@ class TrackMetadata {
     if (year != null) tags.setYear(DateTime(year));
     if (number != null) tags.setTrackNumber(number);
     if (disc != null) tags.setCD(disc, null);
+    if (genres.isNotEmpty) {
+      // MP4 and WAV files hold one genre text: "Pop; Rock", read back as two.
+      if (tags is Mp4Metadata) {
+        tags.genre = genres.join('; ');
+      } else if (tags is RiffMetadata) {
+        tags.genre = genres.join('; ');
+      } else {
+        tags.setGenres(genres);
+        if (tags is Mp3Metadata) tags.contentType = null;
+      }
+    }
     if (mime != null) tags.setPictures([Picture(cover!, mime, PictureType.coverFront)]);
     _store(copy, tags);
 
     final verified = readMetadata(copy, getImage: false);
     if ((title != null && verified.title != title) ||
         (artist != null && _artistIn(copy) != artist) ||
-        (album != null && verified.album != album)) {
+        (album != null && verified.album != album) ||
+        (genres.isNotEmpty && !listEquals(genresIn(copy), genres))) {
       throw const FileSystemException('Could not write these tags to this file.');
     }
     return true;

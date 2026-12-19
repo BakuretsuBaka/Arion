@@ -183,6 +183,23 @@ void main() {
       expect(asked.length, count);
     });
 
+    test('ensure looks a song up right away, once, and keeps the answer', () async {
+      asked.clear();
+      final lookup = make();
+      final levitating = song('1', title: 'Levitating', artist: 'Dua Lipa', album: 'Future Nostalgia');
+      expect(await lookup.ensure(levitating), ['Pop']);
+      final count = asked.length;
+      expect(count, greaterThan(0));
+      expect(await lookup.ensure(levitating), ['Pop']);
+      expect(asked.length, count);
+      // Its own genres are used as they are, nothing asked.
+      expect(await lookup.ensure(song('4', title: 'Mine', artist: 'Me', genres: const ['Jazz'])), ['Jazz']);
+      expect(asked.length, count);
+      lookup.enabled = false;
+      expect(await lookup.ensure(song('5', title: 'Other', artist: 'Someone')), isEmpty);
+      await lookup.idle;
+    });
+
     test('a song nobody knows is asked about again after a few days', () async {
       var now = DateTime(2026, 12, 1);
       final lookup = GenreLookup(File(p.join(dir.path, 'g2.json')), deezer: DeezerCatalog(get: get), get: get, spacing: Duration.zero, now: () => now);

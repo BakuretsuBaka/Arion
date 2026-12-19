@@ -131,10 +131,7 @@ class GenreLookup extends ChangeNotifier {
           _asked.remove(key(t));
           continue;
         }
-        _answers[key(t)] = (genres: found ?? const [], at: _now().millisecondsSinceEpoch);
-        unawaited(_writer.saveLatestJson(_file, {
-          for (final e in _answers.entries) e.key: {'g': e.value.genres, 'at': e.value.at},
-        }));
+        _remember(t, found);
         if (found != null && found.isNotEmpty) _tellSoon();
         await Future<void>.delayed(spacing);
       }
@@ -142,6 +139,30 @@ class GenreLookup extends ChangeNotifier {
       _running = false;
       _tellSoon();
     }
+  }
+
+  void _remember(Track t, List<String>? found) {
+    _answers[key(t)] = (genres: found ?? const [], at: _now().millisecondsSinceEpoch);
+    unawaited(_writer.saveLatestJson(_file, {
+      for (final e in _answers.entries) e.key: {'g': e.value.genres, 'at': e.value.at},
+    }));
+  }
+
+  /// The genres of [t] now: its own, else the answer kept for it, else the
+  /// song is looked up right away (and the answer kept). Empty when none is
+  /// known, lookups are off, or the services can't be reached.
+  Future<List<String>> ensure(Track t) async {
+    if (t.genres.isNotEmpty || !enabled) return of(t);
+    if (t.isRadio || t.isPodcast || t.artist == 'Unknown artist' || t.title.trim().isEmpty) return const [];
+    if (!_fresh(t)) {
+      if (!_injected && httpClient.offline) return const [];
+      try {
+        _remember(t, await _find(t).timeout(const Duration(seconds: 20)));
+      } catch (_) {
+        return const [];
+      }
+    }
+    return of(t);
   }
 
   /// Not too often: the lists made from this are made again each time.

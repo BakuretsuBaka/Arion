@@ -132,4 +132,20 @@ void main() {
     expect(Directory(p.join(root.path, 'Record')).existsSync(), isFalse);
     await user.flush();
   });
+
+  test('a genre is written into a file that has none, and never over one it has', () async {
+    final file = File(p.join(dir.path, 'g.m4a'))..writeAsBytesSync(_bareM4a());
+    expect(await TrackMetadata.tag(file.path, _song(), genres: const ['Pop', 'Rock']), isTrue);
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Rock']);
+    // Its own genre stays, whatever is found.
+    expect(await TrackMetadata.addGenres(file.path, const ['Jazz']), isFalse);
+    expect(await TrackMetadata.tag(file.path, _song(), genres: const ['Jazz']), isFalse);
+    expect(TrackMetadata.genresIn(file), ['Pop', 'Rock']);
+
+    final bare = File(p.join(dir.path, 'h.m4a'))..writeAsBytesSync(_bareM4a());
+    expect(TrackMetadata.genresIn(bare), isEmpty);
+    expect(await TrackMetadata.addGenres(bare.path, const ['Jazz']), isTrue);
+    expect(TrackMetadata.genresIn(bare), ['Jazz']);
+    expect(await TrackMetadata.addGenres(bare.path, const []), isFalse);
+  });
 }

@@ -15,6 +15,7 @@ import '../core/track.dart';
 import '../sources/listenfree.dart';
 import '../sources/resolver.dart';
 import 'flac_first.dart';
+import 'genre_lookup.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'mp4_defragment.dart';
@@ -715,8 +716,19 @@ class DownloadService extends ChangeNotifier {
 
   /// Puts the song's details and cover into its file. Never fails: the audio
   /// is what matters.
-  Future<void> tagFile(Track track, String path) async {
+  ///
+  /// [withGenres] also writes the song's genre into a file that has none: the
+  /// source's own, else the one found online. Not for files already on disk.
+  Future<void> tagFile(Track track, String path, {bool withGenres = true}) async {
     if (!TrackMetadata.supports(path)) return;
+    var genres = const <String>[];
+    if (withGenres) {
+      try {
+        genres = track.genres.isNotEmpty ? track.genres : await (GenreLookup.shared?.ensure(track) ?? Future.value(const <String>[]));
+      } catch (_) {
+        // The other details are still worth writing.
+      }
+    }
     Uint8List? cover;
     try {
       cover = await _coverBytes(track, path);
@@ -724,7 +736,7 @@ class DownloadService extends ChangeNotifier {
       // No cover: the other details are still worth writing.
     }
     try {
-      await TrackMetadata.tag(path, track, cover: cover);
+      await TrackMetadata.tag(path, track, cover: cover, genres: genres);
     } catch (error) {
       debugPrint('Could not write tags: ${error.runtimeType}');
     }
@@ -737,7 +749,7 @@ class DownloadService extends ChangeNotifier {
       if (_disposed) return;
       final path = pathOf(track);
       if (path == null) continue;
-      await tagFile(track, path);
+      await tagFile(track, path, withGenres: false);
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
   }
