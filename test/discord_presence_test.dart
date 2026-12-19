@@ -7,6 +7,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/discord_presence.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
+import 'package:arion/services/song_details.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
@@ -24,6 +25,22 @@ class _Quiet extends PlatformPlayer {
   Future<void> pause() async => playingController.add(false);
   @override
   Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+}
+
+/// Finds a cover only when asked, as another source would.
+class _Details extends SongDetails {
+  String? found;
+  var asked = 0;
+  @override
+  String? knownCover(Track t) => found;
+  @override
+  bool showsArtistPhoto(Track t) => false;
+  @override
+  Future<String?> listCover(Track t) async {
+    asked++;
+    found = 'https://img.invalid/real-cover.jpg';
+    return found;
+  }
 }
 
 class _Fake implements DiscordConnection {
@@ -212,5 +229,31 @@ void main() {
     await player.playOne(named('Two', art: 'https://img.invalid/two.jpg'));
     await Future<void>.delayed(const Duration(milliseconds: 900));
     expect(shownTitles().last, 'Song Two|https://img.invalid/two.jpg');
+  });
+
+  test('a song without a cover of its own shows the one found from another source', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_discord_cover');
+    final user = await UserLibrary.load(directory: dir);
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final fake = _Fake();
+    final details = _Details();
+    final presence = DiscordPresence(player, settings, clientId: '1', minGap: Duration.zero, details: details, connect: (_) async => fake);
+    addTearDown(() async {
+      presence.dispose();
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    // Mail.ru sends the artist's profile picture when it has no cover.
+    await player.playOne(song(origin: TrackOrigin.mailru, art: 'https://img.invalid/_avatarbig'));
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(details.asked, 1);
+    final images = [
+      for (final f in fake.frames)
+        if (f.$2['args']?['activity'] != null) f.$2['args']['activity']['assets']['large_image'],
+    ];
+    expect(images.last, 'https://img.invalid/real-cover.jpg');
   });
 }

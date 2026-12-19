@@ -9,6 +9,7 @@ import '../core/track.dart';
 import '../sources/direct_link.dart';
 import 'player.dart';
 import 'settings.dart';
+import 'song_details.dart';
 import 'songlink.dart';
 
 /// A way to talk to the Discord app on this computer.
@@ -35,7 +36,9 @@ class DiscordPresence {
     Future<DiscordConnection?> Function(String clientId)? connect,
     DateTime Function()? clock,
     this.minGap = const Duration(seconds: 5),
+    SongDetails? details,
   })  : _connect = connect ?? _connectLocal,
+        _details = details ?? SongDetails.shared,
         _now = clock ?? DateTime.now {
     player.addListener(_changed);
     settings.addListener(_changed);
@@ -51,6 +54,7 @@ class DiscordPresence {
   final String clientId;
   final Future<DiscordConnection?> Function(String clientId) _connect;
   final DateTime Function() _now;
+  final SongDetails _details;
 
   DiscordConnection? _connection;
   bool _connecting = false;
@@ -147,9 +151,29 @@ class DiscordPresence {
   /// Discord allows only a few updates in a short time.
   final Duration minGap;
 
+  /// The song as the app shows it: the album and tags you edited or the
+  /// download brought, and, for a song that has no cover of its own (or only
+  /// the artist's photo), the one found from another source. Asked for once;
+  /// it is shown as soon as it arrives.
+  Track? _asShown(Track? track) {
+    if (track == null) return null;
+    var shown = player.user.resolveForDisplay(track);
+    if (SongDetails.needsCover(shown)) {
+      final found = _details.knownCover(shown);
+      if (found != null) {
+        shown = shown.copyWith(artUrl: found);
+      } else {
+        unawaited(_details.listCover(shown).then((url) {
+          if (url != null) _changed();
+        }, onError: (Object _) {}));
+      }
+    }
+    return shown;
+  }
+
   Future<void> _update({bool force = false}) async {
     final activity = settings.discordPresence
-        ? activityFor(player.current, playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons)
+        ? activityFor(_asShown(player.current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons)
         : null;
     if (activity == null && _shown == null && _connection == null) return;
     // What is shown, without the clock: sent again only when it changes (a new
