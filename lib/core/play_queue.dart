@@ -164,7 +164,8 @@ class PlayQueue {
     final cur = current;
     if (cur == null) return false;
     final curQueued = _queued[index];
-    final queued = upNext.take(queuedCount).toList();
+    // Copy only the manually queued tracks, even for a large album.
+    final queued = _order.sublist(index + 1, index + 1 + queuedCount);
     List<Track> before = const [], after;
     if (shuffle) {
       after = [..._original]..remove(cur);
