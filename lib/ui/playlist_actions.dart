@@ -33,19 +33,42 @@ class PlaylistCover extends StatelessWidget {
     }
     context.select((LibraryService library) => library.contentRevision);
     final lib = context.read<LibraryService>();
-    // One picture per album, so a playlist of one album isn't four copies.
+    return TracksCover(
+      tracks: () sync* {
+        for (final id in playlist.trackIds) {
+          final t = lib.byId(id);
+          if (t != null) yield t;
+        }
+      }(),
+      size: size,
+      radius: radius,
+    );
+  }
+}
+
+/// A picture made from songs, like Spotify: a 2×2 grid of the first four
+/// different album covers, else the first cover, else an icon.
+class TracksCover extends StatelessWidget {
+  const TracksCover({super.key, required this.tracks, this.size, this.radius = 4, this.icon = Icons.queue_music_rounded});
+  final Iterable<Track> tracks;
+  final double? size;
+  final double radius;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    // One picture per album, so a list of one album isn't four copies.
     final arts = <Track>[];
     final albums = <String>{};
-    for (final id in playlist.trackIds) {
-      final t = lib.byId(id);
-      if (t == null || (t.artBytes == null && t.artUrl == null && t.artPath == null)) continue;
+    for (final t in tracks) {
+      if (t.artBytes == null && t.artUrl == null && t.artPath == null) continue;
       if (!albums.add(t.albumKey)) continue;
       arts.add(t);
       if (arts.length == 4) break;
     }
     if (arts.length < 4) {
       final t = arts.firstOrNull;
-      return Artwork(track: t, bytes: t?.artBytes, url: t?.artUrl, size: size, radius: radius, icon: Icons.queue_music_rounded);
+      return Artwork(track: t, bytes: t?.artBytes, url: t?.artUrl, size: size, radius: radius, icon: icon);
     }
     Widget cell(Track t) => Artwork(track: t, bytes: t.artBytes, url: t.artUrl, radius: 0);
     return ClipRRect(

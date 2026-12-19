@@ -5,6 +5,7 @@ import '../../l10n/tr.dart';
 import '../../services/genre_lookup.dart';
 import '../../services/library.dart';
 import '../collection_page.dart';
+import '../playlist_actions.dart' show TracksCover;
 import '../widgets/open_once.dart';
 import 'empty_library.dart';
 
@@ -98,6 +99,7 @@ class _GenresTabState extends State<GenresTab> {
                       tracks: g.tracks,
                       generated: true,
                       icon: Icons.category_rounded,
+                      cover: TracksCover(tracks: g.tracks, size: 180, radius: 8, icon: Icons.category_rounded),
                     ),
                   ),
                   child: Padding(
