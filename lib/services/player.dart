@@ -935,6 +935,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     PlayContext? context,
   }) async {
     if (tracks.isEmpty) return;
+    // In someone's Jam, playing a song puts that song into the Jam.
+    if (!_startingPreview && jamPlay != null) {
+      final tapped = start != null ? tracks[start.clamp(0, tracks.length - 1)] : (shuffled ?? _shuffleWanted) ? tracks[Random().nextInt(tracks.length)] : tracks.first;
+      if (jamPlay!(tapped)) return;
+    }
     // Playing something yourself ends the music behind the recap for good.
     if (previewing && !_startingPreview) {
       previewing = false;
@@ -995,6 +1000,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// A guest's songs go to the Jam instead: set when this device is in
   /// someone's Jam, it says whether it took them.
   bool Function(List<Track> tracks, {bool next})? jamTakeover;
+
+  /// Likewise for playing a song: in a Jam it goes there instead, and says
+  /// whether it did (not for radio and podcasts, which a Jam can't carry).
+  bool Function(Track tapped)? jamPlay;
 
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
     if (jamTakeover?.call(tracks, next: next) ?? false) return;

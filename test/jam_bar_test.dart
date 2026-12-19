@@ -125,9 +125,23 @@ void main() {
     expect(taken, ['two', 'three (next)', 'four+five']);
     expect(player.queue.map((t) => t.title), ['one']);
 
+    // Playing a song in a Jam puts that one song into the Jam.
+    final played = <String>[];
+    player.jamPlay = (t) {
+      if (!inJam) return false;
+      played.add(t.title);
+      return true;
+    };
+    await tester.runAsync(() => player.playQueue([song('x'), song('y'), song('z')], start: 1));
+    await tester.runAsync(() => player.playQueue([song('solo')]));
+    expect(played, ['y', 'solo']);
+    expect(player.current?.title, 'one');
+
     inJam = false;
     player.addToQueue(song('six'));
     expect(player.queue.map((t) => t.title), ['one', 'six']);
+    await tester.runAsync(() => player.playQueue([song('mine')]));
+    expect(player.current?.title, 'mine');
     player.dispose();
   });
 }

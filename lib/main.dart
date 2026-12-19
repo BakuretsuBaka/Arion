@@ -387,6 +387,12 @@ Future<void> main(List<String> args) async {
     unawaited(jam.addAllFromAnywhere(tracks, next: next));
     return true;
   };
+  // Playing a song while in a Jam plays it in the Jam, not on this device.
+  player.jamPlay = (tapped) {
+    if (jam.role != JamRole.guest || tapped.isRadio || tapped.isPodcast) return false;
+    unawaited(jam.addAllFromAnywhere([tapped]));
+    return true;
+  };
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
