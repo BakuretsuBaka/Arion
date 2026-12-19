@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../core/genres.dart';
+import '../services/genre_lookup.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/library.dart';
@@ -38,7 +39,10 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
   late final _title = TextEditingController(text: widget.track.title);
   late final _artist = TextEditingController(text: widget.track.artist);
   late final _album = TextEditingController(text: widget.track.album);
-  late final _genres = TextEditingController(text: widget.track.genres.join(', '));
+  // The song's own genres, else the ones found for it online, which is what
+  // the rest of the app shows too.
+  late final _shownGenres = cleanGenres(widget.track.genres.isNotEmpty ? widget.track.genres : GenreLookup.genresOf(widget.track));
+  late final _genres = TextEditingController(text: _shownGenres.join(', '));
   final _form = GlobalKey<FormState>();
   bool _saving = false;
   String? _error;
@@ -55,7 +59,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
     final track = widget.track;
     // Left as it was, the file's own genre tag isn't rewritten.
     final genres = cleanGenres(_genres.text.split(RegExp(r'[,;/|\n]')));
-    final genresChanged = !listEquals(genres, cleanGenres(track.genres));
+    final genresChanged = !listEquals(genres, _shownGenres);
     setState(() {
       _saving = true;
       _error = null;
