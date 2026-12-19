@@ -33,7 +33,8 @@ abstract interface class JamPlayer implements Listenable {
   int get queueLength;
   List<Track> get queue;
   List<Track> get upNext;
-  Future<void> playQueue(List<Track> tracks);
+  /// [alone]: nothing queued earlier plays after it.
+  Future<void> playQueue(List<Track> tracks, {bool alone = false});
   void addToQueue(Track t, {bool next = false});
   void removeAt(int i);
   void move(int from, int to);
@@ -258,7 +259,23 @@ class JamService extends ChangeNotifier {
   final Map<int, _Peer> _peers = {};
   int _nextPeer = 1;
   final Map<String, Track> _found = {};
-  final Map<String, int> _addedBy = {};
+  /// Who added each song, one entry per time it was added: the same song can
+  /// be in the queue more than once, from different guests.
+  final Map<String, List<int>> _addedBy = {};
+
+  /// Forgets owners of songs that are no longer coming up (they played, or
+  /// were taken out), so a song added again later doesn't inherit them.
+  void _pruneOwners() {
+    final count = <String, int>{};
+    for (final t in player.upNext) {
+      count.update(_publicId(t), (n) => n + 1, ifAbsent: () => 1);
+    }
+    _addedBy.removeWhere((id, owners) {
+      final keep = count[id] ?? 0;
+      if (owners.length > keep) owners.removeRange(0, owners.length - keep);
+      return owners.isEmpty;
+    });
+  }
   String _lastKey = '';
   Timer? _push;
 
@@ -455,7 +472,7 @@ class JamService extends ChangeNotifier {
   /// [now] plays it right away (only if guests may change what's playing),
   /// leaving the rest of the queue after it.
   Future<void> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
-    _addedBy[_publicId(t)] = p.id;
+    _addedBy.putIfAbsent(_publicId(t), () => []).add(p.id);
     if (player.current == null) {
       await player.playQueue([t]);
     } else if (now && allowControl) {
@@ -513,11 +530,12 @@ class JamService extends ChangeNotifier {
       'control': allowControl,
       // What guests of an earlier version read.
       'skip': allowControl,
-      'mine': [for (final e in _addedBy.entries) if (e.value == p.id) e.key],
+      'mine': [for (final e in _addedBy.entries) if (e.value.contains(p.id)) e.key],
     };
   }
 
   void _sendAll() {
+    _pruneOwners();
     for (final p in _peers.values.where((p) => p.joined)) {
       _send(p, _state(p));
     }
@@ -525,7 +543,9 @@ class JamService extends ChangeNotifier {
 
   void _onPlayer() {
     if (role != JamRole.host || _peers.isEmpty) return;
-    final key = '${player.current?.id}|${player.playing}|${player.index}|${player.queueLength}';
+    // The order of what is coming up counts too: moving a song changes
+    // nothing else.
+    final key = '${player.current?.id}|${player.playing}|${player.index}|${player.queueLength}|${Object.hashAll(player.upNext.map((t) => t.id))}';
     if (key == _lastKey) return;
     _lastKey = key;
     _push?.cancel();
@@ -599,11 +619,18 @@ class JamService extends ChangeNotifier {
       case 'remove':
         final id = m['id'];
         // Anyone may take back their own song; the rest only if allowed.
-        if (!p.joined || id is! String || (_addedBy[id] != p.id && !allowControl)) return;
+        _pruneOwners();
+        if (!p.joined || id is! String || (!(_addedBy[id]?.contains(p.id) ?? false) && !allowControl)) return;
         final at = _upcomingIndex(id);
         if (at != null) {
           player.removeAt(at);
-          _addedBy.remove(id);
+          // One of this guest's copies if they added it, else the host's rule
+          // lets them take out anyone's.
+          final owners = _addedBy[id];
+          if (owners != null) {
+            owners.remove(owners.contains(p.id) ? p.id : owners.first);
+            if (owners.isEmpty) _addedBy.remove(id);
+          }
         }
       case 'play':
         // A song in the queue, now.
@@ -769,14 +796,23 @@ class JamService extends ChangeNotifier {
       _follower = JamFollower(
         player: player,
         resolve: _own,
+        onAvailable: (t) {
+          if (cantPlay == null) return;
+          cantPlay = null;
+          notifyListeners();
+        },
         onUnavailable: (t) {
           cantPlay = t;
           notifyListeners();
           onNotice?.call(t.file ? tr('“{0}” is a file on the host’s device, and the host doesn’t share files, so it can’t play here', [t.title]) : tr('None of your sources has “{0}”, so it can’t play here', [t.title]));
         },
       )..start();
-      final s = _lastState;
-      if (s != null) _follower!.onHost(now: nowPlaying, playing: playing, positionMs: s);
+      final s = _hostMs, at = _hostAt;
+      if (s != null && at != null) {
+        // Where the host is by now, not where it was when last heard.
+        final late = playing ? DateTime.now().difference(at).inMilliseconds : 0;
+        _follower!.onHost(now: nowPlaying, playing: playing, positionMs: s + late);
+      }
     } else {
       final f = _follower;
       _follower = null;
@@ -786,8 +822,9 @@ class JamService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The host's position when its state last arrived.
-  int? _lastState;
+  /// The host's place in the song, and when this was heard.
+  int? _hostMs;
+  DateTime? _hostAt;
 
   /// This device's own copy of one of the Jam's songs: by its id where that
   /// source is here too, else the best match by title, artist and length.
@@ -843,13 +880,24 @@ class JamService extends ChangeNotifier {
         others = [for (final x in (m['guests'] is List ? m['guests'] as List : const [])) '$x'];
         hostAllowsControl = (m['control'] ?? m['skip']) != false;
         mine = {for (final x in (m['mine'] is List ? m['mine'] as List : const [])) '$x'};
-        _lastState = m['pos'] is int ? m['pos'] as int : 0;
-        _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _lastState!);
+        _hostMs = m['pos'] is int ? m['pos'] as int : 0;
+        _hostAt = DateTime.now();
+        // A song that can play after all, or another one, ends the old notice.
+        if (cantPlay != null && nowPlaying?.id != cantPlay!.id) cantPlay = null;
+        _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _hostMs!);
         if (role == JamRole.guest) notifyListeners();
         return true;
       case 'pos':
         final id = m['id'], ms = m['ms'];
-        if (id is String && ms is int) _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms);
+        if (id is String && ms is int) {
+          // Kept even while this device isn't listening, for when it starts.
+          if (nowPlaying?.id == id) {
+            playing = m['playing'] == true;
+            _hostMs = ms;
+            _hostAt = DateTime.now();
+          }
+          _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms);
+        }
       case 'results':
         final c = _pending.remove(m['id']);
         c?.complete([for (final x in (m['items'] is List ? m['items'] as List : const [])) ?JamTrack.fromJson(x)]);

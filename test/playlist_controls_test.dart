@@ -46,6 +46,7 @@ class _RecordingPlayer extends ChangeNotifier implements PlayerService {
     bool? shuffled,
     String? from,
     PlayContext? context,
+    bool alone = false,
   }) async {
     played = tracks.map((track) => track.id).toList();
     startIndex = start;

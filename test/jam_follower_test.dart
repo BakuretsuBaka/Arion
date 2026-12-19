@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/jam_follower.dart';
@@ -13,9 +15,19 @@ class _Own extends ChangeNotifier implements JamPlayer {
   Duration position = Duration.zero;
   @override
   Track? get current => song;
+
+  /// Holds opening a song until released.
+  Completer<void>? gate;
+  bool? lastAlone;
+
+  /// What the listener's own player ends up with instead, if they started
+  /// something themselves meanwhile.
+  Track? takeover;
   @override
-  Future<void> playQueue(List<Track> tracks) async {
-    song = tracks.first;
+  Future<void> playQueue(List<Track> tracks, {bool alone = false}) async {
+    lastAlone = alone;
+    await gate?.future;
+    song = takeover ?? tracks.first;
     playing = true;
     position = Duration.zero;
     log.add('open ${song!.title}');
@@ -163,4 +175,62 @@ void main() {
     await follower.stop();
   });
 
+
+  test('a slow lookup is not started again by the host’s position updates, and starts at the latest place', () async {
+    var now = DateTime(2026, 12, 19, 12);
+    final player = _Own();
+    final lookups = <String>[];
+    final done = Completer<Track?>();
+    final follower = JamFollower(
+      player: player,
+      resolve: (t) {
+        lookups.add(t.id);
+        return done.future;
+      },
+      clock: () => now,
+    );
+    follower.start();
+    follower.onHost(now: jt('a'), playing: true, positionMs: 10000);
+    for (var i = 1; i <= 3; i++) {
+      now = now.add(const Duration(seconds: 3));
+      follower.onPosition(id: 'a', playing: true, positionMs: 10000 + 3000 * i);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(lookups, ['a']);
+    done.complete(own(jt('a')));
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(player.song!.id, 'mine:a');
+    // Nine seconds on, so 19: from the latest place, not the first one heard.
+    expect(player.log, ['open a', 'seek 19']);
+    // Opened songs are played alone, whatever is queued on this device.
+    expect(player.lastAlone, isTrue);
+    await follower.stop();
+  });
+
+  test('leaving while a song is still opening keeps it silent, and does not touch what is played afterwards', () async {
+    final player = _Own()..gate = Completer<void>();
+    final follower = JamFollower(player: player, resolve: (t) async => own(t));
+    follower.start();
+    follower.onHost(now: jt('a'), playing: true, positionMs: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // Not playing yet: it is still opening.
+    expect(player.playing, isFalse);
+    await follower.stop();
+    player.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(player.playing, isFalse);
+    expect(player.log, ['open a', 'pause']);
+
+    // Something the listener started themselves meanwhile is left alone.
+    final other = _Own()..gate = Completer<void>();
+    final f2 = JamFollower(player: other, resolve: (t) async => own(t));
+    f2.start();
+    f2.onHost(now: jt('b'), playing: true, positionMs: 0);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await f2.stop();
+    other.takeover = Track(id: 'own:song', title: 'Mine', artist: 'Me', origin: TrackOrigin.local, uri: '/a.mp3');
+    other.gate!.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(other.log.contains('pause'), isFalse);
+  });
 }

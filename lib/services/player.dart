@@ -937,6 +937,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     bool? shuffled,
     String? from,
     PlayContext? context,
+    bool alone = false,
   }) async {
     if (tracks.isEmpty) return;
     // In someone's Jam, playing a song puts that song into the Jam.
@@ -986,7 +987,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     shuffle = shuffled;
     // Songs added with "Add to queue" stay next, like Spotify (the recap's
     // background music doesn't take them along).
-    _queue.replace(order, playable, waiting: _startingPreview ? const [] : _queue.waiting, after: ready);
+    _queue.replace(order, playable, waiting: _startingPreview || alone ? const [] : _queue.waiting, after: ready);
     _failuresInARow = 0; // a new queue gets its own chances
     _savedQueue = null;
     await _playAt(ready);

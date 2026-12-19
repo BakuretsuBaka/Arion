@@ -11,6 +11,7 @@ class JamFollower {
     required this.player,
     required this.resolve,
     this.onUnavailable,
+    this.onAvailable,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -22,6 +23,9 @@ class JamFollower {
   /// A song this device can't play (the host's own file, or one none of its
   /// sources has).
   final void Function(JamTrack song)? onUnavailable;
+
+  /// A song is playing here after all.
+  final void Function(JamTrack song)? onAvailable;
   final DateTime Function() _clock;
 
   /// Further apart than this from the host, and the song is moved.
@@ -44,7 +48,18 @@ class JamFollower {
   DateTime _at = DateTime.fromMillisecondsSinceEpoch(0);
   String? _rendered;
   String? _failed;
+
+  /// Changes when this follower stops or the host moves to another song, which
+  /// ends whatever was being done for the earlier one. A new position of the
+  /// same song doesn't.
   int _gen = 0;
+
+  /// The one lookup running for the song the host is on.
+  ({String id, Future<Track?> found})? _lookup;
+
+  /// A song is being opened here; other changes wait for it and are applied
+  /// after.
+  bool _opening = false;
   DateTime _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// The listener paused this device: it stays silent until they resume.
@@ -63,16 +78,19 @@ class JamFollower {
     if (!_active) return;
     _active = false;
     _gen++;
+    _lookup = null;
     player.removeListener(_onOwn);
     final wasRendering = _rendered != null;
     _rendered = null;
     _failed = null;
     pausedForSelf = false;
-    if (wasRendering && player.playing) await _run(player.pause);
+    // A song still opening is silenced when it is done (see [_apply]).
+    if (wasRendering && !_opening && player.playing) await _run(player.pause);
   }
 
   /// What the host says is playing, as often as it changes.
   void onHost({JamTrack? now, required bool playing, required int positionMs}) {
+    if (_now?.id != now?.id) _gen++;
     _now = now;
     _hostPlaying = playing;
     _posMs = positionMs;
@@ -116,7 +134,10 @@ class JamFollower {
 
   Future<void> _apply({bool catchUp = false}) async {
     if (!_active) return;
-    final gen = ++_gen;
+    // Wait for the song being opened; it applies the latest place itself and
+    // then looks again.
+    if (_opening) return;
+    final gen = _gen;
     final now = _now;
     if (now == null) {
       if (_rendered != null && player.playing) await _run(player.pause);
@@ -125,8 +146,12 @@ class JamFollower {
     }
     if (pausedForSelf) return;
     if (_rendered != now.id) {
-      final song = await resolve(now);
+      // One lookup per song, however often the host reports its place.
+      final lookup = _lookup?.id == now.id ? _lookup! : (_lookup = (id: now.id, found: resolve(now)));
+      final song = await lookup.found;
       if (gen != _gen || !_active) return;
+      if (_lookup == lookup) _lookup = null;
+      if (_rendered == now.id || _opening) return;
       if (song == null) {
         if (_failed != now.id) {
           _failed = now.id;
@@ -137,11 +162,26 @@ class JamFollower {
         return;
       }
       _failed = null;
+      onAvailable?.call(now);
       _rendered = now.id;
-      await _run(() => player.playQueue([song]));
-      if (gen != _gen || !_active) return;
-      await _run(() => player.seek(_expected));
-      if (!_hostPlaying) await _run(player.pause);
+      _opening = true;
+      try {
+        // Alone: nothing queued on this device plays in the host's place.
+        await _run(() => player.playQueue([song], alone: true));
+        if (!_active) {
+          // Left while it was opening: it must not start playing now.
+          if (player.current?.id == song.id) await _run(player.pause);
+          return;
+        }
+        if (gen == _gen) {
+          await _run(() => player.seek(_expected));
+          if (!_hostPlaying) await _run(player.pause);
+        }
+      } finally {
+        _opening = false;
+      }
+      // The host may have moved on meanwhile.
+      if (_active) unawaited(_apply());
       return;
     }
     if (_hostPlaying) {

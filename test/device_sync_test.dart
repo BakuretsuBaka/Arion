@@ -312,4 +312,47 @@ void main() {
     await mac.sync.stop();
     await other.sync.stop();
   });
+
+  test('a pause or a seek is a reason to sync again, a song just playing on is not', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    await mac.song('Mine');
+    await phone.song('Yours');
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Map<String, dynamic> session(int ms) => {'at': 1000, 'order': [mac.local('Mine').toJson()], 'index': 0, 'positionMs': ms};
+    Future<void> idle() async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    phone.player.session = session(5000);
+    await idle();
+    await phone.sync.syncNow(force: true);
+    final first = phone.sync.devices.single.syncedAt;
+    expect(first, isNotNull);
+
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await phone.sync.syncNow();
+    expect(phone.sync.devices.single.syncedAt, first, reason: 'nothing changed');
+
+    // Playing on: the clock alone changes nothing that matters.
+    phone.player.playing = true;
+    await phone.sync.syncNow();
+    final playingSince = phone.sync.devices.single.syncedAt;
+    phone.player.session = session(65000);
+    await phone.sync.syncNow();
+    expect(phone.sync.devices.single.syncedAt, playingSince);
+
+    // Pausing or seeking while paused is.
+    phone.player.playing = false;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await phone.sync.syncNow();
+    final paused = phone.sync.devices.single.syncedAt;
+    expect(paused!.isAfter(playingSince ?? first!), isTrue);
+    phone.player.session = session(90000);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await phone.sync.syncNow();
+    expect(phone.sync.devices.single.syncedAt!.isAfter(paused), isTrue);
+  });
 }

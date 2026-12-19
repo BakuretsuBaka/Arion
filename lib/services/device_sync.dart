@@ -535,7 +535,11 @@ class DeviceSyncService extends ChangeNotifier {
   Future<void> _pull(PairedDevice peer) async {
     await _list();
     final listing = await _get(peer, '/files');
-    if (listing == null) return;
+    if (listing == null) {
+      _retryLater(peer);
+      return;
+    }
+    var failed = 0;
     final base = await _base(peer.id);
     final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
     var copied = 0;
@@ -565,10 +569,16 @@ class DeviceSyncService extends ChangeNotifier {
           copied++;
         } catch (e) {
           debugPrint('Could not copy a file: ${e.runtimeType}');
+          failed++;
         }
       }
     } finally {
       client.close();
+    }
+    if (failed > 0) {
+      _retryLater(peer);
+    } else {
+      _incomplete.remove(peer.id);
     }
     if (copied > 0) {
       await _saveIds();
@@ -579,6 +589,13 @@ class DeviceSyncService extends ChangeNotifier {
     await _saveBase(peer.id);
     await _pullFailed(peer);
   }
+
+  /// Devices some of whose files didn't arrive, and when to try again: the
+  /// round can't be skipped for "nothing changed" while files are missing.
+  final _incomplete = <String, DateTime>{};
+  static const retryAfter = Duration(minutes: 2);
+
+  void _retryLater(PairedDevice peer) => _incomplete[peer.id] = DateTime.now().add(retryAfter);
 
   /// Downloads offered to a paired device; their numbers start at [_offerBase].
   final _offered = <String>[];
@@ -691,9 +708,12 @@ class DeviceSyncService extends ChangeNotifier {
     // What is queued and playing, not the clock: while a song plays its time
     // changes all the time, and that alone is no reason for a whole round.
     final order = session?['order'] as List?;
+    // Playing or not, and where it stopped: a pause or a seek is a reason for
+    // a round, the seconds passing while a song plays are not.
+    final place = player?.playing ?? false ? 'on' : '${session?['positionMs']}';
     final playing = session == null
         ? ''
-        : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}';
+        : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}|$place';
     return _sha(utf8.encode('$fetched|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 
@@ -725,7 +745,9 @@ class DeviceSyncService extends ChangeNotifier {
     if (ping == null || !_ready) return;
     final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
     var (state, _, _) = await _snapshot(peer.id);
-    if (!force && _last[peer.id] == (await _stamp(state), theirs)) return;
+    final retryAt = _incomplete[peer.id];
+    final retry = retryAt != null && !DateTime.now().isBefore(retryAt);
+    if (!force && !retry && (retryAt != null || _last[peer.id] == (await _stamp(state), theirs))) return;
     _notify();
     await _pull(peer);
     // The other one copies what it is missing from here.

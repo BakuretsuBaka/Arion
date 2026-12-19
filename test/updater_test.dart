@@ -1,4 +1,5 @@
 import 'dart:ffi' show Abi;
+import 'dart:io';
 
 import 'package:arion/services/updater.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,5 +30,23 @@ void main() {
     expect(UpdateService.pickAsset(assets, want)?['name'], 'Arion-android-arm64-v8a.apk');
     expect(UpdateService.pickAsset(assets.sublist(0, 1), want)?['name'], 'Arion-android-universal.apk');
     expect(UpdateService.pickAsset(const [], want), isNull);
+  });
+
+  test('only a folder of Arion’s own files is replaced by an update', () {
+    final dir = Directory.systemTemp.createTempSync('arion-own');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/arion').writeAsStringSync('x');
+    Directory('${dir.path}/lib').createSync();
+    Directory('${dir.path}/data').createSync();
+    File('${dir.path}/arion.png').writeAsStringSync('x');
+    expect(UpdateService.isOwnFolder(dir.path, 'arion'), isTrue);
+    // Someone else's file in it: never swapped out.
+    File('${dir.path}/notes.txt').writeAsStringSync('keep me');
+    expect(UpdateService.isOwnFolder(dir.path, 'arion'), isFalse);
+    File('${dir.path}/notes.txt').deleteSync();
+    expect(UpdateService.isOwnFolder(dir.path, 'arion'), isTrue);
+    Directory('${dir.path}/data').deleteSync();
+    expect(UpdateService.isOwnFolder(dir.path, 'arion'), isFalse);
+    expect(UpdateService.isOwnFolder('${dir.path}/missing', 'arion'), isFalse);
   });
 }

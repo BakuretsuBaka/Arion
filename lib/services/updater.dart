@@ -225,7 +225,9 @@ open ${_q(app)}
     }
     if (Platform.isLinux) {
       final dir = p.dirname(exe);
-      if (!_writable(dir)) {
+      // The whole folder is swapped and the old one deleted: only when it
+      // holds nothing but Arion's own files, never a shared folder.
+      if (!_writable(dir) || !isOwnFolder(dir, p.basename(exe))) {
         await launchUrl(Uri.parse(latest!.pageUrl), mode: LaunchMode.externalApplication);
         return;
       }
@@ -257,6 +259,21 @@ rm -rf "\$STAGE"
 relaunch
 ''');
       await AppShutdown.quit();
+    }
+  }
+
+  /// Whether [dir] is a folder of Arion's own: its program, `lib` and `data`
+  /// and the icon and launcher that come with it, and nothing else.
+  static bool isOwnFolder(String dir, String exeName) {
+    try {
+      final names = {for (final e in Directory(dir).listSync(followLinks: false)) p.basename(e.path)};
+      const parts = {'lib', 'data', 'arion.png', 'arion.desktop'};
+      return names.contains(exeName) &&
+          names.contains('lib') &&
+          names.contains('data') &&
+          names.every((n) => n == exeName || parts.contains(n));
+    } catch (_) {
+      return false;
     }
   }
 

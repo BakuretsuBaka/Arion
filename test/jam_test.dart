@@ -44,6 +44,16 @@ class AnySource extends FakeSource {
       ];
 }
 
+/// Finds a song only when the search names it.
+class ContainsSource extends FakeSource {
+  ContainsSource(super.tracks);
+  @override
+  Future<List<OnlineResult>> search(String query) async => [
+        for (final t in tracks.where((t) => query.contains(t.title)))
+          OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, track: t)
+      ];
+}
+
 class FakePlayer extends ChangeNotifier implements JamPlayer {
   final List<Track> _q = [];
   @override
@@ -59,7 +69,7 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   @override
   List<Track> get upNext => index < 0 ? const [] : _q.sublist(index + 1);
   @override
-  Future<void> playQueue(List<Track> tracks) async {
+  Future<void> playQueue(List<Track> tracks, {bool alone = false}) async {
     _q
       ..clear()
       ..addAll(tracks);
@@ -475,5 +485,100 @@ void main() {
     await until(() => !own.playing);
     expect(guest.listenHere, isFalse);
     expect(hostPlayer.current?.title, 'Two');
+  });
+
+  test('moving a song in the host’s queue reaches the guests, though nothing else changed', () async {
+    final player = FakePlayer();
+    final host = JamService(player, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await player.playQueue([song('One'), song('Two'), song('Three'), song('Four')]);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    await until(() => guest.upNext.length == 3);
+    // The first change after a guest joins is always sent; get that one out of the way.
+    await player.pause();
+    await player.play();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    player.move(3, 1);
+    await until(() => guest.upNext.first.title == 'Four');
+    expect(guest.upNext.map((t) => t.title), ['Four', 'Two', 'Three']);
+  });
+
+  test('the same song added by two guests has two owners, and each can take back their own', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [AnySource([song('Alpha', artist: 'Band')])],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final a = JamService(FakePlayer(), const []), b = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await a.stop();
+      await b.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await player.playQueue([song('One')]);
+    expect(await a.join(host.code!, 'A'), isNull);
+    expect(await b.join(host.code!, 'B'), isNull);
+    final alpha = Track(id: 'else:Alpha', title: 'Alpha', artist: 'Band', origin: TrackOrigin.youtube, uri: 'https://a.invalid/Alpha');
+    await a.addFromAnywhere(alpha);
+    await b.addFromAnywhere(alpha);
+    await until(() => player.upNext.length == 2 && a.mine.isNotEmpty && b.mine.isNotEmpty);
+    // Guests may not remove anyone else's, so this is about ownership alone.
+    host.setAllowControl(false);
+    await until(() => !a.hostAllowsControl && !b.hostAllowsControl);
+    a.removeSong(a.upNext.first);
+    await until(() => player.upNext.length == 1);
+    await until(() => a.mine.isEmpty && b.upNext.length == 1);
+    expect(b.mine, isNotEmpty);
+    // A has none left to take back; B's stays.
+    a.removeSong(b.upNext.first);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(player.upNext.length, 1);
+    b.removeSong(b.upNext.first);
+    await until(() => player.upNext.isEmpty);
+  });
+
+  test('the “can’t play here” notice goes when the host moves to a song that plays', () async {
+    final hostPlayer = FakePlayer();
+    final host = JamService(hostPlayer, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final own = FakePlayer();
+    final guest = JamService(own, [ContainsSource([song('Two', artist: 'Band')])]);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await hostPlayer.playQueue([song('One', artist: 'Band'), song('Two', artist: 'Band')]);
+    expect(await guest.join(host.code!, 'Sam', listen: true), isNull);
+    await until(() => guest.cantPlay?.title == 'One');
+    await hostPlayer.next();
+    await until(() => own.current?.title == 'Two');
+    expect(guest.cantPlay, isNull);
+  });
+
+  test('turning on listening starts at where the host is now, not where it was at the last full update', () async {
+    final hostPlayer = FakePlayer();
+    final host = JamService(hostPlayer, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final own = FakePlayer();
+    final guest = JamService(own, [AnySource([song('One', artist: 'Band')])]);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    await hostPlayer.playQueue([song('One', artist: 'Band')]);
+    hostPlayer.position = const Duration(seconds: 10);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    await until(() => guest.nowPlaying != null);
+    // The host moves on; guests only hear of it through the regular place updates.
+    hostPlayer.position = const Duration(seconds: 100);
+    await Future<void>.delayed(const Duration(milliseconds: 3600));
+    guest.setListenHere(true);
+    await until(() => own.current != null && own.position > Duration.zero);
+    // The very first place it starts at, not one corrected later.
+    expect(own.position.inSeconds, greaterThanOrEqualTo(90));
   });
 }

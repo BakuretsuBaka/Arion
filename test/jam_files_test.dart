@@ -24,7 +24,7 @@ class _Player extends ChangeNotifier implements JamPlayer {
   @override
   List<Track> get upNext => songs.length > index + 1 ? songs.sublist(index + 1) : const [];
   @override
-  Future<void> playQueue(List<Track> tracks) async {
+  Future<void> playQueue(List<Track> tracks, {bool alone = false}) async {
     songs
       ..clear()
       ..addAll(tracks);
