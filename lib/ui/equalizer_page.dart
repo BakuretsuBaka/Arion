@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+
+import '../core/eq_headroom.dart';
 import 'package:provider/provider.dart';
 
 import '../services/settings.dart';
@@ -15,6 +18,8 @@ const _presets = <String, List<int>>{
   'Vocal': [-2, 0, 4, 3, 0],
   'Rock': [4, 2, -2, 2, 4],
   'Electronic': [5, 2, 0, 2, 5],
+  'Speech clarity': [-6, -3, -1, 0, -3],
+  'Soft treble': [0, 0, -1, -3, -5],
   'Acoustic': [3, 1, 1, 2, 2],
 };
 
@@ -38,14 +43,22 @@ class EqualizerPage extends StatelessWidget {
           for (final e in _presets.entries)
             ChoiceChip(
               label: Text(tr(e.key)),
-              selected: gains.join(',') == e.value.join(','),
+              selected: listEquals(gains, e.value),
               onSelected: (_) {
                 s.eqGains = e.value;
                 s.eqOn = e.key != 'Flat';
               },
             ),
         ]),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.volume_down_rounded),
+          label: Text(tr('Remove EQ boosts')),
+          onPressed: gains.any((gain) => gain > 0)
+              ? () => s.eqGains = removeEqBoosts(gains)
+              : null,
+        ),
+        const SizedBox(height: 12),
         Opacity(
           opacity: s.eqOn ? 1 : 0.5,
           child: SizedBox(

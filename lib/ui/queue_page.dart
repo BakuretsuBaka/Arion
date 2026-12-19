@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/queue_summary.dart';
 import '../services/player.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
@@ -50,11 +51,20 @@ class QueuePage extends StatelessWidget {
             );
           },
         );
-    Widget heading(String s, {Widget? trailing}) => Padding(
+    String summary(int first, int count) => queueSummary(
+          Iterable.generate(count, (i) => player.trackAt(first + i).duration),
+          countLabel: songCountText,
+        );
+
+    Widget heading(String s, {String? details, Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
           child: Row(children: [
-            Text(s, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            const Spacer(),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                if (details != null) Text(details, style: text.bodySmall),
+              ]),
+            ),
             ?trailing,
           ]),
         );
@@ -72,6 +82,7 @@ class QueuePage extends StatelessWidget {
         if (queued > 0) ...[
           SliverToBoxAdapter(
             child: heading(tr('Next in queue'),
+                details: summary(start, queued),
                 trailing: TextButton(onPressed: player.clearQueued, child: Text(tr('Clear queue')))),
           ),
           section(start, queued),
@@ -80,6 +91,7 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(
             child: heading(
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
+              details: summary(start + queued, upNextCount - queued),
               trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),
