@@ -38,7 +38,7 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
     source = downloaded
         ? (await File(source).copy(p.join(staging.path, p.basename(source)))).path
         : (await downloads.fetchCopy(track, staging)).path;
-    await defragmentMp4(source);
+    source = await finishAudioFile(source);
     await downloads.tagFile(track, source);
     if (!track.isLocal) await ExportTrackIdentity.write(source, track.id);
     var extension = p.extension(source);

@@ -358,6 +358,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (native is NativePlayer) {
       await native.setProperty('prefetch-playlist', mapEquals(_openHeaders, media.httpHeaders) ? 'yes' : 'no');
     }
+    // The engine's answer took time: the song may have changed meanwhile.
+    if (generation != _generation || _gaplessNext?.id != track.id) return;
     _appended = (track.id, media, formatId);
     await _player.add(media);
     if (_normalize && _worthMeasuring(track, media)) loudness?.measure(track.id, media).ignore();
@@ -384,6 +386,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     ++_generation;
     index = i;
     final track = _order[i];
+    // The song before's parts to skip are not this one's.
+    unawaited(_loadSkips(track, _generation));
     _openHeaders = appended.$2.httpHeaders;
     _playingFormat = appended.$3;
     _playingFilePath = user.playableFile(track);
@@ -571,6 +575,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _stopFallbacks();
     }
     final gen = ++_generation;
+    _sleptWhileLoading = false;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     index = i;
     lastError = null;
@@ -618,7 +623,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // to start as it opens: a seek sent before a stream has loaded can be
       // dropped, and the episode then began again and lost your place.
       final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
-      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: play);
+      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: play && !_sleptWhileLoading);
+      if (gen != _generation) return;
+      if (_sleptWhileLoading) await _player.pause();
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
@@ -700,6 +707,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool sleepAfterSong = false;
   bool get sleepActive => sleepAt != null || sleepAfterSong;
 
+  bool _sleptWhileLoading = false;
+
   void setSleepTimer(Duration? after, {bool endOfSong = false}) {
     _sleepTimer?.cancel();
     sleepAt = after == null ? null : DateTime.now().add(after);
@@ -707,6 +716,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (after != null) {
       _sleepTimer = Timer(after, () {
         sleepAt = null;
+        // A song still opening would start once it is open.
+        if (_loading) _sleptWhileLoading = true;
         pause();
         notifyListeners();
       });
@@ -1263,7 +1274,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (finder == null) return;
     try {
       final found = await finder.segments(t);
-      if (gen == _generation) _skips = found;
+      if (gen == _generation && nonMusic != null) _skips = found;
     } catch (_) {
       // Played whole.
     }
@@ -1271,7 +1282,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Jumps over a part that isn't the song when the song reaches it.
   void _skipNonMusic(Duration at) {
-    if (_skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil)) return;
+    if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil)) return;
     for (final s in _skips) {
       if (at >= s.start && at < s.end - const Duration(milliseconds: 300)) {
         _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));

@@ -292,6 +292,19 @@ Uint8List? remux(Uint8List bytes, {bool dropPicture = false}) {
   return out.takeBytes();
 }
 
+/// What a saved audio file needs before it is kept or handed on: a video
+/// reduced to its sound (and called .m4a then), a streamed file made ordinary.
+/// Returns the file's path, which changes when it was renamed.
+Future<String> finishAudioFile(String path) async {
+  if (await dropMp4Video(path)) {
+    final renamed = '${path.substring(0, path.lastIndexOf('.'))}.m4a';
+    await File(path).rename(renamed);
+    return renamed;
+  }
+  await defragmentMp4(path);
+  return path;
+}
+
 /// A video saved from a link has picture and sound in one file. This rewrites
 /// an ordinary MP4 as its sound alone: the audio is copied as it is, and so
 /// are the tags and cover. Returns true if it did.

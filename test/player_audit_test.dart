@@ -1,0 +1,184 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/mp4_defragment.dart';
+import 'package:arion/services/non_music_skips.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/user_library.dart' show UserLibrary;
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:path/path.dart' as p;
+
+/// Like the real engine: a playlist, the jumps it was told to make, and
+/// opening that can be held.
+class _Engine extends PlatformPlayer {
+  _Engine() : super(configuration: const PlayerConfiguration());
+  var queued = <String>[];
+  final seeks = <Duration>[];
+  Completer<void>? hold;
+  @override
+  Future<void> stop() async {
+    queued = [];
+    playingController.add(false);
+  }
+
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {
+    await hold?.future;
+    queued = [(playable as Media).uri];
+    playingController.add(play);
+  }
+
+  @override
+  Future<void> pause() async => playingController.add(false);
+  @override
+  Future<void> seek(Duration duration) async => seeks.add(duration);
+  @override
+  Future<void> add(Media media) async => queued.add(media.uri);
+  @override
+  Future<void> remove(int index) async => queued.removeAt(index);
+
+  void moveTo(Duration at) => positionController.add(at);
+
+  void advance() {
+    completedController.add(true);
+    completedController.add(false);
+    playlistController.add(Playlist([for (final u in queued) Media(u)], index: 1));
+  }
+}
+
+/// Parts to skip, by song.
+class _Skips extends NonMusicSkips {
+  _Skips(this.parts) : super(File('unused'));
+  final Map<String, List<SkipSegment>> parts;
+  @override
+  Future<List<SkipSegment>> segments(Track t) async => parts[t.id] ?? const [];
+}
+
+Track song(String n) => Track(id: n, title: n, origin: TrackOrigin.saavn, uri: 'https://example.invalid/$n.mp3');
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
+  late UserLibrary user;
+  late _Engine engine;
+  late PlayerService player;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('arion_player_audit');
+    user = await UserLibrary.load(directory: dir);
+    engine = _Engine();
+    player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+  });
+  tearDown(() async {
+    player.dispose();
+    user.dispose();
+    await dir.delete(recursive: true);
+  });
+
+  const early = SkipSegment(Duration.zero, Duration(seconds: 10));
+
+  test('a song reached gaplessly has its own parts to skip, not the one before’s', () async {
+    player
+      ..gapless = true
+      ..nonMusic = _Skips({'a': [early]});
+    await player.playQueue([song('a'), song('b')], shuffled: false);
+    await pumpEventQueue();
+    engine.advance();
+    await pumpEventQueue();
+    expect(player.current!.title, 'b');
+    engine.moveTo(const Duration(seconds: 5));
+    await pumpEventQueue();
+    expect(engine.seeks, isEmpty);
+  });
+
+  test('and one with parts of its own skips them', () async {
+    player
+      ..gapless = true
+      ..nonMusic = _Skips({'b': [early]});
+    await player.playQueue([song('a'), song('b')], shuffled: false);
+    await pumpEventQueue();
+    engine.advance();
+    await pumpEventQueue();
+    engine.moveTo(const Duration(seconds: 5));
+    await pumpEventQueue();
+    expect(engine.seeks, [const Duration(seconds: 10)]);
+  });
+
+  test('turning the setting off stops the skipping of parts already found', () async {
+    player.nonMusic = _Skips({'a': [early]});
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    player.nonMusic = null;
+    engine.moveTo(const Duration(seconds: 5));
+    await pumpEventQueue();
+    expect(engine.seeks, isEmpty);
+  });
+
+  test('a sleep timer that ends while a song is opening keeps it from playing', () async {
+    engine.hold = Completer<void>();
+    final opening = player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    player.setSleepTimer(const Duration(milliseconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    engine.hold!.complete();
+    await opening;
+    await pumpEventQueue();
+    expect(player.playing, isFalse);
+  });
+
+  group('a video saved as audio', () {
+    List<int> words(List<int> values) {
+      final data = ByteData(values.length * 4);
+      for (var i = 0; i < values.length; i++) {
+        data.setUint32(i * 4, values[i]);
+      }
+      return data.buffer.asUint8List();
+    }
+
+    List<int> box(String type, [List<int> body = const []]) => [...words([body.length + 8]), ...type.codeUnits, ...body];
+
+    List<int> track(String kind, int at) => box('trak', [
+      ...box('tkhd', words([0, 0, 0, 1, 0, 0])),
+      ...box('mdia', [
+        ...box('mdhd', words([0, 0, 0, 1000, 0])),
+        ...box('hdlr', [...words([0, 0]), ...kind.codeUnits, ...List.filled(12, 0)]),
+        ...box('minf', box('stbl', [
+          ...box('stsd', words([0, 0])),
+          ...box('stsz', words([0, 0, 1, 4])),
+          ...box('stsc', words([0, 1, 1, 1, 1])),
+          ...box('stco', words([0, 1, at])),
+        ])),
+      ]),
+    ]);
+
+    List<int> video() {
+      List<int> moov(int base) => box('moov', [...box('mvhd', words([0, 0, 0, 1000, 0])), ...track('vide', base), ...track('soun', base + 4)]);
+      final ftyp = box('ftyp', 'isom'.codeUnits);
+      return [...ftyp, ...moov(ftyp.length + moov(0).length + 8), ...box('mdat', 'VVVVAAAA'.codeUnits)];
+    }
+
+    for (final extension in ['mp4', 'm4v']) {
+      test('.$extension ends as .m4a with the sound only, for downloads and exports alike', () async {
+        final file = File(p.join(dir.path, 'clip.$extension'))..writeAsBytesSync(video());
+        final result = await finishAudioFile(file.path);
+        expect(p.basename(result), 'clip.m4a');
+        expect(file.existsSync(), isFalse);
+        expect(String.fromCharCodes(File(result).readAsBytesSync()).contains('VVVV'), isFalse);
+        expect(String.fromCharCodes(File(result).readAsBytesSync()).contains('AAAA'), isTrue);
+      });
+    }
+
+    test('anything else keeps its name', () async {
+      final file = File(p.join(dir.path, 'song.mp3'))..writeAsBytesSync([1, 2, 3]);
+      expect(await finishAudioFile(file.path), file.path);
+      expect(file.readAsBytesSync(), [1, 2, 3]);
+    });
+  });
+}
