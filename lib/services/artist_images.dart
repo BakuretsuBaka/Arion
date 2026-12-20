@@ -83,6 +83,25 @@ class ArtistImageService extends ChangeNotifier {
     return null;
   }
 
+  /// The first picture found that is a real one: a lookup whose address leads
+  /// to a stand-in leaves the next to answer. Null when none has one; throws
+  /// when none had one and one failed.
+  Future<List<int>?> _findPhoto(String name) async {
+    Object? failure;
+    for (final lookup in lookups) {
+      try {
+        final url = await lookup(name);
+        if (url == null || url.isEmpty) continue;
+        final res = await httpClient.bufferedRequest('GET', Uri.parse(url));
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty && !isStockAvatar(res.bodyBytes)) return res.bodyBytes;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    if (failure != null) throw failure;
+    return null;
+  }
+
   Directory? _dir;
   final Map<String, String> _files = {}; // key -> file name ('' = no photo)
   final Map<String, DateTime> _checked = {};
@@ -128,7 +147,18 @@ class ArtistImageService extends ChangeNotifier {
     'de9241c388efb4def8750145a1ebbdaa9ee41e179acdd7b2cf1bdfb0941c1e25',
     // JioSaavn's logo, which its artist pages send for artists without a photo.
     '83210a73c4590ff676af822393c7a6ce8ee8614353c18a630b5bb23f096913b1',
+    // Deezer's grey silhouette, in the sizes it sends (1000, 500, 250, 120, 56 pixels).
+    // Its search lists an address for such artists, which redirects to it.
+    'bd8dae144dc585a7eb090e2071fe386bbe0df6ebcc47ee0d96d5ec5c23274530',
+    '788f1c0dfecd70cff718aa3056fa41efa140b82d81d2dd83bdd4df4b97354165',
+    '0b38774db81d149453e75090a4602c520978314a2db3fc9b190df35cd58c4203',
+    '21b1597205377273bb41cfc878c0bb60e26d766ae93d302ebab322209f7c4c1e',
+    '45783de2828b2c9d870849dc03eb00393e2458acea79a81b0b8e6843378a2c5f',
   };
+
+  /// Whether [bytes] are one of those stand-ins, and no picture of the artist.
+  @visibleForTesting
+  static bool isStockAvatar(List<int> bytes) => bytes.length <= 100 * 1024 && _stockAvatars.contains(sha256.convert(bytes).toString());
 
   /// Photos saved before that was refused: forgotten, so the artist is
   /// looked up again (and shows a cover of theirs meanwhile).
@@ -138,7 +168,7 @@ class ArtistImageService extends ChangeNotifier {
       try {
         final file = File(p.join(_dir!.path, _files[key]!));
         if (await file.length() > 100 * 1024) continue;
-        if (!_stockAvatars.contains(sha256.convert(await file.readAsBytes()).toString())) continue;
+        if (!isStockAvatar(await file.readAsBytes())) continue;
         await file.delete();
         _files.remove(key);
         _checked.remove(key);
@@ -198,15 +228,12 @@ class ArtistImageService extends ChangeNotifier {
     try {
       final checked = _checked[key];
       if (checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
-      final url = await findUrl(name);
+      final photo = await _findPhoto(name);
       var file = '';
       if (offline) return;
-      if (url != null) {
-        final res = await httpClient.bufferedRequest('GET', Uri.parse(url));
-        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
-          file = '${sha256.convert(utf8.encode(key))}.jpg';
-          await File(p.join(_dir!.path, file)).writeAsBytes(res.bodyBytes);
-        }
+      if (photo != null) {
+        file = '${sha256.convert(utf8.encode(key))}.jpg';
+        await File(p.join(_dir!.path, file)).writeAsBytes(photo);
       }
       _files[key] = file;
       _checked[key] = DateTime.now();

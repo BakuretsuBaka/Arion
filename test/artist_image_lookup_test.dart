@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,6 +23,53 @@ class _Artists extends OnlineSource {
 OnlineResult _artist(String title, String? art) => OnlineResult(title: title, subtitle: '', kind: ResultKind.artist, artUrl: art);
 
 void main() {
+  test('Deezer’s grey stand-in is no photo, saved or fresh', () async {
+    final stand = File('test/fixtures/deezer_no_photo_250.jpg').readAsBytesSync();
+    expect(ArtistImageService.isStockAvatar(stand), isTrue);
+    expect(ArtistImageService.isStockAvatar([1, 2, 3, 4]), isFalse);
+    final dir = Directory.systemTemp.createTempSync('arion_artist_photos');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/deezer.jpg').writeAsBytesSync(stand);
+    File('${dir.path}/index.json').writeAsStringSync(jsonEncode({
+      'files': {'alluer': 'deezer.jpg'},
+      'checked': {'alluer': 1},
+    }));
+    final s = ArtistImageService(YouTubeMusicSource(), lookups: [(_) async => null])..offline = true;
+    await s.load(directory: dir);
+    expect(s.cachedPathFor('Alluer'), isNull);
+    expect(File('${dir.path}/deezer.jpg').existsSync(), isFalse);
+  });
+
+  test('an address that leads to a stand-in leaves the next lookup to answer', () async {
+    final stand = File('test/fixtures/deezer_no_photo_250.jpg').readAsBytesSync();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response
+        ..add(request.uri.path == '/stand' ? stand : [9, 8, 7, 6, 5])
+        ..close();
+    });
+    final dir = Directory.systemTemp.createTempSync('arion_artist_photos');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final base = 'http://127.0.0.1:${server.port}';
+    final s = ArtistImageService(YouTubeMusicSource(), lookups: [(_) async => '$base/stand', (_) async => '$base/real'])
+      ..lookupsEnabled = true;
+    await s.load(directory: dir);
+    final arrived = Completer<void>();
+    s.addListener(() {
+      if (!arrived.isCompleted) arrived.complete();
+    });
+    s.pathFor('Alluer');
+    await arrived.future.timeout(const Duration(seconds: 10));
+    expect(File(s.cachedPathFor('Alluer')!).readAsBytesSync(), [9, 8, 7, 6, 5]);
+    // Only the stand-in anywhere: no photo, so the artist's cover shows.
+    final alone = ArtistImageService(YouTubeMusicSource(), lookups: [(_) async => '$base/stand']);
+    await alone.load(directory: Directory.systemTemp.createTempSync('arion_artist_photos2')..createSync());
+    alone.pathFor('Alluer');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(alone.cachedPathFor('Alluer'), isNull);
+  });
+
   test('a grey stand-in saved earlier is forgotten, real photos stay', () async {
     final dir = Directory.systemTemp.createTempSync('arion_artist_photos');
     addTearDown(() => dir.deleteSync(recursive: true));
