@@ -533,10 +533,13 @@ class DownloadService extends ChangeNotifier {
       // Tagged while still in the staging folder, so a complete file appears.
       final full = await details;
       // Streamed audio arrives in pieces; save it as an ordinary file.
-      await defragmentMp4(staged.path);
       // A video saved from a link keeps only its sound, as the .m4a it now is.
-      if (await dropMp4Video(staged.path) && p.extension(staged.path).toLowerCase() == '.mp4') {
-        staged = await staged.rename('${p.withoutExtension(staged.path)}.m4a');
+      if (await dropMp4Video(staged.path)) {
+        if (p.extension(staged.path).toLowerCase() == '.mp4') {
+          staged = await staged.rename('${p.withoutExtension(staged.path)}.m4a');
+        }
+      } else {
+        await defragmentMp4(staged.path);
       }
       await tagFile(full, staged.path);
       final file = await _place(staged, folder, full, record);

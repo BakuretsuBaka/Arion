@@ -15,8 +15,9 @@ List<int> words(List<int> values) {
 
 List<int> box(String type, [List<int> body = const []]) => [...words([body.length + 8]), ...type.codeUnits, ...body];
 
-List<int> track(String kind, List<int> sampleSizes, int perChunk, int offsetA, int offsetB) => box('trak', [
+List<int> track(String kind, List<int> sampleSizes, int perChunk, int offsetA, int offsetB, {List<int> tref = const []}) => box('trak', [
   ...box('tkhd', words([0, 0, 0, 1, 0, 0])),
+  ...tref,
   ...box('mdia', [
     ...box('mdhd', words([0, 0, 0, 1000, 0])),
     ...box('hdlr', [...words([0, 0]), ...kind.codeUnits, ...List.filled(12, 0)]),
@@ -31,13 +32,13 @@ List<int> track(String kind, List<int> sampleSizes, int perChunk, int offsetA, i
 
 /// A "video" with pictures of 4 bytes and sound of 3, four pieces in turn:
 /// picture, sound, picture, sound. [other] adds a track of another kind.
-Uint8List video({bool moovFirst = true, String? other, bool withVideo = true}) {
+Uint8List video({bool moovFirst = true, String? other, bool withVideo = true, bool chapters = false}) {
   const v1 = 'VVVV', a1 = 'AAABBB', v2 = 'WWWW', a2 = 'CCCDDD';
   List<int> moov(int base) {
     final v1At = base, a1At = v1At + 4, v2At = a1At + 6, a2At = v2At + 4;
     return box('moov', [
       ...box('mvhd', words([0, 0, 0, 1000, 0])),
-      if (withVideo) ...track('vide', [4, 4], 1, v1At, v2At),
+      if (withVideo) ...track('vide', [4, 4], 1, v1At, v2At, tref: chapters ? box('tref', box('chap', words([3]))) : const []),
       ...track('soun', [3, 3, 3, 3], 2, a1At, a2At),
       if (other != null) ...track(other, [1], 1, v1At, v1At),
       ...box('udta', 'my tags'.codeUnits),
@@ -99,8 +100,21 @@ void main() {
     expect(file.readAsBytesSync(), bytes);
   });
 
-  test('a file with other tracks besides sound and picture is left as it is', () async {
-    final bytes = video(other: 'text');
+  test('subtitles, chapters and other tracks go with the picture', () async {
+    for (final bytes in [video(other: 'sbtl'), video(other: 'text', chapters: true), video(other: 'tmcd')]) {
+      final file = save(bytes);
+      expect(await dropMp4Video(file.path), isTrue);
+      final out = file.readAsBytesSync();
+      final text = String.fromCharCodes(out);
+      expect('trak'.allMatches(text).length, 1);
+      expect(text.contains('chap') || text.contains('tref'), isFalse);
+      expect(text.contains('soun'), isTrue);
+      expect(text.contains('AAABBB'), isTrue);
+    }
+  });
+
+  test('a file with two sound tracks is left as it is', () async {
+    final bytes = video(other: 'soun');
     final file = save(bytes);
     expect(await dropMp4Video(file.path), isFalse);
     expect(file.readAsBytesSync(), bytes);
@@ -114,5 +128,80 @@ void main() {
     final other = save(bytes, 'song.mp3');
     expect(await dropMp4Video(other.path), isFalse);
     expect(other.readAsBytesSync(), bytes);
+  });
+
+  group('streamed', () {
+    /// Picture track 1 and sound track 2, each piece with one picture of 4
+    /// bytes and two sounds of 3. [positions] false leaves out the offsets.
+    Uint8List streamed({bool positions = true, bool withVideo = true}) {
+      List<int> track(int id, String kind) => box('trak', [
+        ...box('tkhd', words([0, 0, 0, id, 0, 0])),
+        ...box('mdia', [
+          ...box('mdhd', words([0, 0, 0, 1000, 0])),
+          ...box('hdlr', [...words([0, 0]), ...kind.codeUnits, ...List.filled(12, 0)]),
+          ...box('minf', box('stbl', [...box('stsd', words([0, 0])), ...box('stsz', words([0, 0, 0]))])),
+        ]),
+      ]);
+      final head = [
+        ...box('ftyp', 'iso5'.codeUnits),
+        ...box('moov', [
+          ...box('mvhd', words([0, 0, 0, 1000, 0])),
+          if (withVideo) ...track(1, 'vide'),
+          ...track(2, 'soun'),
+          ...box('mvex', [...box('trex', words([0, 1, 1, 40, 0, 0])), ...box('trex', words([0, 2, 1, 500, 0, 0]))]),
+          ...box('udta', 'my tags'.codeUnits),
+        ]),
+      ];
+      List<int> moof(int video, int sound) => box('moof', [
+        if (withVideo)
+          ...box('traf', [
+            ...box('tfhd', words([0x020000, 1])),
+            ...box('trun', words(positions ? [0x201, 1, video, 4] : [0x200, 1, 4])),
+          ]),
+        ...box('traf', [
+          ...box('tfhd', words([0x020000, 2])),
+          ...box('trun', words(positions ? [0x201, 2, sound, 3, 3] : [0x200, 2, 3, 3])),
+        ]),
+      ]);
+      List<int> piece(String picture, String audio) {
+        final size = moof(0, 0).length;
+        return [
+          ...moof(size + 8, size + 8 + (withVideo ? 4 : 0)),
+          ...box('mdat', [if (withVideo) ...picture.codeUnits, ...audio.codeUnits]),
+        ];
+      }
+
+      return Uint8List.fromList([...head, ...piece('VVVV', 'AAABBB'), ...piece('WWWW', 'CCCDDD')]);
+    }
+
+    test('keeps the sound of a streamed video, in one ordinary file', () async {
+      final file = save(streamed());
+      expect(await dropMp4Video(file.path), isTrue);
+      final out = file.readAsBytesSync();
+      final text = String.fromCharCodes(out);
+      expect(text.contains('moof'), isFalse);
+      expect(text.contains('vide'), isFalse);
+      expect(text.contains('VVVV') || text.contains('WWWW'), isFalse);
+      expect(text.contains('AAABBBCCCDDD'), isTrue);
+      expect(text.contains('my tags'), isTrue);
+      expect('trak'.allMatches(text).length, 1);
+      // Four sounds of 500 each: the sound's own default, not the picture's.
+      final mdhd = at(out, 'mdhd') + 4;
+      expect(ByteData.sublistView(out).getUint32(mdhd + 16), 2000);
+    });
+
+    test('a streamed file without positions in it is left as it is', () async {
+      final bytes = streamed(positions: false);
+      final file = save(bytes);
+      expect(await dropMp4Video(file.path), isFalse);
+      expect(file.readAsBytesSync(), bytes);
+    });
+
+    test('a streamed file without picture is not touched here', () async {
+      final bytes = streamed(withVideo: false);
+      final file = save(bytes);
+      expect(await dropMp4Video(file.path), isFalse);
+      expect(file.readAsBytesSync(), bytes);
+    });
   });
 }

@@ -41,9 +41,9 @@ Future<bool> _isFragmented(File file) async {
   }
 }
 
-bool _rewrite(String path, String? to) {
+bool _rewrite(String path, String? to, {bool dropPicture = false}) {
   final file = File(path);
-  final out = remux(file.readAsBytesSync());
+  final out = remux(file.readAsBytesSync(), dropPicture: dropPicture);
   if (out == null) return false;
   if (to != null) {
     File(to).writeAsBytesSync(out, flush: true);
@@ -101,7 +101,10 @@ Uint8List _words(List<int> values) {
 
 /// The ordinary MP4 for [bytes], or null if it isn't a fragmented file with a
 /// single track that can safely be converted.
-Uint8List? remux(Uint8List bytes) {
+///
+/// With [dropPicture] the file may also have picture (and subtitle) tracks
+/// besides one sound track: only the sound is written.
+Uint8List? remux(Uint8List bytes, {bool dropPicture = false}) {
   final data = ByteData.sublistView(bytes);
   final top = _boxes(bytes, 0, bytes.length);
   final moov = top.where((b) => b.type == 'moov').firstOrNull;
@@ -112,8 +115,15 @@ Uint8List? remux(Uint8List bytes) {
   Uint8List raw(_Box b) => Uint8List.sublistView(bytes, b.start, b.end);
 
   final traks = inside(moov).where((b) => b.type == 'trak').toList();
-  if (traks.length != 1) return null;
-  final trak = traks.single;
+  final _Box trak;
+  if (dropPicture) {
+    final sound = _soundOnly(bytes, traks);
+    if (sound == null) return null;
+    trak = sound;
+  } else {
+    if (traks.length != 1) return null;
+    trak = traks.single;
+  }
   final mdia = child(trak, 'mdia'), minf = child(mdia, 'minf'), stbl = child(minf, 'stbl');
   final tkhd = child(trak, 'tkhd'), mdhd = child(mdia, 'mdhd'), mvhd = child(moov, 'mvhd'), stsd = child(stbl, 'stsd');
   if (tkhd == null || mdhd == null || mvhd == null || stsd == null || minf == null) return null;
@@ -121,10 +131,14 @@ Uint8List? remux(Uint8List bytes) {
   final listed = child(stbl, 'stsz');
   if (listed != null && data.getUint32(listed.body + 8) != 0) return null;
 
+  final id = data.getUint32(tkhd.body + (bytes[tkhd.body] == 0 ? 12 : 20));
   var defaultDuration = 0, defaultSize = 0;
-  if (child(child(moov, 'mvex'), 'trex') case final trex?) {
+  final mvex = child(moov, 'mvex');
+  for (final trex in mvex == null ? <_Box>[] : inside(mvex).where((b) => b.type == 'trex')) {
+    if (dropPicture && data.getUint32(trex.body + 4) != id) continue;
     defaultDuration = data.getUint32(trex.body + 12);
     defaultSize = data.getUint32(trex.body + 16);
+    break;
   }
 
   final sizes = <int>[], durations = <int>[], chunkCounts = <int>[], chunkData = <Uint8List>[];
@@ -133,6 +147,8 @@ Uint8List? remux(Uint8List bytes) {
     for (final traf in inside(moof).where((b) => b.type == 'traf')) {
       final tfhd = child(traf, 'tfhd');
       if (tfhd == null) return null;
+      // Another track's piece: not ours to keep.
+      if (dropPicture && data.getUint32(tfhd.body + 4) != id) continue;
       final flags = data.getUint32(tfhd.body) & 0xffffff;
       var at = tfhd.body + 8, base = moof.start, duration = defaultDuration, size = defaultSize;
       if (flags & 0x1 != 0) {
@@ -153,6 +169,8 @@ Uint8List? remux(Uint8List bytes) {
         final f = data.getUint32(trun.body) & 0xffffff;
         final count = data.getUint32(trun.body + 4);
         var p = trun.body + 8, from = next;
+        // Without a position, where it starts depends on the other tracks.
+        if (dropPicture && f & 0x1 == 0) return null;
         if (f & 0x1 != 0) {
           from = base + data.getInt32(p);
           p += 4;
@@ -243,11 +261,13 @@ Uint8List? remux(Uint8List bytes) {
       timed(tkhd, inMovie, 20, 28),
       ?edits,
       for (final c in inside(trak))
-        if (c.type != 'tkhd' && c.type != 'edts') c.type == 'mdia' ? newMdia : raw(c),
+        // A link to a track that is gone (chapters) goes too.
+        if (c.type != 'tkhd' && c.type != 'edts' && !(dropPicture && c.type == 'tref')) c.type == 'mdia' ? newMdia : raw(c),
     ]);
     return _box('moov', [
       for (final c in inside(moov))
-        if (c.type != 'mvex') c.type == 'mvhd' ? timed(c, inMovie, 16, 24) : (c.type == 'trak' ? newTrak : raw(c)),
+        if (c.type != 'mvex' && (c.type != 'trak' || c.start == trak.start))
+          c.type == 'mvhd' ? timed(c, inMovie, 16, 24) : (c.type == 'trak' ? newTrak : raw(c)),
     ]);
   }
 
@@ -276,9 +296,9 @@ Uint8List? remux(Uint8List bytes) {
 /// an ordinary MP4 as its sound alone: the audio is copied as it is, and so
 /// are the tags and cover. Returns true if it did.
 ///
-/// Anything unusual is left alone, and it never throws: files with other
-/// tracks besides one sound and some picture (subtitles, chapters), streamed
-/// files and files over 4 GB. The picture then stays.
+/// Everything but the sound goes: picture, subtitles, chapters. Anything
+/// unusual is left alone, and it never throws: files with two sound tracks,
+/// damaged ones and files over 4 GB. The picture then stays.
 Future<bool> dropMp4Video(String path) async {
   if (!RegExp(r'\.(mp4|m4v)$', caseSensitive: false).hasMatch(path)) return false;
   try {
@@ -312,7 +332,12 @@ bool _keepSound(String path) {
       at += size;
     }
     final moovs = top.where((b) => b.type == 'moov').toList();
-    if (moovs.length != 1 || top.any((b) => b.type == 'moof')) return false;
+    if (moovs.length != 1) return false;
+    if (top.any((b) => b.type == 'moof')) {
+      // Streamed: the pieces are read whole, so only files of a sensible size.
+      input.closeSync();
+      return length <= 256 * 1024 * 1024 && _rewrite(path, null, dropPicture: true);
+    }
     if (moovs.single.end - moovs.single.start > 64 * 1024 * 1024) return false;
 
     Uint8List read(_Box b) {
@@ -339,19 +364,8 @@ bool _keepSound(String path) {
     List<_Box> inside(_Box b) => _boxes(m, b.body, b.end);
     _Box? child(_Box? b, String type) => b == null ? null : inside(b).where((c) => c.type == type).firstOrNull;
     Uint8List raw(_Box b) => Uint8List.sublistView(m, b.start, b.end);
-    String kind(_Box trak) {
-      final hdlr = child(child(trak, 'mdia'), 'hdlr');
-      if (hdlr == null || hdlr.end < hdlr.body + 12) return '';
-      return String.fromCharCodes(m, hdlr.body + 8, hdlr.body + 12);
-    }
-
-    final traks = inside(root).where((b) => b.type == 'trak').toList();
-    final sounds = traks.where((t) => kind(t) == 'soun').toList();
-    if (sounds.length != 1 || traks.length < 2) return false;
-    // Only picture besides the sound; anything else would be lost.
-    if (traks.any((t) => !const {'soun', 'vide'}.contains(kind(t)))) return false;
-    final sound = sounds.single;
-    if (child(sound, 'tref') != null) return false;
+    final sound = _soundOnly(m, inside(root).where((b) => b.type == 'trak').toList());
+    if (sound == null) return false;
     final mdia = child(sound, 'mdia')!;
     final minf = child(mdia, 'minf'), stbl = child(minf, 'stbl');
     final stsz = child(stbl, 'stsz'), stsc = child(stbl, 'stsc');
@@ -395,7 +409,12 @@ bool _keepSound(String path) {
         _box(parent.type, [for (final c in inside(parent)) c.start == old.start ? replacement : raw(c)]);
     Uint8List header(List<int> offsets) {
       final newStbl = swapIn(stbl, table, _box('stco', [_words([0, offsets.length, ...offsets])]));
-      final newTrak = swapIn(sound, mdia, swapIn(mdia, minf, swapIn(minf, stbl, newStbl)));
+      final swapped = swapIn(sound, mdia, swapIn(mdia, minf, swapIn(minf, stbl, newStbl)));
+      // A link to a track that is gone (chapters) goes too.
+      final newTrak = _box('trak', [
+        for (final c in _boxes(swapped, 8, swapped.length))
+          if (c.type != 'tref') Uint8List.sublistView(swapped, c.start, c.end),
+      ]);
       return _box('moov', [
         for (final c in inside(root))
           if (c.type != 'trak')
@@ -445,4 +464,21 @@ bool _keepSound(String path) {
       input.closeSync();
     } catch (_) {}
   }
+}
+
+String _kind(Uint8List b, _Box trak) {
+  final mdia = _boxes(b, trak.body, trak.end).where((c) => c.type == 'mdia').firstOrNull;
+  if (mdia == null) return '';
+  final hdlr = _boxes(b, mdia.body, mdia.end).where((c) => c.type == 'hdlr').firstOrNull;
+  if (hdlr == null || hdlr.end < hdlr.body + 12) return '';
+  return String.fromCharCodes(b, hdlr.body + 8, hdlr.body + 12);
+}
+
+/// The one sound track of [traks], when there is something else to drop:
+/// picture, subtitles, chapters. Null if there are two sound tracks (which is
+/// the song?) or nothing but sound.
+_Box? _soundOnly(Uint8List b, List<_Box> traks) {
+  final kinds = [for (final t in traks) _kind(b, t)];
+  if (traks.length < 2 || kinds.where((k) => k == 'soun').length != 1 || !kinds.contains('vide')) return null;
+  return traks[kinds.indexOf('soun')];
 }
