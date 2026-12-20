@@ -233,7 +233,7 @@ class YtDlp extends ChangeNotifier {
       if (res.statusCode != 200) {
         throw YtDlpException('download returned HTTP ${res.statusCode}');
       }
-      await res.stream.pipe(zip.openWrite());
+      await saveBody(res.stream, zip);
       try {
         await verifyDownload(zip, expectedBytes: res.contentLength, expectedSha256: expected);
       } on ChecksumException catch (e) {
@@ -425,4 +425,23 @@ class YtDlpException implements Exception {
   final String message;
   @override
   String toString() => message.replaceFirst(RegExp(r'^ERROR:\s*'), '');
+}
+
+/// Writes [body] into [file], and gives up with a [TimeoutException] when
+/// nothing arrives for [idle]: a server that sends its headers and then
+/// stalls must not hold an update forever. The file is closed either way.
+Future<void> saveBody(Stream<List<int>> body, File file, {Duration idle = const Duration(seconds: 45)}) async {
+  final sink = file.openWrite();
+  var done = false;
+  try {
+    await sink.addStream(body.timeout(idle));
+    done = true;
+  } finally {
+    try {
+      await sink.close();
+    } catch (_) {
+      // A failed transfer reports its own error, not this one.
+      if (done) rethrow;
+    }
+  }
 }

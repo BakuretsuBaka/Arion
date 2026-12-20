@@ -44,6 +44,17 @@ class AnySource extends FakeSource {
       ];
 }
 
+/// Waits to answer until [gate] is completed, as a slow source does.
+class GateSource extends AnySource {
+  GateSource(super.tracks, this.gate);
+  final Completer<void> gate;
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    await gate.future;
+    return super.search(query);
+  }
+}
+
 /// Finds a song only when the search names it.
 class ContainsSource extends FakeSource {
   ContainsSource(super.tracks);
@@ -581,4 +592,35 @@ void main() {
     // The very first place it starts at, not one corrected later.
     expect(own.position.inSeconds, greaterThanOrEqualTo(90));
   });
+
+  for (final ending in ['kicked', 'the Jam ending']) {
+    test('a song still being looked up when the guest is gone, or $ending, is not queued', () async {
+      final player = FakePlayer();
+      final gate = Completer<void>();
+      final host = JamService(player, [GateSource([song('Alpha', artist: 'Band')], gate)],
+          findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+      final guest = JamService(FakePlayer(), const []);
+      addTearDown(() async {
+        if (!gate.isCompleted) gate.complete();
+        await guest.stop();
+        await host.stop();
+      });
+      expect(await host.startHosting(), isNull);
+      await player.playQueue([song('One')]);
+      expect(await guest.join(host.code!, 'Sam'), isNull);
+      final alpha = Track(id: 'else:Alpha', title: 'Alpha', artist: 'Band', origin: TrackOrigin.youtube, uri: 'https://a.invalid/Alpha');
+      final asked = guest.addFromAnywhere(alpha);
+      // The host is now waiting on its source.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (ending == 'kicked') {
+        host.kick(host.guests.single.$1);
+      } else {
+        await host.stop();
+      }
+      gate.complete();
+      await asked.timeout(const Duration(seconds: 5), onTimeout: () => false);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(player.upNext, isEmpty);
+    });
+  }
 }

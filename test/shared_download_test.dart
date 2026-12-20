@@ -82,6 +82,32 @@ void main() {
     expect(dir.listSync(recursive: true).where((f) => f.path.endsWith('.m4a')), hasLength(1));
   });
 
+  test('a copy is deleted only after the library is saved with the other one', () async {
+    final liked = song('a'), onAlbum = song('b');
+    user.like(liked);
+    user.saveAlbum('17', [onAlbum]);
+    user.setOffline(user.savedAlbums.single, true);
+    final first = File('${dir.path}/Revenge.m4a')..writeAsStringSync('audio');
+    user.markDownloaded(onAlbum, first.path);
+    final second = File('${dir.path}/Revenge (2).m4a')..writeAsStringSync('audio');
+    user.moveDownload(liked.id, second.path);
+    user.markDownloaded(liked, second.path);
+    user.markDownloaded(onAlbum, first.path);
+    await user.flush();
+
+    // The library can't be written: both files stay, and so do both entries.
+    final blocker = Directory('${dir.path}/library.json.tmp')..createSync();
+    expect(await user.mergeDownloads(), (removed: false, waiting: true));
+    expect(first.existsSync() && second.existsSync(), isTrue);
+    expect(user.downloadedPath(liked), second.path);
+
+    // Once it can be, they become one.
+    blocker.deleteSync();
+    expect(await user.mergeDownloads(), (removed: true, waiting: false));
+    expect(user.downloadedPath(liked), user.downloadedPath(onAlbum));
+    expect([first, second].where((f) => f.existsSync()), hasLength(1));
+  });
+
   test('another version is its own download', () {
     user.like(song('a'));
     download(song('a'));

@@ -355,4 +355,21 @@ void main() {
     await phone.sync.syncNow();
     expect(phone.sync.devices.single.syncedAt!.isAfter(paused), isTrue);
   });
+
+  test('an old offer is never answered with another file, however many were offered since', () {
+    final book = OfferBook(capacity: 100);
+    final first = book.add('/music/first.mp3');
+    for (var i = 0; i < 250; i++) {
+      book.add('/music/$i.mp3');
+    }
+    final newest = book.add('/music/last.mp3');
+    expect(book.pathOf(first), isNull);
+    expect(book.pathOf(newest), '/music/last.mp3');
+    final numbers = <int>{first, newest};
+    expect(numbers.length, 2);
+    for (var n = 0; n <= newest; n++) {
+      final path = book.pathOf(n);
+      if (path != null) expect(path, n == newest ? '/music/last.mp3' : '/music/${n - 1}.mp3');
+    }
+  });
 }

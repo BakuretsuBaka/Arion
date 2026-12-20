@@ -471,7 +471,12 @@ class JamService extends ChangeNotifier {
 
   /// [now] plays it right away (only if guests may change what's playing),
   /// leaving the rest of the queue after it.
+  /// Whether [p] is still a guest of this Jam: a lookup or an upload can
+  /// finish after they were removed, or after the Jam ended.
+  bool _stillHere(_Peer p) => role == JamRole.host && identical(_peers[p.id], p);
+
   Future<void> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
+    if (!_stillHere(p)) return;
     _addedBy.putIfAbsent(_publicId(t), () => []).add(p.id);
     if (player.current == null) {
       await player.playQueue([t]);
@@ -612,8 +617,9 @@ class JamService extends ChangeNotifier {
         } catch (_) {
           t = null;
         }
-        if (t != null) await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
-        _send(p, {'t': 'found', 'id': id, 'ok': t != null});
+        final here = _stillHere(p);
+        if (t != null && here) await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
+        if (here) _send(p, {'t': 'found', 'id': id, 'ok': t != null});
       case 'skip':
         if (p.joined && allowControl) await player.next();
       case 'remove':

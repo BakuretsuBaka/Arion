@@ -1366,6 +1366,7 @@ class UserLibrary extends ChangeNotifier {
     int rank(String id) => _editedTags.contains(id) ? 0 : (_inOfflineCollection(id) ? 1 : 2);
     final ids = _downloads.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
     final kept = <String, List<Track>>{};
+    final plan = <({String path, List<String> users, bool same})>[];
     for (final id in ids) {
       final song = _tracks[id], path = _downloads[id];
       if (song == null || path == null || _unreadableDownloads.contains(path)) continue;
@@ -1383,9 +1384,10 @@ class UserLibrary extends ChangeNotifier {
       }
       final kind = File(keep).statSync();
       if (kind.type != FileSystemEntityType.file || kind.size == 0 || !File(path).existsSync()) continue;
+      // Two spellings of one place are one file.
+      final bool onePlace;
       try {
-        // Two spellings of one place are one file.
-        if (!await FileSystemEntity.identical(keep, path)) await File(path).delete();
+        onePlace = await FileSystemEntity.identical(keep, path);
       } on FileSystemException {
         waiting = true;
         continue;
@@ -1394,12 +1396,47 @@ class UserLibrary extends ChangeNotifier {
         _downloads[user] = keep;
       }
       _displayFiles.remove(path);
+      plan.add((path: path, users: users, same: onePlace));
+    }
+    if (plan.isEmpty) return (removed: false, waiting: waiting);
+    // The library names the surviving file, and that is saved, before any
+    // other copy is deleted: a crash in between must not leave it pointing at
+    // a file that is gone.
+    void undo(Iterable<({String path, List<String> users, bool same})> items) {
+      for (final item in items) {
+        for (final user in item.users) {
+          _downloads[user] = item.path;
+        }
+      }
+    }
+
+    _downloadsRevision++;
+    _changed(tracksChanged: false);
+    if (!await flushed()) {
+      // Not saved: nothing is deleted, and it is tried again later.
+      undo(plan);
+      _downloadsRevision++;
+      _changed(tracksChanged: false);
+      return (removed: false, waiting: true);
+    }
+    var locked = false;
+    for (final item in plan) {
+      if (!item.same && !_downloads.containsValue(item.path)) {
+        try {
+          await File(item.path).delete();
+        } on FileSystemException {
+          // In use: it stays, with its place in the library, for later.
+          undo([item]);
+          waiting = locked = true;
+          continue;
+        }
+      }
       removed = true;
       final root = downloadRoot?.call();
-      final folder = p.dirname(path);
+      final folder = p.dirname(item.path);
       if (root != null && p.isWithin(root, folder)) await AlbumFolders.removeIfEmpty(folder);
     }
-    if (removed) {
+    if (locked) {
       _downloadsRevision++;
       _changed(tracksChanged: false);
     }

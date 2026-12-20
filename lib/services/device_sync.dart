@@ -598,7 +598,7 @@ class DeviceSyncService extends ChangeNotifier {
   void _retryLater(PairedDevice peer) => _incomplete[peer.id] = DateTime.now().add(retryAfter);
 
   /// Downloads offered to a paired device; their numbers start at [_offerBase].
-  final _offered = <String>[];
+  final _offered = OfferBook();
   static const _offerBase = 1 << 30;
 
   /// Asks [peer] for the songs whose download failed here.
@@ -667,9 +667,7 @@ class DeviceSyncService extends ChangeNotifier {
         final file = File(path);
         final size = await file.length();
         final sha = (await sha256.bind(file.openRead()).first).toString();
-        if (_offered.length > 2000) _offered.clear();
-        songs.add({'id': id, 'i': _offerBase + _offered.length, 's': size, 'sha': sha, 'ext': p.extension(path)});
-        _offered.add(path);
+        songs.add({'id': id, 'i': _offerBase + _offered.add(path), 's': size, 'sha': sha, 'ext': p.extension(path)});
       } on FileSystemException {
         // Gone.
       }
@@ -955,9 +953,8 @@ class DeviceSyncService extends ChangeNotifier {
         case 'file':
           // Verified by its digest on arrival, so not signed.
           final i = int.tryParse(request.uri.pathSegments.last);
-          final offered = (i ?? 0) - _offerBase;
-          final source = offered >= 0 && offered < _offered.length
-              ? _offered[offered]
+          final source = i != null && i >= _offerBase
+              ? _offered.pathOf(i - _offerBase)
               : i != null && i >= 0 && i < _files.length
                   ? _files[i].abs
                   : null;
@@ -1081,4 +1078,23 @@ class DeviceSyncService extends ChangeNotifier {
     unawaited(stop());
     super.dispose();
   }
+}
+
+/// The files offered to other devices, each under a number of its own. A
+/// number is never given out twice, so a late request for an old offer finds
+/// that file or nothing, never another one. Only the newest are kept.
+class OfferBook {
+  OfferBook({this.capacity = 2000});
+  final int capacity;
+  final _paths = <int, String>{};
+  int _next = 0;
+
+  /// The number the file is offered under.
+  int add(String path) {
+    if (_paths.length >= capacity) _paths.remove(_paths.keys.first);
+    _paths[_next] = path;
+    return _next++;
+  }
+
+  String? pathOf(int number) => _paths[number];
 }

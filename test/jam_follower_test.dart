@@ -233,4 +233,48 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(other.log.contains('pause'), isFalse);
   });
+
+  test('a song not found here is not searched for on every update of the host’s place', () async {
+    var now = DateTime(2026, 12, 20, 12);
+    final player = _Own();
+    var lookups = 0;
+    final missing = <String>[];
+    final follower = JamFollower(
+      player: player,
+      resolve: (t) async {
+        lookups++;
+        return t.id == 'gone' ? null : own(t);
+      },
+      onUnavailable: (t) => missing.add(t.id),
+      clock: () => now,
+    );
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+
+    follower.start();
+    follower.onHost(now: jt('gone'), playing: true, positionMs: 0);
+    await settle();
+    // The host reports its place every few seconds for the whole song.
+    for (var i = 1; i <= 20; i++) {
+      now = now.add(const Duration(seconds: 3));
+      follower.onPosition(id: 'gone', playing: true, positionMs: i * 3000);
+      await settle();
+    }
+    expect(lookups, 2, reason: 'once at first, once more after the first wait');
+    expect(missing, ['gone']);
+    // The second wait is twice as long: not yet 60 s after the second search.
+    now = now.add(const Duration(seconds: 20));
+    follower.onPosition(id: 'gone', playing: true, positionMs: 80000);
+    await settle();
+    expect(lookups, 2);
+    now = now.add(const Duration(seconds: 20));
+    follower.onPosition(id: 'gone', playing: true, positionMs: 110000);
+    await settle();
+    expect(lookups, 3);
+    // Another song is looked for at once.
+    follower.onHost(now: jt('next'), playing: true, positionMs: 0);
+    await settle();
+    expect(player.song!.id, 'mine:next');
+    expect(lookups, 4);
+    await follower.stop();
+  });
 }

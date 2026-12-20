@@ -35,6 +35,12 @@ class JamFollower {
   /// as its listener pausing.
   static const settle = Duration(milliseconds: 1500);
 
+  /// How long this device leaves a song alone after finding none of its own
+  /// copy; it doubles with each miss, up to [retryMost]. The host reports its
+  /// place every few seconds, which must not search again each time.
+  static const retryAfter = Duration(seconds: 30);
+  static const retryMost = Duration(minutes: 5);
+
   bool _active = false;
   bool get active => _active;
 
@@ -48,6 +54,8 @@ class JamFollower {
   DateTime _at = DateTime.fromMillisecondsSinceEpoch(0);
   String? _rendered;
   String? _failed;
+  DateTime _retryAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _misses = 0;
 
   /// Changes when this follower stops or the host moves to another song, which
   /// ends whatever was being done for the earlier one. A new position of the
@@ -83,6 +91,7 @@ class JamFollower {
     final wasRendering = _rendered != null;
     _rendered = null;
     _failed = null;
+    _misses = 0;
     pausedForSelf = false;
     // A song still opening is silenced when it is done (see [_apply]).
     if (wasRendering && !_opening && player.playing) await _run(player.pause);
@@ -90,7 +99,10 @@ class JamFollower {
 
   /// What the host says is playing, as often as it changes.
   void onHost({JamTrack? now, required bool playing, required int positionMs}) {
-    if (_now?.id != now?.id) _gen++;
+    if (_now?.id != now?.id) {
+      _gen++;
+      _misses = 0;
+    }
     _now = now;
     _hostPlaying = playing;
     _posMs = positionMs;
@@ -146,6 +158,8 @@ class JamFollower {
     }
     if (pausedForSelf) return;
     if (_rendered != now.id) {
+      // A song not found a moment ago is not searched for again yet.
+      if (_failed == now.id && _clock().isBefore(_retryAt)) return;
       // One lookup per song, however often the host reports its place.
       final lookup = _lookup?.id == now.id ? _lookup! : (_lookup = (id: now.id, found: resolve(now)));
       final song = await lookup.found;
@@ -153,6 +167,9 @@ class JamFollower {
       if (_lookup == lookup) _lookup = null;
       if (_rendered == now.id || _opening) return;
       if (song == null) {
+        final wait = retryAfter * (1 << (_misses < 4 ? _misses : 4));
+        _misses++;
+        _retryAt = _clock().add(wait > retryMost ? retryMost : wait);
         if (_failed != now.id) {
           _failed = now.id;
           onUnavailable?.call(now);
@@ -162,6 +179,7 @@ class JamFollower {
         return;
       }
       _failed = null;
+      _misses = 0;
       onAvailable?.call(now);
       _rendered = now.id;
       _opening = true;
