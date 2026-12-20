@@ -534,6 +534,10 @@ class DownloadService extends ChangeNotifier {
       final full = await details;
       // Streamed audio arrives in pieces; save it as an ordinary file.
       await defragmentMp4(staged.path);
+      // A video saved from a link keeps only its sound, as the .m4a it now is.
+      if (await dropMp4Video(staged.path) && p.extension(staged.path).toLowerCase() == '.mp4') {
+        staged = await staged.rename('${p.withoutExtension(staged.path)}.m4a');
+      }
       await tagFile(full, staged.path);
       final file = await _place(staged, folder, full, record);
       try {

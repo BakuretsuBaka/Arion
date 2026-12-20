@@ -271,3 +271,178 @@ Uint8List? remux(Uint8List bytes) {
   }
   return out.takeBytes();
 }
+
+/// A video saved from a link has picture and sound in one file. This rewrites
+/// an ordinary MP4 as its sound alone: the audio is copied as it is, and so
+/// are the tags and cover. Returns true if it did.
+///
+/// Anything unusual is left alone, and it never throws: files with other
+/// tracks besides one sound and some picture (subtitles, chapters), streamed
+/// files and files over 4 GB. The picture then stays.
+Future<bool> dropMp4Video(String path) async {
+  if (!RegExp(r'\.(mp4|m4v)$', caseSensitive: false).hasMatch(path)) return false;
+  try {
+    return await Isolate.run(() => _keepSound(path));
+  } catch (_) {
+    return false; // cut short, damaged or not readable
+  }
+}
+
+bool _keepSound(String path) {
+  final file = File(path);
+  final input = file.openSync();
+  final part = File('$path.part');
+  try {
+    final length = input.lengthSync();
+    final top = <_Box>[];
+    for (var at = 0; at + 8 <= length;) {
+      input.setPositionSync(at);
+      final head = input.readSync(16);
+      final data = ByteData.sublistView(head);
+      var size = data.getUint32(0), header = 8;
+      if (size == 1) {
+        if (head.length < 16) return false;
+        size = data.getUint64(8);
+        header = 16;
+      } else if (size == 0) {
+        size = length - at;
+      }
+      if (size < header || at + size > length) return false;
+      top.add(_Box(String.fromCharCodes(head, 4, 8), at, at + header, at + size));
+      at += size;
+    }
+    final moovs = top.where((b) => b.type == 'moov').toList();
+    if (moovs.length != 1 || top.any((b) => b.type == 'moof')) return false;
+    if (moovs.single.end - moovs.single.start > 64 * 1024 * 1024) return false;
+
+    Uint8List read(_Box b) {
+      input.setPositionSync(b.start);
+      final bytes = input.readSync(b.end - b.start);
+      if (bytes.length != b.end - b.start) throw RangeError('box');
+      return bytes;
+    }
+
+    // Boxes before the audio that are neither headers nor padding stay.
+    final lead = [
+      for (final b in top)
+        if (!const {'moov', 'mdat', 'free', 'skip', 'wide'}.contains(b.type)) b,
+    ];
+    if (lead.fold(0, (n, b) => n + b.end - b.start) > 32 * 1024 * 1024) return false;
+    final leadBytes = BytesBuilder(copy: false);
+    for (final b in lead) {
+      leadBytes.add(read(b));
+    }
+
+    final m = read(moovs.single);
+    final d = ByteData.sublistView(m);
+    final root = _boxes(m, 0, m.length).single;
+    List<_Box> inside(_Box b) => _boxes(m, b.body, b.end);
+    _Box? child(_Box? b, String type) => b == null ? null : inside(b).where((c) => c.type == type).firstOrNull;
+    Uint8List raw(_Box b) => Uint8List.sublistView(m, b.start, b.end);
+    String kind(_Box trak) {
+      final hdlr = child(child(trak, 'mdia'), 'hdlr');
+      if (hdlr == null || hdlr.end < hdlr.body + 12) return '';
+      return String.fromCharCodes(m, hdlr.body + 8, hdlr.body + 12);
+    }
+
+    final traks = inside(root).where((b) => b.type == 'trak').toList();
+    final sounds = traks.where((t) => kind(t) == 'soun').toList();
+    if (sounds.length != 1 || traks.length < 2) return false;
+    // Only picture besides the sound; anything else would be lost.
+    if (traks.any((t) => !const {'soun', 'vide'}.contains(kind(t)))) return false;
+    final sound = sounds.single;
+    if (child(sound, 'tref') != null) return false;
+    final mdia = child(sound, 'mdia')!;
+    final minf = child(mdia, 'minf'), stbl = child(minf, 'stbl');
+    final stsz = child(stbl, 'stsz'), stsc = child(stbl, 'stsc');
+    final stco = child(stbl, 'stco'), co64 = child(stbl, 'co64');
+    if (minf == null || stbl == null || stsz == null || stsc == null) return false;
+    if ((stco == null) == (co64 == null)) return false;
+    final table = (stco ?? co64)!, wide = stco == null;
+
+    final fixed = d.getUint32(stsz.body + 4), count = d.getUint32(stsz.body + 8);
+    if (fixed == 0 && stsz.body + 12 + count * 4 > stsz.end) return false;
+    int sampleSize(int i) => fixed != 0 ? fixed : d.getUint32(stsz.body + 12 + i * 4);
+    final runs = d.getUint32(stsc.body + 4);
+    if (runs == 0 || stsc.body + 8 + runs * 12 > stsc.end) return false;
+    int first(int run) => d.getUint32(stsc.body + 8 + run * 12);
+    int perChunk(int run) => d.getUint32(stsc.body + 12 + run * 12);
+    final chunks = d.getUint32(table.body + 4);
+    if (chunks == 0 || table.body + 8 + chunks * (wide ? 8 : 4) > table.end) return false;
+    int offsetOf(int i) => wide ? d.getUint64(table.body + 8 + i * 8) : d.getUint32(table.body + 8 + i * 4);
+
+    final sizes = <int>[];
+    var sample = 0, run = 0;
+    for (var c = 0; c < chunks; c++) {
+      while (run + 1 < runs && first(run + 1) <= c + 1) {
+        run++;
+      }
+      final per = perChunk(run);
+      if (sample + per > count) return false;
+      var n = 0;
+      for (var k = 0; k < per; k++) {
+        n += sampleSize(sample + k);
+      }
+      sample += per;
+      sizes.add(n);
+      if (offsetOf(c) + n > length) return false;
+    }
+    if (sample != count) return false;
+    final audio = sizes.fold(0, (a, b) => a + b);
+    if (audio + 8 > 0xffffffff) return false;
+
+    Uint8List swapIn(_Box parent, _Box old, Uint8List replacement) =>
+        _box(parent.type, [for (final c in inside(parent)) c.start == old.start ? replacement : raw(c)]);
+    Uint8List header(List<int> offsets) {
+      final newStbl = swapIn(stbl, table, _box('stco', [_words([0, offsets.length, ...offsets])]));
+      final newTrak = swapIn(sound, mdia, swapIn(mdia, minf, swapIn(minf, stbl, newStbl)));
+      return _box('moov', [
+        for (final c in inside(root))
+          if (c.type != 'trak')
+            raw(c)
+          else if (c.start == sound.start)
+            newTrak,
+      ]);
+    }
+
+    // The header's size doesn't depend on the positions written into it.
+    var at = leadBytes.length + header(List.filled(chunks, 0)).length + 8;
+    final offsets = <int>[];
+    for (final size in sizes) {
+      offsets.add(at);
+      at += size;
+    }
+    final out = part.openSync(mode: FileMode.write);
+    try {
+      out
+        ..writeFromSync(leadBytes.takeBytes())
+        ..writeFromSync(header(offsets))
+        ..writeFromSync(_words([audio + 8]))
+        ..writeFromSync('mdat'.codeUnits);
+      for (var c = 0; c < chunks; c++) {
+        input.setPositionSync(offsetOf(c));
+        for (var left = sizes[c]; left > 0;) {
+          final piece = input.readSync(left < 1 << 20 ? left : 1 << 20);
+          if (piece.isEmpty) throw RangeError('samples');
+          out.writeFromSync(piece);
+          left -= piece.length;
+        }
+      }
+      out.flushSync();
+    } finally {
+      out.closeSync();
+    }
+    input.closeSync();
+    final modified = file.lastModifiedSync();
+    part.renameSync(path);
+    File(path).setLastModifiedSync(modified);
+    return true;
+  } catch (_) {
+    if (part.existsSync()) part.deleteSync();
+    rethrow;
+  } finally {
+    try {
+      input.closeSync();
+    } catch (_) {}
+  }
+}
