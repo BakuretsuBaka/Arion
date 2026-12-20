@@ -153,12 +153,13 @@ class DiscordPresence {
 
   /// The song as the app shows it: the album and tags you edited or the
   /// download brought, and, for a song that has no cover of its own (or only
-  /// the artist's photo), the one found from another source. Asked for once;
+  /// the artist's photo, or one that is only inside its file, which Discord
+  /// can't show), the one found from another source. Asked for once;
   /// it is shown as soon as it arrives.
   Track? _asShown(Track? track) {
     if (track == null) return null;
     var shown = player.user.resolveForDisplay(track);
-    if (SongDetails.needsCover(shown)) {
+    if (SongDetails.needsWebCover(shown)) {
       final found = _details.knownCover(shown);
       if (found != null) {
         shown = shown.copyWith(artUrl: found);

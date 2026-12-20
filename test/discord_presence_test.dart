@@ -256,4 +256,39 @@ void main() {
     ];
     expect(images.last, 'https://img.invalid/real-cover.jpg');
   });
+
+  test('a local song whose cover is only in its file shows a found cover, when covers may be looked up', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_discord_local_cover');
+    final user = await UserLibrary.load(directory: dir);
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final fake = _Fake();
+    final details = _Details();
+    final presence = DiscordPresence(player, settings, clientId: '1', minGap: Duration.zero, details: details, connect: (_) async => fake);
+    addTearDown(() async {
+      SongDetails.lookupAnyCover = false;
+      presence.dispose();
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    List<Object?> images() => [
+      for (final f in fake.frames)
+        if (f.$2['args']?['activity'] != null) f.$2['args']['activity']['assets']['large_image'],
+    ];
+    final local = song(origin: TrackOrigin.local).copyWith(artBytes: Uint8List.fromList([1, 2, 3]));
+    // Off: nothing is sent out, so Discord gets the Arion picture.
+    SongDetails.lookupAnyCover = false;
+    await player.playOne(local);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(details.asked, 0);
+    expect(images().last, 'arion');
+    // On: the cover found for it.
+    SongDetails.lookupAnyCover = true;
+    await player.playOne(local.copyWith(id: 'local:2'));
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(details.asked, 1);
+    expect(images().last, 'https://img.invalid/real-cover.jpg');
+  });
 }

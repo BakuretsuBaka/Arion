@@ -48,6 +48,19 @@ class SongDetails {
                 t.artist != 'Unknown artist' &&
                 t.title.trim().isNotEmpty;
 
+  /// For a place that can only show a web address (Discord): [needsCover], and
+  /// also a song whose cover is only inside its file, or that has none a web
+  /// address could show. Only with [lookupAnyCover], since that sends the
+  /// song's name out.
+  static bool needsWebCover(Track t) =>
+      needsCover(t) ||
+      lookupAnyCover &&
+          !(t.artUrl?.startsWith('https://') ?? false) &&
+          !t.isRadio &&
+          !t.isPodcast &&
+          t.artist != 'Unknown artist' &&
+          t.title.trim().isNotEmpty;
+
   final _listCovers = <String, Future<String?>>{};
   final _knownCovers = <String, String>{};
 
