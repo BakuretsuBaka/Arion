@@ -189,6 +189,10 @@ class SettingsService extends ChangeNotifier {
   bool get normalizeVolume => _prefs.getBool('normalizeVolume') ?? false;
   set normalizeVolume(bool v) => _set(() => _prefs.setBool('normalizeVolume', v));
 
+  /// The seek bar drawn as the song's loudness.
+  bool get waveformSeekBar => _prefs.getBool('waveformSeekBar') ?? false;
+  set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));
+
   /// Seconds a song fades out at its end and the next fades in (0 = off).
   int get fadeSeconds => _prefs.getInt('fadeSeconds') ?? 0;
   set fadeSeconds(int v) => _set(() => _prefs.setInt('fadeSeconds', v));
@@ -362,7 +366,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -398,7 +402,7 @@ class SettingsService extends ChangeNotifier {
   /// What each portable setting accepts; null means "skip this value".
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
-      'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'downloadLiked', 'autoEmbedCovers',
+      'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'downloadLiked', 'autoEmbedCovers',
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists',
     ])
       k: (v) => v is bool ? v : null,

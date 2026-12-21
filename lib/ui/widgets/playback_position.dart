@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
 import '../../services/player.dart';
+import '../../services/settings.dart';
+import '../../services/waveform.dart';
+import 'waveform_track.dart';
 
 /// Projects the playhead onto the smallest value a visible UI needs.
 class PlaybackPosition<T> extends StatefulWidget {
@@ -103,6 +106,19 @@ class PlaybackSeekBar extends StatefulWidget {
 class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   double? _drag;
 
+  /// The bars to draw, when that is switched on and the song is a file here
+  /// that has been read. Null shows the plain slider.
+  List<int>? _levels(BuildContext context, PlayerService player, Duration duration) {
+    final on = context.select((SettingsService? s) => s?.waveformSeekBar ?? false);
+    final track = context.select((PlayerService p) => p.current);
+    if (!on || track == null || track.isRadio) return null;
+    final levels = context.select((WaveformService? w) => w?.of(track.id));
+    if (levels != null) return levels;
+    final file = player.user.playableFile(track);
+    if (file != null) context.read<WaveformService?>()?.request(track.id, file, duration);
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
@@ -110,6 +126,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
     final limit = duration.inMilliseconds.toDouble();
     final max = limit == 0 ? 1.0 : limit;
     final compact = widget.compact;
+    final levels = _levels(context, player, duration);
     final style = TextStyle(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontSize: compact ? 11 : null,
@@ -124,10 +141,14 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
         final theme = SliderTheme.of(context);
         final slider = SliderTheme(
           data: theme.copyWith(
-            trackHeight: compact ? 4 : 6,
-            thumbShape: compact
-                ? const RoundSliderThumbShape(enabledThumbRadius: 6)
-                : theme.thumbShape,
+            trackHeight: levels != null ? (compact ? 24 : 40) : (compact ? 4 : 6),
+            trackShape: levels == null ? null : WaveformTrackShape(levels),
+            activeTrackColor: levels == null ? null : Theme.of(context).colorScheme.onSurface,
+            thumbShape: levels != null
+                ? SliderComponentShape.noThumb
+                : compact
+                    ? const RoundSliderThumbShape(enabledThumbRadius: 6)
+                    : theme.thumbShape,
             overlayShape: SliderComponentShape.noOverlay,
           ),
           child: Slider(

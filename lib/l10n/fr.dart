@@ -27,6 +27,8 @@ const Map<String, String> fr = {
   'Appearance': 'Apparence',
   'Arion can’t open this kind of link': 'Arion ne peut pas ouvrir ce type de lien',
   'Arion can’t open this file': 'Arion ne peut pas ouvrir ce fichier',
+  'Waveform seek bar': 'Barre de lecture en forme d’onde',
+  'Shows how loud each part of a downloaded or local song is': 'Montre le volume de chaque partie d’un titre téléchargé ou local',
   'Totals in the queue': 'Totaux dans la file d’attente',
   'Song count and total time for each part of the queue': 'Nombre de titres et durée totale pour chaque partie de la file d’attente',
   'EQ boosts removed': 'Amplifications de l’égaliseur supprimées',

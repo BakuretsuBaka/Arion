@@ -40,6 +40,7 @@ import 'services/desktop_window.dart';
 import 'services/file_sync.dart';
 import 'services/jam.dart';
 import 'services/loudness.dart';
+import 'services/waveform.dart';
 import 'services/non_music_skips.dart';
 import 'services/jam_files.dart';
 import 'services/media_session.dart';
@@ -250,6 +251,8 @@ Future<void> main(List<String> args) async {
   final loudness = LoudnessService(support);
   player.loudness = loudness;
   AppShutdown.register(() async => loudness.save());
+  final waveforms = WaveformService(support);
+  AppShutdown.register(() async => waveforms.save());
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
     player.setAudioEffects(
@@ -438,6 +441,7 @@ Future<void> main(List<String> args) async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: waveforms),
         ChangeNotifierProvider.value(value: archiveAccount),
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),

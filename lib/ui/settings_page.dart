@@ -258,6 +258,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.queueTotals = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.waves_rounded),
+          title: Text(tr('Waveform seek bar')),
+          subtitle: Text(tr('Shows how loud each part of a downloaded or local song is')),
+          value: s.waveformSeekBar,
+          onChanged: (v) => s.waveformSeekBar = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),
           title: Text(tr('Normalize volume')),
           subtitle: Text(tr('Keeps loud and quiet songs at a similar level')),

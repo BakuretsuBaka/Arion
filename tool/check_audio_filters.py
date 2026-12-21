@@ -11,6 +11,7 @@ import ctypes
 import glob
 import math
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -19,6 +20,8 @@ import wave
 EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
 # lib/services/loudness.dart measures songs with this one.
 NORMALIZE = 'lavfi=[ebur128=peak=sample:framelog=quiet]'
+# lib/services/waveform.dart reads a song's shape with this one.
+WAVEFORM = 'lavfi=[ebur128=framelog=info]'
 
 
 class Event(ctypes.Structure):
@@ -116,6 +119,11 @@ def main():
         summary = [line for line in log if 'LUFS' in line or 'Peak:' in line]
         print(f'{rate} Hz measure', *summary, sep='\n    ')
         failed |= not summary
+        log = play(mpv, 'tone.wav', 'shape.wav', WAVEFORM, b'v')
+        # The same pattern as WaveformService.parseLine: ten a second, 8 s.
+        readings = [line for line in log if re.search(r'\bt:\s*[\d.]+\s.*?\bM:\s*(-?[\d.]+|-inf|nan)', line)]
+        print(f'{rate} Hz shape    {len(readings)} readings', *readings[20:22], sep='\n    ')
+        failed |= len(readings) < 40
     sys.exit('the audio filters do not work' if failed else 0)
 
 

@@ -1,0 +1,74 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:arion/services/waveform.dart';
+import 'package:arion/ui/widgets/waveform_track.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Ten readings a second: quiet for the first half, loud after.
+List<Level> levels(int seconds) => [for (var i = 1; i <= seconds * 10; i++) (i / 10, i <= seconds * 5 ? -40.0 : -10.0)];
+
+void main() {
+  test('reads the lines the measuring filter logs', () {
+    expect(WaveformService.parseLine('t: 2.0999773  TARGET:-23 LUFS    M: -18.5 S:-120.7     I: -70.0 LUFS       LRA:   0.0 LU'), (2.0999773, -18.5));
+    expect(WaveformService.parseLine('t: 0.1 TARGET:-23 LUFS M:-120.7 S:-120.7 I: -70.0 LUFS LRA: 0.0 LU'), (0.1, -70.0));
+    expect(WaveformService.parseLine('I:         -14.2 LUFS'), isNull);
+  });
+
+  test('bars follow the loudness, and too little of a song gives none', () {
+    final bars = WaveformService.bars(levels(60), const Duration(seconds: 60))!;
+    expect(bars.length, WaveformService.count);
+    expect(bars[20], 0);
+    expect(bars[180], 255);
+    expect(WaveformService.bars(levels(60).sublist(0, 100), const Duration(seconds: 60)), isNull);
+    expect(WaveformService.bars([for (var i = 0; i < 600; i++) (i / 10, -70.0)], const Duration(seconds: 60)), isNull);
+    // Fewer readings than bars: no holes.
+    expect(WaveformService.bars(levels(10), const Duration(seconds: 10))!.sublist(120), everyElement(255));
+  });
+
+  test('a song is read once, kept, and only the latest one waits', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_waveform');
+    addTearDown(() => dir.delete(recursive: true));
+    final read = <String>[];
+    Future<List<Level>> meter(String path) async {
+      read.add(path);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return levels(20);
+    }
+
+    final service = WaveformService(dir, meter: meter);
+    for (final id in ['a', 'b', 'c']) {
+      service.request(id, '/$id', const Duration(seconds: 20));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(read, ['/a', '/c']);
+    service.request('a', '/a', const Duration(seconds: 20));
+    expect(read.length, 2);
+    service.save();
+    expect(WaveformService(dir, meter: meter).of('a'), service.of('a'));
+    service.dispose();
+  });
+
+  testWidgets('the waveform track seeks like the slider it replaces', (tester) async {
+    double? sought;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 600,
+            child: SliderTheme(
+              data: SliderThemeData(trackHeight: 40, trackShape: WaveformTrackShape(Uint8List(200)..fillRange(50, 150, 200)), thumbShape: SliderComponentShape.noThumb, overlayShape: SliderComponentShape.noOverlay),
+              child: Slider(value: 10, max: 100, onChanged: (_) {}, onChangeEnd: (v) => sought = v),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final box = tester.getRect(find.byType(Slider));
+    await tester.tapAt(Offset(box.left + box.width * 0.75, box.center.dy));
+    await tester.pump();
+    expect(sought, closeTo(75, 1));
+    expect(tester.takeException(), isNull);
+  });
+}
