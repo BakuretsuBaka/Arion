@@ -63,6 +63,8 @@ class EqualizerPage extends StatelessWidget {
                     ..showSnackBar(SnackBar(
                       content: Text(tr('EQ boosts removed')),
                       behavior: SnackBarBehavior.floating,
+                      // With a button it would otherwise stay until pressed.
+                      persist: false,
                       action: SnackBarAction(label: tr('Undo'), onPressed: () => s.eqGains = before),
                     ));
                 }

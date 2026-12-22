@@ -75,16 +75,21 @@ class _SaveOnAir extends StatefulWidget {
 }
 
 class _SaveOnAirState extends State<_SaveOnAir> {
-  bool _busy = false;
-  Track? _saved;
+  // Shared by every ♡ (mini player, full player, a reopened one), so a song
+  // just liked stays red wherever it shows. Kept per library.
+  static final _memory = Expando<({Map<String, Track> saved, ValueNotifier<Set<String>> busy})>();
+  late final _user = context.read<UserLibrary>();
+  late final _kept = _memory[_user] ??= (saved: <String, Track>{}, busy: ValueNotifier(const <String>{}));
 
   Future<void> _save() async {
-    final user = context.read<UserLibrary>();
+    final user = _user;
+    final kept = _kept;
+    final title = widget.title;
     final messenger = ScaffoldMessenger.of(context);
-    final saved = _saved;
-    if (saved != null) {
-      if (user.isLiked(saved)) user.toggleLike(saved);
-      setState(() => _saved = null);
+    final saved = kept.saved[title];
+    if (saved != null && user.isLiked(saved)) {
+      kept.saved.remove(title);
+      user.toggleLike(saved);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(likeMessage(context, saved, nowLiked: false)), behavior: SnackBarBehavior.floating));
@@ -92,33 +97,40 @@ class _SaveOnAirState extends State<_SaveOnAir> {
     }
     final settings = context.read<SettingsService>();
     final sources = context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id));
-    setState(() => _busy = true);
-    final t = await findOnAirSong(widget.title, sources);
-    if (!mounted) return;
-    setState(() => _busy = false);
+    final missing = tr('Couldn’t find this song. Tap its title to search for it.');
+    // The search takes a while: closing the player meanwhile still saves it.
+    kept.busy.value = {...kept.busy.value, title};
+    final Track? t;
+    try {
+      t = await findOnAirSong(title, sources);
+    } finally {
+      kept.busy.value = {...kept.busy.value}..remove(title);
+    }
     if (t == null) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-            content: Text(tr('Couldn’t find this song. Tap its title to search for it.')),
-            behavior: SnackBarBehavior.floating));
+        ..showSnackBar(SnackBar(content: Text(missing), behavior: SnackBarBehavior.floating));
       return;
     }
-    final already = user.isLiked(t);
-    if (!already) user.like(t);
-    setState(() => _saved = t);
+    final found = t;
+    final already = user.isLiked(found);
+    kept.saved[title] = found;
+    if (!already) user.like(found);
+    if (mounted) setState(() {});
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(already ? tr('“{0}” by {1} is already in Liked Songs', [t.title, t.artist]) : tr('Saved “{0}” by {1}', [t.title, t.artist])),
+        // With a button it would otherwise stay until pressed.
+        persist: false,
+        content: Text(already ? tr('“{0}” by {1} is already in Liked Songs', [found.title, found.artist]) : tr('Saved “{0}” by {1}', [found.title, found.artist])),
         action: already
             ? null
             : SnackBarAction(
                 label: tr('Undo'),
                 onPressed: () {
-                  if (user.isLiked(t)) user.toggleLike(t);
-                  if (mounted) setState(() => _saved = null);
+                  kept.saved.remove(title);
+                  if (user.isLiked(found)) user.toggleLike(found);
                 },
               ),
       ));
@@ -128,16 +140,26 @@ class _SaveOnAirState extends State<_SaveOnAir> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final size = widget.small ? 16.0 : 20.0;
-    final liked = _saved != null && context.select((UserLibrary user) => user.isLiked(_saved!));
-    return IconButton(
+    final kept = _kept;
+    final liked = context.select((UserLibrary user) {
+      final saved = kept.saved[widget.title];
+      return saved != null && user.isLiked(saved);
+    });
+    return ValueListenableBuilder(
+      valueListenable: _kept.busy,
+      builder: (context, busy, _) {
+        final searching = busy.contains(widget.title);
+        return IconButton(
       tooltip: liked ? tr('Remove from Liked Songs') : tr('Save this song to Liked Songs'),
       visualDensity: VisualDensity.compact,
       iconSize: size,
-      onPressed: _busy ? null : _save,
-      icon: _busy
+      onPressed: searching ? null : _save,
+      icon: searching
           ? SizedBox(width: size, height: size, child: const CircularProgressIndicator(strokeWidth: 2))
           : Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               color: liked ? scheme.primary : scheme.onSurfaceVariant),
+        );
+      },
     );
   }
 }
