@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/track.dart';
@@ -11,6 +12,7 @@ import '../../services/user_library.dart';
 import 'artist_links.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
+import 'song_selection.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 import 'track_table.dart';
@@ -163,17 +165,44 @@ class TrackTile extends StatelessWidget {
     final unavailable = offline && !onDevice;
     final showProgress = !offline && !waiting && job != null;
     final scheme = Theme.of(context).colorScheme;
+    final selection = SongSelection.maybeOf(context);
+    final selected = selection?.contains(original) ?? false;
+    // Several songs are picked and this is one: menus act on all of them.
+    bool showForSelection(Offset at) {
+      if (selection == null || !selected || selection.chosen.length < 2) {
+        if (!selected) selection?.clear();
+        return false;
+      }
+      showSelectionMenu(context, selection.chosen, at, playlist: selection.playlist);
+      return true;
+    }
+
     // Right-click opens the same menu as ⋮ (desktop).
-    final tile = GestureDetector(
-      onSecondaryTapUp: (d) =>
-          showTrackMenuAt(context, track, d.globalPosition, playlist: playlist),
+    final row = GestureDetector(
+      onSecondaryTapUp: (d) {
+        if (showForSelection(d.globalPosition)) return;
+        showTrackMenuAt(context, track, d.globalPosition, playlist: playlist);
+      },
       child: ListTile(
+        tileColor: selected ? scheme.primary.withValues(alpha: .18) : null,
         contentPadding: const EdgeInsets.only(left: 16, right: 0),
         // The artist sits inside the title (for the table), which would make
         // this a one-line tile with covers touching: keep the two-line height.
         minTileHeight: TrackColumns.rowHeight,
         horizontalTitleGap: 12,
-        onTap: unavailable ? null : onTap,
+        onTap: unavailable
+            ? null
+            : selection == null
+            ? onTap
+            : () {
+                final keys = HardwareKeyboard.instance;
+                if (selection.click(original,
+                    toggle: keys.isMetaPressed || keys.isControlPressed,
+                    range: keys.isShiftPressed)) {
+                  return;
+                }
+                onTap?.call();
+              },
         onLongPress: () => showTrackActions(context, track, playlist: playlist),
         leading: _numbered(context, Stack(
           children: [
@@ -305,17 +334,32 @@ class TrackTile extends StatelessWidget {
                       style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
                     ),
                   ),
-                IconButton(
-                  tooltip: tr('More'),
-                  iconSize: 20,
-                  icon: const Icon(Icons.more_horiz_rounded),
-                  onPressed: () =>
-                      showTrackActions(context, track, playlist: playlist),
+                Builder(
+                  builder: (button) => IconButton(
+                    tooltip: tr('More'),
+                    iconSize: 20,
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    onPressed: () {
+                      final box = button.findRenderObject() as RenderBox;
+                      if (showForSelection(box.localToGlobal(box.size.center(Offset.zero)))) return;
+                      showTrackActions(context, track, playlist: playlist);
+                    },
+                  ),
                 ),
               ],
             ),
       ),
     );
+    // With the mouse, a song can be dragged onto a playlist.
+    final dragged = selected ? selection!.chosen : [track];
+    final tile = track.isRadio || !track.isPlayable
+        ? row
+        : SongDrag(
+            songs: dragged,
+            label: dragged.length == 1 ? track.title : songCountText(dragged.length),
+            context: context,
+            child: row,
+          );
     // Only on touch screens: on a laptop, a sideways trackpad scroll would
     // count as a swipe and queue songs by accident (the menu has Add to queue).
     if (!swipeToQueue || !track.isPlayable || !(Platform.isAndroid || Platform.isIOS)) return tile;

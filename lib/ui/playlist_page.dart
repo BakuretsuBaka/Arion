@@ -13,6 +13,7 @@ import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_table.dart';
 import 'widgets/track_actions.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
 import '../l10n/tr.dart';
@@ -98,7 +99,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     return Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: CustomScrollView(
+      body: SongSelection(tracks: visible, playlist: playlist, child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
@@ -250,7 +251,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ),
             ),
         ],
-      ),
+      )),
     ));
   }
 }

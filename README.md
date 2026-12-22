@@ -36,10 +36,10 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 
 **Listening**
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
-- **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from.
+- **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it.
-- **Sleep timer**, and a **mini player** that stays on top on desktop.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline.
+- **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 
 **Your library**
@@ -159,6 +159,10 @@ With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly R
 | Ctrl/⌘ + ↑ / ↓ | Volume up / down |
 | Ctrl/⌘ + F | Search |
 | Ctrl/⌘ + R | Reload the page |
+| Ctrl/⌘ + click, Shift + click | Pick several songs |
+| Ctrl/⌘ + A, Esc | Pick all, or none, once some are picked |
+
+Right-click picked songs to act on all of them, or drag songs with the mouse onto a playlist in the list that appears.
 
 ## Privacy
 

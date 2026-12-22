@@ -734,11 +734,63 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     if (repeat == LoopMode.one) {
       _playAt(index);
+    } else if (_canCarryOn) {
+      unawaited(_carryOn(current!));
     } else if (repeat == LoopMode.off && _order.length == 1) {
       unawaited(_rest());
     } else {
       next();
     }
+  }
+
+  /// Songs to carry on with after the last one (the radio setting); none when
+  /// it is off or nothing is found. [findMoreMusic] is null in most tests.
+  Future<List<Track>> Function(Track last)? findMoreMusic;
+  bool Function()? carryOnWanted;
+  bool _alone = false;
+
+  bool get _canCarryOn {
+    final song = current;
+    return findMoreMusic != null &&
+        (carryOnWanted?.call() ?? false) &&
+        repeat == LoopMode.off &&
+        !_alone &&
+        !previewing &&
+        !_offlineMode &&
+        song != null &&
+        !song.isRadio &&
+        !song.isPodcast &&
+        _nextPlayable() == null;
+  }
+
+  Future<void> _carryOn(Track last) async {
+    final generation = _generation;
+    final sleepUntil = sleepAt;
+    buffering = true;
+    playing = false;
+    notifyListeners();
+    var songs = <Track>[];
+    try {
+      songs = await findMoreMusic!(last);
+    } catch (e) {
+      debugPrint('Could not carry on after the last song: $e');
+    }
+    // Something else was played, or the sleep timer ran out meanwhile.
+    if (generation != _generation || playing) return;
+    buffering = false;
+    if (sleepUntil != null && !sleepUntil.isAfter(DateTime.now())) {
+      notifyListeners();
+      return;
+    }
+    // Added to the queue meanwhile: that comes first.
+    if (_nextPlayable() != null) return next();
+    final heard = {for (final t in queue) t.id};
+    final fresh = [for (final t in songs) if (!heard.contains(t.id) && canPlay(t)) t];
+    if (fresh.isNotEmpty) {
+      return playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
+    }
+    if (_order.length == 1) return _rest();
+    notifyListeners();
   }
 
   /// Like Spotify when a song played on its own ends: back at its start,
@@ -996,6 +1048,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     playingFrom = from;
     playingContext = context;
     shuffle = shuffled;
+    _alone = alone;
     // Songs added with "Add to queue" stay next, like Spotify (the recap's
     // background music doesn't take them along).
     _queue.replace(order, playable, waiting: _startingPreview || alone ? const [] : _queue.waiting, after: ready);

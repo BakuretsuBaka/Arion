@@ -18,6 +18,7 @@ import 'widgets/track_actions.dart' show PlayRow;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
+import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
@@ -158,7 +159,7 @@ class _ArtistPageState extends State<ArtistPage> {
       albumCoverUrl: albumCoverUrl,
       size: 180,
     );
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+    return SongSelection(tracks: songs, child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       Center(
         child: image == null
             ? EditableCover(onEdit: addCover, radius: 90, child: portrait)
@@ -213,6 +214,6 @@ class _ArtistPageState extends State<ArtistPage> {
             for (final r in list) CollectionCard(result: r, source: widget.source, showSource: false),
           ]),
         ],
-    ]);
+    ]));
   }
 }

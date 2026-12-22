@@ -3,6 +3,8 @@ import 'widgets/reload.dart';
 import 'dart:async';
 import 'dart:io';
 
+import '../services/desktop_window.dart';
+import '../services/window_state.dart';
 import '../core/track.dart';
 import 'package:app_links/app_links.dart';
 import 'package:desktop_drop/desktop_drop.dart';
@@ -82,6 +84,8 @@ class _HomePageState extends State<HomePage> {
     if (Platform.isAndroid || Platform.isMacOS || Platform.isWindows) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;
+        // Closed to the tray: what a link opens should be seen.
+        if (WindowState.supported) unawaited(DesktopWindow.show());
         () async {
           final link = uri.toString();
           if (await _openFile(link) || !mounted) return;

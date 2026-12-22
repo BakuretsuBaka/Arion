@@ -6,6 +6,7 @@ import '../../core/track_query.dart';
 import '../../services/library.dart';
 import '../../services/genre_lookup.dart';
 import '../../services/player.dart';
+import '../widgets/song_selection.dart';
 import '../widgets/track_tile.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
@@ -54,9 +55,12 @@ class _SongsTabState extends State<SongsTab> {
         onShuffle: () => player.playQueue(list, shuffled: true, from: tr('Your Library')),
       ),
       Expanded(
-        child: ListView.builder(
-          itemCount: list.length,
-          itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i, from: tr('Your Library'))),
+        child: SongSelection(
+          tracks: list,
+          child: ListView.builder(
+            itemCount: list.length,
+            itemBuilder: (context, i) => TrackTile(track: list[i], onTap: () => player.playQueue(list, start: i, from: tr('Your Library'))),
+          ),
         ),
       ),
     ]);

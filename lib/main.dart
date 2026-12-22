@@ -59,6 +59,7 @@ import 'services/url_scheme.dart';
 import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/radio_browser.dart';
+import 'services/song_radio.dart';
 import 'sources/archive.dart';
 import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
@@ -238,6 +239,22 @@ Future<void> main(List<String> args) async {
   }
   final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled;
   offlineMode.bind((v) => lyrics.offline = v);
+  final downloaded = downloads.onDownloaded;
+  downloads.onDownloaded = (track, path) {
+    downloaded?.call(track, path);
+    if (settings.lyricsWithDownloads) unawaited(lyrics.save(track));
+  };
+  // Songs downloaded before, one at a time.
+  var savingLyrics = false;
+  Future<void> saveLyricsOfDownloads() async {
+    if (savingLyrics) return;
+    savingLyrics = true;
+    for (final t in user.downloadedTracksForDisplay.toList()) {
+      if (!settings.lyricsWithDownloads || !lyrics.enabled || offlineMode.value) break;
+      await lyrics.save(t);
+    }
+    savingLyrics = false;
+  }
   // Back online: catch up on what was skipped while offline.
   offlineMode.addListener(() {
     if (offlineMode.value) return;
@@ -270,6 +287,7 @@ Future<void> main(List<String> args) async {
     (_) => applyAudio(),
   );
   watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
+  watch(() => (settings.lyricsEnabled, settings.lyricsWithDownloads), (_) => unawaited(saveLyricsOfDownloads()));
   lyrics.otherSource = (artist, title, duration) => youtube.lyricsFor(artist, title, duration: duration);
   lyrics.otherSources = settings.lyricsOtherSources;
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
@@ -406,6 +424,14 @@ Future<void> main(List<String> args) async {
     unawaited(jam.playFromAnywhere(tapped));
     return true;
   };
+  player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;
+  player.findMoreMusic = (last) async {
+    final songs = await buildSongRadio(last, [
+      for (final s in onlineSources)
+        if (settings.sourceEnabled(s.id)) s,
+    ]);
+    return [for (final t in songs.skip(1)) user.resolve(t)];
+  };
   final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
@@ -527,12 +553,16 @@ Future<void> main(List<String> args) async {
     unawaited(ytdlp.update());
     unawaited(registerWindowsUrlScheme(prefs));
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));
+    unawaited(saveLyricsOfDownloads());
     unawaited(
       library.scan([...settings.libraryFolders, settings.downloadFolder]),
     );
     if (settings.autoUpdate) unawaited(updater.check());
     unawaited(startMediaSession(player));
-    unawaited(DesktopWindow.startTray(player));
+    unawaited(DesktopWindow.startTray(player).then((_) async {
+      await DesktopWindow.keepPlayingWhenClosed(settings.keepPlayingWhenClosed);
+      watch(() => settings.keepPlayingWhenClosed, DesktopWindow.keepPlayingWhenClosed);
+    }));
     if (settings.resumeSession) unawaited(player.restoreSession());
   });
 }

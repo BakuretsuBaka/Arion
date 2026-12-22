@@ -25,6 +25,7 @@ import '../widgets/open_once.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
+import '../widgets/song_selection.dart';
 import '../widgets/track_tile.dart';
 import '../../l10n/tr.dart';
 import '../../services/playlist_import.dart';
@@ -900,11 +901,14 @@ class _SearchTabState extends State<SearchTab>
     player.playQueue([t], from: from);
   }
 
-  Widget _songList(List<Track> songs) => ListView.builder(
-    padding: const EdgeInsets.only(bottom: 16),
-    itemCount: songs.length,
-    itemBuilder: (context, i) =>
-        TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
+  Widget _songList(List<Track> songs) => SongSelection(
+    tracks: songs,
+    child: ListView.builder(
+      padding: const EdgeInsets.only(bottom: 16),
+      itemCount: songs.length,
+      itemBuilder: (context, i) =>
+          TrackTile(track: songs[i], onTap: () => _playSong(songs[i], songs)),
+    ),
   );
 
   Widget _heading(String s, {VoidCallback? onMore}) => Padding(
@@ -935,7 +939,7 @@ class _SearchTabState extends State<SearchTab>
         .firstOrNull;
     final top = topArtist == null ? _songs.firstOrNull : null;
     final scheme = Theme.of(context).colorScheme;
-    return ListView(
+    return SongSelection(tracks: [..._songs, ...inLibrary], child: ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         _errorBanner(context),
@@ -1107,7 +1111,7 @@ class _SearchTabState extends State<SearchTab>
             TrackTile(track: t, onTap: () => _playSong(t, inLibrary)),
         ],
       ],
-    );
+    ));
   }
 
   Widget _sourceView(BuildContext context, String sourceId) {
@@ -1142,7 +1146,7 @@ class _SearchTabState extends State<SearchTab>
         ),
       );
     }
-    return CustomScrollView(
+    return SongSelection(tracks: songs, child: CustomScrollView(
       slivers: [
         SliverList.list(
           children: [
@@ -1197,7 +1201,7 @@ class _SearchTabState extends State<SearchTab>
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
-    );
+    ));
   }
 
   Widget _errorBanner(BuildContext context) {

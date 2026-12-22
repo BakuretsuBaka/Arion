@@ -308,11 +308,33 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.skipUnplayable = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.radio_rounded),
+          title: Text(tr('Carry on with a radio')),
+          subtitle: Text(tr('When the last song ends, similar songs follow.')),
+          value: s.radioWhenDone,
+          onChanged: (v) => s.radioWhenDone = v,
+        ),
+        if (desktop)
+          SwitchListTile(
+            secondary: const Icon(Icons.close_fullscreen_rounded),
+            title: Text(tr('Keep playing when the window is closed')),
+            subtitle: Text(tr('Arion stays in the tray (on a Mac also the Dock). Quit from the tray icon’s menu.')),
+            value: s.keepPlayingWhenClosed,
+            onChanged: (v) => s.keepPlayingWhenClosed = v,
+          ),
+        SwitchListTile(
           secondary: const Icon(Icons.lyrics_outlined),
           title: Text(tr('Lyrics')),
           subtitle: Text(tr('Synced lyrics from LRCLIB, fetched when a song starts and kept for offline')),
           value: s.lyricsEnabled,
           onChanged: (v) => s.lyricsEnabled = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.download_for_offline_outlined),
+          title: Text(tr('Save lyrics with downloads')),
+          subtitle: Text(tr('So downloaded songs have their lyrics offline')),
+          value: s.lyricsWithDownloads,
+          onChanged: s.lyricsEnabled ? (v) => s.lyricsWithDownloads = v : null,
         ),
         SwitchListTile(
           secondary: const Icon(Icons.library_music_outlined),

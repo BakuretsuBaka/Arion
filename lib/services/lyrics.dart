@@ -196,6 +196,19 @@ class LyricsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fetches the lyrics of a downloaded song to keep, unless an answer is
+  /// already saved.
+  Future<void> save(Track t) async {
+    if (!enabled || offline || t.isRadio || t.isPodcast) return;
+    try {
+      final folder = await _folder();
+      if (await File(p.join(folder.path, _fileName(t.id))).exists()) return;
+      await get(t);
+    } catch (e) {
+      debugPrint('Could not save lyrics: $e');
+    }
+  }
+
   Future<Lyrics?> get(Track t) {
     if (!enabled) return Future.value(null);
     final key = _key(t);

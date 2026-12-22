@@ -324,6 +324,18 @@ class SettingsService extends ChangeNotifier {
   set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));
 
   /// Move on to the next song when one can't be played.
+  /// When the last song ends, carry on with a radio made from it.
+  bool get radioWhenDone => _prefs.getBool('radioWhenDone') ?? false;
+  set radioWhenDone(bool v) => _set(() => _prefs.setBool('radioWhenDone', v));
+
+  /// Desktop: closing the window leaves Arion playing, in the tray or Dock.
+  bool get keepPlayingWhenClosed => _prefs.getBool('keepPlayingWhenClosed') ?? false;
+  set keepPlayingWhenClosed(bool v) => _set(() => _prefs.setBool('keepPlayingWhenClosed', v));
+
+  /// Downloads also save the song's lyrics, for offline.
+  bool get lyricsWithDownloads => _prefs.getBool('lyricsWithDownloads') ?? true;
+  set lyricsWithDownloads(bool v) => _set(() => _prefs.setBool('lyricsWithDownloads', v));
+
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
 
@@ -375,7 +387,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -412,7 +424,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists',
+      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

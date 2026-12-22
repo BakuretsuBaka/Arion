@@ -118,6 +118,47 @@ Future<String?> askName(BuildContext context, {String title = 'New playlist', St
   );
 }
 
+/// Adds [tracks] to [pl] and says how that went.
+String addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) {
+  var added = 0;
+  for (final t in tracks) {
+    if (user.addToPlaylist(pl, t)) added++;
+  }
+  return added == 0 ? tr('Already in “{0}”', [pl.name]) : tr('Added to “{0}”', [pl.name]);
+}
+
+/// The menu for several picked songs.
+Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset position, {Playlist? playlist}) {
+  final player = context.read<PlayerService>();
+  final user = context.read<UserLibrary>();
+  final playable = [for (final t in tracks) if (player.canPlay(t)) user.resolve(t)];
+  final music = [for (final t in tracks) if (t.isPlayable && !t.isPodcast && !t.isRadio) t];
+  void queue({required bool next}) {
+    player.addAllToQueue(playable, next: next);
+    toast(context, tr('Added {0} to the queue', [songCountText(playable.length)]));
+  }
+
+  return _popUp(context, position, [
+    [
+      if (music.isNotEmpty)
+        _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, music)),
+      if (playlist != null)
+        _TrackAction(Icons.playlist_remove_rounded, tr('Remove from “{0}”', [playlist.name]), () {
+          for (final t in tracks) {
+            user.removeFromPlaylist(playlist, t.id);
+          }
+        }),
+      if (music.isNotEmpty)
+        _TrackAction(Icons.favorite_border_rounded, tr('Save to Liked Songs'), () {
+          user.likeAll(music);
+          toast(context, tr('Added to Liked Songs'));
+        }),
+      if (playable.isNotEmpty) _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () => queue(next: true)),
+      if (playable.isNotEmpty) _TrackAction(Icons.add_to_queue_rounded, tr('Add to queue'), () => queue(next: false)),
+    ],
+  ]);
+}
+
 Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
   final user = context.read<UserLibrary>();
   final messenger = ScaffoldMessenger.of(context);
@@ -159,13 +200,10 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
               title: Text(pl.name),
               subtitle: Text(songCountText(pl.trackIds.length)),
               onTap: () {
-                var added = 0;
-                for (final t in tracks) {
-                  if (user.addToPlaylist(pl, t)) added++;
-                }
+                final message = addSongsTo(user, pl, tracks);
                 Navigator.pop(ctx);
                 messenger.showSnackBar(SnackBar(
-                  content: Text(added == 0 ? tr('Already in “{0}”', [pl.name]) : tr('Added to “{0}”', [pl.name])),
+                  content: Text(message),
                   behavior: SnackBarBehavior.floating,
                 ));
               },
@@ -324,7 +362,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           user.toggleStation(track);
           toast(context, saved ? tr('Removed from Your stations') : tr('Saved to Your stations'));
         }),
-        _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
+        _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () {
           player.addToQueue(track, next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
         }),
@@ -345,9 +383,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   return [
     [
       if (track.isPlayable)
-        _TrackAction(Icons.playlist_add_rounded, 'Add to playlist', () => showAddToPlaylist(context, [track])),
+        _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track])),
       if (playlist != null)
-        _TrackAction(Icons.playlist_remove_rounded, 'Remove from “${playlist.name}”',
+        _TrackAction(Icons.playlist_remove_rounded, tr('Remove from “{0}”', [playlist.name]),
             () => user.removeFromPlaylist(playlist, track.id)),
       if (track.isPlayable && !track.isPodcast)
         _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -362,12 +400,12 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           () => toggleEpisode(context, track),
         ),
       if (player.canPlay(track))
-        _TrackAction(Icons.queue_play_next_rounded, 'Play next', () {
+        _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () {
           player.addToQueue(user.resolve(track), next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
         }),
       if (player.canPlay(track))
-        _TrackAction(Icons.add_to_queue_rounded, 'Add to queue', () {
+        _TrackAction(Icons.add_to_queue_rounded, tr('Add to queue'), () {
           player.addToQueue(user.resolve(track));
           toast(context, tr('Added to queue'));
         }),
@@ -409,18 +447,18 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           () => context.read<PodcastLibrary>().setPlayed(track, !context.read<PodcastLibrary>().isPlayed(track)),
         ),
       if (track.artist != 'Unknown artist' && !track.isPodcast)
-        _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
+        _TrackAction(Icons.person_rounded, tr('Go to artist'), () => openArtistOf(context, track)),
       if (track.artist != 'Unknown artist' && !track.isPodcast && !track.isRadio && creditJoins(track.artist).isNotEmpty)
         _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
       if (track.album != 'Unknown album' && !track.isPodcast)
-        _TrackAction(Icons.album_rounded, 'Go to album', () => openAlbumOf(context, track)),
+        _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
     ],
     [
       if (songLink(track) != null)
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track)),
       if (track.pageUrl != null && !track.isPlayable)
-        _TrackAction(Icons.open_in_new_rounded, 'Open on ${track.origin.label}',
+        _TrackAction(Icons.open_in_new_rounded, tr('Open on {0}', [track.origin.label]),
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
     ],
   ].where((g) => g.isNotEmpty).toList();
@@ -501,9 +539,11 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
 
 /// The song menu as a small pop-up at the pointer (right-click), like
 /// Spotify's desktop context menu.
-Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist}) async {
-  final groups = _trackActions(context, track, playlist);
-  if (groups.isEmpty) return;
+Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist}) =>
+    _popUp(context, position, _trackActions(context, track, playlist));
+
+Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackAction>> groups) async {
+  if (groups.every((g) => g.isEmpty)) return;
   final scheme = Theme.of(context).colorScheme;
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
   final picked = await showMenu<VoidCallback>(

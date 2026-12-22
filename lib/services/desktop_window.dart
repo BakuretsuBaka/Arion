@@ -55,6 +55,24 @@ class DesktopWindow {
     }
   }
 
+  static _HideOnClose? _onClose;
+  static const _mac = MethodChannel('arion/openfile');
+
+  /// Whether closing the window hides it and the music goes on. Call after
+  /// [startTray]: without a tray there'd be no way back (the Mac has its Dock).
+  static Future<void> keepPlayingWhenClosed(bool keep) async {
+    if (!WindowState.supported) return;
+    final on = keep && (tray != null || Platform.isMacOS);
+    try {
+      if (_onClose == null) windowManager.addListener(_onClose = _HideOnClose());
+      // Otherwise the Mac quits once its last window is gone from the screen.
+      if (Platform.isMacOS) await _mac.invokeMethod('keepRunning', on);
+      await windowManager.setPreventClose(on);
+    } catch (e) {
+      debugPrint('Could not change what closing the window does: $e');
+    }
+  }
+
   /// A tray icon with Show / Play-Pause / Next / Previous / Mini player / Quit.
   /// Without a tray (some Linux desktops) the app just works as before.
   static Future<void> startTray(PlayerService player) async {
@@ -103,5 +121,12 @@ class DesktopWindow {
       // ignore: avoid_print
       print('Tray icon unavailable: $e');
     }
+  }
+}
+
+class _HideOnClose with WindowListener {
+  @override
+  void onWindowClose() async {
+    if (await windowManager.isPreventClose()) await windowManager.hide();
   }
 }
