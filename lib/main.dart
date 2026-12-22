@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
+import 'core/upload_title.dart';
 import 'services/artist_names.dart';
 import 'services/genre_lookup.dart';
 import 'services/archive_account.dart';
@@ -342,6 +343,7 @@ Future<void> main(List<String> args) async {
     SongDetails.lookupAnyCover = v;
     library.genresChanged();
   });
+  watch(() => settings.namesFromTitles, (v) => UploadTitle.enabled = v);
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);
   watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));

@@ -389,6 +389,13 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: s.lyricsEnabled ? (v) => s.steadyPlayer = v : null,
           ),
         SwitchListTile(
+          secondary: const Icon(Icons.title_rounded),
+          title: Text(tr('Artist and song from upload titles')),
+          subtitle: Text(tr('For YouTube and SoundCloud uploads named “Artist - Song”. Songs already added keep their names.')),
+          value: s.namesFromTitles,
+          onChanged: (v) => s.namesFromTitles = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),
           subtitle: Text(tr('Search and follow podcasts. Episodes come straight from each show’s own feed.')),

@@ -765,4 +765,6 @@ const Map<String, String> fr = {
   'Timed': 'Minutées',
   'Lyrics files beside downloads': 'Fichiers de paroles à côté des téléchargements',
   'A .lrc file next to each song that has timed lyrics': 'Un fichier .lrc à côté de chaque titre aux paroles minutées',
+  'Artist and song from upload titles': 'Artiste et titre d’après le nom de l’envoi',
+  'For YouTube and SoundCloud uploads named “Artist - Song”. Songs already added keep their names.': 'Pour les envois YouTube et SoundCloud intitulés « Artiste - Titre ». Les titres déjà ajoutés gardent leurs noms.',
 };

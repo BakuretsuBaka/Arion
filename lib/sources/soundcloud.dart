@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/genres.dart';
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import '../services/ytdlp.dart';
 import 'source.dart';
 
@@ -53,20 +54,26 @@ class SoundCloudSource extends OnlineSource {
     return results;
   }
 
-  /// The artist the uploader filled in, else the account that uploaded it.
-  static String? _artist(Map e) {
+  /// Who the song is by and what it's called: the artist the uploader filled
+  /// in, else the one its title names, else the account.
+  static (String, String) _names(Map e) {
     String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
-    final given = [for (final a in e['artists'] as List? ?? const []) ?text(a)];
-    return given.isNotEmpty ? given.join(', ') : text(e['artist']) ?? text(e['uploader']);
+    final title = text(e['title']) ?? 'Untitled';
+    final account = text(e['uploader']);
+    final listed = [for (final a in e['artists'] as List? ?? const []) ?text(a)];
+    final given = listed.isNotEmpty ? listed.join(', ') : text(e['artist']);
+    // SoundCloud often fills the artist in with the account's own name.
+    if (given != null && given.toLowerCase() != account?.toLowerCase()) return (given, title);
+    return UploadTitle.split(title) ?? (account ?? 'Unknown artist', title);
   }
 
   Track _track(Map<String, dynamic> e, String page) {
     final secs = (e['duration'] as num?)?.toDouble();
-    final title = (e['title'] as String?) ?? 'Untitled';
+    final (artist, title) = _names(e);
     return Track(
       id: 'sc:${e['id']}',
       title: title,
-      artist: _artist(e) ?? 'Unknown artist',
+      artist: artist,
       album: title,
       origin: TrackOrigin.soundcloud,
       artUrl: _art(e),

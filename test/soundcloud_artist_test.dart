@@ -12,4 +12,14 @@ void main() {
     expect([for (final t in tracks) t.artist], ['Given', 'account', 'account']);
     expect(name, 'account');
   });
+
+  test('without a given artist the title names one', () {
+    final (_, tracks) = SoundCloudSource(YtDlp()).listOf({
+      'entries': [
+        {'id': '1', 'title': 'Some Band - A Song', 'webpage_url': 'https://soundcloud.com/a/1', 'uploader': 'Unreleased', 'artists': ['unreleased']},
+        {'id': '2', 'title': 'Some Band - A Song', 'webpage_url': 'https://soundcloud.com/a/2', 'uploader': 'Unreleased', 'artists': ['Given']},
+      ],
+    }, artist: false);
+    expect([for (final t in tracks) (t.artist, t.title)], [('Some Band', 'A Song'), ('Given', 'Some Band - A Song')]);
+  });
 }

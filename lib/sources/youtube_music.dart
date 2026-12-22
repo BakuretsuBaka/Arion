@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import 'source.dart';
 
 /// YouTube Music — search and album pages come from the same InnerTube API the
@@ -283,7 +284,7 @@ class YouTubeMusicSource extends OnlineSource {
     // who the song is really by. Official ones come with proper names.
     final kind = d['musicVideoType'];
     if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
-      final named = splitUploadTitle(title);
+      final named = UploadTitle.split(title);
       if (named != null) (artist, title) = named;
     }
     return track(
@@ -294,24 +295,6 @@ class YouTubeMusicSource extends OnlineSource {
       duration: secs == null ? null : Duration(seconds: secs),
     );
   }
-
-  /// "Artist - Song (Lyrics)" as artist and song, or null without a dash.
-  /// The dash needs spaces around it, so "Jay-Z" stays one name.
-  static (String, String)? splitUploadTitle(String title) {
-    final dash = RegExp(r'\s+[-–—]\s+').firstMatch(title);
-    if (dash == null) return null;
-    String clean(String part) => part.replaceAll(_uploadNote, '').replaceAll(RegExp(r'\s+'), ' ').trim();
-    final artist = clean(title.substring(0, dash.start)), song = clean(title.substring(dash.end));
-    return artist.isEmpty || song.isEmpty ? null : (artist, song);
-  }
-
-  /// A bracket that describes the upload, not the song: "(Lyrics)",
-  /// "[Official Music Video]", "(HD)". "(Remix)" or "(feat. …)" stay.
-  static final _uploadNote = RegExp(
-    r'[(\[【](?:[^)\]】]*\b(?:lyrics?|(?:music|official) video|official (?:music )?audio|visuali[sz]er)\b[^)\]】]*'
-    r'|\s*(?:official|audio|video|hd|hq|4k|mv|m/v)\s*)[)\]】]',
-    caseSensitive: false,
-  );
 
   /// The tracks of an album (browse id `MPREb_…`).
   Future<List<Track>> album(String browseId) async {
