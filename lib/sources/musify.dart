@@ -306,6 +306,23 @@ class MusifySource extends OnlineSource {
     );
   }
 
+  /// The artist of an artist's own page, or null.
+  static OnlineResult? parseArtistPage(dom.Document doc, String path) {
+    final name = doc.querySelector('h1.entity-title')?.text.trim() ?? '';
+    if (name.isEmpty) return null;
+    return OnlineResult(
+      title: name,
+      subtitle: 'Artist',
+      kind: ResultKind.artist,
+      artUrl: coverOn(doc),
+      collectionId: path,
+      pageUrl: _abs(path),
+    );
+  }
+
+  /// The artist a pasted link points at ("/artist/…").
+  Future<OnlineResult?> artistAt(String path) async => parseArtistPage(html.parse(await getText(Uri.parse(_abs(path)))), path);
+
   /// The song a pasted link points at.
   Future<Track?> song(String page) async => parseTrackPage(html.parse(await getText(Uri.parse(page))), page);
 

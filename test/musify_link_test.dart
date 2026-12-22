@@ -39,4 +39,13 @@ void main() {
     expect(MusifySource.coverOn(html.parse('<meta property="og:image" content="https://a.invalid/img/68/1/2.jpg">')), 'https://a.invalid/img/68/1/2.jpg');
     expect(MusifySource.coverOn(html.parse('<meta property="og:image" content="/images/censored.png">')), isNull);
   });
+
+  test('artist links and their page', () {
+    expect(musifyArtistPath('https://musify.club/artist/some-artist-22'), '/artist/some-artist-22');
+    expect(musifyArtistPath('https://musify.club/track/a-1'), isNull);
+    expect(musifyArtistPath('https://example.com/artist/a-1'), isNull);
+    final artist = MusifySource.parseArtistPage(html.parse('<h1 class="entity-title">Some Artist</h1>'), '/artist/some-artist-22')!;
+    expect((artist.title, artist.collectionId), ('Some Artist', '/artist/some-artist-22'));
+    expect(MusifySource.parseArtistPage(html.parse('<p></p>'), '/artist/x'), isNull);
+  });
 }

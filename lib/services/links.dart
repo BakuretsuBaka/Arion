@@ -22,6 +22,7 @@ import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import '../sources/zophar.dart';
+import '../ui/artist_page.dart';
 import '../ui/collection_page.dart';
 import '../ui/widgets/open_once.dart';
 import '../ui/now_playing.dart';
@@ -256,7 +257,32 @@ Future<bool> _openViaSongLink(BuildContext context, String text) async {
   return true;
 }
 
+/// The "/artist/…" part of a Musify artist link, or null.
+String? musifyArtistPath(String text) {
+  final uri = Uri.tryParse(text.trim());
+  if (uri == null || !uri.scheme.startsWith('http') || uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '') != 'musify.club') return null;
+  final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  return seg.length == 2 && seg[0] == 'artist' ? '/artist/${seg[1]}' : null;
+}
+
+Future<bool> _openMusifyArtist(BuildContext context, String path) async {
+  final source = context.read<List<OnlineSource>>().whereType<MusifySource>().firstOrNull;
+  final navigator = Navigator.of(context);
+  toast(context, tr('Opening link…'));
+  try {
+    final artist = await source?.artistAt(path);
+    if (artist == null) throw Exception('Not found');
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    openOnce(navigator, artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source!));
+  } catch (e) {
+    logError('Could not open an artist link', e);
+    if (context.mounted) toast(context, tr('No artist page found'));
+  }
+  return true;
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
+  if (musifyArtistPath(text) case final path?) return _openMusifyArtist(context, path);
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim());

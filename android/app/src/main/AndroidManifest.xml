@@ -79,6 +79,17 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="downloads.khinsider.com" android:pathPrefix="/game-soundtracks/album/" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="musify.club" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="musify.club" android:pathPrefix="/release/" />
+                <data android:scheme="https" android:host="musify.club" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/release/" />
+                <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/artist/" />
+            </intent-filter>
             <!-- Shared Arion playlists (the playlist itself is in the link after "#"). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
