@@ -6,6 +6,7 @@ import 'replacement.dart';
 import 'album_match.dart';
 import 'playlist_import.dart';
 import 'songlink.dart';
+import 'sharing.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -332,6 +333,14 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
     if (context.mounted) toast(context, tr('No artist page found'));
   }
   return true;
+}
+
+/// The link [clipboard] holds, when that is all it holds; else null. Pasted
+/// anywhere in the app it is opened, so ordinary text must not count.
+String? pastedLink(String? clipboard) {
+  final text = clipboard?.trim() ?? '';
+  if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
+  return SiteLink.parse(text) != null || PlaylistCode.decode(text) != null ? text : null;
 }
 
 Future<bool> openMusicLink(BuildContext context, String text) async {

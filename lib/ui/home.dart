@@ -151,7 +151,8 @@ class _HomePageState extends State<HomePage> {
   /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
   /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+Z undo a removal from a playlist, ⌘/Ctrl+F search (the
   /// page's own box when it has one),
-  /// ⌘/Ctrl+R reload. Ignored while typing in a text field.
+  /// ⌘/Ctrl+R reload, ⌘/Ctrl+V open a copied link. Ignored while typing in a
+  /// text field.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
     // Reload works from a text field too; it types nothing.
@@ -179,6 +180,8 @@ class _HomePageState extends State<HomePage> {
       player.setVolume(player.volume + 10);
     } else if (mod && k == LogicalKeyboardKey.arrowDown) {
       player.setVolume(player.volume - 10);
+    } else if (mod && k == LogicalKeyboardKey.keyV && !kb.isShiftPressed && !kb.isAltPressed) {
+      unawaited(_openPasted());
     } else if (mod && k == LogicalKeyboardKey.keyZ) {
       return context.read<UserLibrary>().undoRemoval();
     } else if (mod && k == LogicalKeyboardKey.keyF) {
@@ -192,6 +195,15 @@ class _HomePageState extends State<HomePage> {
       return false;
     }
     return true;
+  }
+
+  Future<void> _openPasted() async {
+    final link = pastedLink((await Clipboard.getData(Clipboard.kTextPlain))?.text);
+    if (link == null || !mounted) return;
+    if (await openPlaylistCode(context, link) || !mounted) return;
+    if (await openMusicLink(context, link) || !mounted) return;
+    // Any other link: tried on the sites yt-dlp knows.
+    await openSiteLink(context, link);
   }
 
   @override
