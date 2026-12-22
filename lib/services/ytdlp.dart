@@ -23,7 +23,7 @@ import '../sources/source.dart' show httpClient;
 /// * Desktop: the official "onedir" build is downloaded once into the app's
 ///   support folder and replaced when yt-dlp publishes a new release.
 /// * Android: the youtubedl-android library bundles Python + yt-dlp; we talk to
-///   it over a method channel (see MainActivity.kt).
+///   it over a method channel (see AppActivity.kt).
 class YtDlp extends ChangeNotifier {
   YtDlp({Future<Directory> Function()? supportDir})
     : _supportDir = supportDir ?? getApplicationSupportDirectory;

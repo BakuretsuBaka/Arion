@@ -38,7 +38,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them. On Android the app icon comes in twelve colours.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 

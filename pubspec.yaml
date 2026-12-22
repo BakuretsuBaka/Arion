@@ -53,6 +53,7 @@ flutter:
     - assets/icon_foreground.png
     - assets/on_repeat.jpg
     - assets/repeat_rewind.jpg
+    - assets/icons/
 
 flutter_launcher_icons:
   image_path: assets/icon.png

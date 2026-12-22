@@ -52,6 +52,7 @@ import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
 import 'services/player.dart';
 import 'services/replacement.dart';
+import 'services/app_icon.dart';
 import 'services/settings.dart';
 import 'services/song_details.dart';
 import 'services/songlink.dart';
@@ -348,6 +349,8 @@ Future<void> main(List<String> args) async {
     SongDetails.lookupAnyCover = v;
     library.genresChanged();
   });
+  AppIcon.set(settings.appIcon);
+  watch(() => settings.appIcon, AppIcon.set);
   watch(() => settings.namesFromTitles, (v) => UploadTitle.enabled = v);
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);

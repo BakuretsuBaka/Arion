@@ -17,6 +17,7 @@ import '../services/file_sync.dart' show formatBytes;
 import '../services/hls.dart' show hlsCacheDirectory;
 import '../services/library.dart';
 import '../services/lyrics.dart';
+import '../services/app_icon.dart';
 import '../services/settings.dart';
 import '../services/sharing.dart';
 import '../services/updater.dart';
@@ -148,6 +149,41 @@ class _SettingsPageState extends State<SettingsPage> {
             if (c != null) s.accent = c;
           },
         ),
+        if (AppIcon.supported)
+          SettingsWords([tr('App icon')], Builder(builder: (context) {
+            final names = [
+              tr('Red'), tr('Orange'), tr('Gold'), tr('Yellow'), tr('Lime'), tr('Green'), tr('Cyan'), tr('Blue'),
+              tr('Indigo'), tr('Violet'), tr('Pink'), tr('White'),
+            ];
+            return ListTile(
+              leading: const Icon(Icons.apps_rounded),
+              title: Text(tr('App icon')),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Changes when you leave Arion. Some launchers move or remove the icon on your home screen.')),
+                const SizedBox(height: 8),
+                Wrap(spacing: 4, runSpacing: 4, children: [
+                  for (final (i, color) in AppIcon.colors.indexed)
+                    Semantics(
+                      selected: s.appIcon == color,
+                      button: true,
+                      label: names[i],
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => s.appIcon = color,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(width: 2, color: s.appIcon == color ? Theme.of(context).colorScheme.primary : Colors.transparent),
+                          ),
+                          child: Image.asset('assets/icons/$color.png', width: 52, height: 52),
+                        ),
+                      ),
+                    ),
+                ]),
+              ]),
+            );
+          })),
         ListTile(
           leading: const Icon(Icons.language_rounded),
           title: Text(tr('Language')),

@@ -1,5 +1,7 @@
 package io.github.bakuretsubaka.arion
 
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.provider.OpenableColumns
@@ -19,11 +21,19 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 
 /** Bridges Dart to yt-dlp (youtubedl-android) on the "arion/ytdlp" channel. */
-class MainActivity : AudioServiceActivity() {
+class AppActivity : AudioServiceActivity() {
     private val searchProcessId = Regex("99[0-9]{18}")
     private val main = Handler(Looper.getMainLooper())
 
+    /** The launcher icon chosen in settings, switched to when the app is left. */
+    private var wantedIcon: String? = null
+
     companion object {
+        // Red keeps the name the activity used to have, so home screen icons
+        // made before there were colours stay.
+        private val icons = mapOf("red" to "MainActivity") +
+            listOf("Orange", "Gold", "Yellow", "Lime", "Green", "Cyan", "Blue", "Indigo", "Violet", "Pink", "White").associate { it.lowercase() to "Icon$it" }
+
         // One set of threads for the whole app. The audio service keeps the
         // process alive when Android recreates the activity, so threads made
         // per activity would pile up and never stop.
@@ -44,8 +54,43 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    // Not at once: switching the icon the app was opened from can close it.
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) wantedIcon?.let(::showIcon)
+    }
+
+    private fun showIcon(color: String) {
+        val wanted = icons[color] ?: return
+        val space = AppActivity::class.java.name.substringBeforeLast('.')
+        fun enable(name: String, on: Boolean) {
+            val component = ComponentName(packageName, "$space.$name")
+            val state = packageManager.getComponentEnabledSetting(component)
+            val isOn = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && name == icons["red"])
+            if (isOn == on) return
+            packageManager.setComponentEnabledSetting(
+                component,
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+        // The new one first, so there is never a moment without an icon.
+        enable(wanted, true)
+        icons.values.filter { it != wanted }.forEach { enable(it, false) }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/icon").setMethodCallHandler { call, result ->
+            val color = call.argument<String>("color")
+            if (call.method != "set" || color !in icons) {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            wantedIcon = color
+            result.success(null)
+        }
         // Audio files opened from other apps arrive as content: links that only
         // Android can read; copy one to the cache for Dart.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/openfile").setMethodCallHandler { call, result ->

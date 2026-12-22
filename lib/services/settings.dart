@@ -352,6 +352,10 @@ class SettingsService extends ChangeNotifier {
   bool get namesFromTitles => _prefs.getBool('namesFromTitles') ?? true;
   set namesFromTitles(bool v) => _set(() => _prefs.setBool('namesFromTitles', v));
 
+  /// The seahorse's colour on Android's home screen; this device's own.
+  String get appIcon => _prefs.getString('appIcon') ?? 'red';
+  set appIcon(String v) => _set(() => _prefs.setString('appIcon', v));
+
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
 
