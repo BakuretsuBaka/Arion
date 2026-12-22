@@ -41,3 +41,12 @@ Uint8List? squareCover(Uint8List bytes) {
   final side = min(picture.width, picture.height);
   return cutSquare((picture: picture, x: (picture.width - side) ~/ 2, y: (picture.height - side) ~/ 2, side: side));
 }
+
+/// A video's wide frame cut to its middle square, as the player shows it. A
+/// picture that is square or nearly so is a proper cover and is returned as it
+/// is, and so is one that can't be read.
+Uint8List cropWideCover(Uint8List bytes) {
+  final picture = readPicture(bytes);
+  if (picture == null || picture.width < picture.height * 1.2) return bytes;
+  return cutSquare((picture: picture, x: (picture.width - picture.height) ~/ 2, y: 0, side: picture.height));
+}

@@ -20,6 +20,7 @@ import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'mp4_defragment.dart';
 import 'song_details.dart';
+import 'square_cover.dart';
 import 'track_metadata.dart';
 import 'ytdlp.dart' show YtDlpException;
 import '../core/errors.dart';
@@ -771,7 +772,10 @@ class DownloadService extends ChangeNotifier {
       if (SongDetails.needsCover(track)) url = await standInCover?.call(track) ?? url;
       await cache?.cache(url);
       final cached = cache?.pathFor(url);
-      return track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
+      final bytes = track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
+      // Videos come with a wide frame; other sources' covers stay as they are.
+      final video = track.origin == TrackOrigin.youtube || track.origin == TrackOrigin.site;
+      return bytes != null && video ? compute(cropWideCover, bytes) : bytes;
   }
 
   /// The HiFi FLAC of [track] when that is preferred and there, or null.
