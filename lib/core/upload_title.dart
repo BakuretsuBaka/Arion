@@ -1,12 +1,23 @@
+import 'track.dart';
+
+/// Whether [t]'s artist was named by a music catalogue or the file's tags,
+/// not by whoever uploaded it. A YouTube upload has no album of its own.
+bool isCatalogueCredit(Track t) => switch (t.origin) {
+  TrackOrigin.local || TrackOrigin.saavn || TrackOrigin.musify || TrackOrigin.bandcamp || TrackOrigin.listenfree || TrackOrigin.hifi || TrackOrigin.khinsider || TrackOrigin.zophar => true,
+  TrackOrigin.youtube => t.albumId != null,
+  _ => false,
+};
+
 /// Artist and song out of an upload's title, for sites where the account that
 /// uploaded it often isn't who the song is by.
 class UploadTitle {
   /// Set from the settings.
   static bool enabled = true;
 
-  /// Artists the listener follows, and the artist credits in their library.
+  /// Artists the listener follows, and the artist credits in their library,
+  /// each with whether it comes from a catalogue rather than someone's upload.
   static Iterable<String> Function() followed = () => const [];
-  static Iterable<String> Function() credits = () => const [];
+  static Iterable<(String, bool)> Function() credits = () => const [];
 
   /// [artist] with the capitals the listener already has for that name, each
   /// name of "A x B" on its own. Names spelled otherwise are left alone.
@@ -18,14 +29,15 @@ class UploadTitle {
       spellings[name] = (spellings[name] ?? 0) + weight;
     }
 
-    // A followed artist's spelling wins over any number of songs.
+    // A catalogue's spelling comes first, then a followed artist's, and an
+    // upload's only when there is nothing else.
     for (final name in followed()) {
-      count(name.trim(), 1 << 30);
+      count(name.trim(), 1 << 20);
     }
-    for (final credit in credits()) {
+    for (final (credit, official) in credits()) {
       final names = credit.split(_between);
       for (final name in {credit, ...names}) {
-        count(name.trim(), 1);
+        count(name.trim(), official ? 1 << 30 : 1);
       }
     }
     String? known(String name) {

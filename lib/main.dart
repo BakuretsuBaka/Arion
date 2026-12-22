@@ -112,7 +112,10 @@ Future<void> main(List<String> args) async {
   );
   offlineMode.bind((v) => library.offlineMode = v);
   UploadTitle.followed = () => user.followedArtists;
-  UploadTitle.credits = () => library.tracks.map((t) => t.artist);
+  UploadTitle.credits = () => [
+    for (final t in library.tracks)
+      if (!t.isRadio && !t.isPodcast) (t.artist, isCatalogueCredit(t)),
+  ];
   final coverBackfill = AutomaticCoverBackfill(
     library,
     user,
