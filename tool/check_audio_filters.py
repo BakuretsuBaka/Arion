@@ -19,7 +19,8 @@ import wave
 EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
 # lib/services/loudness.dart measures songs with this one, and asks the filter
 # for its figures: log lines only reach one player in a process.
-NORMALIZE = '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=quiet]'
+# "verbose", not "quiet", which ffmpeg before 6 (Ubuntu 22.04) refuses.
+NORMALIZE = '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=verbose]'
 
 
 class Event(ctypes.Structure):

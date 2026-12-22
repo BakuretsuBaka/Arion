@@ -125,7 +125,7 @@ class _EngineMeter {
     // The filter has to be there still when the song has ended.
     await native.setProperty('keep-open', 'yes');
     // tool/check_audio_filters.py runs this graph against the real engines.
-    await native.setProperty('af', '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=quiet]');
+    await native.setProperty('af', '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=verbose]');
     return _player = player;
   }
 
