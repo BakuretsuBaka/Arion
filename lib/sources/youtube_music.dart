@@ -277,14 +277,41 @@ class YouTubeMusicSource extends OnlineSource {
     if (d == null) return null;
     final thumbs = (d['thumbnail']?['thumbnails'] as List?) ?? const [];
     final secs = int.tryParse('${d['lengthSeconds'] ?? ''}');
+    var title = '${d['title'] ?? 'Untitled'}';
+    var artist = '${d['author'] ?? 'Unknown artist'}'.replaceFirst(RegExp(r' - Topic$'), '');
+    // Someone's own upload is named after its uploader; its title often says
+    // who the song is really by. Official ones come with proper names.
+    final kind = d['musicVideoType'];
+    if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
+      final named = splitUploadTitle(title);
+      if (named != null) (artist, title) = named;
+    }
     return track(
       videoId: videoId,
-      title: '${d['title'] ?? 'Untitled'}',
-      artist: '${d['author'] ?? 'Unknown artist'}'.replaceFirst(RegExp(r' - Topic$'), ''),
+      title: title,
+      artist: artist,
       art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
       duration: secs == null ? null : Duration(seconds: secs),
     );
   }
+
+  /// "Artist - Song (Lyrics)" as artist and song, or null without a dash.
+  /// The dash needs spaces around it, so "Jay-Z" stays one name.
+  static (String, String)? splitUploadTitle(String title) {
+    final dash = RegExp(r'\s+[-–—]\s+').firstMatch(title);
+    if (dash == null) return null;
+    String clean(String part) => part.replaceAll(_uploadNote, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final artist = clean(title.substring(0, dash.start)), song = clean(title.substring(dash.end));
+    return artist.isEmpty || song.isEmpty ? null : (artist, song);
+  }
+
+  /// A bracket that describes the upload, not the song: "(Lyrics)",
+  /// "[Official Music Video]", "(HD)". "(Remix)" or "(feat. …)" stay.
+  static final _uploadNote = RegExp(
+    r'[(\[【](?:[^)\]】]*\b(?:lyrics?|(?:music|official) video|official (?:music )?audio|visuali[sz]er)\b[^)\]】]*'
+    r'|\s*(?:official|audio|video|hd|hq|4k|mv|m/v)\s*)[)\]】]',
+    caseSensitive: false,
+  );
 
   /// The tracks of an album (browse id `MPREb_…`).
   Future<List<Track>> album(String browseId) async {
