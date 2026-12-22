@@ -160,6 +160,44 @@ class MailRuSource extends OnlineSource {
     }
   }
 
+  /// The songs of an album or playlist page, and its name. Each row carries
+  /// the same details as a search result.
+  static (String, List<Track>) listOnPage(String page, {required bool album}) {
+    var name = _text(RegExp(r'og:title" content="([^"]*)"').firstMatch(page)?.group(1));
+    // "Artist - Album (2001)".
+    String? artist;
+    int? year;
+    if (album) {
+      final parts = RegExp(r'^(.*?) - (.*?)(?: \((\d{4})\))?$').firstMatch(name);
+      if (parts != null) {
+        artist = parts[1];
+        name = parts[2]!;
+        year = int.tryParse(parts[3] ?? '');
+      }
+    }
+    final rows = <Map<String, dynamic>>[];
+    for (final m in RegExp(r'<script class="data-song" type="text/plain">(.*?)</script>', dotAll: true).allMatches(page)) {
+      try {
+        final j = jsonDecode(m[1]!) as Map<String, dynamic>;
+        rows.add({
+          'File': j['file'], 'URL': j['url'], 'Name': j['name'], 'Author': j['author'] ?? artist,
+          'Album': album ? name : j['album'], 'AlbumCoverURL': j['albumCoverURL'],
+          'DurationInSeconds': j['durationInSeconds'],
+        });
+      } catch (_) {
+        // One unreadable row doesn't lose the others.
+      }
+    }
+    final tracks = tracksOf([{'MusicData': rows}]);
+    return (name, [
+      for (final (i, t) in tracks.indexed) album ? t.copyWith(trackNumber: i + 1, year: year) : t,
+    ]);
+  }
+
+  /// The album or playlist at "/music/[kind]/[slug]".
+  Future<(String, List<Track>)> list(String kind, String slug) async =>
+      listOnPage(await getText(Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', kind, slug])), album: kind == 'albums');
+
   Future<List<Track>> byArtist(String name) async {
     final wanted = name.trim().toLowerCase();
     return (await _songs(name)).where((t) => t.artist.toLowerCase().contains(wanted)).toList();

@@ -158,6 +158,8 @@ class MusicLink {
       case 'my.mail.ru':
         if (seg.length < 3 || seg[0] != 'music') return null;
         if (seg[1] == 'artists') return MusicLink('mailru', LinkKind.artist, seg[2]);
+        if (seg.length == 3 && seg[1] == 'albums') return MusicLink('mailru', LinkKind.album, seg[2]);
+        if (seg.length == 3 && seg[1] == 'playlists') return MusicLink('mailru', LinkKind.playlist, seg[2]);
         final file = seg.length == 3 && seg[1] == 'songs' ? RegExp(r'(?:^|-)([a-f0-9]{32})$').firstMatch(seg[2])?.group(1) : null;
         return file == null ? null : MusicLink('mailru', LinkKind.song, file);
       case 'zophar.net':
@@ -410,7 +412,13 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
             return found.$2;
           }) ??
           const [],
-      'mailru' => await src<MailRuSource>()?.byArtist(link.id) ?? const [],
+      'mailru' => songList
+          ? await src<MailRuSource>()?.byArtist(link.id) ?? const []
+          : await src<MailRuSource>()?.list(link.kind == LinkKind.album ? 'albums' : 'playlists', link.id).then((found) {
+                name = found.$1;
+                return found.$2;
+              }) ??
+              const [],
       'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
                 title: link.id,
                 subtitle: '',

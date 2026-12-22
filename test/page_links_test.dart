@@ -36,6 +36,8 @@ void main() {
       'https://audius.co/trending': null,
       'https://my.mail.ru/music/songs/a-song-2aa655fe6b598292cb33a9911b026204': ('mailru', LinkKind.song),
       'https://m.my.mail.ru/music/artists/Someone': ('mailru', LinkKind.artist),
+      'https://my.mail.ru/music/albums/Someone-Record-2001-123': ('mailru', LinkKind.album),
+      'https://my.mail.ru/music/playlists/mix-123': ('mailru', LinkKind.playlist),
       'https://my.mail.ru/music/search/x': null,
     };
     cases.forEach((url, expected) => expect(p(url), expected, reason: url));
@@ -57,6 +59,13 @@ void main() {
     final t = MailRuSource.songOnPage('x "track": {"file":"$file","url":"//moosic.my.mail.ru/file/a.mp3","name":"A \\"song\\"","author":"Someone"}', file)!;
     expect((t.id, t.title, t.artist, t.uri), ('mailru:$file', 'A "song"', 'Someone', 'https://moosic.my.mail.ru/file/a.mp3'));
     expect(MailRuSource.songOnPage('<html></html>', file), isNull);
+  });
+
+  test('a Mail.ru album page lists its songs in order', () {
+    String row(String file, String name) => '<script class="data-song" type="text/plain">{"file":"$file","url":"//moosic.my.mail.ru/file/$file.mp3","name":"$name","author":"Someone","durationInSeconds":"100"}</script>';
+    final (name, tracks) = MailRuSource.listOnPage('<meta name="og:title" content="Someone - A Record (2001)">${row('a1', 'One')}${row('b2', 'Two')}', album: true);
+    expect(name, 'A Record');
+    expect([for (final t in tracks) (t.title, t.album, t.trackNumber, t.year)], [('One', 'A Record', 1, 2001), ('Two', 'A Record', 2, 2001)]);
   });
 
   test('a SoundCloud set keeps its name and skips unreadable songs', () {
