@@ -54,27 +54,20 @@ class SoundCloudSource extends OnlineSource {
     return results;
   }
 
-  /// Who the song is by and what it's called: the artist the uploader filled
-  /// in, else the one its title names, else the account.
+  /// Who the song is by and what it's called.
   static (String, String) _names(Map e) {
     String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
-    final title = text(e['title']) ?? 'Untitled';
-    final account = text(e['uploader']);
     final listed = [for (final a in e['artists'] as List? ?? const []) ?text(a)];
-    final given = listed.isNotEmpty ? listed.join(', ') : text(e['artist']);
-    // SoundCloud often fills the artist in with the account's own name.
-    if (given != null && given.toLowerCase() != account?.toLowerCase()) {
-      return UploadTitle.naming(title, given) ?? (given, title);
-    }
-    return (account == null ? null : UploadTitle.naming(title, account)) ??
-        UploadTitle.split(title) ??
-        (account ?? 'Unknown artist', title);
+    return UploadTitle.of(
+      text(e['title']) ?? 'Untitled',
+      given: listed.isNotEmpty ? listed.join(', ') : text(e['artist']),
+      account: text(e['uploader']),
+    );
   }
 
   Track _track(Map<String, dynamic> e, String page) {
     final secs = (e['duration'] as num?)?.toDouble();
-    var (artist, title) = _names(e);
-    artist = UploadTitle.spelled(artist);
+    final (artist, title) = _names(e);
     return Track(
       id: 'sc:${e['id']}',
       title: title,

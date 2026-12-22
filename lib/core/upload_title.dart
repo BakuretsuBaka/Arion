@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'track.dart';
 
 /// Whether [t]'s artist was named by a music catalogue or the file's tags,
@@ -19,10 +21,10 @@ class UploadTitle {
   static Iterable<String> Function() followed = () => const [];
   static Iterable<(String, bool)> Function() credits = () => const [];
 
-  /// [artist] with the capitals the listener already has for that name, each
-  /// name of "A x B" on its own. Names spelled otherwise are left alone.
-  static String spelled(String artist) {
-    if (!enabled) return artist;
+  static Map<String, Map<String, int>>? _counts;
+
+  /// Every spelling the library has, by lowercase name, with its weight.
+  static Map<String, Map<String, int>> _count() {
     final counts = <String, Map<String, int>>{};
     void count(String name, int weight) {
       final spellings = counts.putIfAbsent(name.toLowerCase(), () => {});
@@ -40,8 +42,33 @@ class UploadTitle {
         count(name.trim(), official ? 1 << 30 : 1);
       }
     }
+    return counts;
+  }
+
+  /// Artist and song of an upload: the artist [given] for it, else the one
+  /// its title names, else the [account] it came from.
+  static (String, String) of(String title, {String? given, String? account}) {
+    String? text(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
+    final who = text(given), by = text(account);
+    // Sites often fill the artist in with the account's own name.
+    final (String, String)? named = who != null && who.toLowerCase() != by?.toLowerCase()
+        ? naming(title, who) ?? (who, title)
+        : (by == null ? null : naming(title, by)) ?? split(title);
+    final (artist, song) = named ?? (by ?? 'Unknown artist', title);
+    return (spelled(artist), song);
+  }
+
+  /// [artist] with the capitals the listener already has for that name, each
+  /// name of "A x B" on its own. Names spelled otherwise are left alone.
+  static String spelled(String artist) {
+    if (!enabled) return artist;
+    var counts = _counts;
+    if (counts == null) {
+      counts = _counts = _count();
+      scheduleMicrotask(() => _counts = null);
+    }
     String? known(String name) {
-      final spellings = counts[name.toLowerCase()]?.entries;
+      final spellings = counts![name.toLowerCase()]?.entries;
       if (spellings == null) return null;
       // The most used one; between equals, not the all-lowercase one.
       int capitals(String s) => s == s.toLowerCase() ? 0 : 1;

@@ -771,5 +771,5 @@ const Map<String, String> ru = {
   'Lyrics files beside downloads': 'Файлы текстов рядом с загрузками',
   'A .lrc file next to each song that has timed lyrics': 'Файл .lrc рядом с каждой песней с метками времени',
   'Artist and song from upload titles': 'Исполнитель и песня из названия загрузки',
-  'For uploads named “Artist - Song” on YouTube, SoundCloud and other sites, with artist names capitalised as in your library. Songs already added keep their names.': 'Для загрузок с названием «Исполнитель - Песня» на YouTube, SoundCloud и других сайтах; имена пишутся как в вашей медиатеке. Уже добавленные песни сохраняют названия.',
+  'For uploads named “Artist - Song” on YouTube, SoundCloud, Audius, Bandcamp and other sites, with artist names capitalised as in your library. Songs already added keep their names.': 'Для загрузок с названием «Исполнитель - Песня» на YouTube, SoundCloud, Audius, Bandcamp и других сайтах; имена пишутся как в вашей медиатеке. Уже добавленные песни сохраняют названия.',
 };

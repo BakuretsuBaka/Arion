@@ -766,5 +766,5 @@ const Map<String, String> fr = {
   'Lyrics files beside downloads': 'Fichiers de paroles à côté des téléchargements',
   'A .lrc file next to each song that has timed lyrics': 'Un fichier .lrc à côté de chaque titre aux paroles minutées',
   'Artist and song from upload titles': 'Artiste et titre d’après le nom de l’envoi',
-  'For uploads named “Artist - Song” on YouTube, SoundCloud and other sites, with artist names capitalised as in your library. Songs already added keep their names.': 'Pour les envois intitulés « Artiste - Titre » sur YouTube, SoundCloud et d’autres sites, les artistes écrits comme dans votre bibliothèque. Les titres déjà ajoutés gardent leurs noms.',
+  'For uploads named “Artist - Song” on YouTube, SoundCloud, Audius, Bandcamp and other sites, with artist names capitalised as in your library. Songs already added keep their names.': 'Pour les envois intitulés « Artiste - Titre » sur YouTube, SoundCloud, Audius, Bandcamp et d’autres sites, les artistes écrits comme dans votre bibliothèque. Les titres déjà ajoutés gardent leurs noms.',
 };

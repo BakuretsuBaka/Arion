@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:html/parser.dart' as html;
 
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import 'resolver.dart';
 import 'source.dart';
 
@@ -47,21 +48,24 @@ class BandcampSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> search(String query) async => [
     for (final e in await _find(query, 't'))
-      if (isPage('${e['item_url_path']}'))
-        _trackResult(
-          Track(
+      if (isPage('${e['item_url_path']}')) _trackResult(_found(e)),
+  ];
+
+  static Track _found(Map<String, dynamic> e) {
+    // A label's account uploads songs by others, naming them in the title.
+    final (artist, title) = UploadTitle.of('${e['name']}', account: e['band_name']?.toString());
+    return Track(
             id: 'bandcamp:${e['id']}',
-            title: '${e['name']}',
-            artist: '${e['band_name'] ?? 'Unknown artist'}',
-            album: '${e['album_name'] ?? e['name']}',
+            title: title,
+            artist: artist,
+            album: '${e['album_name'] ?? title}',
             origin: TrackOrigin.bandcamp,
             artUrl: art(e['art_id']) ?? e['img'] as String?,
             uri: '$scheme${e['item_url_path']}',
             pageUrl: '${e['item_url_path']}',
             downloadExtension: 'mp3',
-          ),
-        ),
-  ];
+    );
+  }
 
   static OnlineResult _trackResult(Track t) => OnlineResult(
     title: t.title,
@@ -102,11 +106,17 @@ class BandcampSource extends OnlineSource {
       for (final s in (data['trackinfo'] as List? ?? const []).cast<Map<String, dynamic>>())
         // Songs without a stream can only be bought.
         if (s['file'] is Map && s['title_link'] is String)
-          Track(
+          _pageTrack(data, s, page, isAlbum: isAlbum, current: current, year: year),
+    ];
+  }
+
+  static Track _pageTrack(Map<String, dynamic> data, Map<String, dynamic> s, String page, {required bool isAlbum, required Map current, String? year}) {
+    final (artist, title) = UploadTitle.of('${s['title']}', given: s['artist']?.toString(), account: data['artist']?.toString());
+    return Track(
             id: 'bandcamp:${s['track_id'] ?? s['id']}',
-            title: '${s['title']}',
-            artist: '${s['artist'] ?? data['artist'] ?? 'Unknown artist'}',
-            album: '${isAlbum ? current['title'] : s['title']}',
+            title: title,
+            artist: artist,
+            album: '${isAlbum ? current['title'] : title}',
             origin: TrackOrigin.bandcamp,
             artUrl: art(data['art_id']),
             duration: switch (s['duration']) {
@@ -119,8 +129,7 @@ class BandcampSource extends OnlineSource {
             trackNumber: isAlbum && s['track_num'] is int ? s['track_num'] as int : null,
             albumId: isAlbum ? page : null,
             downloadExtension: 'mp3',
-          ),
-    ];
+    );
   }
 
   Future<List<Track>> album(String page) async {

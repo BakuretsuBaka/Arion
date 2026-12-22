@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/genres.dart';
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import 'source.dart';
 
 /// Audius, through its open API: search and full songs without an account.
@@ -41,13 +42,14 @@ class AudiusSource extends OnlineSource {
       return null;
     }
     final seconds = j['duration'] as num?;
-    final title = '${j['title']}';
+    // Audius has no artist field of its own, only the account.
+    final (artist, title) = UploadTitle.of('${j['title']}', account: (j['user'] as Map?)?['name']?.toString());
     final released = DateTime.tryParse('${j['release_date']}');
     final permalink = j['permalink'] as String?;
     return Track(
       id: 'audius:$id',
       title: title,
-      artist: '${(j['user'] as Map?)?['name'] ?? 'Unknown artist'}',
+      artist: artist,
       album: album ?? title,
       origin: TrackOrigin.audius,
       artUrl: _art(j['artwork']),
