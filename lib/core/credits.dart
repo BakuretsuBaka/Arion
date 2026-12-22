@@ -40,3 +40,50 @@ List<CreditPart> creditParts(String artists) {
   if (start < artists.length) parts.add((text: artists.substring(start), isName: true));
   return parts;
 }
+
+/// Every place [credit] could be cut: the name on either side, what stands
+/// between, and whether it is cut there now.
+List<({String left, String joiner, String right, bool split})> creditJoins(String credit) {
+  final every = _between.allMatches(credit).toList();
+  final cuts = <int>{};
+  var at = 0;
+  for (final part in creditParts(credit)) {
+    if (!part.isName) cuts.add(at);
+    at += part.text.length;
+  }
+  return [
+    for (final (i, m) in every.indexed)
+      (
+        left: credit.substring(i == 0 ? 0 : every[i - 1].end, m.start),
+        joiner: m[0]!,
+        right: credit.substring(m.end, i == every.length - 1 ? credit.length : every[i + 1].start),
+        split: cuts.contains(m.start),
+      ),
+  ];
+}
+
+/// Your lists of names (lowercase) that are one artist and that are not, after
+/// choosing [separate] for each of [creditJoins].
+(Set<String>, Set<String>) decideArtists(String credit, List<bool> separate, Set<String> together, Set<String> apart) {
+  final every = _between.allMatches(credit).toList();
+  final now = creditJoins(credit);
+  final one = {...together}, not = {...apart};
+  if ([for (var j = 0; j < every.length; j++) separate[j] != now[j].split].every((changed) => !changed)) return (one, not);
+  // Each stretch of two or more names, from name a to name b.
+  for (var a = 0; a < every.length; a++) {
+    for (var b = a + 1; b <= every.length; b++) {
+      final name = credit.substring(a == 0 ? 0 : every[a - 1].end, b == every.length ? credit.length : every[b].start).trim().toLowerCase();
+      if ([for (var j = a; j < b; j++) separate[j]].contains(true)) {
+        final joined = Track.wholeArtistNames.contains(name) || one.remove(name) ||
+            // "Florence & The Machine" holds together until told otherwise.
+            b == a + 1 && _keepsTogether.matchAsPrefix(credit, every[a].start) != null;
+        if (joined) not.add(name);
+      } else {
+        not.remove(name);
+        // Only a whole run of joined names is one artist, not each piece.
+        if ((a == 0 || separate[a - 1]) && (b == every.length || separate[b])) one.add(name);
+      }
+    }
+  }
+  return (one, not);
+}

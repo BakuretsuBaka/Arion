@@ -36,12 +36,25 @@ class ArtistNames extends ChangeNotifier {
       for (final MapEntry(:key, :value) in (await readJsonMap(_file)).entries) {
         if (value is! bool) continue;
         _answers[key] = value;
+        if ((value ? Track.yoursApart : Track.yoursTogether).contains(key)) continue;
         (value ? Track.wholeArtistNames : Track.notWholeArtistNames).add(key);
       }
       notifyListeners();
     } catch (_) {
       // Asked again when needed.
     }
+  }
+
+  /// Takes your own corrections and shows them everywhere at once.
+  void setYours(List<String> together, List<String> apart) {
+    Track.setYourNames(together, apart);
+    // What the catalog said counts again for names you took back.
+    for (final MapEntry(:key, :value) in _answers.entries) {
+      if (!(value ? Track.yoursApart : Track.yoursTogether).contains(key)) {
+        (value ? Track.wholeArtistNames : Track.notWholeArtistNames).add(key);
+      }
+    }
+    notifyListeners();
   }
 
   static final _between = RegExp(r'\s*,\s*|\s+&\s+|\s+[xX×]\s+(?!&|,|feat\b|ft\b)');
@@ -164,7 +177,9 @@ class ArtistNames extends ChangeNotifier {
       }
       _answers[key] = one;
       unawaited(_writer.saveLatestJson(_file, {..._answers}));
-      if (one) {
+      if ((one ? Track.yoursApart : Track.yoursTogether).contains(key)) {
+        // You said otherwise.
+      } else if (one) {
         Track.wholeArtistNames.add(key);
       } else {
         Track.notWholeArtistNames.add(key);

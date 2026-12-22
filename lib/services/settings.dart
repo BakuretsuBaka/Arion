@@ -189,6 +189,14 @@ class SettingsService extends ChangeNotifier {
   bool get normalizeVolume => _prefs.getBool('normalizeVolume') ?? false;
   set normalizeVolume(bool v) => _set(() => _prefs.setBool('normalizeVolume', v));
 
+  /// Names you said are one artist, or are not (lowercase).
+  List<String> get artistsTogether => _prefs.getStringList('artistsTogether') ?? const [];
+  List<String> get artistsApart => _prefs.getStringList('artistsApart') ?? const [];
+  void setArtistNames(List<String> together, List<String> apart) {
+    _prefs.setStringList('artistsApart', apart);
+    _set(() => _prefs.setStringList('artistsTogether', together));
+  }
+
   /// The seek bar drawn as the song's loudness.
   bool get waveformSeekBar => _prefs.getBool('waveformSeekBar') ?? false;
   set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));
@@ -366,6 +374,7 @@ class SettingsService extends ChangeNotifier {
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
+    'artistsTogether', 'artistsApart',
     'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
@@ -426,7 +435,12 @@ class SettingsService extends ChangeNotifier {
     'barPagesPhone': (v) => _strings(v, pages.contains),
     'barPagesDesktop': (v) => _strings(v, pages.contains),
     'pageOrder': (v) => _strings(v, pages.contains),
+    'artistsTogether': _artistList,
+    'artistsApart': _artistList,
   };
+
+  static List<String>? _artistList(Object? v) =>
+      v is List && v.length <= 2000 && v.every((x) => x is String && x.length <= 200) ? v.cast<String>().toList() : null;
 
   static List<String>? _strings(Object? v, bool Function(String) ok, {int? length}) {
     if (v is! List || v.length > 50 || (length != null && v.length != length)) return null;

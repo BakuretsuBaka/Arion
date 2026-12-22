@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/credits.dart';
 import '../../core/track.dart';
 import '../../services/artist_names.dart';
 import '../../services/artwork_cache.dart';
@@ -26,6 +27,7 @@ import '../../services/user_library.dart';
 import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
+import 'artist_fix_dialog.dart';
 import 'artwork.dart';
 import 'save_track_file.dart';
 import '../../l10n/tr.dart';
@@ -408,6 +410,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         ),
       if (track.artist != 'Unknown artist' && !track.isPodcast)
         _TrackAction(Icons.person_rounded, 'Go to artist', () => openArtistOf(context, track)),
+      if (track.artist != 'Unknown artist' && !track.isPodcast && !track.isRadio && creditJoins(track.artist).isNotEmpty)
+        _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
       if (track.album != 'Unknown album' && !track.isPodcast)
         _TrackAction(Icons.album_rounded, 'Go to album', () => openAlbumOf(context, track)),
     ],

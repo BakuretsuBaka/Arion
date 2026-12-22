@@ -120,7 +120,7 @@ class Track {
   /// grows while the app runs: it is made again when that changes, so every
   /// song of an album gets the same key whenever it was first looked at.
   String get albumKey {
-    final known = wholeArtistNames.length;
+    final known = wholeArtistNames.length + namesRevision * 1000000;
     if (_albumKey == null || _albumKeyNames != known) {
       _albumKeyNames = known;
       _albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|'
@@ -156,10 +156,35 @@ class Track {
   /// weeknd": the "& The" in them is a collaboration, not a band's name.
   static final notWholeArtistNames = <String>{};
 
+  /// Your own say (lowercase names), which sources and the catalog don't
+  /// overrule.
+  static final yoursTogether = <String>{}, yoursApart = <String>{};
+  static int namesRevision = 0;
+
+  static void setYourNames(Iterable<String> together, Iterable<String> apart) {
+    // What you took back no longer counts.
+    wholeArtistNames.removeAll(yoursTogether);
+    notWholeArtistNames.removeAll(yoursApart);
+    yoursTogether
+      ..clear()
+      ..addAll(together);
+    yoursApart
+      ..clear()
+      ..addAll(apart);
+    wholeArtistNames
+      ..addAll(yoursTogether)
+      ..removeAll(yoursApart);
+    notWholeArtistNames
+      ..addAll(yoursApart)
+      ..removeAll(yoursTogether);
+    namesRevision++;
+  }
+
   /// For a source that lists the artists one by one.
   static void learnArtists(Iterable<String> names) {
     for (final name in names) {
-      if (_artistSeparator.hasMatch(name)) wholeArtistNames.add(name.trim().toLowerCase());
+      final lower = name.trim().toLowerCase();
+      if (_artistSeparator.hasMatch(name) && !yoursApart.contains(lower)) wholeArtistNames.add(lower);
     }
   }
 

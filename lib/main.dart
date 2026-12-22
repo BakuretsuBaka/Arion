@@ -345,6 +345,9 @@ Future<void> main(List<String> args) async {
   names.enabled = settings.lookupArtistNames;
   watch(() => settings.lookupArtistNames, (v) => names.enabled = v);
   names.addListener(library.artistNamesChanged);
+  void applyYourNames() => names.setYours(settings.artistsTogether, settings.artistsApart);
+  applyYourNames();
+  watch(() => '${settings.artistsTogether.join('\n')}\n\n${settings.artistsApart.join('\n')}', (_) => applyYourNames());
   final genreLookup = GenreLookup(File(p.join(support.path, 'genres.json')));
   await genreLookup.load();
   GenreLookup.shared = genreLookup;
