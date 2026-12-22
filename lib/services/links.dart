@@ -126,6 +126,11 @@ class MusicLink {
         };
 
       case 'archive.org':
+        // A video file is named from its item. Audio files speak for
+        // themselves and are read like any other link.
+        if (seg.length >= 3 && seg[0] == 'download' && ArchiveSource.isVideoFile(seg.last)) {
+          return MusicLink('archive', LinkKind.song, seg.sublist(1).join('/'));
+        }
         return seg.length >= 2 && seg[0] == 'details' ? MusicLink('archive', LinkKind.album, seg[1]) : null;
 
       case 'downloads.khinsider.com':
@@ -375,6 +380,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'audius' => await src<AudiusSource>()?.songAt(link.id),
         'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
         'mailru' => await src<MailRuSource>()?.song(link.id),
+        'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
       if (t == null) throw Exception('That song wasn’t found');
@@ -432,6 +438,13 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       _ => const [],
     };
     if (tracks.isEmpty) throw Exception('Nothing playable there');
+    // An item that is one video is one song, not an album.
+    if (link.source == 'archive' && tracks.length == 1 && ArchiveSource.isVideoFile(tracks.first.uri!)) {
+      await player.playQueue(tracks, from: tracks.first.artist);
+      if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      NowPlayingPage.open(navigator);
+      return true;
+    }
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final first = tracks.first;
     final album = link.kind == LinkKind.album;

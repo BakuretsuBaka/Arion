@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import 'source.dart';
 
 /// Internet Archive audio collection (archive.org/details/audio).
@@ -89,57 +91,117 @@ class ArchiveSource extends OnlineSource {
 
   static const _playable = ['VBR MP3', '320Kbps MP3', '256Kbps MP3', '128Kbps MP3', '64Kbps MP3', 'MP3'];
 
-  @override
-  Future<List<Track>> expand(OnlineResult result) async {
-    final id = result.collectionId!;
-    final json = await parseJsonMap(await getText(Uri.https('archive.org', '/metadata/$id')));
-    final meta = (json['metadata'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final files = ((json['files'] as List?) ?? const []).cast<Map<String, dynamic>>();
-    final album = _str(meta['title']).isEmpty ? result.title : _str(meta['title']);
-    final creator = _str(meta['creator']);
+  /// What an item without any MP3 is played from, the first kind it has:
+  /// other audio, else a video, of which downloads keep the sound.
+  static const _otherKinds = [
+    ['.flac', '.m4a', '.ogg', '.opus', '.wav'],
+    ['.mp4', '.m4v'],
+  ];
 
-    // Prefer one MP3 per original recording, best quality first.
+  static String _extension(Map<String, dynamic> f) => p.extension(_str(f['name'])).toLowerCase();
+
+  static bool isVideoFile(String name) => _otherKinds[1].contains(p.extension(name).toLowerCase());
+
+  static List<Map<String, dynamic>> _recordings(List<Map<String, dynamic>> files) {
+    bool mp3(Map<String, dynamic> f) => _playable.contains(_str(f['format'])) || _extension(f) == '.mp3';
+    var found = files.where(mp3).toList();
+    for (final kind in _otherKinds) {
+      if (found.isNotEmpty) break;
+      found = files.where((f) => kind.contains(_extension(f))).toList();
+    }
+    // One per original recording: the best MP3, else the original itself.
+    int rank(Map<String, dynamic> x) {
+      final i = _playable.indexOf(_str(x['format']));
+      if (i >= 0) return i;
+      return _str(x['source']) == 'original' ? _playable.length : _playable.length + 1;
+    }
+
     final byOriginal = <String, Map<String, dynamic>>{};
-    for (final f in files) {
-      final format = _str(f['format']);
-      final name = _str(f['name']);
-      if (!_playable.contains(format) && !name.toLowerCase().endsWith('.mp3')) continue;
-      final key = _str(f['original']).isEmpty ? name : _str(f['original']);
+    for (final f in found) {
+      final key = _str(f['original']).isEmpty ? _str(f['name']) : _str(f['original']);
       final existing = byOriginal[key];
-      int rank(Map<String, dynamic> x) {
-        final i = _playable.indexOf(_str(x['format']));
-        return i < 0 ? _playable.length : i;
-      }
-
       if (existing == null || rank(f) < rank(existing)) byOriginal[key] = f;
     }
-    final picked = byOriginal.values.toList()
+    return byOriginal.values.toList()
       ..sort((a, b) {
         final ta = int.tryParse(_str(a['track']).split('/').first);
         final tb = int.tryParse(_str(b['track']).split('/').first);
         if (ta != null && tb != null) return ta.compareTo(tb);
         return _str(a['name']).compareTo(_str(b['name']));
       });
+  }
 
-    return [
-      for (final f in picked)
-        Track(
-          id: 'archive:$id/${f['name']}',
-          title: _str(f['title']).isNotEmpty
-              ? _str(f['title'])
-              : _str(f['name']).split('/').last.replaceAll(RegExp(r'\.mp3$', caseSensitive: false), ''),
-          artist: _str(f['artist']).isNotEmpty ? _str(f['artist']) : (creator.isEmpty ? 'Unknown artist' : creator),
-          album: _str(f['album']).isNotEmpty ? _str(f['album']) : album,
-          origin: TrackOrigin.archive,
-          artUrl: 'https://archive.org/services/img/$id',
-          duration: _parseLength(_str(f['length'])),
-          uri: 'https://archive.org/download/$id/${_str(f['name']).split('/').map(Uri.encodeComponent).join('/')}',
-          pageUrl: 'https://archive.org/details/$id',
-          trackNumber: int.tryParse(_str(f['track']).split('/').first),
-          downloadExtension: 'mp3',
-          albumId: id,
-        ),
-    ];
+  Future<(Map<String, dynamic>, List<Map<String, dynamic>>)> _metadata(String id) async {
+    final json = await parseJsonMap(await getText(Uri.https('archive.org', '/metadata/$id')));
+    return (
+      (json['metadata'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{},
+      ((json['files'] as List?) ?? const []).cast<Map<String, dynamic>>(),
+    );
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) async {
+    final id = result.collectionId!;
+    final (meta, files) = await _metadata(id);
+    return tracksOf(id, meta, files, fallbackTitle: result.title);
+  }
+
+  /// The one file [name] of the item [id], for a link straight to it.
+  Future<Track?> song(String id, String name) async {
+    final (meta, files) = await _metadata(id);
+    return tracksOf(id, meta, files, fallbackTitle: id, only: name).firstOrNull;
+  }
+
+  static List<Track> tracksOf(
+    String id,
+    Map<String, dynamic> meta,
+    List<Map<String, dynamic>> files, {
+    required String fallbackTitle,
+    String? only,
+  }) {
+    final itemTitle = _str(meta['title']).isEmpty ? fallbackTitle : _str(meta['title']);
+    final creator = _str(meta['creator']);
+    final recordings = _recordings(files);
+    final single = recordings.length == 1;
+    final picked = only == null ? recordings : files.where((f) => _str(f['name']) == only).toList();
+    return [for (final f in picked) _trackOf(id, f, itemTitle, creator, single)];
+  }
+
+  static Track _trackOf(String id, Map<String, dynamic> f, String itemTitle, String creator, bool single) {
+    final name = _str(f['name']);
+    final video = isVideoFile(name);
+    var title = _str(f['title']);
+    var artist = _str(f['artist']).isNotEmpty ? _str(f['artist']) : creator;
+    // Only a file that names no title of its own is named from what is there.
+    if (title.isEmpty) {
+      // A lone recording is what the item is called; of several, each file.
+      title = single ? itemTitle : p.basenameWithoutExtension(name);
+      var named = artist.isEmpty ? null : UploadTitle.naming(title, artist);
+      // "01 - Song" is a track number, not an artist.
+      if (artist.isEmpty && single) {
+        final split = UploadTitle.split(title);
+        if (split != null && int.tryParse(split.$1) == null) named = split;
+      }
+      if (named != null) {
+        artist = UploadTitle.spelled(named.$1);
+        title = named.$2;
+      }
+    }
+    final extension = p.extension(name).toLowerCase().replaceFirst('.', '');
+    return Track(
+      id: 'archive:$id/$name',
+      title: title,
+      artist: artist.isEmpty ? 'Unknown artist' : artist,
+      album: _str(f['album']).isNotEmpty ? _str(f['album']) : (video && single ? title : itemTitle),
+      origin: TrackOrigin.archive,
+      artUrl: 'https://archive.org/services/img/$id',
+      duration: _parseLength(_str(f['length'])),
+      uri: 'https://archive.org/download/$id/${name.split('/').map(Uri.encodeComponent).join('/')}',
+      pageUrl: 'https://archive.org/details/$id',
+      trackNumber: int.tryParse(_str(f['track']).split('/').first),
+      downloadExtension: extension.isEmpty ? 'mp3' : extension,
+      albumId: id,
+    );
   }
 
   static Duration? _parseLength(String s) {
