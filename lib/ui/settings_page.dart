@@ -391,7 +391,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.title_rounded),
           title: Text(tr('Artist and song from upload titles')),
-          subtitle: Text(tr('For YouTube and SoundCloud uploads named “Artist - Song”. Songs already added keep their names.')),
+          subtitle: Text(tr('For YouTube and SoundCloud uploads named “Artist - Song”, with artist names capitalised as in your library. Songs already added keep their names.')),
           value: s.namesFromTitles,
           onChanged: (v) => s.namesFromTitles = v,
         ),

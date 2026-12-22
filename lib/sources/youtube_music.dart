@@ -286,6 +286,7 @@ class YouTubeMusicSource extends OnlineSource {
     if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
       final named = UploadTitle.naming(title, artist) ?? UploadTitle.split(title);
       if (named != null) (artist, title) = named;
+      artist = UploadTitle.spelled(artist);
     }
     return track(
       videoId: videoId,

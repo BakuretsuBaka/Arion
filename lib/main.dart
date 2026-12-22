@@ -111,6 +111,8 @@ Future<void> main(List<String> args) async {
     artworkDirectory: Directory(p.join(support.path, 'local_covers')),
   );
   offlineMode.bind((v) => library.offlineMode = v);
+  UploadTitle.followed = () => user.followedArtists;
+  UploadTitle.credits = () => library.tracks.map((t) => t.artist);
   final coverBackfill = AutomaticCoverBackfill(
     library,
     user,

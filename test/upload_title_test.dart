@@ -23,7 +23,19 @@ void main() {
     expect(naming('Some Band x Guest - A Song', 'Some Band'), ('Some Band x Guest', 'A Song'));
     expect(naming('Some Band - Live', 'Some Band'), ('Some Band', 'Live'));
     expect(naming('A Song - Part Two', 'Some Band'), isNull);
+    UploadTitle.followed = () => ['deLta Unit'];
+    UploadTitle.credits = () => ['SomeBand', 'SomeBand, Guest', 'someband', 'Delta Unit', 'Delta Unit'];
+    addTearDown(() {
+      UploadTitle.followed = () => const [];
+      UploadTitle.credits = () => const [];
+    });
+    const spelled = UploadTitle.spelled;
+    expect(spelled('someband'), 'SomeBand');
+    expect(spelled('SOMEBAND x guest'), 'SomeBand x Guest');
+    expect(spelled('delta unit'), 'deLta Unit');
+    expect(spelled('Some Band'), 'Some Band');
     UploadTitle.enabled = false;
+    expect(spelled('someband'), 'someband');
     expect(naming('Some Band - A Song', 'Some Band'), isNull);
     addTearDown(() => UploadTitle.enabled = true);
     expect(split('Some Band - A Song'), isNull);

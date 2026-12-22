@@ -73,7 +73,8 @@ class SoundCloudSource extends OnlineSource {
 
   Track _track(Map<String, dynamic> e, String page) {
     final secs = (e['duration'] as num?)?.toDouble();
-    final (artist, title) = _names(e);
+    var (artist, title) = _names(e);
+    artist = UploadTitle.spelled(artist);
     return Track(
       id: 'sc:${e['id']}',
       title: title,

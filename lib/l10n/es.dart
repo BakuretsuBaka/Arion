@@ -770,5 +770,5 @@ const Map<String, String> es = {
   'Lyrics files beside downloads': 'Archivos de letra junto a las descargas',
   'A .lrc file next to each song that has timed lyrics': 'Un archivo .lrc junto a cada canción con letra sincronizada',
   'Artist and song from upload titles': 'Artista y canción según el título',
-  'For YouTube and SoundCloud uploads named “Artist - Song”. Songs already added keep their names.': 'Para subidas de YouTube y SoundCloud tituladas «Artista - Canción». Las canciones ya añadidas conservan sus nombres.',
+  'For YouTube and SoundCloud uploads named “Artist - Song”, with artist names capitalised as in your library. Songs already added keep their names.': 'Para subidas de YouTube y SoundCloud tituladas «Artista - Canción», con los nombres escritos como en tu biblioteca. Las canciones ya añadidas conservan sus nombres.',
 };

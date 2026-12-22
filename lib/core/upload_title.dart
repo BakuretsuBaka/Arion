@@ -4,6 +4,44 @@ class UploadTitle {
   /// Set from the settings.
   static bool enabled = true;
 
+  /// Artists the listener follows, and the artist credits in their library.
+  static Iterable<String> Function() followed = () => const [];
+  static Iterable<String> Function() credits = () => const [];
+
+  /// [artist] with the capitals the listener already has for that name, each
+  /// name of "A x B" on its own. Names spelled otherwise are left alone.
+  static String spelled(String artist) {
+    if (!enabled) return artist;
+    final counts = <String, Map<String, int>>{};
+    void count(String name, int weight) {
+      final spellings = counts.putIfAbsent(name.toLowerCase(), () => {});
+      spellings[name] = (spellings[name] ?? 0) + weight;
+    }
+
+    // A followed artist's spelling wins over any number of songs.
+    for (final name in followed()) {
+      count(name.trim(), 1 << 30);
+    }
+    for (final credit in credits()) {
+      final names = credit.split(_between);
+      for (final name in {credit, ...names}) {
+        count(name.trim(), 1);
+      }
+    }
+    String? known(String name) {
+      final spellings = counts[name.toLowerCase()]?.entries;
+      if (spellings == null) return null;
+      // The most used one; between equals, not the all-lowercase one.
+      int capitals(String s) => s == s.toLowerCase() ? 0 : 1;
+      return spellings.reduce((a, b) {
+        final more = b.value != a.value ? b.value > a.value : capitals(b.key) > capitals(a.key);
+        return more ? b : a;
+      }).key;
+    }
+
+    return known(artist) ?? artist.splitMapJoin(_between, onNonMatch: (name) => known(name) ?? name);
+  }
+
   /// "Artist - Song (Lyrics)" as artist and song, or null without a dash.
   /// The dash needs a space after it, so "Jay-Z" stays one name.
   static (String, String)? split(String title) {
