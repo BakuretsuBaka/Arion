@@ -708,6 +708,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool get sleepActive => sleepAt != null || sleepAfterSong;
 
   bool _sleptWhileLoading = false;
+  int _slept = 0;
 
   void setSleepTimer(Duration? after, {bool endOfSong = false}) {
     _sleepTimer?.cancel();
@@ -716,6 +717,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (after != null) {
       _sleepTimer = Timer(after, () {
         sleepAt = null;
+        _slept++;
         // A song still opening would start once it is open.
         if (_loading) _sleptWhileLoading = true;
         pause();
@@ -765,7 +767,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> _carryOn(Track last) async {
     final generation = _generation;
-    final sleepUntil = sleepAt;
+    final slept = _slept;
     buffering = true;
     playing = false;
     notifyListeners();
@@ -778,12 +780,23 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // Something else was played, or the sleep timer ran out meanwhile.
     if (generation != _generation || playing) return;
     buffering = false;
-    if (sleepUntil != null && !sleepUntil.isAfter(DateTime.now())) {
+    // A sleep timer set during the lookup counts too, as does "end of song":
+    // that song has ended.
+    if (_slept != slept || sleepAfterSong) {
+      sleepAfterSong = false;
       notifyListeners();
       return;
     }
     // Added to the queue meanwhile: that comes first.
     if (_nextPlayable() != null) return next();
+    // The settings may have changed while looking.
+    if (repeat == LoopMode.one) return _playAt(index);
+    if (repeat == LoopMode.all) return next();
+    if (!(carryOnWanted?.call() ?? false) || _offlineMode) {
+      if (_order.length == 1) return _rest();
+      notifyListeners();
+      return;
+    }
     final heard = {for (final t in queue) t.id};
     final fresh = [for (final t in songs) if (!heard.contains(t.id) && canPlay(t)) t];
     if (fresh.isNotEmpty) {

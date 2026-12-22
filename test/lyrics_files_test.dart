@@ -97,4 +97,19 @@ void main() {
     final none = LyricsService(client: MockClient((_) async => http.Response('[]', 404)), dir: () async => dir, fileFor: (_) => file.path);
     expect((await none.get(Track(id: 'saavn:b', title: 'B', artist: 'Band', origin: TrackOrigin.saavn)))?.plain, 'plain words');
   });
+
+  test('two songs sharing a name get no .lrc of their own, and keep one already there', () async {
+    final mp3 = File(p.join(dir.path, 'same.mp3'))..writeAsBytesSync(_audio);
+    final lrc = File(p.join(dir.path, 'same.lrc'));
+    await writeLrc(mp3.path, const [LyricLine(Duration.zero, 'x')]);
+    expect(lrc.existsSync(), isTrue);
+    final flac = File(p.join(dir.path, 'same.flac'))..writeAsBytesSync(const [0]);
+    mp3.deleteSync();
+    deleteLrc(mp3.path);
+    expect(lrc.existsSync(), isTrue);
+    lrc.deleteSync();
+    mp3.writeAsBytesSync(_audio);
+    await writeLrc(flac.path, const [LyricLine(Duration.zero, 'x')]);
+    expect(lrc.existsSync(), isFalse);
+  });
 }

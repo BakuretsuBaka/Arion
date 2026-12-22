@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
+import 'library.dart' show audioExtensions;
 import 'lyrics.dart';
 
 /// The `.lrc` files Arion puts next to its downloads. Each starts with
@@ -19,6 +20,21 @@ String lrcText(List<LyricLine> lines) {
 }
 
 File _beside(String audio) => File(p.setExtension(audio, '.lrc'));
+
+/// Another song beside [audio] with the same name but for its ending, which
+/// one `.lrc` can't be told apart for.
+bool _shared(String audio) {
+  try {
+    final stem = p.basenameWithoutExtension(audio).toLowerCase();
+    return File(audio).parent.listSync().any((e) =>
+        e is File &&
+        !p.equals(e.path, audio) &&
+        audioExtensions.contains(p.extension(e.path).toLowerCase()) &&
+        p.basenameWithoutExtension(e.path).toLowerCase() == stem);
+  } on FileSystemException {
+    return false;
+  }
+}
 
 bool _isMine(File file) {
   try {
@@ -38,7 +54,7 @@ bool _isMine(File file) {
 Future<void> writeLrc(String audio, List<LyricLine> lines) async {
   final file = _beside(audio);
   try {
-    if (await file.exists() || !await File(audio).exists()) return;
+    if (await file.exists() || !await File(audio).exists() || _shared(audio)) return;
     await file.writeAsString('$_mine\n${lrcText(lines)}\n');
   } on FileSystemException catch (e) {
     debugPrint('Could not write lyrics beside a song: ${e.osError?.errorCode}');
@@ -49,7 +65,7 @@ Future<void> writeLrc(String audio, List<LyricLine> lines) async {
 void moveLrc(String from, String to) {
   final file = _beside(from), there = _beside(to);
   try {
-    if (_isMine(file) && !there.existsSync()) file.renameSync(there.path);
+    if (_isMine(file) && !there.existsSync() && !_shared(from) && !_shared(to)) file.renameSync(there.path);
   } on FileSystemException catch (e) {
     debugPrint('Could not move lyrics with a song: ${e.osError?.errorCode}');
   }
@@ -59,7 +75,7 @@ void moveLrc(String from, String to) {
 void deleteLrc(String audio) {
   final file = _beside(audio);
   try {
-    if (_isMine(file)) file.deleteSync();
+    if (_isMine(file) && !_shared(audio)) file.deleteSync();
   } on FileSystemException catch (e) {
     debugPrint('Could not delete lyrics beside a song: ${e.osError?.errorCode}');
   }

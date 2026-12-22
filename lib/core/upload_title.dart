@@ -86,7 +86,7 @@ class UploadTitle {
   static (String, String)? split(String title) {
     final parts = _parts(title);
     // "Song - Live" names a version of the song, not a song by "Song".
-    return parts == null || _version.hasMatch(parts.$2) ? null : parts;
+    return parts == null || _number.hasMatch(parts.$1) || _version.hasMatch(parts.$2) ? null : parts;
   }
 
   /// The same for a title that names [artist], who is already known, so it
@@ -133,7 +133,17 @@ class UploadTitle {
   );
 
   static final _version = RegExp(
-    r'^(?:remaster(?:ed)?(?: \d{4})?|\d{4} remaster(?:ed)?|live|remix|radio edit|instrumental|acoustic|slowed(?: ?[+&] ?reverb)?|sped up)$',
+    r'^(?:(?:\d{4} )?remaster(?:ed)?(?: (?:\d{4}|version))?'
+    r'|live(?: (?:at|from|in|version)\b.*)?'
+    r'|(?:(?:original|extended|radio|club|single|album) )(?:mix|edit|version)'
+    r'|.+ remix|remix|instrumental|acoustic(?: version)?|slowed(?: ?[+&] ?reverb)?|sped up'
+    r'|from ["“\x27].*|(?:pt\.?|part) (?:\d+|[ivx]+))$',
+    caseSensitive: false,
+  );
+
+  /// A track or episode number in front, not an artist like "311" or "702".
+  static final _number = RegExp(
+    r'^(?:0\d*|\d+\.|(?:track|episode|ep\.?|chapter|part|vol\.?|disc|cd) ?\d+)$',
     caseSensitive: false,
   );
 }

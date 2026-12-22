@@ -786,4 +786,5 @@ const Map<String, String> ru = {
   'Lime': 'Лаймовый',
   'Cyan': 'Голубой',
   'Pink': 'Розовый',
+  'Turn off Offline mode to open links': 'Отключите офлайн-режим, чтобы открывать ссылки',
 };

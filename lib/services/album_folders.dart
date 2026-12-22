@@ -27,6 +27,23 @@ class AlbumFolders {
   /// Something was left for later because it was busy or locked.
   bool pending = false;
 
+  final _held = <String>[];
+
+  /// Runs [write] on a song's file, which stays where it is meanwhile.
+  Future<void> hold(String trackId, Future<void> Function() write) async {
+    _held.add(trackId);
+    try {
+      // A pass under way may be moving it.
+      await _running;
+      await write();
+    } finally {
+      _held.remove(trackId);
+      if (pending) schedule();
+    }
+  }
+
+  bool _busy(String id) => _held.contains(id) || busy?.call(id) == true;
+
   Timer? _timer;
   Future<void>? _running;
   bool _again = false;
@@ -92,7 +109,7 @@ class AlbumFolders {
   Future<void> _pass() async {
     pending = false;
     final top = p.normalize(p.absolute(root()));
-    final merged = await user.mergeDownloads(busy: busy);
+    final merged = await user.mergeDownloads(busy: _busy);
     pending = merged.waiting;
     final folders = folderNames(user.savedAlbums, user.stored);
     final moved = <String>[];
@@ -108,7 +125,7 @@ class AlbumFolders {
       final name = ids.map((id) => folders[id]).nonNulls.firstOrNull;
       final to = name == null ? top : p.join(top, name);
       if (p.equals(from, to)) continue;
-      if (ids.any((id) => busy?.call(id) == true)) {
+      if (ids.any(_busy)) {
         pending = true;
         continue;
       }

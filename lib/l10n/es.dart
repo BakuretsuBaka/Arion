@@ -785,4 +785,5 @@ const Map<String, String> es = {
   'Lime': 'Lima',
   'Cyan': 'Cian',
   'Pink': 'Rosa',
+  'Turn off Offline mode to open links': 'Desactiva el modo sin conexión para abrir enlaces',
 };

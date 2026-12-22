@@ -15,7 +15,8 @@ typedef Level = (double time, double loudness);
 /// The loudness of a song from start to end, for the waveform seek bar. Only
 /// songs that are files here are read; each once, then remembered.
 class WaveformService extends ChangeNotifier {
-  WaveformService(this.directory, {Future<List<Level>> Function(String path)? meter}) : _meter = meter ?? _EngineLevels().read {
+  WaveformService(this.directory, {Future<List<Level>> Function(String path)? meter, this.retryAfter = const Duration(minutes: 2)})
+      : _meter = meter ?? _EngineLevels().read {
     try {
       final j = jsonDecode(_file.readAsStringSync()) as Map<String, dynamic>;
       for (final e in j.entries) {
@@ -34,7 +35,10 @@ class WaveformService extends ChangeNotifier {
   static const _kept = 2000;
 
   final _known = <String, Uint8List>{};
-  final _failed = <String>{};
+  /// Songs that couldn't be read: which file, and when. Tried again later, or
+  /// at once for another file.
+  final _failed = <String, (String, DateTime)>{};
+  final Duration retryAfter;
   (String, String, Duration)? _next;
   String? _reading;
   Timer? _save;
@@ -46,7 +50,8 @@ class WaveformService extends ChangeNotifier {
   /// Reads the song at [path] soon. Only the latest request waits, so skipping
   /// through songs doesn't queue them all up.
   void request(String id, String path, Duration total) {
-    if (total <= Duration.zero || _known.containsKey(id) || _failed.contains(id) || _reading == id) return;
+    if (total <= Duration.zero || _known.containsKey(id) || _reading == id) return;
+    if (_failed[id] case (final failed, final at) when failed == path && DateTime.now().difference(at) < retryAfter) return;
     _next = (id, path, total);
     if (_reading == null) unawaited(_run());
   }
@@ -65,9 +70,10 @@ class WaveformService extends ChangeNotifier {
       _reading = null;
       if (_disposed) return;
       if (found == null) {
-        _failed.add(id);
+        _failed[id] = (path, DateTime.now());
         continue;
       }
+      _failed.remove(id);
       _known[id] = found;
       while (_known.length > _kept) {
         _known.remove(_known.keys.first);

@@ -249,6 +249,19 @@ Future<void> main(List<String> args) async {
   }
   final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled;
   offlineMode.bind((v) => lyrics.offline = v);
+  // Saved albums keep their downloads in a folder of their own.
+  final albumFolders = AlbumFolders(
+    user,
+    root: () => settings.downloadFolder,
+    busy: (id) => player.current?.id == id,
+    onMoved: (paths) async {
+      for (final path in paths) {
+        await library.indexDownloadArtwork(path);
+      }
+      // Forget the old places, so no ghost copies show up as local songs.
+      await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+    },
+  );
   /// Keeps a download's lyrics where the settings say: in Arion, in the
   /// file's tags, beside it.
   Future<void> keepLyrics(Track t, String? path) async {
@@ -262,6 +275,10 @@ Future<void> main(List<String> args) async {
       final found = await lyrics.get(t);
       if (found == null) return;
       final lines = found.synced;
+      // Not moved into or out of an album folder while it is written to.
+      await albumFolders.hold(t.id, () async {
+      final path = user.downloadedPath(t);
+      if (path == null) return;
       if (mode != 'off') {
         final words = lines == null
             ? found.plain ?? ''
@@ -271,6 +288,7 @@ Future<void> main(List<String> args) async {
         await TrackMetadata.addLyrics(path, words);
       }
       if (settings.lyricsLrcFiles && lines != null) await writeLrc(path, lines);
+      });
     } catch (e) {
       debugPrint('Could not keep lyrics: ${e.runtimeType}');
     }
@@ -308,6 +326,7 @@ Future<void> main(List<String> args) async {
     );
     unawaited(artwork.backfill(user.downloadedTracksForDisplay));
     unawaited(ytdlp.update());
+    unawaited(saveLyricsOfDownloads());
   });
   final loudness = LoudnessService(support);
   player.loudness = loudness;
@@ -581,19 +600,6 @@ Future<void> main(List<String> args) async {
     await prefs.setBool('standInCovers', true);
   }
 
-  // Saved albums keep their downloads in a folder of their own.
-  final albumFolders = AlbumFolders(
-    user,
-    root: () => settings.downloadFolder,
-    busy: (id) => player.current?.id == id,
-    onMoved: (paths) async {
-      for (final path in paths) {
-        await library.indexDownloadArtwork(path);
-      }
-      // Forget the old places, so no ghost copies show up as local songs.
-      await library.scan([...settings.libraryFolders, settings.downloadFolder]);
-    },
-  );
   user.addListener(albumFolders.schedule);
   player.addListener(() {
     if (albumFolders.pending) albumFolders.schedule();

@@ -75,4 +75,30 @@ void main() {
     expect(sought, closeTo(75, 1));
     expect(tester.takeException(), isNull);
   });
+
+  test('a song that couldn’t be read is tried again later, or with another file', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_waveform');
+    addTearDown(() => dir.delete(recursive: true));
+    var reads = 0;
+    Future<List<Level>> meter(String path) async {
+      reads++;
+      return const [];
+    }
+
+    Future<void> ask(WaveformService s, String path) async {
+      s.request('a', path, const Duration(seconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+
+    final patient = WaveformService(dir, meter: meter);
+    await ask(patient, 'one');
+    await ask(patient, 'one');
+    expect(reads, 1);
+    await ask(patient, 'two');
+    expect(reads, 2);
+    final eager = WaveformService(dir, meter: meter, retryAfter: Duration.zero);
+    await ask(eager, 'one');
+    await ask(eager, 'one');
+    expect(reads, 4);
+  });
 }

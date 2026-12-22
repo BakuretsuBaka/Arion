@@ -343,6 +343,13 @@ String? pastedLink(String? clipboard) {
   return SiteLink.parse(text) != null || PlaylistCode.decode(text) != null ? text : null;
 }
 
+/// True, after saying so, when Offline mode rules out opening a link.
+bool offlineLink(BuildContext context) {
+  if (!context.read<SettingsService>().offlineMode) return false;
+  toast(context, tr('Turn off Offline mode to open links'));
+  return true;
+}
+
 Future<bool> openMusicLink(BuildContext context, String text) async {
   final link = MusicLink.parse(text);
   if (link == null) {
@@ -379,7 +386,8 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         ).firstOrNull,
         _ => null,
       };
-      final Track? t = known?.isPlayable == true ? known : switch (link.source) {
+      final ytdlp = context.read<YtDlp?>();
+      Future<Track?> fromSource() async => switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
         HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
         'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
@@ -392,7 +400,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
-      if (t == null) throw Exception('That song wasn’t found');
+      final t = known?.isPlayable == true ? known! : await songOrFallback(fromSource, ytdlp, text);
       await player.playQueue([t], from: t.artist);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       NowPlayingPage.open(navigator);
@@ -483,6 +491,25 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
     }
     return true;
+  }
+}
+
+/// The song a source finds for its link; when it can't, what yt-dlp makes of
+/// the same address. The source's own reason is the one reported.
+Future<Track> songOrFallback(Future<Track?> Function() fromSource, YtDlp? ytdlp, String link) async {
+  try {
+    final t = await fromSource();
+    if (t != null) return t;
+    throw Exception('That song wasn’t found');
+  } catch (e, trace) {
+    if (ytdlp != null) {
+      try {
+        return await SiteLink.load(ytdlp, link);
+      } catch (other) {
+        logError('yt-dlp could not open a link either', other);
+      }
+    }
+    Error.throwWithStackTrace(e, trace);
   }
 }
 

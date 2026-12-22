@@ -21,6 +21,7 @@ class _Quiet extends PlatformPlayer {
 }
 
 void main() {
+  var wanted = true;
   TestWidgetsFlutterBinding.ensureInitialized();
   Track song(String name) => Track(id: 'saavn:$name', title: name, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$name');
 
@@ -88,4 +89,26 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(player.current!.title, 'mine');
   });
+
+  for (final (change, then) in <(String, void Function())>[
+    ('the radio setting is turned off', () => wanted = false),
+    ('the end-of-song sleep timer is set', () => player.setSleepTimer(null, endOfSong: true)),
+    ('a sleep timer runs out', () => player.setSleepTimer(Duration.zero)),
+  ]) {
+    test('nothing follows when $change during the lookup', () async {
+      final found = Completer<List<Track>>();
+      wanted = true;
+      player
+        ..carryOnWanted = (() => wanted)
+        ..findMoreMusic = (_) => found.future;
+      await player.playQueue([song('a')]);
+      await finish();
+      then();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      found.complete([song('x')]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(player.current!.title, 'a');
+      expect(player.playing, isFalse);
+    });
+  }
 }

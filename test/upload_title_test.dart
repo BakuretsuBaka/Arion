@@ -44,4 +44,12 @@ void main() {
     addTearDown(() => UploadTitle.enabled = true);
     expect(split('Some Band - A Song'), isNull);
   });
+
+  test('version notes and track numbers are not read as artists and songs', () {
+    for (final title in ['Song - Remastered Version', 'Song - Live at the Hall', 'Song - Original Mix', 'Song - Somebody Remix', 'Song - Part II', 'Song - From "A Film"', '01 - Song', '3. - Song', 'Episode 12 - Talking']) {
+      expect(UploadTitle.split(title), isNull, reason: title);
+    }
+    expect(UploadTitle.split('311 - Down'), ('311', 'Down'));
+    expect(UploadTitle.split('Band - Live Wire'), ('Band', 'Live Wire'));
+  });
 }

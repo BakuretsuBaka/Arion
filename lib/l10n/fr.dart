@@ -781,4 +781,5 @@ const Map<String, String> fr = {
   'Lime': 'Citron vert',
   'Cyan': 'Cyan',
   'Pink': 'Rose',
+  'Turn off Offline mode to open links': 'Désactivez le mode hors ligne pour ouvrir des liens',
 };
