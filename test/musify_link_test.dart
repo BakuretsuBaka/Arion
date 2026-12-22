@@ -1,0 +1,27 @@
+import 'package:arion/services/links.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
+
+void main() {
+  test('song and album links are read', () {
+    expect(MusicLink.parse('https://musify.club/track/some-artist-some-song-20296'),
+        const MusicLink('musify', LinkKind.song, 'https://musify.club/track/some-artist-some-song-20296'));
+    expect(MusicLink.parse('https://www.musify.club/release/some-artist-album-1994-1343'),
+        const MusicLink('musify', LinkKind.album, '/release/some-artist-album-1994-1343'));
+    expect(MusicLink.parse('https://musify.club/track/no-number'), isNull);
+    expect(MusicLink.parse('https://musify.club/artist/someone-1'), isNull);
+  });
+
+  test("a song's own page gives the song", () {
+    final page = html.parse('''
+<meta itemprop="duration" content="PT04M02S" />
+<div class="track_page" data-artist="Some Artist" data-name="Some Song">
+  <div data-track-id="20296"><button data-art="https://40s.musify.club/img/69/1/2.jpg"></button></div>
+</div>''');
+    final t = MusifySource.parseTrackPage(page, 'https://musify.club/track/x-20296')!;
+    expect((t.id, t.title, t.artist, t.duration), ('musify:20296', 'Some Song', 'Some Artist', const Duration(minutes: 4, seconds: 2)));
+    expect(t.artUrl, 'https://40s.musify.club/img/69/1/2.jpg');
+    expect(MusifySource.parseTrackPage(html.parse('<h1>Not found</h1>'), 'x'), isNull);
+  });
+}

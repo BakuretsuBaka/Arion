@@ -131,6 +131,9 @@ class Artwork extends StatelessWidget {
             image: pixels == null ? source : CoverImage<T>(source, pixels),
             fit: BoxFit.cover,
             gaplessPlayback: true,
+            // Some sources only have small covers. Enlarged this way they
+            // stay as smooth as in a browser; small tiles are only shrunk.
+            filterQuality: (pixels ?? 0) >= 400 ? FilterQuality.high : FilterQuality.medium,
             errorBuilder: (_, _, _) => fallback(),
           );
       Widget onlineCover() => url == null || offline

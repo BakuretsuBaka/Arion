@@ -283,6 +283,32 @@ class MusifySource extends OnlineSource {
     return null;
   }
 
+  /// The one song of a song's own page, or null.
+  static Track? parseTrackPage(dom.Document doc, String page) {
+    final head = doc.querySelector('.track_page[data-name]');
+    final id = head?.querySelector('[data-track-id]')?.attributes['data-track-id'];
+    final title = head?.attributes['data-name']?.trim() ?? '';
+    if (head == null || id == null || title.isEmpty) return null;
+    final artist = head.attributes['data-artist']?.trim() ?? '';
+    // "PT04M02S"
+    final length = RegExp(r'PT(\d+)M(\d+)S').firstMatch(doc.querySelector('meta[itemprop="duration"]')?.attributes['content'] ?? '');
+    return Track(
+      id: 'musify:$id',
+      title: title,
+      artist: artist.isEmpty ? 'Unknown artist' : artist,
+      album: releaseOn(doc)?.title ?? title,
+      origin: TrackOrigin.musify,
+      artUrl: _art(head.querySelector('[data-art]')?.attributes['data-art']),
+      duration: length == null ? null : Duration(minutes: int.parse(length[1]!), seconds: int.parse(length[2]!)),
+      uri: '$scheme$id',
+      pageUrl: page,
+      downloadExtension: 'mp3',
+    );
+  }
+
+  /// The song a pasted link points at.
+  Future<Track?> song(String page) async => parseTrackPage(html.parse(await getText(Uri.parse(page))), page);
+
   /// The whole album a song belongs to (search results only carry the song).
   Future<List<Track>> albumOf(Track t) async {
     final page = t.pageUrl;

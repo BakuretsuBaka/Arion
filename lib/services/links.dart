@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/track.dart';
+import '../sources/musify.dart';
 import '../sources/archive.dart';
 import '../sources/direct_link.dart';
 import '../sources/site_link.dart';
@@ -113,6 +114,14 @@ class MusicLink {
         return seg.length >= 3 && seg[0] == 'game-soundtracks' && seg[1] == 'album'
             ? MusicLink('khinsider', LinkKind.album, 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}')
             : null;
+      case 'musify.club':
+        if (seg.length != 2) return null;
+        return switch (seg[0]) {
+          // A song's address ends in its number.
+          'track' when RegExp(r'-\d+$').hasMatch(seg[1]) => MusicLink('musify', LinkKind.song, '${MusifySource.base}/track/${seg[1]}'),
+          'release' => MusicLink('musify', LinkKind.album, '/release/${seg[1]}'),
+          _ => null,
+        };
       case 'zophar.net':
         final page = ZopharSource.albumPage(uri.toString());
         return page == null ? null : MusicLink('zophar', LinkKind.album, page.toString());
@@ -275,6 +284,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       final known = switch (link.source) {
         'youtube' => library?.byId('yt:${link.id}'),
         HifiSource.sourceId => library?.byId('${HifiSource.scheme}${link.id}'),
+        'musify' => library?.byId('musify:${link.id.split('-').last}'),
         'saavn' || 'soundcloud' => library?.tracks.where(
           (track) => track.pageUrl != null && MusicLink.parse(track.pageUrl!) == link,
         ).firstOrNull,
@@ -285,6 +295,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
         'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
+        'musify' => await src<MusifySource>()?.song(link.id),
         _ => null,
       };
       if (t == null) throw Exception('That song wasn’t found');
@@ -315,6 +326,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
           const [],
       'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
       'zophar' => await src<ZopharSource>()?.album(link.id) ?? const [],
+      'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionId: link.id)) ?? const [],
       _ => const [],
     };
     if (tracks.isEmpty) throw Exception('Nothing playable there');
