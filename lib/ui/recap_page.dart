@@ -195,7 +195,7 @@ class _RecapPageState extends State<RecapPage> {
       _Slide(2, children: [
         _Small(tr('Your top artist')),
         const SizedBox(height: 16),
-        _Cover(top.track, 190),
+        _ArtistPicture(top, 190),
         const SizedBox(height: 16),
         _Big(top.name, size: 40),
         const SizedBox(height: 8),
@@ -209,7 +209,7 @@ class _RecapPageState extends State<RecapPage> {
       _Slide(4, children: [
         _Small(tr('Your top artists')),
         const SizedBox(height: 12),
-        for (final (i, a) in r.topArtists.indexed) _Row(i + 1, a.track, a.name, '', _plays(a.plays)),
+        for (final (i, a) in r.topArtists.indexed) _Row(i + 1, a.track, a.name, '', _plays(a.plays), picture: _ArtistPicture(a, 52)),
       ]),
       if (r.topAlbums.isNotEmpty)
         _Slide(5, children: [
@@ -337,8 +337,20 @@ class _Cover extends StatelessWidget {
       Artwork(track: track, url: track.artUrl, file: track.artPath, bytes: track.artBytes, size: size, radius: 14);
 }
 
+/// The artist's own picture, as elsewhere in the app; a cover only when there
+/// is none.
+class _ArtistPicture extends StatelessWidget {
+  const _ArtistPicture(this.artist, this.size);
+  final Counted artist;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ArtistArtwork(name: artist.name, tracks: [artist.track], size: size);
+}
+
 class _Row extends StatelessWidget {
-  const _Row(this.rank, this.track, this.title, this.subtitle, this.plays);
+  const _Row(this.rank, this.track, this.title, this.subtitle, this.plays, {this.picture});
+  final Widget? picture;
   final int rank;
   final Track track;
   final String title, subtitle, plays;
@@ -348,7 +360,7 @@ class _Row extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(children: [
       SizedBox(width: 28, child: Text('$rank', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
-      _Cover(track, 52),
+      picture ?? _Cover(track, 52),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

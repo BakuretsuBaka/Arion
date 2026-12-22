@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/artist_images.dart';
+import 'package:arion/ui/widgets/artwork.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/recap_playlist.dart';
 import 'package:arion/services/player.dart';
@@ -173,6 +175,7 @@ void main() {
         ChangeNotifierProvider<ListeningHistory>.value(value: history),
         ChangeNotifierProvider<UserLibrary>.value(value: user),
         ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<ArtistImageService>(create: (_) => _NoPhotos()),
       ],
       child: const MaterialApp(home: RecapPage()),
     ));
@@ -188,6 +191,8 @@ void main() {
       await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      // The top artist's slide shows the artist, not one of their covers.
+      if (i == 1) expect(find.byType(ArtistArtwork), findsWidgets);
     }
     expect(find.text('Your Top Songs 2026'), findsOneWidget);
     expect(find.text('Play top songs'), findsOneWidget);
@@ -214,4 +219,13 @@ void main() {
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 4)!.artist), 'Even');
     expect(id(5), isNotNull);
   });
+}
+
+class _NoPhotos extends ChangeNotifier implements ArtistImageService {
+  @override
+  String? cachedPathFor(String name) => null;
+  @override
+  String? pathFor(String name) => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
