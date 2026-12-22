@@ -53,13 +53,20 @@ class SoundCloudSource extends OnlineSource {
     return results;
   }
 
+  /// The artist the uploader filled in, else the account that uploaded it.
+  static String? _artist(Map e) {
+    String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final given = [for (final a in e['artists'] as List? ?? const []) ?text(a)];
+    return given.isNotEmpty ? given.join(', ') : text(e['artist']) ?? text(e['uploader']);
+  }
+
   Track _track(Map<String, dynamic> e, String page) {
     final secs = (e['duration'] as num?)?.toDouble();
     final title = (e['title'] as String?) ?? 'Untitled';
     return Track(
       id: 'sc:${e['id']}',
       title: title,
-      artist: (e['uploader'] as String?) ?? 'Unknown artist',
+      artist: _artist(e) ?? 'Unknown artist',
       album: title,
       origin: TrackOrigin.soundcloud,
       artUrl: _art(e),
@@ -87,8 +94,10 @@ class SoundCloudSource extends OnlineSource {
       for (final e in json['entries'] as List? ?? const [])
         if (e is Map && e['title'] != null && e['webpage_url'] is String) _track(e.cast<String, dynamic>(), e['webpage_url'] as String),
     ];
-    // An artist's list is named "<name> (Tracks)".
-    final title = artist ? tracks.firstOrNull?.artist : json['title'] as String?;
+    // An artist's list is named "<name> (Tracks)", after the account.
+    final title = artist
+        ? [for (final e in json['entries'] as List? ?? const []) if (e is Map) e['uploader']].whereType<String>().firstOrNull
+        : json['title'] as String?;
     return (title, tracks);
   }
 
