@@ -67,6 +67,21 @@ Track song({String? art, String album = 'Visions', TrackOrigin origin = TrackOri
 );
 
 void main() {
+  test('a Zophar song’s button links the song, not its whole game', () {
+    final track = Track(
+      id: 'zophar:/soundfiles/nintendo-snes-spc/hover-racer/01%20Trackside.mp3',
+      title: 'Trackside',
+      artist: 'Band',
+      origin: TrackOrigin.zophar,
+      pageUrl: 'https://www.zophar.net/music/nintendo-snes-spc/hover-racer',
+    );
+    final activity = DiscordPresence.activityFor(track, playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026))!;
+    expect((activity['buttons'] as List).first, {
+      'label': 'Listen to this song',
+      'url': 'https://fi.zophar.net/soundfiles/nintendo-snes-spc/hover-racer/01%20Trackside.mp3',
+    });
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   final now = DateTime(2026, 12, 11, 20);
 
