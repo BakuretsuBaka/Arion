@@ -11,17 +11,15 @@ import ctypes
 import glob
 import math
 import os
-import re
 import struct
 import sys
 import tempfile
 import wave
 
 EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
-# lib/services/loudness.dart measures songs with this one.
-NORMALIZE = 'lavfi=[ebur128=peak=sample:framelog=quiet]'
-# lib/services/waveform.dart reads a song's shape with this one.
-WAVEFORM = 'lavfi=[ebur128=framelog=info]'
+# lib/services/loudness.dart measures songs with this one, and asks the filter
+# for its figures: log lines only reach one player in a process.
+NORMALIZE = '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=quiet]'
 
 
 class Event(ctypes.Structure):
@@ -72,24 +70,42 @@ def level(path):
     return 20 * math.log10(max(1e-9, math.sqrt(sum(x * x for x in samples) / max(1, len(samples))) / 32768))
 
 
-def play(mpv, source, out, graph, log=b'error'):
+def get(mpv, h, name):
+    value = mpv.mpv_get_property_string(h, name)
+    if not value:
+        return ''
+    text = ctypes.string_at(value).decode(errors='replace')
+    mpv.mpv_free(ctypes.c_void_p(value))
+    return text
+
+
+def play(mpv, source, out, graph, ask=None):
+    """Plays [source] into [out]. Returns the errors logged, or, with [ask],
+    that property as it is once the file has ended."""
     h = ctypes.c_void_p(mpv.mpv_create())
-    for k, v in [('config', 'no'), ('vo', 'null'), ('ao', 'pcm'), ('ao-pcm-file', out), ('audio-format', 's16'), ('audio-samplerate', '48000')]:
+    options = [('config', 'no'), ('vo', 'null'), ('ao', 'pcm'), ('ao-pcm-file', out), ('audio-format', 's16'), ('audio-samplerate', '48000')]
+    if ask:
+        options.append(('keep-open', 'yes'))
+    for k, v in options:
         mpv.mpv_set_option_string(h, k.encode(), v.encode())
     mpv.mpv_initialize(h)
-    mpv.mpv_request_log_messages(h, log)
+    mpv.mpv_request_log_messages(h, b'error')
     if graph:
         mpv.mpv_set_property_string(h, b'af', graph.encode())
     mpv.mpv_command(h, (ctypes.c_char_p * 3)(b'loadfile', source.encode(), None))
     errors = []
+    answer = ''
     for _ in range(200):
-        event = mpv.mpv_wait_event(h, 0.5).contents
+        event = mpv.mpv_wait_event(h, 0.1 if ask else 0.5).contents
         if event.id == 2:  # log message
             errors.append(ctypes.cast(event.data, ctypes.POINTER(Log)).contents.text.decode(errors='replace').strip())
         if event.id == 7:  # end of file
             break
+        if ask and get(mpv, h, b'eof-reached') == 'yes':
+            answer = get(mpv, h, ask)
+            break
     mpv.mpv_terminate_destroy(h)
-    return errors
+    return answer if ask else errors
 
 
 def main():
@@ -99,6 +115,8 @@ def main():
         sys.exit(f'missing filters: {missing}' if missing else 0)
     mpv = load(sys.argv[1])
     mpv.mpv_create.restype = ctypes.c_void_p
+    mpv.mpv_get_property_string.restype = ctypes.c_void_p
+    mpv.mpv_get_property_string.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     mpv.mpv_wait_event.restype = ctypes.POINTER(Event)
     mpv.mpv_wait_event.argtypes = [ctypes.c_void_p, ctypes.c_double]
     failed = False
@@ -115,15 +133,9 @@ def main():
             print(f'{rate} Hz {name:10} {results[name]:7.1f} dBFS', *errors[:4], sep='\n    ' if errors else ' ')
         # The tone is far quieter than the target, and +12 dB sits right on it.
         failed |= not results['equalizer'] - results['off'] > 9
-        log = play(mpv, 'tone.wav', 'measure.wav', NORMALIZE, b'v')
-        summary = [line for line in log if 'LUFS' in line or 'Peak:' in line]
-        print(f'{rate} Hz measure', *summary, sep='\n    ')
-        failed |= not summary
-        log = play(mpv, 'tone.wav', 'shape.wav', WAVEFORM, b'v')
-        # The same pattern as WaveformService.parseLine: ten a second, 8 s.
-        readings = [line for line in log if re.search(r'\bt:\s*[\d.]+\s.*?\bM:\s*(-?[\d.]+|-inf|nan)', line)]
-        print(f'{rate} Hz shape    {len(readings)} readings', *readings[20:22], sep='\n    ')
-        failed |= len(readings) < 40
+        figures = play(mpv, 'tone.wav', 'measure.wav', NORMALIZE, b'af-metadata/meter')
+        print(f'{rate} Hz measure   ', figures or 'nothing')
+        failed |= 'lavfi.r128.I' not in figures or 'lavfi.r128.sample_peak' not in figures
     sys.exit('the audio filters do not work' if failed else 0)
 
 

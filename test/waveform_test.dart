@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 List<Level> levels(int seconds) => [for (var i = 1; i <= seconds * 10; i++) (i / 10, i <= seconds * 5 ? -40.0 : -10.0)];
 
 void main() {
-  test('reads the lines the measuring filter logs', () {
-    expect(WaveformService.parseLine('t: 2.0999773  TARGET:-23 LUFS    M: -18.5 S:-120.7     I: -70.0 LUFS       LRA:   0.0 LU'), (2.0999773, -18.5));
-    expect(WaveformService.parseLine('t: 0.1 TARGET:-23 LUFS M:-120.7 S:-120.7 I: -70.0 LUFS LRA: 0.0 LU'), (0.1, -70.0));
-    expect(WaveformService.parseLine('I:         -14.2 LUFS'), isNull);
+  test('ten readings a second from the samples the engine writes', () {
+    // Half a second of silence, then half a second at half of full scale.
+    final samples = Int16List(8000)..fillRange(4000, 8000, 16384);
+    final levels = WaveformService.levelsOf(samples.buffer.asUint8List());
+    expect(levels.length, 10);
+    expect(levels.first, (0.1, -70.0));
+    expect(levels.last.$1, 1.0);
+    expect(levels.last.$2, closeTo(-6.02, 0.01));
   });
 
   test('bars follow the loudness, and too little of a song gives none', () {

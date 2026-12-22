@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 
-/// One reading of a song's loudness: the time in seconds and the level (LUFS).
+/// One reading of a song's loudness: the time in seconds and the level (dB).
 typedef Level = (double time, double loudness);
 
 /// The loudness of a song from start to end, for the waveform seek bar. Only
@@ -92,19 +94,28 @@ class WaveformService extends ChangeNotifier {
     super.dispose();
   }
 
-  static final _line = RegExp(r'\bt:\s*([\d.]+)\s.*?\bM:\s*(-?[\d.]+|-inf|nan)');
+  /// The rate of the samples the engine writes out, mono and 16 bits.
+  static const rate = 8000;
 
-  /// The reading in one line the measuring filter logs, or null.
-  static Level? parseLine(String line) {
-    final m = _line.firstMatch(line);
-    final t = double.tryParse(m?.group(1) ?? '');
-    if (m == null || t == null) return null;
-    return (t, max(-70.0, double.tryParse(m.group(2)!) ?? -70));
+  /// Ten readings a second from those samples.
+  static List<Level> levelsOf(Uint8List bytes) {
+    final samples = Int16List.view(bytes.buffer, bytes.offsetInBytes, bytes.length ~/ 2);
+    const window = rate ~/ 10;
+    final out = <Level>[];
+    for (var from = 0; from + window <= samples.length; from += window) {
+      var sum = 0.0;
+      for (var i = from; i < from + window; i++) {
+        sum += samples[i] * samples[i].toDouble();
+      }
+      final mean = sum / window / (32768.0 * 32768.0);
+      out.add(((from + window) / rate, mean <= 0 ? -70.0 : max(-70.0, 10 * log(mean) / ln10)));
+    }
+    return out;
   }
 
   /// [count] bar heights from [levels] over a song [total] long, its loudest
   /// part full height and 30 dB below that nothing. Null when too little of the
-  /// song was read (the engine can drop log lines).
+  /// song was read.
   static Uint8List? bars(List<Level> levels, Duration total) {
     final seconds = total.inMilliseconds / 1000;
     // Ten readings a second are expected.
@@ -129,49 +140,55 @@ class WaveformService extends ChangeNotifier {
   }
 }
 
-/// A silent player that runs through a file as fast as it can be read.
+/// Has the engine write a file out as plain samples, as fast as it can read it.
+/// Not through a filter's log lines: the engine gives those to one player only,
+/// the one playing music.
 class _EngineLevels {
-  Player? _player;
-
-  Future<Player> _open() async {
-    if (_player case final p?) return p;
-    final player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.v));
-    final native = player.platform as NativePlayer;
-    await native.setProperty('ao', 'null');
-    await native.setProperty('ao-null-untimed', 'yes');
-    await native.setProperty('untimed', 'yes');
-    // tool/check_audio_filters.py runs this graph against the real engines.
-    await native.setProperty('af', 'lavfi=[ebur128=framelog=info]');
-    return _player = player;
-  }
+  /// On another isolate. A function of its own, so that the closure takes only
+  /// the bytes with it (a player can't be sent).
+  static Future<List<Level>> _apart(Uint8List bytes) => Isolate.run(() => WaveformService.levelsOf(bytes));
 
   Future<List<Level>> read(String path) async {
-    final player = await _open();
-    final levels = <Level>[];
-    final ended = Completer<void>();
+    final folder = await Directory.systemTemp.createTemp('arion_waveform');
+    final out = File(p.join(folder.path, 'samples.pcm'));
+    final player = Player();
+    final ended = Completer<bool>();
     final subs = [
-      player.stream.log.listen((l) {
-        if (WaveformService.parseLine(l.text) case final level?) levels.add(level);
-      }),
       player.stream.completed.listen((done) {
-        if (done && !ended.isCompleted) ended.complete();
+        if (done && !ended.isCompleted) ended.complete(true);
       }),
       player.stream.error.listen((_) {
-        if (!ended.isCompleted) ended.complete();
+        if (!ended.isCompleted) ended.complete(false);
       }),
     ];
     try {
+      final native = player.platform as NativePlayer;
+      for (final (name, value) in [
+        ('ao', 'pcm'),
+        ('ao-pcm-file', out.path),
+        ('ao-pcm-waveheader', 'no'),
+        ('audio-samplerate', '${WaveformService.rate}'),
+        ('audio-channels', 'mono'),
+        ('audio-format', 's16'),
+      ]) {
+        await native.setProperty(name, value);
+      }
       await player.open(Media(path));
-      await ended.future.timeout(const Duration(seconds: 90));
-      // The last lines arrive a moment after the end.
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      return levels;
-    } on TimeoutException {
-      return const [];
-    } finally {
+      final whole = await ended.future.timeout(const Duration(seconds: 90), onTimeout: () => false);
+      // The file is complete once the output is closed.
       await player.stop();
+      if (!whole || !await out.exists()) return const [];
+      final bytes = await out.readAsBytes();
+      return await _apart(bytes);
+    } finally {
       for (final s in subs) {
         await s.cancel();
+      }
+      await player.dispose();
+      try {
+        await folder.delete(recursive: true);
+      } on FileSystemException catch (_) {
+        // The system clears its temporary files anyway.
       }
     }
   }

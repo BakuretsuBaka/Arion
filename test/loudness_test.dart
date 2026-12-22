@@ -6,9 +6,13 @@ import 'package:media_kit/media_kit.dart';
 
 void main() {
   test('reads the measuring filter’s summary', () {
-    expect(LoudnessService.parse('Summary:\n  I:  -7.5 LUFS\n  Peak:  0.9 dBFS\n'), (lufs: -7.5, peak: 0.9));
-    expect(LoudnessService.parse('I: -70.0 LUFS\nPeak: -inf dBFS'), isNull);
-    expect(LoudnessService.parse('I: -12.0 LUFS'), isNull);
+    final read = LoudnessService.parse('{"lavfi.r128.M":"-9.1","lavfi.r128.I":"-7.500","lavfi.r128.sample_peak":"0.500"}')!;
+    expect(read.lufs, -7.5);
+    expect(read.peak, closeTo(-6.02, 0.01));
+    expect(LoudnessService.parse('{"lavfi.r128.I":"-70.000","lavfi.r128.sample_peak":"0.000"}'), isNull);
+    expect(LoudnessService.parse('{"lavfi.r128.I":"-12.000"}'), isNull);
+    // Nothing from the filter: the property is empty.
+    expect(LoudnessService.parse(''), isNull);
   });
 
   test('loud songs go down, quiet ones up only as far as their peaks allow', () {

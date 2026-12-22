@@ -91,63 +91,61 @@ class LoudnessService {
     }
   }
 
-  static final _lufs = RegExp(r'\bI:\s+(-?[\d.]+) LUFS');
-  static final _peak = RegExp(r'\bPeak:\s+(-?[\d.]+|-inf) dBFS');
-
-  /// Reads the summary the measuring filter writes to the log.
-  static Loudness? parse(String log) {
-    final lufs = double.tryParse(_lufs.firstMatch(log)?.group(1) ?? '');
-    final peak = _peak.firstMatch(log)?.group(1);
+  /// Reads what the measuring filter says about its last frame: the loudness
+  /// of everything so far, and the highest sample (1 = full scale).
+  static Loudness? parse(String metadata) {
+    final Object? json;
+    try {
+      json = jsonDecode(metadata);
+    } on FormatException {
+      return null;
+    }
+    if (json is! Map) return null;
+    final lufs = double.tryParse('${json['lavfi.r128.I']}');
+    final peak = double.tryParse('${json['lavfi.r128.sample_peak']}');
     // -70 is what silence (or nothing decoded) reads as.
     if (lufs == null || peak == null || lufs <= -69) return null;
-    return (lufs: lufs, peak: double.tryParse(peak) ?? -70);
+    return (lufs: lufs, peak: peak <= 0 ? -70 : max(-70, 20 * log(peak) / ln10));
   }
 }
 
 /// A second, silent player that runs through a song as fast as it can be read.
+/// The result is asked from the filter, not read from the log: the engine gives
+/// a filter's log lines to one player only, the one playing music.
 class _EngineMeter {
   Player? _player;
 
   Future<Player> _open() async {
     if (_player case final p?) return p;
-    final player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.v));
+    final player = Player();
     final native = player.platform as NativePlayer;
     await native.setProperty('ao', 'null');
     await native.setProperty('ao-null-untimed', 'yes');
     await native.setProperty('untimed', 'yes');
-    await native.setProperty('af', 'lavfi=[ebur128=peak=sample:framelog=quiet]');
+    // The filter has to be there still when the song has ended.
+    await native.setProperty('keep-open', 'yes');
+    // tool/check_audio_filters.py runs this graph against the real engines.
+    await native.setProperty('af', '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=quiet]');
     return _player = player;
   }
 
   Future<Loudness?> measure(Media media) async {
     final player = await _open();
-    final log = StringBuffer();
-    final found = Completer<void>();
-    final ended = Completer<void>();
+    final ended = Completer<bool>();
     final subs = [
-      player.stream.log.listen((l) {
-        if (!l.text.contains('LUFS') && !l.text.contains('Peak:') && !l.text.contains('I:')) return;
-        log.writeln(l.text);
-        if (!found.isCompleted && LoudnessService.parse(log.toString()) != null) found.complete();
-      }),
       player.stream.completed.listen((done) {
-        if (done && !ended.isCompleted) ended.complete();
+        if (done && !ended.isCompleted) ended.complete(true);
       }),
       player.stream.error.listen((_) {
-        if (!ended.isCompleted) ended.complete();
+        if (!ended.isCompleted) ended.complete(false);
       }),
     ];
     try {
       await player.open(media);
-      await Future.any([found.future, ended.future]).timeout(const Duration(seconds: 90));
-      // The summary is written as the filter closes.
-      await player.stop();
-      await found.future.timeout(const Duration(seconds: 2), onTimeout: () {});
-      return LoudnessService.parse(log.toString());
-    } on TimeoutException {
-      await player.stop();
-      return null;
+      if (!await ended.future.timeout(const Duration(seconds: 90), onTimeout: () => false)) return null;
+      return LoudnessService.parse(await (player.platform as NativePlayer).getProperty('af-metadata/meter'));
     } finally {
+      await player.stop();
       for (final s in subs) {
         await s.cancel();
       }
