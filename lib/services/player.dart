@@ -1223,9 +1223,56 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Media? _openMedia;
 
   double _levelFor(Track? t) {
-    final l = loudness;
-    if (!_normalize || l == null || t == null) return 1;
-    return LoudnessService.volumeFactor(l.of(t.id));
+    if (!_normalize || loudness == null || t == null) return 1;
+    return LoudnessService.volumeFactor(_loudnessFor(t));
+  }
+
+  /// The level in use, as a factor on the volume.
+  @visibleForTesting
+  double get level => _level;
+
+  static String? _albumOf(Track t) =>
+      t.isRadio || t.isPodcast || t.album == 'Unknown album' ? null : t.albumId ?? t.album.toLowerCase();
+
+  /// The songs of [t]'s album beside it in the queue, when it is being played
+  /// in order; empty otherwise.
+  List<Track> _albumRun(Track t) {
+    final album = _albumOf(t);
+    var from = index;
+    if (shuffle || album == null || from < 0 || from >= _order.length) return const [];
+    // [t] may be the song after the current one, being measured ahead.
+    if (_order[from].id != t.id) from = _order.indexWhere((s) => s.id == t.id);
+    if (from < 0) return const [];
+    var to = from;
+    while (from > 0 && _albumOf(_order[from - 1]) == album) {
+      from--;
+    }
+    while (to + 1 < _order.length && _albumOf(_order[to + 1]) == album) {
+      to++;
+    }
+    return to > from ? _order.sublist(from, to + 1) : const [];
+  }
+
+  /// The album's level in use, so it doesn't move with every song measured.
+  (String, Loudness)? _albumLevel;
+
+  /// An album played in order gets one level for all of it, so its quiet songs
+  /// stay quieter than its loud ones. Other songs have their own.
+  Loudness? _loudnessFor(Track t) {
+    final l = loudness!;
+    final run = _albumRun(t);
+    if (run.isEmpty) return l.of(t.id);
+    final now = LoudnessService.combined([for (final s in run) ?l.of(s.id)]);
+    if (now == null) return null;
+    final album = _albumOf(t)!;
+    final held = _albumLevel;
+    if (held != null && held.$1 == album) {
+      final before = LoudnessService.decibels(held.$2);
+      // Small changes are left; one that keeps a raised level from clipping isn't.
+      if ((LoudnessService.decibels(now) - before).abs() < 1.5 && (before <= 0 || before <= -now.peak)) return held.$2;
+    }
+    _albumLevel = (album, now);
+    return now;
   }
 
   /// Called as [t] starts.
@@ -1262,8 +1309,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Gets the following song's level ready before it starts.
   void _measureNext() {
     final l = loudness;
+    if (!_normalize || l == null) return;
+    // An album's songs that are files here are all read, to level it as one.
+    final song = current;
+    for (final s in song == null ? const <Track>[] : _albumRun(song)) {
+      final file = l.of(s.id) == null ? user.playableFile(s) : null;
+      if (file != null) l.measure(s.id, Media(file)).ignore();
+    }
     final i = _nextPlayable();
-    if (!_normalize || l == null || i == null) return;
+    if (i == null) return;
     final next = _order[i];
     if (next.isRadio || next.isPodcast || l.of(next.id) != null) return;
     final file = user.playableFile(next);

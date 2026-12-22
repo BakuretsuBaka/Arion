@@ -788,4 +788,10 @@ const Map<String, String> de = {
   'Turn off Offline mode to open links': 'Schalte den Offline-Modus aus, um Links zu öffnen',
   'Check the artist exists first': 'Erst prüfen, ob es den Künstler gibt',
   'Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.': 'Titel werden nur getrennt, wenn du dem Künstler folgst, ihn hast oder Deezer ihn kennt. Der Name wird an Deezer gesendet; wenig bekannte Künstler bleiben eventuell ungetrennt.',
+  'Edit {0}': '{0} bearbeiten',
+  'Each keeps its own': 'Jeder behält seinen Wert',
+  'Only what you change is saved.': 'Nur was du änderst, wird gespeichert.',
+  'Left as they are, having no file: {0}': 'Unverändert, da ohne Datei: {0}',
+  'Changed {0}': '{0} geändert',
+  'Changed {0}; {1} could not be saved': '{0} geändert; {1} konnten nicht gespeichert werden',
 };

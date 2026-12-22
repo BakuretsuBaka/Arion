@@ -52,6 +52,18 @@ class LoudnessService {
     return db.clamp(-20.0, 6.0);
   }
 
+  /// Several songs' loudness as one, for an album: the average of their power,
+  /// and the highest peak. Null without any.
+  static Loudness? combined(Iterable<Loudness> songs) {
+    var sum = 0.0, count = 0, peak = -100.0;
+    for (final l in songs) {
+      sum += pow(10, l.lufs / 10);
+      count++;
+      peak = max(peak, l.peak);
+    }
+    return count == 0 ? null : (lufs: 10 * log(sum / count) / ln10, peak: peak);
+  }
+
   /// [decibels] as a factor on the player's volume, which is cubic.
   static double volumeFactor(Loudness? l) => pow(10, decibels(l) / 60).toDouble();
 

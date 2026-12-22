@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../core/errors.dart';
 import '../core/genres.dart';
 import '../services/genre_lookup.dart';
 import '../core/track.dart';
@@ -187,4 +188,148 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       ],
     ),
   );
+}
+
+/// Sets the artist, album or genres of several songs at once. [songs] are those
+/// with a file, each with it; [without] is how many picked had none.
+Future<void> editManyMetadata(BuildContext context, List<(Track, String)> songs, {int without = 0}) => showDialog<void>(
+  context: context,
+  builder: (_) => _EditManyDialog(songs: songs, without: without, messenger: ScaffoldMessenger.of(context)),
+);
+
+/// What one song is given.
+typedef _Tags = ({Track track, String path, String artist, String album, List<String>? genres});
+
+class _EditManyDialog extends StatefulWidget {
+  const _EditManyDialog({required this.songs, required this.without, required this.messenger});
+  final List<(Track, String)> songs;
+  final int without;
+  final ScaffoldMessengerState messenger;
+
+  @override
+  State<_EditManyDialog> createState() => _EditManyDialogState();
+}
+
+class _EditManyDialogState extends State<_EditManyDialog> {
+  /// What every song has in common, or empty.
+  String _shared(String Function(Track) of) {
+    final values = {for (final (t, _) in widget.songs) of(t)};
+    return values.length == 1 && !values.single.startsWith('Unknown ') ? values.single : '';
+  }
+
+  late final _was = [
+    _shared((t) => t.artist),
+    _shared((t) => t.album),
+    _shared((t) => cleanGenres(t.genres).join(', ')),
+  ];
+  late final _fields = [for (final value in _was) TextEditingController(text: value)];
+  bool _saving = false;
+
+  /// The text typed over a field's first value, or null to leave it be.
+  String? _typed(int i) {
+    final text = _fields[i].text.trim();
+    return text.isEmpty || text == _was[i] ? null : text;
+  }
+
+  Future<void> _save() async {
+    final artist = _typed(0), album = _typed(1), genres = _typed(2);
+    if (artist == null && album == null && genres == null) return Navigator.pop(context);
+    final save = _Saver(context.read<UserLibrary>(), context.read<LibraryService>(), context.read<PlayerService>(), context.read<SettingsService>());
+    final wanted = genres == null ? null : cleanGenres(genres.split(RegExp(r'[,;/|\n]')));
+    final before = <_Tags>[
+      for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: t.album, genres: wanted == null ? null : t.genres),
+    ];
+    setState(() => _saving = true);
+    final done = await save.write([
+      for (final (t, path) in widget.songs) (track: t, path: path, artist: artist ?? t.artist, album: album ?? t.album, genres: wanted),
+    ]);
+    if (mounted) Navigator.pop(context);
+    final failed = before.length - done.length;
+    widget.messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        persist: false,
+        content: Text(failed == 0 ? tr('Changed {0}', [songCountText(done.length)]) : tr('Changed {0}; {1} could not be saved', [songCountText(done.length), songCountText(failed)])),
+        action: done.isEmpty
+            ? null
+            : SnackBarAction(label: tr('Undo'), onPressed: () => save.write([for (final old in before) if (done.contains(old.track.id)) old])),
+      ));
+  }
+
+  @override
+  void dispose() {
+    for (final field in _fields) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(tr('Edit {0}', [songCountText(widget.songs.length)])),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (i, label) in ['Artist', 'Album', 'Genres'].indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: _fields[i],
+                    enabled: !_saving,
+                    decoration: InputDecoration(labelText: tr(label), hintText: _was[i].isEmpty ? tr('Each keeps its own') : null, floatingLabelBehavior: FloatingLabelBehavior.always),
+                  ),
+                ),
+              Text(tr('Only what you change is saved.'), style: small),
+              if (widget.without > 0) Text(tr('Left as they are, having no file: {0}', [songCountText(widget.without)]), style: small),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _saving ? null : _save, child: Text(tr('Save'))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Writes tags into files, or keeps them in Arion where a file can't take
+/// them. Holds the services, so Undo works after the dialog has gone.
+class _Saver {
+  _Saver(this.user, this.library, this.player, this.settings);
+  final UserLibrary user;
+  final LibraryService library;
+  final PlayerService player;
+  final SettingsService settings;
+
+  /// The ids of the songs that were saved.
+  Future<Set<String>> write(List<_Tags> songs) async {
+    final done = <String>{};
+    for (final (:track, :path, :artist, :album, :genres) in songs) {
+      final changed = track.copyWith(artist: artist, album: album, genres: genres);
+      if (!TrackMetadata.editable(path)) {
+        user.editInApp(track.id, title: track.title, artist: artist, album: album, genres: genres ?? track.genres);
+        player.refreshTrack(user.resolve(changed));
+        done.add(track.id);
+        continue;
+      }
+      try {
+        await TrackMetadata.write(path, title: track.title, artist: artist, album: album, genres: genres);
+        final updated = (user.stored(track.id) ?? track).copyWith(artist: artist, album: album, genres: genres);
+        user.updateTrack(updated);
+        player.refreshTrack(user.resolve(updated));
+        done.add(track.id);
+      } catch (error) {
+        logError('Could not save tags', error);
+      }
+    }
+    await library.scan([...settings.libraryFolders, settings.downloadFolder]);
+    return done;
+  }
 }

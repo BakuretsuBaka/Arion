@@ -147,6 +147,11 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
   final user = context.read<UserLibrary>();
   final playable = [for (final t in tracks) if (player.canPlay(t)) user.resolve(t)];
   final music = [for (final t in tracks) if (t.isPlayable && !t.isPodcast && !t.isRadio) t];
+  final files = [
+    for (final t in tracks)
+      if (!t.isRadio && !t.isPodcast)
+        if (user.playableFile(t) case final file?) (user.resolve(t), file),
+  ];
   void queue({required bool next}) {
     player.addAllToQueue(playable, next: next);
     toast(context, tr('Added {0} to the queue', [songCountText(playable.length)]));
@@ -168,7 +173,11 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
       if (playable.isNotEmpty) _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () => queue(next: true)),
       if (playable.isNotEmpty) _TrackAction(Icons.add_to_queue_rounded, tr('Add to queue'), () => queue(next: false)),
     ],
-  ]);
+    [
+      if (files.isNotEmpty)
+        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editManyMetadata(context, files, without: tracks.length - files.length)),
+    ],
+  ].where((g) => g.isNotEmpty).toList());
 }
 
 Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {

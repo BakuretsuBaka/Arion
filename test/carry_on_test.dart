@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/loudness.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
@@ -111,4 +112,24 @@ void main() {
       expect(player.playing, isFalse);
     });
   }
+
+  test('an album played in order keeps one level; other songs get their own', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_album_level');
+    addTearDown(() => dir.delete(recursive: true));
+    final loudness = LoudnessService(dir, meter: (media) async => media.uri.endsWith('quiet') ? (lufs: -20.0, peak: -12.0) : (lufs: -8.0, peak: -1.0));
+    Track on(String name, String album) =>
+        Track(id: 'saavn:$name', title: name, artist: 'Band', album: album, origin: TrackOrigin.saavn, uri: 'https://a.invalid/$name');
+    await loudness.measure('saavn:loud', Media('https://a.invalid/loud'));
+    await loudness.measure('saavn:quiet', Media('https://a.invalid/quiet'));
+    player
+      ..loudness = loudness
+      ..setAudioEffects(normalize: true);
+    await player.playQueue([on('loud', 'One'), on('quiet', 'One')], start: 0, shuffled: false);
+    final first = player.level;
+    await player.playQueue([on('loud', 'One'), on('quiet', 'One')], start: 1, shuffled: false);
+    expect(player.level, first);
+    await player.playQueue([on('quiet', 'Two'), on('loud', 'Three')], start: 0, shuffled: false);
+    expect(player.level, greaterThan(first));
+    loudness.save();
+  });
 }

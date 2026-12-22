@@ -789,4 +789,10 @@ const Map<String, String> ru = {
   'Turn off Offline mode to open links': 'Отключите офлайн-режим, чтобы открывать ссылки',
   'Check the artist exists first': 'Сначала проверять, что исполнитель существует',
   'Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.': 'Названия разделяются, только если вы подписаны на исполнителя, он есть у вас или его знает Deezer. Имя отправляется в Deezer; малоизвестные исполнители могут остаться неразделёнными.',
+  'Edit {0}': 'Изменить: {0}',
+  'Each keeps its own': 'У каждой остаётся своё',
+  'Only what you change is saved.': 'Сохраняется только то, что вы измените.',
+  'Left as they are, having no file: {0}': 'Без изменений, так как нет файла: {0}',
+  'Changed {0}': 'Изменено: {0}',
+  'Changed {0}; {1} could not be saved': 'Изменено: {0}; не удалось сохранить: {1}',
 };
