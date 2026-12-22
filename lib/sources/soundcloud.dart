@@ -63,8 +63,12 @@ class SoundCloudSource extends OnlineSource {
     final listed = [for (final a in e['artists'] as List? ?? const []) ?text(a)];
     final given = listed.isNotEmpty ? listed.join(', ') : text(e['artist']);
     // SoundCloud often fills the artist in with the account's own name.
-    if (given != null && given.toLowerCase() != account?.toLowerCase()) return (given, title);
-    return UploadTitle.split(title) ?? (account ?? 'Unknown artist', title);
+    if (given != null && given.toLowerCase() != account?.toLowerCase()) {
+      return UploadTitle.naming(title, given) ?? (given, title);
+    }
+    return (account == null ? null : UploadTitle.naming(title, account)) ??
+        UploadTitle.split(title) ??
+        (account ?? 'Unknown artist', title);
   }
 
   Track _track(Map<String, dynamic> e, String page) {

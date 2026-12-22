@@ -12,7 +12,14 @@ void main() {
     expect(split('Jay-Kay Anthem (Lyrics)'), isNull);
     expect(split('Some Band - (Lyrics)'), isNull);
     expect(split('A Song - Remastered 2011'), isNull);
+    const naming = UploadTitle.naming;
+    expect(naming('SomeBand - A Song (Prod. By Them)', 'Some Band'), ('Some Band', 'A Song (Prod. By Them)'));
+    expect(naming('A Song - Some Band', 'Some Band'), ('Some Band', 'A Song'));
+    expect(naming('Some Band x Guest - A Song', 'Some Band'), ('Some Band x Guest', 'A Song'));
+    expect(naming('Some Band - Live', 'Some Band'), ('Some Band', 'Live'));
+    expect(naming('A Song - Part Two', 'Some Band'), isNull);
     UploadTitle.enabled = false;
+    expect(naming('Some Band - A Song', 'Some Band'), isNull);
     addTearDown(() => UploadTitle.enabled = true);
     expect(split('Some Band - A Song'), isNull);
   });
