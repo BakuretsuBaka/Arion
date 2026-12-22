@@ -470,6 +470,64 @@ class MusifySource extends OnlineSource {
     }
   }
 
+  static final _pageCovers = <String, String?>{};
+
+  /// The cover on a song's own page, about 250 px: search results only carry
+  /// a 100 px thumbnail.
+  static Future<String?> pageCover(Track t) async {
+    final page = t.pageUrl;
+    if (t.origin != TrackOrigin.musify || page == null) return null;
+    if (_pageCovers.containsKey(page)) return _pageCovers[page];
+    if (httpClient.offline) return null;
+    try {
+      final doc = html.parse(await getText(Uri.parse(page)));
+      if (_pageCovers.length >= 150) _pageCovers.remove(_pageCovers.keys.first);
+      return _pageCovers[page] = coverOn(doc);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? coverOn(dom.Document doc) => _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
+
+  /// The best cover for a large view: Apple's 1000 px one, else the page's.
+  static Future<String?> largeCover(Track t) async => await sharperCover(t.artist, t.title) ?? await pageCover(t);
+
+  static final _sharpAlbums = <String, String?>{};
+
+  /// The large copy of an album's cover from Apple, only for the album with
+  /// exactly this artist and name: another edition may look different.
+  static Future<String?> sharperAlbumCover(String artist, String album) async {
+    final first = Track.primaryArtist(artist).toLowerCase();
+    final key = '$first|${album.trim().toLowerCase()}';
+    if (_sharpAlbums.containsKey(key)) return _sharpAlbums[key];
+    if (httpClient.offline) return null;
+    try {
+      final res = await httpClient.bufferedRequest(
+        'GET',
+        Uri.https('itunes.apple.com', '/search', {'term': '$first $album', 'entity': 'album', 'limit': '10'}),
+        timeout: const Duration(seconds: 5),
+      );
+      if (_sharpAlbums.length >= 150) _sharpAlbums.remove(_sharpAlbums.keys.first);
+      return _sharpAlbums[key] = albumCoverIn((jsonDecode(res.body) as Map)['results'], first, album);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? albumCoverIn(Object? results, String artist, String album) {
+    for (final r in results is List ? results : const []) {
+      if (r is! Map) continue;
+      final url = r['artworkUrl100'];
+      if (url is String &&
+          '${r['artistName']}'.toLowerCase() == artist.toLowerCase() &&
+          '${r['collectionName']}'.toLowerCase() == album.trim().toLowerCase()) {
+        return url.replaceFirst('100x100bb', '1000x1000bb');
+      }
+    }
+    return null;
+  }
+
   static final _covers = <String, String?>{};
   static final _coverSlots = TaskSlots(8);
   static final _pendingCovers = <String, Future<String?>>{};

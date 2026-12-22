@@ -17,6 +17,7 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../services/sharing.dart';
 import '../services/songlink.dart';
+import '../sources/musify.dart';
 import '../sources/source.dart';
 import 'playlist_actions.dart';
 import 'widgets/artist_links.dart';
@@ -185,6 +186,22 @@ class _CollectionPageState extends State<CollectionPage> {
   String? _yearAsked;
 
   /// The year for the header, unless the line already names one ([parts]).
+  String? _largeKey;
+  Future<String?>? _large;
+
+  /// Musify's covers are small: Apple's large copy of the same album when it
+  /// has it, else the one on a song's page.
+  Future<String?>? _largeCover(List<Track> tracks, bool offline) {
+    final first = tracks.firstOrNull;
+    final wanted = !offline && widget.isAlbum && first != null && first.origin == TrackOrigin.musify && first.artBytes == null && first.artPath == null;
+    final key = wanted ? '${first.artist}|${first.album}' : null;
+    if (key != _largeKey) {
+      _largeKey = key;
+      _large = wanted ? MusifySource.sharperAlbumCover(first.artist, first.album).then((url) async => url ?? await MusifySource.pageCover(first)) : null;
+    }
+    return _large;
+  }
+
   String? _shownYear(List<Track> tracks, Iterable<String> parts) {
     if (parts.any((part) => RegExp(r'^\d{4}$').hasMatch(part.trim()))) return null;
     final own = albumYear(tracks);
@@ -536,14 +553,17 @@ class _CollectionPageState extends State<CollectionPage> {
                     : EditableCover(
                         onEdit: addCover,
                         stillEmpty: () => sourceTracks.every((t) => !hasCover(context, t)),
-                        child: Artwork(
-                          track: albumTrack,
-                          file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
-                          bytes: albumTrack?.artBytes ?? widget.artBytes,
-                          url: albumTrack?.artUrl ?? widget.artUrl,
-                          size: 180,
-                          radius: 20,
-                          icon: widget.icon,
+                        child: FutureBuilder<String?>(
+                          future: _largeCover(list, offline),
+                          builder: (context, large) => Artwork(
+                            track: albumTrack,
+                            file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
+                            bytes: albumTrack?.artBytes ?? widget.artBytes,
+                            url: large.data ?? albumTrack?.artUrl ?? widget.artUrl,
+                            size: 180,
+                            radius: 20,
+                            icon: widget.icon,
+                          ),
                         ),
                       ),
                 ConstrainedBox(

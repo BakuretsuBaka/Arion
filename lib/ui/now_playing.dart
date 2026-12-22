@@ -85,7 +85,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         : null;
     if (coverKey != _coverKey) {
       _coverKey = coverKey;
-      _sharpCover = coverKey == null ? null : MusifySource.sharperCover(coverKey.$1, coverKey.$2);
+      _sharpCover = coverKey == null ? null : MusifySource.largeCover(t);
     }
     final next = player.firstUpNext;
     final art = Hero(

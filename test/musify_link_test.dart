@@ -24,4 +24,19 @@ void main() {
     expect(t.artUrl, 'https://40s.musify.club/img/69/1/2.jpg');
     expect(MusifySource.parseTrackPage(html.parse('<h1>Not found</h1>'), 'x'), isNull);
   });
+
+  test("a large album cover is only taken for that very album", () {
+    final results = [
+      {'artistName': 'Some Artist', 'collectionName': 'Album (Deluxe)', 'artworkUrl100': 'https://a.invalid/d/100x100bb.jpg'},
+      {'artistName': 'Some Artist', 'collectionName': 'Album', 'artworkUrl100': 'https://a.invalid/a/100x100bb.jpg'},
+    ];
+    expect(MusifySource.albumCoverIn(results, 'some artist', 'Album'), 'https://a.invalid/a/1000x1000bb.jpg');
+    expect(MusifySource.albumCoverIn(results, 'some artist', 'Other'), isNull);
+    expect(MusifySource.albumCoverIn(null, 'some artist', 'Album'), isNull);
+  });
+
+  test("a song page's own cover is read, a placeholder is not", () {
+    expect(MusifySource.coverOn(html.parse('<meta property="og:image" content="https://a.invalid/img/68/1/2.jpg">')), 'https://a.invalid/img/68/1/2.jpg');
+    expect(MusifySource.coverOn(html.parse('<meta property="og:image" content="/images/censored.png">')), isNull);
+  });
 }

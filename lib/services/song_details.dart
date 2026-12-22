@@ -130,7 +130,7 @@ class SongDetails {
     if (t.origin != TrackOrigin.musify) return full;
     try {
       // Musify's own are about 250 px; without a match it stays.
-      final url = await sharpCover?.call(t.artist, t.title);
+      final url = await sharpCover?.call(t.artist, t.title) ?? await MusifySource.pageCover(full);
       return url == null ? full : full.copyWith(artUrl: url);
     } catch (_) {
       return full;
