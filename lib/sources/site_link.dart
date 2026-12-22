@@ -1,4 +1,5 @@
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import '../l10n/tr.dart';
 import '../services/ytdlp.dart';
 
@@ -54,15 +55,28 @@ class SiteLink {
     final site = (text(info['extractor_key']) ?? Uri.parse(page).host).toLowerCase();
     // The fallback's ids are made from file names, the same on many pages.
     final id = searched ? page : text(info['id']) ?? page;
-    var title = text(info['track']) ?? text(info['title']) ?? 'Untitled';
+    final track = text(info['track']);
+    var title = track ?? text(info['title']) ?? 'Untitled';
     // It also numbers what it finds, even when there is only one.
     if (searched) title = title.replaceFirst(RegExp(r' \(1\)$'), '');
     final secs = info['duration'] is num ? (info['duration'] as num).toDouble() : null;
     final art = text(info['thumbnail']);
+    final given = text(info['artist']) ?? text(info['creator']);
+    final account = text(info['uploader']) ?? text(info['channel']);
+    var artist = given ?? account;
+    // As for YouTube and SoundCloud uploads. Not for a song the site names
+    // itself, nor a page merely searched: its title is often "Page - Site".
+    if (track == null) {
+      final other = given != null && given.toLowerCase() != account?.toLowerCase();
+      final named = other
+          ? UploadTitle.naming(title, given)
+          : (account == null ? null : UploadTitle.naming(title, account)) ?? (searched ? null : UploadTitle.split(title));
+      if (named != null) (artist, title) = named;
+    }
     return Track(
       id: 'site:$site:$id',
       title: title,
-      artist: text(info['artist']) ?? text(info['creator']) ?? text(info['uploader']) ?? text(info['channel']) ?? 'Unknown artist',
+      artist: artist == null ? 'Unknown artist' : UploadTitle.spelled(artist),
       album: text(info['album']) ?? 'Unknown album',
       origin: TrackOrigin.site,
       artUrl: art != null && art.startsWith('http') ? art : null,
