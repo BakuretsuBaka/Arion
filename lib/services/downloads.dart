@@ -774,8 +774,7 @@ class DownloadService extends ChangeNotifier {
       final cached = cache?.pathFor(url);
       final bytes = track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
       // Videos come with a wide frame; other sources' covers stay as they are.
-      final video = track.origin == TrackOrigin.youtube || track.origin == TrackOrigin.site;
-      return bytes != null && video ? compute(cropWideCover, bytes) : bytes;
+      return bytes != null && hasVideoFrame(track) ? compute(cropWideCover, bytes) : bytes;
   }
 
   /// The HiFi FLAC of [track] when that is preferred and there, or null.

@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import '../core/track.dart';
+import '../sources/archive.dart';
+
 /// A picture the right way up, ready to have a square cut out of it.
 typedef Picture = ({Uint8List jpg, int width, int height});
 
@@ -41,6 +44,13 @@ Uint8List? squareCover(Uint8List bytes) {
   final side = min(picture.width, picture.height);
   return cutSquare((picture: picture, x: (picture.width - side) ~/ 2, y: (picture.height - side) ~/ 2, side: side));
 }
+
+/// Whether [t]'s picture is a video's frame: from YouTube, another video
+/// site, or a video file on archive.org.
+bool hasVideoFrame(Track t) =>
+    t.origin == TrackOrigin.youtube ||
+    t.origin == TrackOrigin.site ||
+    (t.origin == TrackOrigin.archive && ArchiveSource.isVideoFile(t.uri ?? ''));
 
 /// A video's wide frame cut to its middle square, as the player shows it. A
 /// picture that is square or nearly so is a proper cover and is returned as it

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -9,6 +9,7 @@ import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import 'artwork_cache.dart';
+import 'square_cover.dart';
 import 'track_metadata.dart';
 
 typedef CoverFile = ({String path, Track? download});
@@ -197,11 +198,11 @@ class CoverBackfill {
     if (download != null) {
       final embedded = artwork.archivePathFor(download);
       if (embedded != null) return File(embedded).readAsBytes();
-      if (download.artBytes case final bytes?) return bytes;
-      if (download.artUrl case final url?) {
-        final cached = await _loadCover(url, temporary: false);
-        if (cached != null) return cached;
+      var own = download.artBytes;
+      if (own == null) {
+        if (download.artUrl case final url?) own = await _loadCover(url, temporary: false);
       }
+      if (own != null) return hasVideoFrame(download) ? compute(cropWideCover, own) : own;
     }
     if (artwork.offline || _cancellation.isCancelled) return null;
     final match = await _catalog.lookup(tags);
