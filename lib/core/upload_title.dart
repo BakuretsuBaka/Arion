@@ -5,7 +5,7 @@ class UploadTitle {
   static bool enabled = true;
 
   /// "Artist - Song (Lyrics)" as artist and song, or null without a dash.
-  /// The dash needs spaces around it, so "Jay-Z" stays one name.
+  /// The dash needs a space after it, so "Jay-Z" stays one name.
   static (String, String)? split(String title) {
     final parts = _parts(title);
     // "Song - Live" names a version of the song, not a song by "Song".
@@ -28,12 +28,19 @@ class UploadTitle {
 
   static (String, String)? _parts(String title) {
     if (!enabled) return null;
-    final dash = RegExp(r'\s+[-–—]\s+').firstMatch(title);
+    // Not one inside brackets, which belongs to the note there.
+    final dash = _dash.allMatches(title).where((m) => !_inBrackets(title.substring(0, m.start))).firstOrNull;
     if (dash == null) return null;
     String clean(String part) => part.replaceAll(_uploadNote, '').replaceAll(RegExp(r'\s+'), ' ').trim();
     final first = clean(title.substring(0, dash.start)), second = clean(title.substring(dash.end));
     return first.isEmpty || second.isEmpty ? null : (first, second);
   }
+
+  /// "A - B" or "A- B", but not the "Pre- and Post-" kind of hyphen.
+  static final _dash = RegExp(r'(?:\s+[-–—]|(?<=\S)[-–—](?!\s+(?:and|und|or|oder)\s))\s+', caseSensitive: false);
+
+  static bool _inBrackets(String before) =>
+      RegExp(r'[(\[【]').allMatches(before).length > RegExp(r'[)\]】]').allMatches(before).length;
 
   /// A name as compared: "Zilla Kami" and "ZillaKami" are one.
   static String _plain(String name) => name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
