@@ -129,6 +129,50 @@ void main() {
     player.dispose();
   });
 
+  testWidgets('the large player on desktop fits its lyrics to the window instead of scrolling', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-fitting-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
+    words = 'one\ntwo\nthree\nfour\nfive';
+
+    for (final steady in [true, false]) {
+      settings.steadyPlayer = steady;
+      for (final (height, lyrics) in [(900.0, true), (700.0, true), (650.0, true), (540.0, false), (420.0, false)]) {
+        tester.view.physicalSize = Size(1400, height);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: settings),
+            ChangeNotifierProvider.value(value: user),
+            ChangeNotifierProvider<PlayerService>.value(value: player),
+            ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+            ChangeNotifierProvider.value(value: DownloadService(resolver)),
+          ],
+          child: const MaterialApp(home: NowPlayingPage()),
+        ));
+        await tester.pump(const Duration(seconds: 1));
+        final reason = '$height, steady: $steady';
+        expect(tester.takeException(), isNull, reason: reason);
+        expect(find.text('Lyrics'), lyrics ? findsOneWidget : findsNothing, reason: reason);
+        if (height >= 540) {
+          final scrolls = tester.stateList<ScrollableState>(find.byType(Scrollable)).where((s) => s.position.axis == Axis.vertical && s.position.maxScrollExtent > 0);
+          expect(scrolls, isEmpty, reason: reason);
+        }
+      }
+    }
+    words = null;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('a self-titled album is shown in the player, a podcast’s show is not shown twice', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-selftitled');
     addTearDown(() => dir.deleteSync(recursive: true));

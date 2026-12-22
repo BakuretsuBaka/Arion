@@ -70,6 +70,9 @@ class NowPlayingPage extends StatefulWidget {
 }
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
+  /// More than the controls take, their occasional extra lines included.
+  static const _controlsRoom = 440.0;
+
   (String, String)? _coverKey;
   Future<String?>? _sharpCover;
   @override
@@ -358,25 +361,36 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: art))),
                   const SizedBox(width: 48),
                   Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
+                    child: LayoutBuilder(builder: (context, box) {
+                      const width = BoxConstraints(maxWidth: 520);
+                      // Too short even for the controls: only then it scrolls.
+                      if (box.maxHeight < _controlsRoom) {
+                        return Center(child: SingleChildScrollView(child: ConstrainedBox(constraints: width, child: controls)));
+                      }
+                      return Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
+                          constraints: width,
                           child: Column(mainAxisSize: MainAxisSize.min, children: [
                             controls,
-                            const SizedBox(height: 20),
-                            if (steady)
-                              // Four lines, even ones that wrap, fit in this.
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(minHeight: 300),
-                                child: const Align(alignment: Alignment.topCenter, heightFactor: 1, child: LyricsCard(maxLines: 4)),
-                              )
-                            else
-                              const LyricsCard(maxLines: 4),
+                            // The lyrics get what the window has left.
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 20),
+                                child: steady
+                                    // Four lines, even ones that wrap, fit in 300.
+                                    ? LayoutBuilder(
+                                        builder: (context, left) => SizedBox(
+                                          height: left.maxHeight.clamp(0, 300),
+                                          child: const Align(alignment: Alignment.topCenter, child: LyricsCard(maxLines: 4)),
+                                        ),
+                                      )
+                                    : const LyricsCard(maxLines: 4),
+                              ),
+                            ),
                           ]),
                         ),
-                      ),
-                    ),
+                      );
+                    }),
                   ),
                 ],
               ),

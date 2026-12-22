@@ -46,16 +46,42 @@ void openLyrics(BuildContext context) => Navigator.of(context).push(
 );
 
 /// Spotify's lyrics card under the player: a few lines around the current
-/// one; tap to open the full lyrics.
+/// one; tap to open the full lyrics. Where its height is limited it shows as
+/// many lines as fit, and nothing at all if not even one does.
 class LyricsCard extends StatelessWidget {
   const LyricsCard({super.key, this.maxLines = 6});
   final int maxLines;
+
+  static const _syncedStyle = TextStyle(fontSize: 19, fontWeight: FontWeight.w700);
+  static const _plainStyle = TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.5);
+  static const _titleStyle = TextStyle(fontWeight: FontWeight.w700, fontSize: 15);
+  static const _icon = 18.0;
 
   @override
   Widget build(BuildContext context) {
     final lyrics = currentLyrics(context);
     if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, room) => _card(context, lyrics, room));
+  }
+
+  /// The height of [text] as a [Text] of this style would draw it.
+  static double _height(BuildContext context, String text, TextStyle style, double width, int lines) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: lines,
+    )..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  Widget _card(BuildContext context, Lyrics lyrics, BoxConstraints room) {
     final scheme = Theme.of(context).colorScheme;
+    final width = max(0.0, room.maxWidth - 32);
+    // What is left for the words: less the padding, the heading and its gap.
+    final space = room.maxHeight - 36 - max(_icon, _height(context, tr('Lyrics'), _titleStyle, width, 1));
     // Same colours as the full-screen lyrics, on a grey that stands out a
     // little from the player's background.
     final bg = scheme.surfaceContainerHigh;
@@ -65,25 +91,39 @@ class LyricsCard extends StatelessWidget {
     if (lyrics.instrumental &&
         lyrics.synced == null &&
         (lyrics.plain ?? '').trim().isEmpty) {
+      if (space < _height(context, tr('♪ Instrumental'), _syncedStyle, width, 1)) {
+        return const SizedBox.shrink();
+      }
       body = Text(
         tr('♪ Instrumental'),
         style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w700),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
+      // Not even two wrapped rows: no card.
+      if (space < 6 + _height(context, ' \n ', _syncedStyle, width, 2)) return const SizedBox.shrink();
       body = PlaybackPosition<int>(
         project: lyrics.lineAt,
         builder: (context, cur) {
-          final start = (cur - 1).clamp(
-            0,
-            (lines.length - maxLines).clamp(0, lines.length),
-          );
+          int first(int count) => (cur - 1).clamp(0, (lines.length - count).clamp(0, lines.length));
+          // Lines wrap, so they are measured: as many as there is room for.
+          var shown = maxLines;
+          if (space.isFinite) {
+            for (; shown > 0; shown--) {
+              var height = 0.0;
+              for (var i = first(shown); i < min(first(shown) + shown, lines.length); i++) {
+                height += 6 + _height(context, lines[i].text.isEmpty ? '♪' : lines[i].text, _syncedStyle, width, 2);
+              }
+              if (height <= space) break;
+            }
+          }
+          final start = first(shown);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (
                 var i = start;
-                i < (start + maxLines).clamp(0, lines.length);
+                i < (start + shown).clamp(0, lines.length);
                 i++
               )
                 Padding(
@@ -92,11 +132,7 @@ class LyricsCard extends StatelessWidget {
                     lines[i].text.isEmpty ? '♪' : lines[i].text,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: lyricColor(scheme, i, cur, background: bg),
-                    ),
+                    style: _syncedStyle.copyWith(color: lyricColor(scheme, i, cur, background: bg)),
                   ),
                 ),
             ],
@@ -104,16 +140,14 @@ class LyricsCard extends StatelessWidget {
         },
       );
     } else {
+      var shown = maxLines;
+      if (space.isFinite) shown = min(shown, space ~/ _height(context, ' ', _plainStyle, width, 1));
+      if (shown < 1) return const SizedBox.shrink();
       body = Text(
         lyrics.plain!.trim(),
-        maxLines: maxLines,
+        maxLines: shown,
         overflow: TextOverflow.fade,
-        style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          color: fg,
-          height: 1.5,
-        ),
+        style: _plainStyle.copyWith(color: fg),
       );
     }
 
@@ -130,16 +164,9 @@ class LyricsCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    tr('Lyrics'),
-                    style: TextStyle(
-                      color: fg,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                  ),
+                  Text(tr('Lyrics'), style: _titleStyle.copyWith(color: fg)),
                   const Spacer(),
-                  Icon(Icons.open_in_full_rounded, size: 18, color: fg),
+                  Icon(Icons.open_in_full_rounded, size: _icon, color: fg),
                 ],
               ),
               const SizedBox(height: 8),
