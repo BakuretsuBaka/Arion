@@ -161,6 +161,12 @@ void main() {
         final reason = '$height, steady: $steady';
         expect(tester.takeException(), isNull, reason: reason);
         expect(find.text('Lyrics'), lyrics ? findsOneWidget : findsNothing, reason: reason);
+        if (lyrics) {
+          // As tall as its words, however much room there is.
+          final card = find.ancestor(of: find.text('Lyrics'), matching: find.byType(InkWell));
+          final words = find.textContaining('one\ntwo');
+          expect(tester.getRect(card).bottom - tester.getRect(words).bottom, lessThan(17), reason: reason);
+        }
         if (height >= 540) {
           final scrolls = tester.stateList<ScrollableState>(find.byType(Scrollable)).where((s) => s.position.axis == Axis.vertical && s.position.maxScrollExtent > 0);
           expect(scrolls, isEmpty, reason: reason);
