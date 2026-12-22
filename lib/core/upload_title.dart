@@ -94,9 +94,21 @@ class UploadTitle {
     final (String, String)? named = who != null && who.toLowerCase() != by?.toLowerCase()
         ? naming(title, who) ?? (who, title)
         : (by == null ? null : naming(title, by)) ?? split(title);
-    final (artist, song) = named ?? (by ?? 'Unknown artist', title);
+    var (artist, song) = named ?? (by ?? 'Unknown artist', title);
+    // Split or not, the song's name is rid of notes on the upload.
+    song = clean(song);
     return (spelled(artist), song);
   }
+
+  /// [title] without "(Music Video)", "[Lyrics]" and the like, which describe
+  /// the upload. A title that is nothing else stays.
+  static String clean(String title) {
+    if (!enabled) return title;
+    final left = _strip(title);
+    return left.isEmpty ? title : left;
+  }
+
+  static String _strip(String text) => text.replaceAll(_uploadNote, '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   /// [artist] with the capitals the listener already has for that name, each
   /// name of "A x B" on its own. Names spelled otherwise are left alone.
@@ -153,8 +165,7 @@ class UploadTitle {
     // Not one inside brackets, which belongs to the note there.
     final dash = _dash.allMatches(title).where((m) => !_inBrackets(title.substring(0, m.start))).firstOrNull;
     if (dash == null) return null;
-    String clean(String part) => part.replaceAll(_uploadNote, '').replaceAll(RegExp(r'\s+'), ' ').trim();
-    final first = clean(title.substring(0, dash.start)), second = clean(title.substring(dash.end));
+    final first = _strip(title.substring(0, dash.start)), second = _strip(title.substring(dash.end));
     return first.isEmpty || second.isEmpty ? null : (first, second);
   }
 

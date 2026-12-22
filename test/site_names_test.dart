@@ -10,7 +10,7 @@ void main() {
 
     const upload = 'Some Band - A Song (Lyrics)';
     expect(names({'title': upload, 'uploader': 'someone'}), ('Some Band', 'A Song'));
-    expect(names({'title': upload, 'uploader': 'someone', 'artist': 'Given'}), ('Given', upload));
+    expect(names({'title': upload, 'uploader': 'someone', 'artist': 'Given'}), ('Given', 'Some Band - A Song'));
     expect(names({'title': 'ignored', 'track': 'A - B', 'uploader': 'someone'}), ('someone', 'A - B'));
     expect(names({'title': 'A Song', 'uploader': 'someone'}), ('someone', 'A Song'));
     expect(names({'title': 'A Page - A Site'}, searched: true), ('Unknown artist', 'A Page - A Site'));

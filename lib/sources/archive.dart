@@ -194,6 +194,7 @@ class ArchiveSource extends OnlineSource {
         artist = UploadTitle.spelled(named.$1);
         title = named.$2;
       }
+      title = UploadTitle.clean(title);
     }
     final extension = p.extension(name).toLowerCase().replaceFirst('.', '');
     return Track(

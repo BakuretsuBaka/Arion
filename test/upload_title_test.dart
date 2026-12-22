@@ -2,6 +2,16 @@ import 'package:arion/core/upload_title.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('notes on the upload go whether or not the title is split', () {
+    expect(UploadTitle.of('Starlight (Official Music Video)', account: 'Someone'), ('Someone', 'Starlight'));
+    expect(UploadTitle.of('Starlight [Lyrics]', given: 'Band', account: 'Someone'), ('Band', 'Starlight'));
+    expect(UploadTitle.clean('Starlight (Remix) (HD)'), 'Starlight (Remix)');
+    expect(UploadTitle.clean('(Lyrics)'), '(Lyrics)');
+    UploadTitle.enabled = false;
+    addTearDown(() => UploadTitle.enabled = true);
+    expect(UploadTitle.clean('Starlight (Music Video)'), 'Starlight (Music Video)');
+  });
+
   test('an upload’s title is split at the dash, without notes about the video', () {
     const split = UploadTitle.split;
     expect(split('Some Band - A Song (Lyrics)'), ('Some Band', 'A Song'));

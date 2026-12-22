@@ -291,7 +291,7 @@ class YouTubeMusicSource extends OnlineSource {
     }
     return track(
       videoId: videoId,
-      title: title,
+      title: UploadTitle.clean(title),
       artist: artist,
       art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
       duration: secs == null ? null : Duration(seconds: secs),

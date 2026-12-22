@@ -74,6 +74,7 @@ class SiteLink {
           ? UploadTitle.naming(title, given)
           : (account == null ? null : UploadTitle.naming(title, account)) ?? (searched ? null : UploadTitle.split(title));
       if (named != null) (artist, title) = named;
+      title = UploadTitle.clean(title);
     }
     return Track(
       id: 'site:$site:$id',
