@@ -22,6 +22,9 @@ String _norm(String s) =>
 int relevance(String query, String title, String by) {
   final q = _norm(query), t = _norm(title), a = _norm(by);
   if (q.isEmpty) return 0;
+  // Both the song and who it's by were named: better than a title that only
+  // mentions them, like a cover's "Song (Artist)".
+  if (a.isNotEmpty && ('$t $a' == q || '$a $t' == q)) return 105;
   if (t == q) return 100;
   if (a == q || a.split(' ').take(q.split(' ').length).join(' ') == q) {
     return 90;
@@ -35,15 +38,30 @@ int relevance(String query, String title, String by) {
   return words.any('$t $a'.contains) ? 10 : 0;
 }
 
-/// Stable sort by relevance (ties keep their interleaved order).
+/// The sources with a catalog of released music, as opposed to those anyone
+/// uploads to.
+const catalogSources = {'saavn', 'youtube', 'musify', 'hifi', 'listenfree'};
+
+/// How far a catalog's result moves up: past an equal or slightly better match
+/// among uploads, not past a clearly better one.
+const _catalogBonus = 15;
+
+/// Stable sort by relevance (ties keep their interleaved order). Results
+/// [catalog] is true for rank a bit higher.
 List<T> rank<T>(
   String query,
   List<T> items,
-  (String, String) Function(T) fields,
-) {
+  (String, String) Function(T) fields, {
+  bool Function(T)? catalog,
+}) {
+  int score(T item) {
+    final (title, by) = fields(item);
+    final match = relevance(query, title, by);
+    return match > 0 && (catalog?.call(item) ?? false) ? match + _catalogBonus : match;
+  }
+
   final scored = [
-    for (var i = 0; i < items.length; i++)
-      (items[i], relevance(query, fields(items[i]).$1, fields(items[i]).$2), i),
+    for (var i = 0; i < items.length; i++) (items[i], score(items[i]), i),
   ];
   scored.sort((x, y) => x.$2 != y.$2 ? y.$2 - x.$2 : x.$3 - y.$3);
   return [for (final x in scored) x.$1];

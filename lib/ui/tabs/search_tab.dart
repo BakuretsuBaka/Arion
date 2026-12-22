@@ -447,11 +447,13 @@ class _SearchTabState extends State<SearchTab>
         q,
         interleave(each(songSlots)),
         (t) => (t.title, t.artist),
+        catalog: (t) => catalogSources.contains(t.origin.name),
       );
       final albums = rank(
         q,
         interleave(each(albumSlots)),
         (a) => (a.result.title, a.result.subtitle),
+        catalog: (a) => catalogSources.contains(a.source.id),
       );
       final artists = rank(
         q,
@@ -460,6 +462,7 @@ class _SearchTabState extends State<SearchTab>
           each(artistSlots),
         ).where((a) => !_featuredArtist.hasMatch(a.result.title)).toList(),
         (a) => (a.result.title, ''),
+        catalog: (a) => catalogSources.contains(a.source.id),
       );
       final playlists = interleave(each(playlistSlots));
       setState(() {

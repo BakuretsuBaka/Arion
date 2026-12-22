@@ -97,4 +97,16 @@ void main() {
     expect(ranked.last, ('Starboy', 'The Weeknd'));
     expect(relevance('daft punk', 'Daft Punk', ''), 100);
   });
+
+  test('a catalog ranks a bit above uploads', () {
+    final songs = [
+      ('Loser (Beck)', 'witold bolik', false),
+      ('Loser (Beck)', 'Richard Cheese', true),
+      ('Loser', 'Beck', true),
+      ('Loser Beck', 'someone', false),
+      ('Something else about a loser', 'Nobody', true),
+    ];
+    final ranked = rank('loser beck', songs, (s) => (s.$1, s.$2), catalog: (s) => s.$3);
+    expect([for (final s in ranked) s.$2], ['Beck', 'Richard Cheese', 'witold bolik', 'someone', 'Nobody']);
+  });
 }
