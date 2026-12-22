@@ -91,6 +91,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final next = player.firstUpNext;
     final art = Hero(
       tag: 'artwork',
+      flightShuttleBuilder: coverFlight,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(28),

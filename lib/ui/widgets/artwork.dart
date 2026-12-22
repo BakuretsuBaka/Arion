@@ -25,6 +25,19 @@ Future<String?> fetchedCover(Future<String?> url, ArtworkCache? cache) async {
   return found;
 }
 
+/// The cover growing from the mini player into the large one. The large one
+/// may still be loading at the sizes in between (Musify's is another picture),
+/// so the mini player's, already on screen, lies under it. Shrinking back
+/// shows the mini player's alone, as before.
+Widget coverFlight(BuildContext _, Animation<double> _, HeroFlightDirection direction, BuildContext from, BuildContext to) {
+  final destination = (to.widget as Hero).child;
+  if (direction == HeroFlightDirection.pop) return destination;
+  return Stack(fit: StackFit.expand, children: [
+    ClipRRect(borderRadius: BorderRadius.circular(28), child: (from.widget as Hero).child),
+    destination,
+  ]);
+}
+
 class Artwork extends StatelessWidget {
   const Artwork({
     super.key,

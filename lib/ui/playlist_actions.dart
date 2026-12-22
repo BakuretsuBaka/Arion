@@ -290,6 +290,68 @@ Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) asyn
   if (on && context.mounted) toast(context, tr('Downloading “{0}”', [pl.id == UserLibrary.episodesId ? tr('Your Episodes') : pl.name]));
 }
 
+/// Asks for a picture and which square of it to use. Null when given up.
+Future<Uint8List?> _pickPhoto(BuildContext context) async {
+  try {
+    final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo'));
+    if (f == null) return null;
+    final picture = await compute(readPicture, await f.readAsBytes());
+    if (picture == null) throw const FormatException();
+    if (!context.mounted) return null;
+    return await cropPicture(context, picture);
+  } catch (e) {
+    if (context.mounted) toast(context, tr('Couldn’t open that picture'));
+    return null;
+  }
+}
+
+/// The menu on a picture you chose: 'choose', 'remove' or nothing.
+Future<String?> _changeOrRemove(BuildContext context, Offset at) => showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        PopupMenuItem(value: 'choose', child: Text(tr('Change photo'))),
+        PopupMenuItem(value: 'remove', child: Text(tr('Remove photo'))),
+      ],
+    );
+
+/// A genre's picture on its page: yours, else one made from its songs. Click
+/// it to choose another, as with a playlist.
+class EditableGenreCover extends StatelessWidget {
+  const EditableGenreCover({super.key, required this.genre, required this.tracks});
+  final String genre;
+  final List<Track> tracks;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = genreCoverKey(genre);
+    final own = context.select((UserLibrary u) => u.coverPath(key));
+    Future<void> edit(Offset at) async {
+      final user = context.read<UserLibrary>();
+      if (own != null) {
+        final v = await _changeOrRemove(context, at);
+        if (v == 'remove') user.removeCover(key);
+        if (v != 'choose' || !context.mounted) return;
+      }
+      final bytes = await _pickPhoto(context);
+      if (bytes != null) await user.setCover(key, bytes);
+    }
+
+    return Tooltip(
+      message: tr('Choose photo'),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTapUp: (d) => edit(d.globalPosition),
+          child: own != null
+              ? Artwork(file: own, size: 180, radius: 8)
+              : TracksCover(tracks: tracks, size: 180, radius: 8, icon: Icons.category_rounded),
+        ),
+      ),
+    );
+  }
+}
+
 /// Spotify's "Edit details": photo, name and description.
 Future<void> editPlaylistDetails(BuildContext context, Playlist pl) =>
     showDialog<void>(context: context, builder: (_) => _EditDetailsDialog(playlist: pl));
@@ -322,34 +384,18 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
   bool get _hasPhoto => _newPhoto != null || (widget.playlist.cover != null && !_removePhoto);
 
   Future<void> _choose() async {
-    try {
-      final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo'));
-      if (f == null) return;
-      final picture = await compute(readPicture, await f.readAsBytes());
-      if (picture == null) throw const FormatException();
-      if (!mounted) return;
-      final bytes = await cropPicture(context, picture);
-      if (bytes == null || !mounted) return;
-      setState(() {
-        _newPhoto = bytes;
-        _newExt = 'jpg';
-        _removePhoto = false;
-      });
-    } catch (e) {
-      if (mounted) toast(context, tr('Couldn’t open that picture'));
-    }
+    final bytes = await _pickPhoto(context);
+    if (bytes == null || !mounted) return;
+    setState(() {
+      _newPhoto = bytes;
+      _newExt = 'jpg';
+      _removePhoto = false;
+    });
   }
 
   Future<void> _photoMenu(Offset at) async {
     if (!_hasPhoto) return _choose();
-    final v = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
-      items: [
-        PopupMenuItem(value: 'choose', child: Text(tr('Change photo'))),
-        PopupMenuItem(value: 'remove', child: Text(tr('Remove photo'))),
-      ],
-    );
+    final v = await _changeOrRemove(context, at);
     if (v == 'choose') await _choose();
     if (v == 'remove') {
       setState(() {

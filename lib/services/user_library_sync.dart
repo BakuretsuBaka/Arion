@@ -68,7 +68,7 @@ extension UserLibrarySync on UserLibrary {
       }
     }
     for (final MapEntry(key: id, value: name) in _covers.entries) {
-      final sent = id.startsWith('artist:') ? id : out(id);
+      final sent = _isNamedCover(id) ? id : out(id);
       final sha = coverShas[p.join(_coverFolder.path, name)];
       if (sent != null && sha != null) state['cover:$sent'] = sha;
     }
@@ -281,7 +281,7 @@ extension UserLibrarySync on UserLibrary {
     }
 
     for (final (sent, sha) in entries('cover')) {
-      final id = sent.startsWith('artist:') ? sent : local(sent);
+      final id = _isNamedCover(sent) ? sent : local(sent);
       if (id == null) continue;
       if (sha is! String) {
         _covers.remove(id);
@@ -349,3 +349,6 @@ extension UserLibrarySync on UserLibrary {
       ..addAll(next);
   }
 }
+
+/// An artist's or genre's picture goes by name, not by a song's id.
+bool _isNamedCover(String id) => id.startsWith('artist:') || id.startsWith('genre:');

@@ -114,6 +114,9 @@ class Playlist {
 /// Where [UserLibrary.coverPath] keeps the picture you gave an artist.
 String artistCoverKey(String name) => 'artist:${normalizeName(name)}';
 
+/// The same for a genre's picture.
+String genreCoverKey(String name) => 'genre:${name.toLowerCase()}';
+
 /// Liked songs, playlists and downloads — persisted as JSON.
 ///
 /// Liking a song (online or local) adds it to the library: liked online songs
@@ -259,10 +262,30 @@ class UserLibrary extends ChangeNotifier {
 
   Future<void> setCover(String id, Uint8List jpg) async {
     await _coverFolder.create(recursive: true);
-    final name = '${sha256.convert(utf8.encode(id))}.jpg';
+    // A new name each time, so a replaced picture isn't shown from the image
+    // cache.
+    final name = '${sha256.convert(utf8.encode(id))}-${DateTime.now().microsecondsSinceEpoch}.jpg';
     await File(p.join(_coverFolder.path, name)).writeAsBytes(jpg, flush: true);
+    _deleteSongCover(id);
     _covers[id] = name;
     _changed();
+  }
+
+  void removeCover(String id) {
+    if (!_covers.containsKey(id)) return;
+    _deleteSongCover(id);
+    _covers.remove(id);
+    _changed();
+  }
+
+  void _deleteSongCover(String id) {
+    final path = coverPath(id);
+    if (path == null) return;
+    try {
+      File(path).deleteSync();
+    } on FileSystemException {
+      // Already gone.
+    }
   }
 
   /// Keeps the length of a song that came without one, as the player learned it.
