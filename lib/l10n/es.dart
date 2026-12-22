@@ -763,4 +763,10 @@ const Map<String, String> es = {
   'Go to artist': 'Ir al artista',
   'Go to album': 'Ir al álbum',
   'Removed from “{0}”': 'Quitado de «{0}»',
+  'Lyrics in downloaded files': 'Letras en los archivos descargados',
+  'Writes them into the file’s tags, for other players. Some players show timed lyrics with the times in the text. Files that have lyrics are left as they are.': 'Las escribe en las etiquetas del archivo, para otros reproductores. Algunos muestran los tiempos dentro del texto. Los archivos que ya tienen letra no se tocan.',
+  'Plain': 'Solo texto',
+  'Timed': 'Con tiempos',
+  'Lyrics files beside downloads': 'Archivos de letra junto a las descargas',
+  'A .lrc file next to each song that has timed lyrics': 'Un archivo .lrc junto a cada canción con letra sincronizada',
 };

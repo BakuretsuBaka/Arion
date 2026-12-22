@@ -759,4 +759,10 @@ const Map<String, String> fr = {
   'Go to artist': 'Voir l’artiste',
   'Go to album': 'Voir l’album',
   'Removed from “{0}”': 'Retiré de « {0} »',
+  'Lyrics in downloaded files': 'Paroles dans les fichiers téléchargés',
+  'Writes them into the file’s tags, for other players. Some players show timed lyrics with the times in the text. Files that have lyrics are left as they are.': 'Les écrit dans les tags du fichier, pour d’autres lecteurs. Certains affichent les minutages dans le texte. Les fichiers qui ont déjà des paroles ne changent pas.',
+  'Plain': 'Texte seul',
+  'Timed': 'Minutées',
+  'Lyrics files beside downloads': 'Fichiers de paroles à côté des téléchargements',
+  'A .lrc file next to each song that has timed lyrics': 'Un fichier .lrc à côté de chaque titre aux paroles minutées',
 };

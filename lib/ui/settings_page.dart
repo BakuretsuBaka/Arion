@@ -336,6 +336,29 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lyricsWithDownloads,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsWithDownloads = v : null,
         ),
+        ListTile(
+          leading: const Icon(Icons.sell_outlined),
+          title: Text(tr('Lyrics in downloaded files')),
+          subtitle: Text(tr('Writes them into the file’s tags, for other players. Some players show timed lyrics with the times in the text. Files that have lyrics are left as they are.')),
+          enabled: s.lyricsEnabled,
+          trailing: DropdownButton<String>(
+            value: s.lyricsInTags,
+            underline: const SizedBox.shrink(),
+            items: [
+              DropdownMenuItem(value: 'off', child: Text(tr('Off'))),
+              DropdownMenuItem(value: 'plain', child: Text(tr('Plain'))),
+              DropdownMenuItem(value: 'timed', child: Text(tr('Timed'))),
+            ],
+            onChanged: s.lyricsEnabled ? (v) => s.lyricsInTags = v ?? 'off' : null,
+          ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.subtitles_outlined),
+          title: Text(tr('Lyrics files beside downloads')),
+          subtitle: Text(tr('A .lrc file next to each song that has timed lyrics')),
+          value: s.lyricsLrcFiles,
+          onChanged: s.lyricsEnabled ? (v) => s.lyricsLrcFiles = v : null,
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.library_music_outlined),
           title: Text(tr('Lyrics from YouTube Music too')),

@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -60,6 +60,8 @@ import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/radio_browser.dart';
 import 'services/song_radio.dart';
+import 'services/lrc_files.dart';
+import 'services/track_metadata.dart';
 import 'ui/widgets/artwork.dart' show fetchedCover;
 import 'sources/archive.dart';
 import 'sources/audius.dart';
@@ -240,21 +242,55 @@ Future<void> main(List<String> args) async {
   }
   final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled;
   offlineMode.bind((v) => lyrics.offline = v);
+  /// Keeps a download's lyrics where the settings say: in Arion, in the
+  /// file's tags, beside it.
+  Future<void> keepLyrics(Track t, String? path) async {
+    if (!lyrics.enabled || t.isRadio || t.isPodcast) return;
+    try {
+      if (settings.lyricsWithDownloads) await lyrics.save(t);
+      final mode = settings.lyricsInTags;
+      if (path == null || (mode == 'off' && !settings.lyricsLrcFiles)) return;
+      // Only files Arion downloaded itself are ever written to.
+      if (!p.isWithin(settings.downloadFolder, path)) return;
+      final found = await lyrics.get(t);
+      if (found == null) return;
+      final lines = found.synced;
+      if (mode != 'off') {
+        final words = lines == null
+            ? found.plain ?? ''
+            : mode == 'timed'
+            ? lrcText(lines)
+            : lines.map((l) => l.text).join('\n');
+        await TrackMetadata.addLyrics(path, words);
+      }
+      if (settings.lyricsLrcFiles && lines != null) await writeLrc(path, lines);
+    } catch (e) {
+      debugPrint('Could not keep lyrics: ${e.runtimeType}');
+    }
+  }
+
   final downloaded = downloads.onDownloaded;
   downloads.onDownloaded = (track, path) {
     downloaded?.call(track, path);
-    if (settings.lyricsWithDownloads) unawaited(lyrics.save(track));
+    unawaited(keepLyrics(track, path));
   };
   // Songs downloaded before, one at a time.
-  var savingLyrics = false;
+  var savingLyrics = false, lyricsAgain = false;
   Future<void> saveLyricsOfDownloads() async {
-    if (savingLyrics) return;
+    if (savingLyrics) {
+      lyricsAgain = true;
+      return;
+    }
     savingLyrics = true;
     for (final t in user.downloadedTracksForDisplay.toList()) {
-      if (!settings.lyricsWithDownloads || !lyrics.enabled || offlineMode.value) break;
-      await lyrics.save(t);
+      if (!lyrics.enabled || offlineMode.value) break;
+      await keepLyrics(t, user.downloadedPath(t));
     }
     savingLyrics = false;
+    if (lyricsAgain) {
+      lyricsAgain = false;
+      await saveLyricsOfDownloads();
+    }
   }
   // Back online: catch up on what was skipped while offline.
   offlineMode.addListener(() {
@@ -288,7 +324,10 @@ Future<void> main(List<String> args) async {
     (_) => applyAudio(),
   );
   watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
-  watch(() => (settings.lyricsEnabled, settings.lyricsWithDownloads), (_) => unawaited(saveLyricsOfDownloads()));
+  watch(
+    () => (settings.lyricsEnabled, settings.lyricsWithDownloads, settings.lyricsInTags, settings.lyricsLrcFiles),
+    (_) => unawaited(saveLyricsOfDownloads()),
+  );
   lyrics.otherSource = (artist, title, duration) => youtube.lyricsFor(artist, title, duration: duration);
   lyrics.otherSources = settings.lyricsOtherSources;
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);

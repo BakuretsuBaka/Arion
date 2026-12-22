@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/genres.dart';
 import '../core/track.dart';
+import 'lyrics_tag.dart';
 import 'mp4_tag_box.dart';
 
 typedef CoverTags = ({
@@ -117,6 +118,49 @@ class TrackMetadata {
     _tagger((title: null, artist: null, album: null, year: null, trackNumber: null, discNumber: null, genres: cleanGenres(genres)), null),
   );
 
+  /// The lyrics a file's tags carry, or null.
+  static String? lyricsIn(File file) {
+    try {
+      final text = switch (readAllMetadata(file, getImage: false)) {
+        Mp3Metadata a => a.lyric,
+        Mp4Metadata a => a.lyrics,
+        VorbisMetadata a => a.lyric,
+        ApeMetadata a => a.lyric,
+        _ => null,
+      };
+      return text == null || text.trim().isEmpty ? null : text;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Writes [text] into a file that has no lyrics; false when it has some or
+  /// can't take them. The file's own are never replaced.
+  static Future<bool> addLyrics(String path, String text) async {
+    if (!supports(path) || text.trim().isEmpty) return false;
+    // Looked at first, so a file that has some isn't copied for nothing.
+    if (await Isolate.run(() => !File(path).existsSync() || lyricsIn(File(path)) != null)) return false;
+    return _edit(path, _lyricsAdder(text));
+  }
+
+  static bool Function(File) _lyricsAdder(String text) => (copy) {
+    final original = readMetadata(copy, getImage: false);
+    final extension = p.extension(copy.path).toLowerCase();
+    if (extension == '.m4a' || extension == '.mp4') {
+      final tags = readAllMetadata(copy, getImage: true);
+      tags.setLyrics(text);
+      _store(copy, tags);
+    } else if (!putLyrics(copy, text)) {
+      // An older kind of ID3 tag: rewritten first, then it takes them.
+      _store(copy, readAllMetadata(copy, getImage: true));
+      if (!putLyrics(copy, text)) return false;
+    }
+    if (lyricsIn(copy)?.trim() != text.trim() || _words(readMetadata(copy, getImage: false)) != _words(original)) {
+      throw const FileSystemException('Could not write lyrics to this file.');
+    }
+    return true;
+  };
+
   // Its own function, so the closure sent to the isolate holds only these.
   static bool Function(File) _tagger(
     ({String? title, String? artist, String? album, int? year, int? trackNumber, int? discNumber, List<String> genres}) wanted,
@@ -169,6 +213,13 @@ class TrackMetadata {
   };
 
   static void _store(File copy, dynamic tags) {
+    // The writers for MP3 and FLAC drop lyrics: put them back afterwards.
+    final lyrics = tags is Mp3Metadata || tags is VorbisMetadata ? lyricsIn(copy) : null;
+    _write(copy, tags);
+    if (lyrics != null) putLyrics(copy, lyrics);
+  }
+
+  static void _write(File copy, dynamic tags) {
     if (tags is Mp3Metadata && p.extension(copy.path).toLowerCase() == '.mp3') {
       // Untagged and ID3v1 files need an ID3v2 tag to hold all of this.
       Id3v4Writer().write(copy, tags);

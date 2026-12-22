@@ -336,6 +336,18 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsWithDownloads => _prefs.getBool('lyricsWithDownloads') ?? true;
   set lyricsWithDownloads(bool v) => _set(() => _prefs.setBool('lyricsWithDownloads', v));
 
+  /// Lyrics written into downloaded files' tags: 'off', 'plain' or 'timed'.
+  String get lyricsInTags {
+    final v = _prefs.getString('lyricsInTags');
+    return v == 'plain' || v == 'timed' ? v! : 'off';
+  }
+
+  set lyricsInTags(String v) => _set(() => _prefs.setString('lyricsInTags', v));
+
+  /// Timed lyrics as a .lrc file next to each download.
+  bool get lyricsLrcFiles => _prefs.getBool('lyricsLrcFiles') ?? false;
+  set lyricsLrcFiles(bool v) => _set(() => _prefs.setBool('lyricsLrcFiles', v));
+
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
 
@@ -387,7 +399,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -424,7 +436,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,
@@ -432,6 +444,7 @@ class SettingsService extends ChangeNotifier {
     'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,
     'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
     'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
+    'lyricsInTags': (v) => const ['off', 'plain', 'timed'].contains(v) ? v : null,
     'theme': (v) => v is String && ThemeMode.values.asNameMap().containsKey(v) ? v : null,
     'language': (v) => const ['system', 'en', 'de', 'es', 'fr', 'ru'].contains(v) ? v : null,
     'startPage': (v) => v is String && pages.contains(v) ? v : null,

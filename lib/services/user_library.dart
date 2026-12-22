@@ -14,6 +14,7 @@ import '../core/names.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
 import 'album_folders.dart';
+import 'lrc_files.dart';
 import 'export_track_identity.dart';
 import 'snapshot_writer.dart';
 import 'sync_merge.dart';
@@ -1733,6 +1734,7 @@ class UserLibrary extends ChangeNotifier {
 /// Deletes a file in the background; a file that is already gone is fine.
 void _deleteQuietly(String path, {String? thenEmpty}) {
   unawaited(File(path).delete().then<void>((_) async {
+    deleteLrc(path);
     if (thenEmpty != null) await AlbumFolders.removeIfEmpty(thenEmpty);
   }, onError: (Object e) {
     if (e is! PathNotFoundException) debugPrint('Could not delete $path: $e');

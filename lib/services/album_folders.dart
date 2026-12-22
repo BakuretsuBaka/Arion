@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'lrc_files.dart';
+
 import '../core/track.dart';
 import 'user_library.dart';
 
@@ -119,6 +121,7 @@ class AlbumFolders {
           destination = p.join(to, '$base ($n)$extension');
         }
         await File(path).rename(destination);
+        moveLrc(path, destination);
         user.moveDownload(ids.first, destination);
         moved.add(destination);
         if (!p.equals(from, top)) await removeIfEmpty(from);

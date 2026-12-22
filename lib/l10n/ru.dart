@@ -764,4 +764,10 @@ const Map<String, String> ru = {
   'Go to artist': 'Перейти к исполнителю',
   'Go to album': 'Перейти к альбому',
   'Removed from “{0}”': 'Удалено из «{0}»',
+  'Lyrics in downloaded files': 'Тексты в загруженных файлах',
+  'Writes them into the file’s tags, for other players. Some players show timed lyrics with the times in the text. Files that have lyrics are left as they are.': 'Записывает их в теги файла для других плееров. Некоторые показывают метки времени прямо в тексте. Файлы, где текст уже есть, не меняются.',
+  'Plain': 'Без меток',
+  'Timed': 'С метками',
+  'Lyrics files beside downloads': 'Файлы текстов рядом с загрузками',
+  'A .lrc file next to each song that has timed lyrics': 'Файл .lrc рядом с каждой песней с метками времени',
 };

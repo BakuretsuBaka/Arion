@@ -227,10 +227,23 @@ class LyricsService extends ChangeNotifier {
   }
 
   Future<Lyrics?> _load(Track t, _LyricsKey key) async {
+    final (found, untimed) = await _find(t, key);
+    if (untimed != null && found?.synced == null) return _keep(key, untimed);
+    return found;
+  }
+
+  /// What was found, and the file's plain lyrics if it was looked past.
+  Future<(Lyrics?, Lyrics?)> _find(Track t, _LyricsKey key) async {
     final path = key.$2;
+    Lyrics? untimed;
     if (path != null) {
       final local = await Isolate.run(() => _localLyrics(path));
-      if (local != null) return _keep(key, local);
+      // A download may carry plain words Arion wrote itself: timed ones,
+      // when there are any, still come first.
+      if (local != null) {
+        if (local.synced != null || t.isLocal) return (_keep(key, local), null);
+        untimed = local;
+      }
     }
     final folder = await _folder();
     // After the first await: get() is often called while a screen is being built.
@@ -252,10 +265,10 @@ class LyricsService extends ChangeNotifier {
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
         if (!none) {
-          if (j['instrumental'] != true || j['checked'] == true) return _keep(key, _fromJson(j));
+          if (j['instrumental'] != true || j['checked'] == true) return (_keep(key, _fromJson(j)), untimed);
           unchecked = _fromJson(j);
         } else if (DateTime.now().difference(at) < _retryMissingAfter) {
-          return _keep(key, null);
+          return (_keep(key, null), untimed);
         }
       }
     } catch (e) {
@@ -263,9 +276,9 @@ class LyricsService extends ChangeNotifier {
     }
 
     if (offline) {
-      if (unchecked != null) return _keep(key, unchecked);
-      _offlineMissing.add(key);
-      return null;
+      if (unchecked != null) return (_keep(key, unchecked), untimed);
+      if (untimed == null) _offlineMissing.add(key);
+      return (null, untimed);
     }
     try {
       final hit = await _fetch(t);
@@ -275,10 +288,10 @@ class LyricsService extends ChangeNotifier {
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}
           : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true, 'checked': true}));
-      return result;
+      return (result, untimed);
     } catch (_) {
       // Offline or LRCLIB down: try again next time, don't remember "none".
-      return unchecked;
+      return (unchecked, untimed);
     }
   }
 
