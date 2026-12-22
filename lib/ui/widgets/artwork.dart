@@ -14,6 +14,17 @@ import '../../services/user_library.dart';
 import '../../sources/musify.dart';
 import 'cover_image.dart';
 
+/// Downloads a large cover before it is shown, so the small one never is.
+Future<String?> fetchedCover(Future<String?> url, ArtworkCache? cache) async {
+  final found = await url;
+  try {
+    await cache?.cache(found, forDisplay: true);
+  } catch (e) {
+    debugPrint('Could not fetch the large cover: $e');
+  }
+  return found;
+}
+
 class Artwork extends StatelessWidget {
   const Artwork({
     super.key,

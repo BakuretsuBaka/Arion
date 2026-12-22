@@ -510,6 +510,18 @@ class MusifySource extends OnlineSource {
   /// The best cover for a large view: Apple's 1000 px one, else the page's.
   static Future<String?> largeCover(Track t) async => await sharperCover(t.artist, t.title) ?? await pageCover(t);
 
+  /// [largeCover] without waiting, when it was already looked up.
+  static String? knownLargeCover(Track t) {
+    final key = '${_plain(t.artist)}|${_plain(t.title)}';
+    return _sharp.containsKey(key) ? _sharp[key] ?? _pageCovers[t.pageUrl] : null;
+  }
+
+  /// The same for an album: [t] is its first song.
+  static String? knownAlbumCover(Track t) {
+    final key = '${Track.primaryArtist(t.artist).toLowerCase()}|${t.album.trim().toLowerCase()}';
+    return _sharpAlbums.containsKey(key) ? _sharpAlbums[key] ?? _pageCovers[t.pageUrl] : null;
+  }
+
   static final _sharpAlbums = <String, String?>{};
 
   /// The large copy of an album's cover from Apple, only for the album with

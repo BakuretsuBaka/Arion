@@ -8,6 +8,7 @@ import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
 import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
+import '../services/artwork_cache.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
@@ -189,6 +190,7 @@ class _CollectionPageState extends State<CollectionPage> {
   /// The year for the header, unless the line already names one ([parts]).
   String? _largeKey;
   Future<String?>? _large;
+  String? _largeKnown;
 
   /// Musify's covers are small: Apple's large copy of the same album when it
   /// has it, else the one on a song's page.
@@ -198,7 +200,10 @@ class _CollectionPageState extends State<CollectionPage> {
     final key = wanted ? '${first.artist}|${first.album}' : null;
     if (key != _largeKey) {
       _largeKey = key;
-      _large = wanted ? MusifySource.sharperAlbumCover(first.artist, first.album).then((url) async => url ?? await MusifySource.pageCover(first)) : null;
+      _largeKnown = wanted ? MusifySource.knownAlbumCover(first) : null;
+      _large = wanted
+          ? fetchedCover(MusifySource.sharperAlbumCover(first.artist, first.album).then((url) async => url ?? await MusifySource.pageCover(first)), context.read<ArtworkCache?>())
+          : null;
     }
     return _large;
   }
@@ -556,7 +561,10 @@ class _CollectionPageState extends State<CollectionPage> {
                         stillEmpty: () => sourceTracks.every((t) => !hasCover(context, t)),
                         child: FutureBuilder<String?>(
                           future: _largeCover(list, offline),
-                          builder: (context, large) => Artwork(
+                          initialData: _largeKnown,
+                          builder: (context, large) => large.data == null && large.connectionState == ConnectionState.waiting
+                              ? const Artwork(size: 180, radius: 20)
+                              : Artwork(
                             track: albumTrack,
                             file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
                             bytes: albumTrack?.artBytes ?? widget.artBytes,

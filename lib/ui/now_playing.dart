@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/track.dart';
+import '../services/artwork_cache.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../sources/musify.dart';
@@ -80,12 +81,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
     }
-    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null
+    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null
         ? (t.artist, t.title)
         : null;
     if (coverKey != _coverKey) {
       _coverKey = coverKey;
-      _sharpCover = coverKey == null ? null : MusifySource.largeCover(t);
+      _sharpCover = coverKey == null ? null : fetchedCover(MusifySource.largeCover(t), context.read<ArtworkCache?>());
     }
     final next = player.firstUpNext;
     final art = Hero(
@@ -104,7 +105,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             child: FutureBuilder<String?>(
               key: ValueKey(t.id),
               future: _sharpCover,
-              builder: (context, sharp) => Artwork(
+              initialData: coverKey == null ? null : MusifySource.knownLargeCover(t),
+              // A blank cover for a moment beats a blurry one.
+              builder: (context, sharp) => sharp.data == null && sharp.connectionState == ConnectionState.waiting
+                  ? const Artwork(radius: 28)
+                  : Artwork(
                   track: t,
                   bytes: t.artBytes,
                   url: offline ? t.artUrl : sharp.data ?? t.artUrl,

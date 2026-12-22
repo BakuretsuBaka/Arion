@@ -60,6 +60,7 @@ import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/radio_browser.dart';
 import 'services/song_radio.dart';
+import 'ui/widgets/artwork.dart' show fetchedCover;
 import 'sources/archive.dart';
 import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
@@ -325,6 +326,12 @@ Future<void> main(List<String> args) async {
       );
     }
     if (settings.lyricsEnabled) lyrics.get(t);
+    // Musify's large covers are looked up elsewhere: have this one and the
+    // next ready before they are shown.
+    for (final song in [t, ?player.firstUpNext]) {
+      if (offlineMode.value || song.origin != TrackOrigin.musify || song.artBytes != null || song.artPath != null) continue;
+      unawaited(fetchedCover(MusifySource.largeCover(song), artwork));
+    }
   });
 
   final onlineSources = <OnlineSource>[
