@@ -168,6 +168,10 @@ class MusicLink {
         if (seg.length == 3 && seg[1] == 'playlists') return MusicLink('mailru', LinkKind.playlist, seg[2]);
         final file = seg.length == 3 && seg[1] == 'songs' ? RegExp(r'(?:^|-)([a-f0-9]{32})$').firstMatch(seg[2])?.group(1) : null;
         return file == null ? null : MusicLink('mailru', LinkKind.song, file);
+      case 'fi.zophar.net':
+        final file = ZopharSource.songFile(uri.toString());
+        return file == null ? null : MusicLink('zophar', LinkKind.song, file.toString());
+
       case 'zophar.net':
         final page = ZopharSource.albumPage(uri.toString());
         return page == null ? null : MusicLink('zophar', LinkKind.album, page.toString());
@@ -381,6 +385,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'youtube' => library?.byId('yt:${link.id}'),
         HifiSource.sourceId => library?.byId('${HifiSource.scheme}${link.id}'),
         'musify' => library?.byId('musify:${link.id.split('-').last}'),
+        'zophar' => library?.tracks.where((track) => ZopharSource.shareLink(track) == link.id).firstOrNull,
         'saavn' || 'soundcloud' => library?.tracks.where(
           (track) => track.pageUrl != null && MusicLink.parse(track.pageUrl!) == link,
         ).firstOrNull,
@@ -394,6 +399,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
         'musify' => await src<MusifySource>()?.song(link.id),
         'listenfree' => await src<ListenFreeSource>()?.songById(link.id),
+        'zophar' => await src<ZopharSource>()?.song(link.id),
         'audius' => await src<AudiusSource>()?.songAt(link.id),
         'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
         'mailru' => await src<MailRuSource>()?.song(link.id),

@@ -53,6 +53,39 @@ class ZopharSource extends OnlineSource {
     return _site.replace(pathSegments: parts);
   }
 
+  /// A song's file, MP3 or FLAC, as its MP3 address: that one every game has
+  /// and every browser plays.
+  static Uri? songFile(String address) {
+    final uri = Uri.tryParse(address);
+    if (uri == null ||
+        !const {'https', 'http'}.contains(uri.scheme) ||
+        uri.host != 'fi.zophar.net' ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    final parts = uri.pathSegments;
+    final slug = RegExp(r'^[a-z0-9][a-z0-9-]*$');
+    if (parts.length != 4 || parts[0] != 'soundfiles' || !slug.hasMatch(parts[1]) || !slug.hasMatch(parts[2])) return null;
+    final name = RegExp(r'^(.+)\.(mp3|flac)$', caseSensitive: false).firstMatch(parts[3])?.group(1);
+    return name == null ? null : Uri.https('fi.zophar.net', '').replace(pathSegments: ['soundfiles', parts[1], parts[2], '$name.mp3']);
+  }
+
+  /// The link to copy for one of its songs. A game has one page for all of
+  /// them, so it is the song's own file.
+  static String? shareLink(Track t) =>
+      t.origin == TrackOrigin.zophar && t.id.startsWith('zophar:/soundfiles/')
+          ? songFile('https://fi.zophar.net${t.id.substring('zophar:'.length)}')?.toString()
+          : null;
+
+  /// The song a file address belongs to, with all its game's page says.
+  Future<Track?> song(String address) async {
+    final file = songFile(address);
+    if (file == null) return null;
+    final parts = file.pathSegments;
+    final tracks = await album(_site.replace(pathSegments: ['music', parts[1], parts[2]]).toString());
+    return tracks.where((t) => songFile('https://fi.zophar.net${t.id.substring('zophar:'.length)}') == file).firstOrNull;
+  }
+
   static Uri? _media(Uri page, String? url, String folder) {
     final link = url == null ? null : Uri.tryParse(url);
     if (link == null) return null;

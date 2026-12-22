@@ -98,6 +98,20 @@ KhinsiderSource khinsider({
 );
 
 void main() {
+  test('a song’s copied link is its MP3, and leads back to the song', () async {
+    final songs = await zophar().album(zopharPage);
+    final hurry = songs[1];
+    final link = ZopharSource.shareLink(hurry)!;
+    expect(link, '$media/01b%20Trackside%20(Hurry).mp3');
+    // As copied, as the site writes it, and the FLAC: all the same song.
+    for (final address in [link, '$media/01b%20Trackside%20%28Hurry%29.mp3', '$media/01b%20Trackside%20%28Hurry%29.flac']) {
+      expect(MusicLink.parse(address), MusicLink('zophar', LinkKind.song, link), reason: address);
+      final found = await zophar().song(address);
+      expect((found?.id, found?.album, found?.artUrl != null), (hurry.id, 'Hover Racer', hurry.artUrl != null), reason: address);
+    }
+    expect(MusicLink.parse(cover), isNull);
+  });
+
   test(
     'opens game search, Discover and native links with playable MP3 tracks',
     () async {

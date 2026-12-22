@@ -102,6 +102,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="zophar.net" android:pathPrefix="/music/" />
                 <data android:scheme="https" android:host="www.zophar.net" android:pathPrefix="/music/" />
+                <data android:scheme="https" android:host="fi.zophar.net" android:pathPrefix="/soundfiles/" />
                 <data android:scheme="https" android:host="my.mail.ru" android:pathPrefix="/music/" />
             </intent-filter>
             <intent-filter>
