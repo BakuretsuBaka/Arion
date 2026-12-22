@@ -13,9 +13,9 @@ void main() {
     expect(p('https://soundcloud.com/zillakami/chewing-gum?si=1'),
         const MusicLink('soundcloud', LinkKind.song, 'https://soundcloud.com/zillakami/chewing-gum'));
     expect(p('https://m.soundcloud.com/zillakami/chewing-gum'), isNotNull);
-    expect(p('https://soundcloud.com/zillakami/sets/dog-boy'), isNull);
+    expect(p('https://soundcloud.com/zillakami/sets/dog-boy')?.kind, LinkKind.playlist);
     expect(p('https://soundcloud.com/zillakami/likes'), isNull);
-    expect(p('https://soundcloud.com/zillakami'), isNull);
+    expect(p('https://soundcloud.com/zillakami')?.kind, LinkKind.artist);
   });
   test('JioSaavn', () {
     expect(p('https://www.jiosaavn.com/song/tum-hi-ho/EToxUyFpcwQ'), const MusicLink('saavn', LinkKind.song, 'EToxUyFpcwQ'));

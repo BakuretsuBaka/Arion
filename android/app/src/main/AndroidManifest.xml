@@ -90,6 +90,37 @@
                 <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/release/" />
                 <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/artist/" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tidal.com" />
+                <data android:scheme="https" android:host="www.tidal.com" />
+                <data android:scheme="https" android:host="listen.tidal.com" />
+                <data android:scheme="https" android:host="audius.co" />
+                <data android:scheme="https" android:host="*.bandcamp.com" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="zophar.net" android:pathPrefix="/music/" />
+                <data android:scheme="https" android:host="www.zophar.net" android:pathPrefix="/music/" />
+                <data android:scheme="https" android:host="my.mail.ru" android:pathPrefix="/music/" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="listenfree.in" android:pathPrefix="/player/" />
+                <data android:scheme="https" android:host="listenfree.in" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="listenfree.in" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="listenfree.in" android:pathPrefix="/playlist/" />
+                <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/player/" />
+                <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/playlist/" />
+            </intent-filter>
             <!-- Shared Arion playlists (the playlist itself is in the link after "#"). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

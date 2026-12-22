@@ -119,6 +119,52 @@ class MailRuSource extends OnlineSource {
     return out;
   }
 
+  /// The song a "/music/songs/…" page is about. The page holds its details as
+  /// data in its source.
+  static Track? songOnPage(String page, String file) {
+    final at = page.indexOf(RegExp('"track": *\\{"file":"$file"'));
+    if (at < 0) return null;
+    final part = page.substring(at, at + 3000 > page.length ? page.length : at + 3000);
+    String? value(String key) {
+      final m = RegExp('"$key":("(?:[^"\\\\]|\\\\.)*")').firstMatch(part);
+      try {
+        return m == null ? null : jsonDecode(m[1]!) as String;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final url = secureUrl(value('url'));
+    final title = _text(value('name'));
+    if (url == null || title.isEmpty) return null;
+    final artist = _text(value('author'));
+    return Track(
+      id: 'mailru:$file',
+      title: title,
+      artist: artist.isEmpty ? 'Unknown artist' : artist,
+      album: title,
+      origin: TrackOrigin.mailru,
+      uri: url,
+      downloadExtension: 'mp3',
+    );
+  }
+
+  Future<Track?> song(String file) async {
+    final found = songOnPage(await getText(Uri.https('my.mail.ru', '/music/songs/$file')), file);
+    if (found == null) return null;
+    // The search also knows its length, album and cover.
+    try {
+      return (await _songs('${found.artist} ${found.title}')).where((t) => t.id == found.id).firstOrNull ?? found;
+    } catch (_) {
+      return found;
+    }
+  }
+
+  Future<List<Track>> byArtist(String name) async {
+    final wanted = name.trim().toLowerCase();
+    return (await _songs(name)).where((t) => t.artist.toLowerCase().contains(wanted)).toList();
+  }
+
   @override
   Future<List<OnlineResult>> search(String query) async => [
     for (final t in await _songs(query))

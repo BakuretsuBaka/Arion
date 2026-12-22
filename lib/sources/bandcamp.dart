@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:html/parser.dart' as html;
 
 import '../core/track.dart';
 import 'resolver.dart';
@@ -125,6 +126,50 @@ class BandcampSource extends OnlineSource {
   Future<List<Track>> album(String page) async {
     if (!isPage(page)) return const [];
     return tracksOf(pageData(await getText(Uri.parse(page))), page);
+  }
+
+  /// An artist's releases, from their "/music" page.
+  static ({OnlineResult artist, List<OnlineResult> releases})? parseArtistPage(String body, String page) {
+    final doc = html.parse(body);
+    String? meta(String name) => doc.querySelector('meta[property="og:$name"]')?.attributes['content']?.trim();
+    final name = meta('site_name') ?? '';
+    if (name.isEmpty) return null;
+    OnlineResult release(String title, String link, String? art) => OnlineResult(
+      title: title,
+      subtitle: name,
+      kind: ResultKind.collection,
+      artUrl: art,
+      collectionId: link,
+      pageUrl: link,
+    );
+    final releases = <OnlineResult>[];
+    for (final item in doc.querySelectorAll('li.music-grid-item')) {
+      final href = item.querySelector('a')?.attributes['href'];
+      final label = item.querySelector('.title');
+      final title = label?.nodes.firstOrNull?.text?.trim() ?? '';
+      if (href == null || title.isEmpty) continue;
+      final link = Uri.parse(page).resolve(href).replace(query: null).toString().replaceFirst(RegExp(r'\?$'), '');
+      if (!isPage(link)) continue;
+      // Further down the page the pictures load late, from "data-original".
+      final image = item.querySelector('img');
+      releases.add(release(title, link, image?.attributes['data-original'] ?? image?.attributes['src']));
+    }
+    // With a single release, "/music" is that release's own page.
+    final only = meta('url');
+    if (releases.isEmpty && only != null && isPage(only)) releases.add(release(meta('title') ?? name, only, meta('image')));
+    return (
+      artist: OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: meta('image'), collectionId: page, pageUrl: page),
+      releases: releases,
+    );
+  }
+
+  Future<OnlineResult?> artistAt(String page) async => isPage(page) ? parseArtistPage(await getText(Uri.parse(page)), page)?.artist : null;
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final page = artist.collectionId ?? '';
+    final found = isPage(page) ? parseArtistPage(await getText(Uri.parse(page)), page) : null;
+    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl);
   }
 
   @override

@@ -11,6 +11,10 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../sources/musify.dart';
+import '../sources/mailru.dart';
+import '../sources/listenfree.dart';
+import '../sources/bandcamp.dart';
+import '../sources/audius.dart';
 import '../sources/archive.dart';
 import '../sources/direct_link.dart';
 import '../sources/site_link.dart';
@@ -32,7 +36,7 @@ import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
 
-enum LinkKind { song, album, playlist }
+enum LinkKind { song, album, playlist, artist }
 
 /// What a music link points at: [source] id, kind and the source's own id.
 class MusicLink {
@@ -55,6 +59,7 @@ class MusicLink {
     if (uri == null || !uri.hasScheme || !uri.scheme.startsWith('http')) return null;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
     final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (host.endsWith('.bandcamp.com')) return _bandcamp(uri.host.toLowerCase(), seg);
 
     switch (host) {
       case 'music.youtube.com':
@@ -69,6 +74,9 @@ class MusicLink {
           if (seg[1].startsWith('MPRE')) return MusicLink('youtube', LinkKind.album, seg[1]);
           if (seg[1].startsWith('VL')) return MusicLink('youtube', LinkKind.playlist, seg[1]);
         }
+        if (seg.length == 2 && const {'channel', 'browse'}.contains(seg[0]) && seg[1].startsWith('UC')) {
+          return MusicLink('youtube', LinkKind.artist, seg[1]);
+        }
         return null;
       case 'youtu.be':
         return seg.length == 1 ? MusicLink('youtube', LinkKind.song, seg[0]) : null;
@@ -78,8 +86,16 @@ class MusicLink {
         // soundcloud.com/<artist>/<track>; sets (playlists), likes etc. aren't songs.
         const notSongs = {'sets', 'likes', 'tracks', 'albums', 'reposts', 'followers', 'following', 'popular-tracks'};
         if (host == 'on.soundcloud.com' && seg.length == 1) return MusicLink('soundcloud', LinkKind.song, uri.toString());
-        if (seg.length == 2 && !notSongs.contains(seg[1]) && seg[0] != 'discover' && seg[0] != 'search') {
+        const notArtists = {'discover', 'search', 'stream', 'you', 'upload', 'settings', 'charts', 'feed'};
+        if (seg.isEmpty || notArtists.contains(seg[0]) || host == 'on.soundcloud.com') return null;
+        if (seg.length == 1 || (seg.length == 2 && seg[1] == 'tracks')) {
+          return MusicLink('soundcloud', LinkKind.artist, 'https://soundcloud.com/${seg[0]}');
+        }
+        if (seg.length == 2 && !notSongs.contains(seg[1])) {
           return MusicLink('soundcloud', LinkKind.song, 'https://soundcloud.com/${seg[0]}/${seg[1]}');
+        }
+        if (seg.length == 3 && seg[1] == 'sets') {
+          return MusicLink('soundcloud', LinkKind.playlist, 'https://soundcloud.com/${seg[0]}/sets/${seg[2]}');
         }
         return null;
 
@@ -96,6 +112,7 @@ class MusicLink {
         return switch (type) {
           'track' => MusicLink(HifiSource.sourceId, LinkKind.song, id),
           'album' => MusicLink(HifiSource.sourceId, LinkKind.album, id),
+          'artist' => MusicLink(HifiSource.sourceId, LinkKind.artist, id),
           _ => null,
         };
       case 'jiosaavn.com':
@@ -121,13 +138,40 @@ class MusicLink {
           // A song's address ends in its number.
           'track' when RegExp(r'-\d+$').hasMatch(seg[1]) => MusicLink('musify', LinkKind.song, '${MusifySource.base}/track/${seg[1]}'),
           'release' => MusicLink('musify', LinkKind.album, '/release/${seg[1]}'),
+          'artist' => MusicLink('musify', LinkKind.artist, '/artist/${seg[1]}'),
           _ => null,
         };
+      case 'listenfree.in':
+        if (seg.length != 2) return null;
+        final kind = const {'player': LinkKind.song, 'album': LinkKind.album, 'artist': LinkKind.artist, 'playlist': LinkKind.playlist}[seg[0]];
+        return kind == null ? null : MusicLink('listenfree', kind, seg[1]);
+      case 'audius.co':
+        if (seg.isEmpty || const {'trending', 'explore', 'search', 'library', 'feed', 'upload', 'settings', 'signin', 'signup', 'download'}.contains(seg[0])) return null;
+        final page = 'https://audius.co/${seg.map(Uri.encodeComponent).join('/')}';
+        if (seg.length == 1) return MusicLink('audius', LinkKind.artist, page);
+        if (seg.length == 2) return MusicLink('audius', LinkKind.song, page);
+        return switch (seg.length == 3 ? seg[1] : '') {
+          'album' => MusicLink('audius', LinkKind.album, page),
+          'playlist' => MusicLink('audius', LinkKind.playlist, page),
+          _ => null,
+        };
+      case 'my.mail.ru':
+        if (seg.length < 3 || seg[0] != 'music') return null;
+        if (seg[1] == 'artists') return MusicLink('mailru', LinkKind.artist, seg[2]);
+        final file = seg.length == 3 && seg[1] == 'songs' ? RegExp(r'(?:^|-)([a-f0-9]{32})$').firstMatch(seg[2])?.group(1) : null;
+        return file == null ? null : MusicLink('mailru', LinkKind.song, file);
       case 'zophar.net':
         final page = ZopharSource.albumPage(uri.toString());
         return page == null ? null : MusicLink('zophar', LinkKind.album, page.toString());
     }
     return null;
+  }
+
+  static MusicLink? _bandcamp(String host, List<String> seg) {
+    if (seg.length == 2 && (seg[0] == 'track' || seg[0] == 'album')) {
+      return MusicLink('bandcamp', seg[0] == 'track' ? LinkKind.song : LinkKind.album, 'https://$host/${seg[0]}/${seg[1]}');
+    }
+    return seg.isEmpty || (seg.length == 1 && seg[0] == 'music') ? MusicLink('bandcamp', LinkKind.artist, 'https://$host/music') : null;
   }
 }
 
@@ -257,23 +301,25 @@ Future<bool> _openViaSongLink(BuildContext context, String text) async {
   return true;
 }
 
-/// The "/artist/…" part of a Musify artist link, or null.
-String? musifyArtistPath(String text) {
-  final uri = Uri.tryParse(text.trim());
-  if (uri == null || !uri.scheme.startsWith('http') || uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '') != 'musify.club') return null;
-  final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  return seg.length == 2 && seg[0] == 'artist' ? '/artist/${seg[1]}' : null;
-}
-
-Future<bool> _openMusifyArtist(BuildContext context, String path) async {
-  final source = context.read<List<OnlineSource>>().whereType<MusifySource>().firstOrNull;
+/// The artist's page in the source whose link it is.
+Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
+  final sources = context.read<List<OnlineSource>>();
+  T? src<T>() => sources.whereType<T>().firstOrNull;
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
-    final artist = await source?.artistAt(path);
-    if (artist == null) throw Exception('Not found');
+    final (OnlineSource? source, OnlineResult? artist) = switch (link.source) {
+      'youtube' => (src<YouTubeMusicSource>(), await src<YouTubeMusicSource>()?.artistById(link.id)),
+      HifiSource.sourceId => (src<HifiSource>(), await src<HifiSource>()?.artistById(link.id)),
+      'listenfree' => (src<ListenFreeSource>(), await src<ListenFreeSource>()?.artistById(link.id)),
+      'audius' => (src<AudiusSource>(), await src<AudiusSource>()?.artistAt(link.id)),
+      'bandcamp' => (src<BandcampSource>(), await src<BandcampSource>()?.artistAt(link.id)),
+      'musify' => (src<MusifySource>(), await src<MusifySource>()?.artistAt(link.id)),
+      _ => (null, null),
+    };
+    if (source == null || artist == null) throw Exception('Not found');
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    openOnce(navigator, artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source!));
+    openOnce(navigator, artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source));
   } catch (e) {
     logError('Could not open an artist link', e);
     if (context.mounted) toast(context, tr('No artist page found'));
@@ -282,7 +328,6 @@ Future<bool> _openMusifyArtist(BuildContext context, String path) async {
 }
 
 Future<bool> openMusicLink(BuildContext context, String text) async {
-  if (musifyArtistPath(text) case final path?) return _openMusifyArtist(context, path);
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim());
@@ -298,6 +343,8 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim());
     return DirectLink.isAudio(text) && await _playAudioLink(context, text);
   }
+  final songList = link.kind == LinkKind.artist && const {'soundcloud', 'mailru'}.contains(link.source);
+  if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link);
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
@@ -322,6 +369,10 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
         'musify' => await src<MusifySource>()?.song(link.id),
+        'listenfree' => await src<ListenFreeSource>()?.songById(link.id),
+        'audius' => await src<AudiusSource>()?.songAt(link.id),
+        'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
+        'mailru' => await src<MailRuSource>()?.song(link.id),
         _ => null,
       };
       if (t == null) throw Exception('That song wasn’t found');
@@ -331,6 +382,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       return true;
     }
 
+    String? name;
     final List<Track> tracks = switch (link.source) {
       'youtube' => await (link.kind == LinkKind.album
               ? src<YouTubeMusicSource>()?.album(link.id)
@@ -343,6 +395,22 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       HifiSource.sourceId => await (link.kind == LinkKind.album
               ? src<HifiSource>()?.album(link.id)
               : src<HifiSource>()?.playlist(link.id)) ?? const [],
+      'listenfree' => await (link.kind == LinkKind.album
+              ? src<ListenFreeSource>()?.album(link.id)
+              : src<ListenFreeSource>()?.playlist(link.id)) ??
+          const [],
+      'audius' => await src<AudiusSource>()?.collectionAt(link.id).then((found) {
+            name = found?.$1;
+            return found?.$2;
+          }) ??
+          const [],
+      'bandcamp' => await src<BandcampSource>()?.album(link.id) ?? const [],
+      'soundcloud' => await src<SoundCloudSource>()?.list(link.id, artist: songList).then((found) {
+            name = found.$1;
+            return found.$2;
+          }) ??
+          const [],
+      'mailru' => await src<MailRuSource>()?.byArtist(link.id) ?? const [],
       'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
                 title: link.id,
                 subtitle: '',
@@ -369,7 +437,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     };
     navigator.push(MaterialPageRoute(
       builder: (_) => CollectionPage(
-        title: album ? first.album : 'Playlist',
+        title: album ? first.album : name ?? (songList ? first.artist : 'Playlist'),
         subtitle: album ? first.artist : songCountText(tracks.length),
         tracks: tracks,
         artUrl: first.artUrl,

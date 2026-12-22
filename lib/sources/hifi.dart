@@ -307,6 +307,20 @@ class HifiSource extends OnlineSource {
     );
   }
 
+  Future<OnlineResult?> artistById(String id) {
+    if (!trackId(id)) return Future.value();
+    return _catalog.read<OnlineResult?>(
+      _hosts,
+      (host) async {
+        final row = _map(_data(await _json(host, 'artist', {'id': id}))['artist']);
+        final name = _text(row['name']);
+        return name == null ? null : OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _image(row['picture']), collectionId: id);
+      },
+      usable: (artist) => artist != null,
+      timeout: const Duration(seconds: 4),
+    );
+  }
+
   Future<List<Track>> album(String id) => _collection('album', id);
   Future<List<Track>> playlist(String id) => _collection('playlist', id);
 

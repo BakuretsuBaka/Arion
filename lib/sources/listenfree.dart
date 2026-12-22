@@ -266,6 +266,16 @@ class ListenFreeSource extends OnlineSource {
       ),
   ];
 
+  Future<OnlineResult?> artistById(String id) => _get<OnlineResult?>(
+    'artists/${Uri.encodeComponent(id)}?songCount=1&albumCount=1',
+    (data) {
+      final j = data as Map;
+      final name = _unescape(j['name']);
+      return name.isEmpty ? null : OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _art(j['image']), collectionId: id);
+    },
+    usable: (artist) => artist != null,
+  );
+
   @override
   Future<ArtistPageData> artist(OnlineResult artist) => _get(
     'artists/${Uri.encodeComponent(artist.collectionId!)}?songCount=30&albumCount=20',

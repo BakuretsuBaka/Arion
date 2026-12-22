@@ -129,5 +129,31 @@ class AudiusSource extends OnlineSource {
     ];
   }
 
+  /// What an audius.co address points at.
+  Future<Map<String, dynamic>?> _resolve(String page) async {
+    final data = await _data('/resolve', {'url': page});
+    final one = data is List ? data.firstOrNull : data;
+    return one is Map ? one.cast<String, dynamic>() : null;
+  }
+
+  Future<Track?> songAt(String page) async {
+    final j = await _resolve(page);
+    return j == null || j['title'] == null ? null : track(j);
+  }
+
+  Future<OnlineResult?> artistAt(String page) async {
+    final j = await _resolve(page);
+    if (j == null || j['handle'] == null) return null;
+    return OnlineResult(title: '${j['name']}', subtitle: 'Artist', kind: ResultKind.artist, artUrl: _art(j['profile_picture']), collectionId: '${j['id']}', pageUrl: page);
+  }
+
+  /// The name and songs of the album or playlist at [page].
+  Future<(String, List<Track>)?> collectionAt(String page) async {
+    final j = await _resolve(page);
+    if (j == null || j['playlist_name'] == null) return null;
+    final found = _collection(j);
+    return (found.title, await expand(found));
+  }
+
   Future<List<Track>> album(String id, String title) => expand(OnlineResult(title: title, subtitle: '', kind: ResultKind.collection, collectionId: id));
 }

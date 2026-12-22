@@ -372,6 +372,15 @@ class YouTubeMusicSource extends OnlineSource {
     ].take(12).toList();
   }
 
+  /// The artist behind a channel link.
+  Future<OnlineResult?> artistById(String id) async {
+    final header = (await _post('browse', {'browseId': id}))['header'];
+    if (header is! Map) return null;
+    final renderer = header.values.whereType<Map>().firstOrNull;
+    final name = [for (final r in renderer?['title']?['runs'] as List? ?? const []) r['text']].join();
+    return name.isEmpty ? null : OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _thumb(header), collectionId: id);
+  }
+
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final json = await _post('browse', {'browseId': artist.collectionId});

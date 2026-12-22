@@ -10,7 +10,7 @@ void main() {
     expect(MusicLink.parse('https://www.musify.club/release/some-artist-album-1994-1343'),
         const MusicLink('musify', LinkKind.album, '/release/some-artist-album-1994-1343'));
     expect(MusicLink.parse('https://musify.club/track/no-number'), isNull);
-    expect(MusicLink.parse('https://musify.club/artist/someone-1'), isNull);
+    expect(MusicLink.parse('https://musify.club/artist/someone-1')?.kind, LinkKind.artist);
   });
 
   test("a song's own page gives the song", () {
@@ -40,10 +40,7 @@ void main() {
     expect(MusifySource.coverOn(html.parse('<meta property="og:image" content="/images/censored.png">')), isNull);
   });
 
-  test('artist links and their page', () {
-    expect(musifyArtistPath('https://musify.club/artist/some-artist-22'), '/artist/some-artist-22');
-    expect(musifyArtistPath('https://musify.club/track/a-1'), isNull);
-    expect(musifyArtistPath('https://example.com/artist/a-1'), isNull);
+  test('an artist page is read', () {
     final artist = MusifySource.parseArtistPage(html.parse('<h1 class="entity-title">Some Artist</h1>'), '/artist/some-artist-22')!;
     expect((artist.title, artist.collectionId), ('Some Artist', '/artist/some-artist-22'));
     expect(MusifySource.parseArtistPage(html.parse('<p></p>'), '/artist/x'), isNull);

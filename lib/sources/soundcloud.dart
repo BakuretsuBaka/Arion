@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../core/genres.dart';
@@ -71,6 +73,23 @@ class SoundCloudSource extends OnlineSource {
         for (final g in e['genres'] as List? ?? const []) if (g is String) g,
       ]),
     );
+  }
+
+  /// The first songs of a set or an artist, with the list's name. Each song
+  /// is read on its own, as the quick listing has no titles.
+  Future<(String?, List<Track>)> list(String url, {required bool artist}) async {
+    final out = await ytdlp.run(['-q', '--no-warnings', '--ignore-errors', '--playlist-end', '30', '-J', '--', artist ? '$url/tracks' : url]);
+    return listOf(jsonDecode(out) as Map<String, dynamic>, artist: artist);
+  }
+
+  (String?, List<Track>) listOf(Map<String, dynamic> json, {required bool artist}) {
+    final tracks = [
+      for (final e in json['entries'] as List? ?? const [])
+        if (e is Map && e['title'] != null && e['webpage_url'] is String) _track(e.cast<String, dynamic>(), e['webpage_url'] as String),
+    ];
+    // An artist's list is named "<name> (Tracks)".
+    final title = artist ? tracks.firstOrNull?.artist : json['title'] as String?;
+    return (title, tracks);
   }
 
   /// A track from its soundcloud.com link.
