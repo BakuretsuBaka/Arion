@@ -223,6 +223,9 @@ class LyricsService extends ChangeNotifier {
     // After the first await: get() is often called while a screen is being built.
     notifyListeners();
     final file = File(p.join(folder.path, _fileName(t.id)));
+    // An "instrumental" saved before other entries were looked at: asked once
+    // more, and kept if that can't be done.
+    Lyrics? unchecked;
     // Disk first.
     try {
       final saved = await file.exists() ? file : File(p.join(folder.path, _legacyFileName(t.id)));
@@ -235,14 +238,19 @@ class LyricsService extends ChangeNotifier {
         }
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
-        if (!none) return _keep(key, _fromJson(j));
-        if (DateTime.now().difference(at) < _retryMissingAfter) return _keep(key, null);
+        if (!none) {
+          if (j['instrumental'] != true || j['checked'] == true) return _keep(key, _fromJson(j));
+          unchecked = _fromJson(j);
+        } else if (DateTime.now().difference(at) < _retryMissingAfter) {
+          return _keep(key, null);
+        }
       }
     } catch (e) {
       debugPrint('Could not read saved lyrics: $e');
     }
 
     if (offline) {
+      if (unchecked != null) return _keep(key, unchecked);
       _offlineMissing.add(key);
       return null;
     }
@@ -253,11 +261,11 @@ class LyricsService extends ChangeNotifier {
       _keep(key, result);
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}
-          : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true}));
+          : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true, 'checked': true}));
       return result;
     } catch (_) {
       // Offline or LRCLIB down: try again next time, don't remember "none".
-      return null;
+      return unchecked;
     }
   }
 
@@ -315,6 +323,7 @@ class LyricsService extends ChangeNotifier {
     final secs = t.duration?.inSeconds;
 
     // 1. Exact lookup (needs the length within ~2 s of LRCLIB's entry).
+    Map<String, dynamic>? wordless;
     if (secs != null && secs > 0) {
       final r = await _client
           .get(Uri.parse('$_api/get').replace(queryParameters: {
@@ -324,8 +333,14 @@ class LyricsService extends ChangeNotifier {
             'duration': '$secs',
           }), headers: _headers)
           .timeout(const Duration(seconds: 10));
-      if (r.statusCode == 200) return jsonDecode(r.body) as Map<String, dynamic>;
-      if (r.statusCode != 404) throw HttpException('LRCLIB returned HTTP ${r.statusCode}');
+      if (r.statusCode == 200) {
+        final exact = jsonDecode(r.body) as Map<String, dynamic>;
+        if (_hasWords(exact)) return exact;
+        // Some uploads wrongly say "instrumental": see what else there is.
+        wordless = exact;
+      } else if (r.statusCode != 404) {
+        throw HttpException('LRCLIB returned HTTP ${r.statusCode}');
+      }
     }
 
     // 2. Search, preferring synced lyrics of about the same length.
@@ -335,17 +350,29 @@ class LyricsService extends ChangeNotifier {
         .timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) throw HttpException('LRCLIB returned HTTP ${r.statusCode}');
     final hits = (jsonDecode(r.body) as List).cast<Map<String, dynamic>>();
-    return pickBest(hits, title: title, seconds: secs);
+    if (wordless == null) return pickBest(hits, title: title, seconds: secs);
+    // Only entries of this very song: same name, about the same length. One
+    // alone doesn't outweigh "instrumental".
+    final same = [
+      for (final h in hits)
+        if (_hasWords(h) && _norm(cleanTitle('${h['trackName'] ?? ''}')) == _norm(title) && ((h['duration'] as num? ?? -99) - secs!).abs() <= 3) h,
+    ];
+    return same.length >= (wordless['instrumental'] == true ? 2 : 1) ? pickBest(same, title: title, seconds: secs) : wordless;
   }
+
+  static bool _hasWords(Map<String, dynamic> h) =>
+      '${h['syncedLyrics'] ?? ''}'.trim().isNotEmpty || '${h['plainLyrics'] ?? ''}'.trim().isNotEmpty;
+
+  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
   @visibleForTesting
   static Map<String, dynamic>? pickBest(List<Map<String, dynamic>> hits, {required String title, int? seconds}) {
-    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-    final want = norm(title);
+    final want = _norm(title);
     int score(Map<String, dynamic> h) {
       var s = 0;
-      if (norm(cleanTitle('${h['trackName'] ?? ''}')) == want) s += 4;
+      if (_norm(cleanTitle('${h['trackName'] ?? ''}')) == want) s += 4;
       if ((h['syncedLyrics'] as String?)?.isNotEmpty ?? false) s += 2;
+      if (_hasWords(h)) s += 1;
       final d = (h['duration'] as num?)?.toDouble();
       if (seconds != null && d != null) {
         final off = (d - seconds).abs();
