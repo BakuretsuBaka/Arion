@@ -432,6 +432,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.namesFromTitles = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.person_search_rounded),
+          title: Text(tr('Check the artist exists first')),
+          subtitle: Text(tr('Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.')),
+          value: s.checkTitleArtists,
+          onChanged: s.namesFromTitles ? (v) => s.checkTitleArtists = v : null,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),
           subtitle: Text(tr('Search and follow podcasts. Episodes come straight from each show’s own feed.')),

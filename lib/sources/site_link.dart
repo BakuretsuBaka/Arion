@@ -30,7 +30,9 @@ class SiteLink {
     bool unknown(YtDlpException error) => error.message.contains('No suitable extractor') || error.message.contains('Unsupported URL');
     final cant = Exception(tr('Arion can’t play links from that site'));
     try {
-      return fromInfo(await ytdlp.info(link.toString(), onlyKnownSites: true), link.toString());
+      final info = await ytdlp.info(link.toString(), onlyKnownSites: true);
+      await UploadTitle.check(['${info['title']}']);
+      return fromInfo(info, link.toString());
     } on YtDlpException catch (error) {
       if (!unknown(error)) rethrow;
       if (openedAny == null) throw cant;

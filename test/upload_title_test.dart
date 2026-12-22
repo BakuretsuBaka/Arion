@@ -52,4 +52,23 @@ void main() {
     expect(UploadTitle.split('311 - Down'), ('311', 'Down'));
     expect(UploadTitle.split('Band - Live Wire'), ('Band', 'Live Wire'));
   });
+
+  test('with the check on, only an artist that exists is split off', () async {
+    final asked = <String>[];
+    UploadTitle.verify = true;
+    UploadTitle.exists = (name) async {
+      asked.add(name);
+      return name == 'Real Band';
+    };
+    addTearDown(() {
+      UploadTitle.verify = false;
+      UploadTitle.exists = null;
+    });
+    expect(UploadTitle.split('Real Band - Song'), isNull);
+    await UploadTitle.check(['Real Band - Song', 'Chapter One - The Start', 'Real Band x Friend - Other', 'No dash']);
+    expect(asked, containsAll(['Real Band', 'Chapter One']));
+    expect(UploadTitle.split('Real Band - Song'), ('Real Band', 'Song'));
+    expect(UploadTitle.split('Real Band x Friend - Other'), ('Real Band x Friend', 'Other'));
+    expect(UploadTitle.split('Chapter One - The Start'), isNull);
+  });
 }

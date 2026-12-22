@@ -787,4 +787,6 @@ const Map<String, String> ru = {
   'Cyan': 'Голубой',
   'Pink': 'Розовый',
   'Turn off Offline mode to open links': 'Отключите офлайн-режим, чтобы открывать ссылки',
+  'Check the artist exists first': 'Сначала проверять, что исполнитель существует',
+  'Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.': 'Названия разделяются, только если вы подписаны на исполнителя, он есть у вас или его знает Deezer. Имя отправляется в Deezer; малоизвестные исполнители могут остаться неразделёнными.',
 };

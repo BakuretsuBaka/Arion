@@ -63,6 +63,8 @@ class AudiusSource extends OnlineSource {
     );
   }
 
+  static Future<void> _check(Iterable<Map<String, dynamic>> songs) => UploadTitle.check([for (final j in songs) '${j['title']}']);
+
   static List<OnlineResult> _songs(List<Map<String, dynamic>> list) => [
     for (final t in list.map(track).nonNulls)
       OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t, pageUrl: t.pageUrl),
@@ -79,7 +81,11 @@ class AudiusSource extends OnlineSource {
   );
 
   @override
-  Future<List<OnlineResult>> search(String query) async => _songs(await _get('/tracks/search', {'query': query}));
+  Future<List<OnlineResult>> search(String query) async {
+    final found = await _get('/tracks/search', {'query': query});
+    await _check(found);
+    return _songs(found);
+  }
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async {
@@ -113,6 +119,7 @@ class AudiusSource extends OnlineSource {
     if (!_safeId.hasMatch(id)) return ArtistPageData(const [], const []);
     final songs = await _get('/users/$id/tracks', {'sort': 'plays', 'limit': '20'});
     final albums = await _get('/users/$id/albums');
+    await _check(songs);
     return ArtistPageData(
       songs.map(track).nonNulls.toList(),
       [for (final j in albums) _collection({...j, 'is_album': true})],
@@ -125,8 +132,10 @@ class AudiusSource extends OnlineSource {
     final id = result.collectionId ?? '';
     if (!_safeId.hasMatch(id)) return const [];
     final isAlbum = result.collectionType == 'album';
+    final songs = await _get('/playlists/$id/tracks');
+    await _check(songs);
     return [
-      for (final j in await _get('/playlists/$id/tracks'))
+      for (final j in songs)
         ?track(j, album: isAlbum ? result.title : null, albumId: isAlbum ? id : null),
     ];
   }
@@ -140,7 +149,9 @@ class AudiusSource extends OnlineSource {
 
   Future<Track?> songAt(String page) async {
     final j = await _resolve(page);
-    return j == null || j['title'] == null ? null : track(j);
+    if (j == null || j['title'] == null) return null;
+    await _check([j]);
+    return track(j);
   }
 
   Future<OnlineResult?> artistAt(String page) async {

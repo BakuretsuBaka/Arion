@@ -352,6 +352,10 @@ class SettingsService extends ChangeNotifier {
   bool get namesFromTitles => _prefs.getBool('namesFromTitles') ?? true;
   set namesFromTitles(bool v) => _set(() => _prefs.setBool('namesFromTitles', v));
 
+  /// Look the artist up before splitting an upload's title.
+  bool get checkTitleArtists => _prefs.getBool('checkTitleArtists') ?? false;
+  set checkTitleArtists(bool v) => _set(() => _prefs.setBool('checkTitleArtists', v));
+
   /// The seahorse's colour on Android's home screen; this device's own.
   String get appIcon => _prefs.getString('appIcon') ?? 'red';
   set appIcon(String v) => _set(() => _prefs.setString('appIcon', v));
@@ -407,7 +411,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -444,7 +448,7 @@ class SettingsService extends ChangeNotifier {
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'downloadLiked', 'autoEmbedCovers',
-      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+      'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     ])
       k: (v) => v is bool ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,

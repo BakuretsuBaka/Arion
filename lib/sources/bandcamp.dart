@@ -46,10 +46,14 @@ class BandcampSource extends OnlineSource {
   }
 
   @override
-  Future<List<OnlineResult>> search(String query) async => [
-    for (final e in await _find(query, 't'))
-      if (isPage('${e['item_url_path']}')) _trackResult(_found(e)),
-  ];
+  Future<List<OnlineResult>> search(String query) async {
+    final found = await _find(query, 't');
+    await UploadTitle.check([for (final e in found) '${e['name']}']);
+    return [
+      for (final e in found)
+        if (isPage('${e['item_url_path']}')) _trackResult(_found(e)),
+    ];
+  }
 
   static Track _found(Map<String, dynamic> e) {
     // A label's account uploads songs by others, naming them in the title.
@@ -134,7 +138,9 @@ class BandcampSource extends OnlineSource {
 
   Future<List<Track>> album(String page) async {
     if (!isPage(page)) return const [];
-    return tracksOf(pageData(await getText(Uri.parse(page))), page);
+    final data = pageData(await getText(Uri.parse(page)));
+    await UploadTitle.check([for (final s in data['trackinfo'] as List? ?? const []) if (s is Map) '${s['title']}']);
+    return tracksOf(data, page);
   }
 
   /// An artist's releases, from their "/music" page.

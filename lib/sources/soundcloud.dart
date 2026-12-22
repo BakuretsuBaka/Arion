@@ -33,6 +33,7 @@ class SoundCloudSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> search(String query) async {
     final entries = await ytdlp.flatSearch('scsearch20:$query');
+    await _check(entries);
     final results = <OnlineResult>[];
     for (final e in entries) {
       final page = e['webpage_url'] as String? ?? e['url'] as String?;
@@ -53,6 +54,11 @@ class SoundCloudSource extends OnlineSource {
     }
     return results;
   }
+
+  static Future<void> _check(Iterable<Object?> entries) => UploadTitle.check([
+    for (final e in entries)
+      if (e is Map && e['title'] is String) e['title'] as String,
+  ]);
 
   /// Who the song is by and what it's called.
   static (String, String) _names(Map e) {
@@ -91,7 +97,9 @@ class SoundCloudSource extends OnlineSource {
   /// is read on its own, as the quick listing has no titles.
   Future<(String?, List<Track>)> list(String url, {required bool artist}) async {
     final out = await ytdlp.run(['-q', '--no-warnings', '--ignore-errors', '--playlist-end', '30', '-J', '--', artist ? '$url/tracks' : url]);
-    return listOf(jsonDecode(out) as Map<String, dynamic>, artist: artist);
+    final json = jsonDecode(out) as Map<String, dynamic>;
+    await _check(json['entries'] as List? ?? const []);
+    return listOf(json, artist: artist);
   }
 
   (String?, List<Track>) listOf(Map<String, dynamic> json, {required bool artist}) {
@@ -109,6 +117,7 @@ class SoundCloudSource extends OnlineSource {
   /// A track from its soundcloud.com link.
   Future<Track> fromLink(String url) async {
     final e = await ytdlp.info(url);
+    await _check([e]);
     return _track(e, (e['webpage_url'] as String?) ?? url);
   }
 }

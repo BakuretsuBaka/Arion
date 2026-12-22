@@ -370,6 +370,8 @@ Future<void> main(List<String> args) async {
   });
   AppIcon.set(settings.appIcon);
   watch(() => settings.appIcon, AppIcon.set);
+  UploadTitle.verify = settings.checkTitleArtists;
+  watch(() => settings.checkTitleArtists, (v) => UploadTitle.verify = v);
   watch(() => settings.namesFromTitles, (v) => UploadTitle.enabled = v);
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);
@@ -435,6 +437,8 @@ Future<void> main(List<String> args) async {
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;
+  // Deezer lists odd strings as artists too, followed by next to nobody.
+  UploadTitle.exists = (name) async => ((await names.followers(name)) ?? 0) >= 50;
   names.enabled = settings.lookupArtistNames;
   watch(() => settings.lookupArtistNames, (v) => names.enabled = v);
   names.addListener(library.artistNamesChanged);

@@ -786,4 +786,6 @@ const Map<String, String> es = {
   'Cyan': 'Cian',
   'Pink': 'Rosa',
   'Turn off Offline mode to open links': 'Desactiva el modo sin conexión para abrir enlaces',
+  'Check the artist exists first': 'Comprobar primero que el artista existe',
+  'Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.': 'Los títulos solo se separan si sigues o tienes al artista, o si Deezer lo conoce. Se envía el nombre a Deezer; los artistas poco conocidos pueden quedar sin separar.',
 };

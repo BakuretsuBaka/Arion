@@ -143,13 +143,21 @@ class ArchiveSource extends OnlineSource {
   Future<List<Track>> expand(OnlineResult result) async {
     final id = result.collectionId!;
     final (meta, files) = await _metadata(id);
+    await _check(meta, result.title);
     return tracksOf(id, meta, files, fallbackTitle: result.title);
   }
 
   /// The one file [name] of the item [id], for a link straight to it.
   Future<Track?> song(String id, String name) async {
     final (meta, files) = await _metadata(id);
+    await _check(meta, id);
     return tracksOf(id, meta, files, fallbackTitle: id, only: name).firstOrNull;
+  }
+
+  /// Only a lone recording of an item with no creator is split by its title.
+  static Future<void> _check(Map<String, dynamic> meta, String fallbackTitle) async {
+    if (_str(meta['creator']).isNotEmpty) return;
+    await UploadTitle.check([_str(meta['title']).isEmpty ? fallbackTitle : _str(meta['title'])]);
   }
 
   static List<Track> tracksOf(

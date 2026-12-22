@@ -21,6 +21,46 @@ class UploadTitle {
   static Iterable<String> Function() followed = () => const [];
   static Iterable<(String, bool)> Function() credits = () => const [];
 
+  /// Set from the settings: a title is only split once the artist it would
+  /// name is known to exist. [exists] looks one up.
+  static bool verify = false;
+  static Future<bool> Function(String name)? exists;
+  static final _found = <String>{};
+
+  /// Looks up the artists [titles] would be split at, before they are.
+  static Future<void> check(Iterable<String> titles) async {
+    final lookup = exists;
+    if (!enabled || !verify || lookup == null) return;
+    final names = <String>{
+      for (final title in titles)
+        if (_blind(title) case (final artist, _) when !_confirmed(artist)) _first(artist),
+    }.toList();
+    // A few at a time: a page of results asks about many.
+    for (var i = 0; i < names.length; i += 4) {
+      await Future.wait([
+        for (final name in names.skip(i).take(4))
+          () async {
+            try {
+              if (await lookup(name).timeout(const Duration(seconds: 5))) _found.add(name.toLowerCase());
+            } catch (_) {
+              // Not known, so not split; asked again another time.
+            }
+          }(),
+      ]);
+    }
+  }
+
+  /// The first of "A x B": the one who has to exist.
+  static String _first(String artist) => artist.split(_between).first.trim();
+
+  /// Looked up, followed, or named by a catalogue in the library. Another
+  /// upload's split doesn't count.
+  static bool _confirmed(String artist) {
+    bool known(String name) =>
+        _found.contains(name.toLowerCase()) || (_count()[name.toLowerCase()]?.values.any((w) => w >= 1 << 20) ?? false);
+    return known(artist) || known(_first(artist));
+  }
+
   static Map<String, Map<String, int>>? _counts;
 
   /// Every spelling the library has, by lowercase name, with its weight.
@@ -84,6 +124,11 @@ class UploadTitle {
   /// "Artist - Song (Lyrics)" as artist and song, or null without a dash.
   /// The dash needs a space after it, so "Jay-Z" stays one name.
   static (String, String)? split(String title) {
+    final parts = _blind(title);
+    return parts == null || (verify && !_confirmed(parts.$1)) ? null : parts;
+  }
+
+  static (String, String)? _blind(String title) {
     final parts = _parts(title);
     // "Song - Live" names a version of the song, not a song by "Song".
     return parts == null || _number.hasMatch(parts.$1) || _version.hasMatch(parts.$2) ? null : parts;

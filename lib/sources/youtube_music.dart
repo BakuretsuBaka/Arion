@@ -284,6 +284,7 @@ class YouTubeMusicSource extends OnlineSource {
     // who the song is really by. Official ones come with proper names.
     final kind = d['musicVideoType'];
     if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
+      await UploadTitle.check([title]);
       final named = UploadTitle.naming(title, artist) ?? UploadTitle.split(title);
       if (named != null) (artist, title) = named;
       artist = UploadTitle.spelled(artist);
