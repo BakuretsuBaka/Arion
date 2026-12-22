@@ -118,6 +118,20 @@ Future<String?> askName(BuildContext context, {String title = 'New playlist', St
   );
 }
 
+/// Takes songs out of [pl], with an Undo (also ⌘/Ctrl+Z).
+void removeSongs(BuildContext context, Playlist pl, List<String> ids) {
+  final user = context.read<UserLibrary>();
+  user.removeFromPlaylistUndoably(pl, ids);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr('Removed from “{0}”', [pl.name])),
+      behavior: SnackBarBehavior.floating,
+      persist: false,
+      action: SnackBarAction(label: tr('Undo'), onPressed: user.undoRemoval),
+    ));
+}
+
 /// Adds [tracks] to [pl] and says how that went.
 String addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) {
   var added = 0;
@@ -144,9 +158,7 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
         _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, music)),
       if (playlist != null)
         _TrackAction(Icons.playlist_remove_rounded, tr('Remove from “{0}”', [playlist.name]), () {
-          for (final t in tracks) {
-            user.removeFromPlaylist(playlist, t.id);
-          }
+          removeSongs(context, playlist, [for (final t in tracks) t.id]);
         }),
       if (music.isNotEmpty)
         _TrackAction(Icons.favorite_border_rounded, tr('Save to Liked Songs'), () {
@@ -386,7 +398,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track])),
       if (playlist != null)
         _TrackAction(Icons.playlist_remove_rounded, tr('Remove from “{0}”', [playlist.name]),
-            () => user.removeFromPlaylist(playlist, track.id)),
+            () => removeSongs(context, playlist, [track.id])),
       if (track.isPlayable && !track.isPodcast)
         _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'), () {

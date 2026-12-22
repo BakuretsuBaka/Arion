@@ -762,4 +762,5 @@ const Map<String, String> es = {
   'Play next': 'Reproducir a continuación',
   'Go to artist': 'Ir al artista',
   'Go to album': 'Ir al álbum',
+  'Removed from “{0}”': 'Quitado de «{0}»',
 };

@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
 import '../core/track.dart';
+import '../l10n/tr.dart';
 import 'song_details.dart';
 import 'player.dart';
 
@@ -91,6 +92,7 @@ class _MediaArtwork {
 class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   ArionAudioHandler(this.player) {
     player.addListener(_sync);
+    player.user.addListener(_sync);
     player.positionListenable.addListener(_syncPosition);
     _sync();
     _watchAudioFocus();
@@ -118,6 +120,26 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> onTaskRemoved() => player.pause();
 
+  @override
+  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+    final song = player.current;
+    if (name == _likeAction && song != null && _canLike(song)) player.user.toggleLike(song);
+  }
+
+  static const _likeAction = 'like';
+  static bool _canLike(Track t) => t.isPlayable && !t.isRadio && !t.isPodcast;
+
+  /// The heart in Android's notification, filled once the song is liked.
+  MediaControl? _likeButton(Track? t) {
+    if (!Platform.isAndroid || t == null || !_canLike(t)) return null;
+    final liked = player.user.isLiked(t);
+    return MediaControl.custom(
+      androidIcon: liked ? 'drawable/ic_liked' : 'drawable/ic_like',
+      label: liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'),
+      name: _likeAction,
+    );
+  }
+
   MediaItem? _item(Track? t, Uri? artwork) {
     if (t == null) return null;
     return MediaItem(
@@ -138,7 +160,8 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       _key = key;
       mediaItem.add(_item(t, art));
     }
-    final controls = (t?.id, player.playing, player.buffering, player.index, player.speed, player.seekRevision);
+    final liked = Platform.isAndroid && t != null && player.user.isLiked(t);
+    final controls = (t?.id, player.playing, player.buffering, player.index, player.speed, player.seekRevision, liked);
     if (_controls != controls || _lastDuration != player.duration) {
       _controls = controls;
       _lastDuration = player.duration;
@@ -173,6 +196,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
         MediaControl.skipToPrevious,
         player.playing ? MediaControl.pause : MediaControl.play,
         MediaControl.skipToNext,
+        ?_likeButton(t),
       ],
       systemActions: {if (!(t?.isRadio ?? false)) MediaAction.seek},
       androidCompactActionIndices: const [0, 1, 2],

@@ -758,4 +758,5 @@ const Map<String, String> fr = {
   'Play next': 'Lire ensuite',
   'Go to artist': 'Voir l’artiste',
   'Go to album': 'Voir l’album',
+  'Removed from “{0}”': 'Retiré de « {0} »',
 };

@@ -763,4 +763,5 @@ const Map<String, String> ru = {
   'Play next': 'Играть следующим',
   'Go to artist': 'Перейти к исполнителю',
   'Go to album': 'Перейти к альбому',
+  'Removed from “{0}”': 'Удалено из «{0}»',
 };

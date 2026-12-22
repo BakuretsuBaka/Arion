@@ -149,7 +149,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
-  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+F search (the
+  /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+Z undo a removal from a playlist, ⌘/Ctrl+F search (the
   /// page's own box when it has one),
   /// ⌘/Ctrl+R reload. Ignored while typing in a text field.
   bool _onKey(KeyEvent e) {
@@ -179,6 +179,8 @@ class _HomePageState extends State<HomePage> {
       player.setVolume(player.volume + 10);
     } else if (mod && k == LogicalKeyboardKey.arrowDown) {
       player.setVolume(player.volume - 10);
+    } else if (mod && k == LogicalKeyboardKey.keyZ) {
+      return context.read<UserLibrary>().undoRemoval();
     } else if (mod && k == LogicalKeyboardKey.keyF) {
       // A page with its own search box gets the cursor there.
       if (findOnPage()) return true;

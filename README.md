@@ -159,6 +159,7 @@ With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly R
 | Ctrl/⌘ + ↑ / ↓ | Volume up / down |
 | Ctrl/⌘ + F | Search |
 | Ctrl/⌘ + R | Reload the page |
+| Ctrl/⌘ + Z | Undo removing songs from a playlist |
 | Ctrl/⌘ + click, Shift + click | Pick several songs |
 | Ctrl/⌘ + A, Esc | Pick all, or none, once some are picked |
 

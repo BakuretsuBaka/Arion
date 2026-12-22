@@ -1687,6 +1687,42 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  VoidCallback? _undoRemoval;
+
+  /// Removes songs from [pl] and remembers how to put them back where they
+  /// were (see [undoRemoval]).
+  void removeFromPlaylistUndoably(Playlist pl, Iterable<String> ids) {
+    final before = [...pl.trackIds];
+    final gone = ids.where(before.contains).toSet().toList()
+      ..sort((a, b) => before.indexOf(a).compareTo(before.indexOf(b)));
+    if (gone.isEmpty) return;
+    final dates = {for (final id in gone) id: ?pl.added[id]};
+    final songs = [for (final id in gone) ?_tracks[id]];
+    gone.forEach(pl.trackIds.remove);
+    _prune();
+    _changed();
+    _undoRemoval = () {
+      // The playlist itself may be gone by now.
+      if (pl != savedEpisodes && pl != newEpisodes && !playlists.contains(pl)) return;
+      songs.forEach(_remember);
+      for (final id in gone) {
+        if (!pl.trackIds.contains(id)) pl.trackIds.insert(min(before.indexOf(id), pl.trackIds.length), id);
+      }
+      pl.added.addAll(dates);
+      _changed();
+      // An offline playlist gets the songs' files again.
+      if (isOffline(pl)) onWantOffline?.call(songs);
+    };
+  }
+
+  /// Puts back what was removed last. False when there's nothing to.
+  bool undoRemoval() {
+    final undo = _undoRemoval;
+    _undoRemoval = null;
+    undo?.call();
+    return undo != null;
+  }
+
   void movePlaylistTrack(Playlist pl, int from, int to) {
     final id = pl.trackIds.removeAt(from);
     pl.trackIds.insert(to > from ? to - 1 : to, id);
