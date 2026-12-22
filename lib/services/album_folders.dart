@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'lrc_files.dart';
 
 import '../core/track.dart';
+import 'downloads.dart';
 import 'user_library.dart';
 
 /// The downloads of an album you saved (♡) live in a folder named after it,
@@ -72,7 +73,7 @@ class AlbumFolders {
   /// A name every system accepts for a folder; empty if nothing is left.
   static String safeName(String name) {
     var safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
-    if (safe.length > 100) safe = safe.substring(0, 100);
+    safe = DownloadService.fitName(String.fromCharCodes(safe.runes.take(100)));
     // Windows refuses trailing dots and spaces; a leading dot hides a folder.
     safe = safe.replaceAll(RegExp(r'[. ]+$'), '').replaceFirst(RegExp(r'^\.+'), '_').trim();
     // Windows keeps these names for devices.

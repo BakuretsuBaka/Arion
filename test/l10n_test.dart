@@ -81,6 +81,13 @@ Set<String> _trKeys() {
       keys.add(parts.join().replaceAllMapped(RegExp(r"\\(.)"), (e) => _unescape(e[1]!)));
     }
   }
+  // tr(on ? 'This' : 'That'): both can be shown.
+  final either = RegExp(r'''\btr\(\s*[^'"(),;]*\?\s*'((?:[^'\\$]|\\.)*)'\s*:\s*'((?:[^'\\$]|\\.)*)'\s*[,)]''');
+  for (final f in _sources()) {
+    for (final m in either.allMatches(f.readAsStringSync())) {
+      keys.addAll([m[1]!, m[2]!].map((k) => k.replaceAllMapped(RegExp(r"\\(.)"), (e) => _unescape(e[1]!))));
+    }
+  }
   return keys;
 }
 

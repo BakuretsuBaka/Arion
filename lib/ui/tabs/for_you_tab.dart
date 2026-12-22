@@ -112,7 +112,7 @@ class _ForYouTabState extends State<ForYouTab> {
             // Right under the shortcuts, like Spotify: further down nobody finds it.
             if (!widget.offline) const PodcastShelves(),
             if (items.isNotEmpty) ...[
-              heading('Recently played'),
+              heading(tr('Recently played')),
               _HomeShelf(
                 section: 'recently-played',
                 height: 196,
@@ -165,7 +165,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 },
               ),
             ],
-            if (recent.isNotEmpty) heading('Recently added'),
+            if (recent.isNotEmpty) heading(tr('Recently added')),
             if (recent.isNotEmpty)
               _HomeShelf(
               section: 'recently-added',
@@ -182,7 +182,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 ),
               ),
             ),
-            if (albums.isNotEmpty) heading('Suggested albums'),
+            if (albums.isNotEmpty) heading(tr('Suggested albums')),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid.builder(
@@ -217,7 +217,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 ),
               ),
             ),
-            if (artists.isNotEmpty) heading('Suggested artists'),
+            if (artists.isNotEmpty) heading(tr('Suggested artists')),
             if (artists.isNotEmpty)
               _HomeShelf(
               section: 'suggested-artists',
@@ -507,9 +507,9 @@ class _QuickTile extends StatelessWidget {
 
 /// "Playlist", "Album • Artist", like Spotify's Recently played.
 String playContextSubtitle(PlayContext c) => switch (c.kind) {
-  'album' => ['Album', if (c.subtitle.isNotEmpty) c.subtitle].join(' • '),
+  'album' => [tr('Album'), if (c.subtitle.isNotEmpty) c.subtitle].join(' • '),
   'online' => c.subtitle.isEmpty ? tr('Playlist') : c.subtitle,
-  _ => 'Playlist',
+  _ => tr('Playlist'),
 };
 
 /// Cover of an album / playlist from Recently played.

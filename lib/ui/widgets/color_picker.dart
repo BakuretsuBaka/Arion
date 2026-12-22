@@ -89,7 +89,7 @@ class _ColorDialogState extends State<_ColorDialog> {
                     labelText: tr('Hex'),
                     isDense: true,
                     border: const OutlineInputBorder(),
-                    errorText: _hexValid ? null : 'e.g. #D10200',
+                    errorText: _hexValid ? null : tr('e.g. {0}', ['#D10200']),
                   ),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),

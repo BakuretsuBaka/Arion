@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
+import 'downloads.dart';
 import 'library.dart';
 import 'user_library.dart';
 
@@ -56,7 +57,7 @@ class JamFiles {
     final extension = p.extension(safe).toLowerCase();
     if (!audioExtensions.contains(extension)) return null;
     var base = p.basenameWithoutExtension(safe);
-    if (base.length > 100) base = base.substring(0, 100);
+    base = DownloadService.fitName(String.fromCharCodes(base.runes.take(100)));
     return base.isEmpty ? null : '$base$extension';
   }
 

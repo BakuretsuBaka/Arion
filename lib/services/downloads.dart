@@ -169,8 +169,10 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
+        final title = fitName(_safe('${track.artist} - ${track.title}'));
         var taken = _takenNames[folder];
-        if (taken == null) {
+        // A name that looks taken may belong to a file since deleted: look again.
+        if (taken == null || taken.contains(_nameKey(title))) {
           taken = {
             await for (final entity in Directory(folder).list())
               if (entity is File)
@@ -178,7 +180,6 @@ class DownloadService extends ChangeNotifier {
           };
           _takenNames[folder] = taken;
         }
-        final title = fitName(_safe('${track.artist} - ${track.title}'));
         // JioSaavn's audio-only .mp4 is what players know as .m4a.
         var extension = p.extension(staged.path);
         if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';

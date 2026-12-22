@@ -134,16 +134,16 @@ class PodcastSource {
   static const maxParsed = 5000;
   static const _maxFeedBytes = 20 * 1024 * 1024;
 
-  Future<List<PodcastShow>>? _popular;
+  final _popular = <String, Future<List<PodcastShow>>>{};
 
   /// Apple's podcast charts for [country] (two letters), for Discover.
   Future<List<PodcastShow>> popular(String country) {
-    final cached = _popular;
+    final cached = _popular[country];
     if (cached != null) return cached;
     final result = _charts(country);
-    _popular = result;
+    _popular[country] = result;
     result.then<void>((_) {}, onError: (_) {
-      _popular = null;
+      _popular.remove(country);
     });
     return result;
   }
@@ -388,7 +388,7 @@ String? _imageOf(XmlElement e) {
   return null;
 }
 
-String _clip(String s, int max) => s.length <= max ? s.trim() : '${s.substring(0, max).trim()}…';
+String _clip(String s, int max) => s.length <= max ? s.trim() : '${String.fromCharCodes(s.runes.take(max)).trim()}…';
 
 /// Episode notes are HTML; show them as text.
 String _plain(String html) => html

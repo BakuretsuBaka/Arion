@@ -66,8 +66,8 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
     final radio = context.read<RadioBrowser>();
     setState(() {
       if (_country case final country?) _popular = radio.popular(country);
+      if (_query.isNotEmpty) _results = radio.search(_query);
     });
-    if (_query.isNotEmpty) _search(_query);
   }
 
   @override
@@ -159,14 +159,14 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
             ? _StationList(future: _results!, from: tr('Search'), emptyText: tr('No stations found for “{0}”.', [_query]))
             : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
                 if (user.stations.isNotEmpty) ...[
-                  _heading('Your stations'),
+                  _heading(tr('Your stations')),
                   _StationRow(stations: user.stations, from: tr('Your stations')),
                 ],
                 if (user.recentStations.isNotEmpty) ...[
-                  _heading('Recently played'),
+                  _heading(tr('Recently played')),
                   _StationRow(stations: user.recentStations, from: tr('Recently played')),
                 ],
-                _heading('Genres'),
+                _heading(tr('Genres')),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -185,7 +185,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
                       ),
                   ]),
                 ),
-                _heading('Popular in ${_countryName(country)}',
+                _heading(tr('Popular in {0}', [_countryName(country)]),
                     trailing: TextButton.icon(
                       onPressed: _pickCountry,
                       icon: const Icon(Icons.public_rounded, size: 18),
@@ -232,7 +232,7 @@ class _StationList extends StatelessWidget {
         if (snap.connectionState != ConnectionState.done) {
           return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
         }
-        if (snap.hasError) return message('Couldn’t load stations. Check your connection and try again.');
+        if (snap.hasError) return message(tr('Couldn’t load stations. Check your connection and try again.'));
         final list = snap.data ?? const [];
         if (list.isEmpty) return message(emptyText);
         if (shrinkWrap) {

@@ -925,7 +925,8 @@ class DeviceSyncService extends ChangeNotifier {
         response.statusCode = HttpStatus.forbidden;
         return;
       }
-      if (_nonces.length > 5000) _nonces.clear();
+      // The oldest goes, so a request just seen can't be sent again.
+      if (_nonces.length >= 5000) _nonces.remove(_nonces.first);
       _nonces.add(nonce);
       peer
         ..host = from

@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../l10n/tr.dart';
 import 'app_shutdown.dart';
 import 'player.dart';
 import 'window_state.dart';
@@ -73,6 +74,11 @@ class DesktopWindow {
     }
   }
 
+  static void Function()? _relabel;
+
+  /// The tray menu in the app's language, after it changed.
+  static void relabelTray() => _relabel?.call();
+
   /// A tray icon with Show / Play-Pause / Next / Previous / Mini player / Quit.
   /// Without a tray (some Linux desktops) the app just works as before.
   static Future<void> startTray(PlayerService player) async {
@@ -88,8 +94,10 @@ class DesktopWindow {
       if (Platform.isMacOS) tray.isIconTemplate = true;
       tray.setTooltip('Arion');
 
+      final labels = <(MenuItem, String)>[];
       MenuItem item(String label, void Function() onTap) {
-        final i = MenuItem.createWithLabelAndType(label, MenuItemType.normal)!;
+        final i = MenuItem.createWithLabelAndType(tr(label), MenuItemType.normal)!;
+        labels.add((i, label));
         i.addListener((e) {
           if (e is MenuItemClickedEvent) onTap();
         });
@@ -113,10 +121,15 @@ class DesktopWindow {
         if (e is TrayIconClickedEvent) show();
       });
       tray.setVisible(true);
-      player.addListener(() {
-        final t = player.playing ? 'Pause' : 'Play';
-        if (playPause.label != t) playPause.label = t;
-      });
+      void relabel() {
+        for (final (entry, label) in labels) {
+          final t = tr(entry == playPause && player.playing ? 'Pause' : label);
+          if (entry.label != t) entry.label = t;
+        }
+      }
+
+      _relabel = relabel;
+      player.addListener(relabel);
     } catch (e) {
       // ignore: avoid_print
       print('Tray icon unavailable: $e');

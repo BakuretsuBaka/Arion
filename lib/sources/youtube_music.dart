@@ -332,13 +332,13 @@ class YouTubeMusicSource extends OnlineSource {
     return tracks;
   }
 
-  /// The songs of a playlist (browse id `VL…`).
   /// The page users know for a browse id: playlists ("VL…") as
   /// music.youtube.com/playlist?list=…, albums as their browse page.
   static String browseUrl(String id) => id.startsWith('VL')
       ? 'https://music.youtube.com/playlist?list=${id.substring(2)}'
       : 'https://music.youtube.com/browse/$id';
 
+  /// The songs of a playlist (browse id `VL…`).
   Future<List<Track>> playlist(String browseId) async => _tracksOf(await _post('browse', {'browseId': browseId}));
 
   /// The song rows of a browse page (playlist, or an artist's top songs).

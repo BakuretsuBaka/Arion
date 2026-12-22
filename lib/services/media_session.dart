@@ -40,10 +40,10 @@ Future<void> startMediaSession(PlayerService player) async {
   }
 }
 
-/// A cover picture for the system: its link, or for local files a small file
-/// written once from the embedded picture.
 final _writtenCovers = <String>{};
 
+/// A cover picture for the system: its link, or for local files a small file
+/// written once from the embedded picture.
 Uri? _artUri(PlayerService player, Track t) {
   final saved = player.cachedArtwork?.call(t);
   if (saved != null) return File(saved).uri;

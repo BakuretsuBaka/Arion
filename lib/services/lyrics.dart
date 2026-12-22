@@ -129,7 +129,6 @@ class LyricsService extends ChangeNotifier {
   final Map<_LyricsKey, DateTime> _missingSince = {};
   final Map<_LyricsKey, Future<Lyrics?>> _inFlight = {};
 
-  /// Already-known lyrics for [t] (null = unknown or none).
   bool _offline = false;
   final _offlineMissing = <_LyricsKey>{};
 
@@ -145,6 +144,7 @@ class LyricsService extends ChangeNotifier {
   _LyricsKey _key(Track t) =>
       (t.id, fileFor == null ? t.openedFile ?? t.path ?? (t.isLocal ? t.uri : null) : fileFor!(t));
 
+  /// Already-known lyrics for [t] (null = unknown or none).
   Lyrics? cached(Track t) => _memory[_key(t)];
 
   /// Remembers [lyrics] for [id]; only the most recent songs stay in memory

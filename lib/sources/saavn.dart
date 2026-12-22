@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/tr.dart';
 import '../core/des.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
@@ -62,7 +63,7 @@ class SaavnSource extends OnlineSource {
   @override
   String get name => 'Saavn';
   @override
-  String get description => 'JioSaavn via $host';
+  String get description => tr('JioSaavn via {0}', [host]);
   @override
   IconData get icon => Icons.graphic_eq_rounded;
 

@@ -1616,36 +1616,36 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Puts a saved queue up, paused at its position.
   void _showSession(Map<String, dynamic> j) {
-      final order = [
-        for (final t in (j['order'] as List))
-          user.resolveForDisplay(Track.fromJson((t as Map).cast())),
-      ];
-      final i = j['index'] as int? ?? 0;
-      if (order.isEmpty || i < 0 || i >= order.length) return;
-      _queue.restore(
-        order,
-        originalIds: j['original'] as List? ?? const [],
-        queued: {for (final k in (j['queued'] as List? ?? const [])) k as int},
-        index: i,
-      );
-      _savedQueue = null;
-      playingFrom = j['from'] as String?;
-      if (j['context'] case final Map c) {
-        playingContext = PlayContext.fromJson(c.cast());
-      }
-      shuffle = j['shuffle'] as bool? ?? false;
-      _shuffleWanted = j['shuffleWanted'] as bool? ?? shuffle;
-      // By name; sessions saved by older versions hold the position.
-      repeat = switch (j['repeat']) {
-        final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,
-        final int i when i >= 0 && i < LoopMode.values.length => LoopMode.values[i],
-        _ => LoopMode.off,
-      };
-      _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
-      position = _resumeAt!;
-      duration = order[i].duration ?? Duration.zero;
-      _needsOpen = true;
-      notifyListeners();
+    final order = [
+      for (final t in (j['order'] as List))
+        user.resolveForDisplay(Track.fromJson((t as Map).cast())),
+    ];
+    final i = j['index'] as int? ?? 0;
+    if (order.isEmpty || i < 0 || i >= order.length) return;
+    _queue.restore(
+      order,
+      originalIds: j['original'] as List? ?? const [],
+      queued: {for (final k in (j['queued'] as List? ?? const [])) k as int},
+      index: i,
+    );
+    _savedQueue = null;
+    playingFrom = j['from'] as String?;
+    if (j['context'] case final Map c) {
+      playingContext = PlayContext.fromJson(c.cast());
+    }
+    shuffle = j['shuffle'] as bool? ?? false;
+    _shuffleWanted = j['shuffleWanted'] as bool? ?? shuffle;
+    // By name; sessions saved by older versions hold the position.
+    repeat = switch (j['repeat']) {
+      final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,
+      final int i when i >= 0 && i < LoopMode.values.length => LoopMode.values[i],
+      _ => LoopMode.off,
+    };
+    _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
+    position = _resumeAt!;
+    duration = order[i].duration ?? Duration.zero;
+    _needsOpen = true;
+    notifyListeners();
   }
 
   @override

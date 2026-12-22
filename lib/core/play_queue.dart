@@ -61,14 +61,13 @@ class PlayQueue {
     return null;
   }
 
-  /// A new queue: [order] as it will play, [original] as the album or
-  /// playlist lists it. Nothing is marked as added to the queue. [index]
-  /// is left for the caller to set when the song actually starts.
   /// Songs added with "Add to queue" that haven't been played yet.
   List<Track> get waiting => index < 0 ? const [] : [for (var k = index + 1; k < _order.length; k++) if (_queued[k]) _order[k]];
 
-  /// A new queue. [waiting] songs stay in it, to play right after the song at
-  /// [after].
+  /// A new queue: [order] as it will play, [original] as the album or
+  /// playlist lists it. [waiting] songs stay in it, to play right after the
+  /// song at [after]. [index] is left for the caller to set when the song
+  /// actually starts.
   void replace(List<Track> order, List<Track> original, {List<Track> waiting = const [], int after = 0}) {
     _original = original;
     _order = order;
@@ -204,9 +203,6 @@ class PlayQueue {
     ],
   };
 
-  /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
-  /// that aren't in [order] are dropped; without any, every song not added
-  /// to the queue counts as the original.
   /// Puts [next] wherever the song [id] is queued.
   void swap(String id, Track next) {
     for (final list in [_order, _original]) {
@@ -216,6 +212,9 @@ class PlayQueue {
     }
   }
 
+  /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
+  /// that aren't in [order] are dropped; without any, every song not added
+  /// to the queue counts as the original.
   void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index}) {
     final byId = {for (final t in order) t.id: t};
     _order = order;

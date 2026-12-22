@@ -68,7 +68,7 @@ class ArchiveAccount extends ChangeNotifier {
     try {
       j = (jsonDecode(r.body) as Map).cast<String, dynamic>();
     } catch (_) {
-      throw ArchiveSignInException('archive.org answered unexpectedly (HTTP ${r.statusCode}). Try again later.');
+      throw ArchiveSignInException('archive.org answered unexpectedly (HTTP {0}). Try again later.', [r.statusCode]);
     }
     final values = (j['values'] as Map?)?.cast<String, dynamic>() ?? const {};
     if (j['success'] != true) {
@@ -78,8 +78,8 @@ class ArchiveAccount extends ChangeNotifier {
         'account_bad_password' => 'Wrong password.',
         'account_not_verified' => 'Your archive.org account isn’t verified yet. Check your email from archive.org.',
         'account_locked' => 'This archive.org account is locked.',
-        _ => reason.isEmpty ? 'Signing in didn’t work.' : 'Signing in didn’t work ($reason).',
-      });
+        _ => reason.isEmpty ? 'Signing in didn’t work.' : 'Signing in didn’t work ({0}).',
+      }, [reason]);
     }
     final cookies = (values['cookies'] as Map?)?.cast<String, dynamic>() ?? const {};
     final rawUser = cookies['logged-in-user'] as String?;
@@ -104,8 +104,11 @@ class ArchiveAccount extends ChangeNotifier {
 }
 
 class ArchiveSignInException implements Exception {
-  const ArchiveSignInException(this.message);
+  const ArchiveSignInException(this.message, [this.args = const []]);
+
+  /// English, the key the screen translates; `{0}` is filled from [args].
   final String message;
+  final List<Object?> args;
   @override
-  String toString() => message;
+  String toString() => args.isEmpty ? message : message.replaceFirst('{0}', '${args.first}');
 }

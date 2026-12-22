@@ -9,6 +9,7 @@ import 'widgets/editable_cover.dart';
 import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
 import '../services/artwork_cache.dart';
+import '../core/errors.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
@@ -381,7 +382,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     return _body(context, fallback, partial: true);
                   }
                   return Center(
-                    child: Text(tr('Could not load: {0}', [snap.error])),
+                    child: Text(tr('Could not load: {0}', [friendlyError(snap.error!)])),
                   );
                 }
                 if (!snap.hasData) {

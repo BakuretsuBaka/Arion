@@ -152,6 +152,7 @@ Future<void> main(List<String> args) async {
   user.downloadRoot = () => settings.downloadFolder;
   final updater = UpdateService();
   offlineMode.bind((v) => updater.offline = v);
+
   /// Runs [apply] when the part of the settings that [read] picks out
   /// changes, not on every change (theme, recent searches, …).
   void watch<T>(T Function() read, void Function(T value) apply) {
@@ -262,6 +263,7 @@ Future<void> main(List<String> args) async {
       await library.scan([...settings.libraryFolders, settings.downloadFolder]);
     },
   );
+
   /// Keeps a download's lyrics where the settings say: in Arion, in the
   /// file's tags, beside it.
   Future<void> keepLyrics(Track t, String? path) async {
@@ -277,17 +279,17 @@ Future<void> main(List<String> args) async {
       final lines = found.synced;
       // Not moved into or out of an album folder while it is written to.
       await albumFolders.hold(t.id, () async {
-      final path = user.downloadedPath(t);
-      if (path == null) return;
-      if (mode != 'off') {
-        final words = lines == null
-            ? found.plain ?? ''
-            : mode == 'timed'
-            ? lrcText(lines)
-            : lines.map((l) => l.text).join('\n');
-        await TrackMetadata.addLyrics(path, words);
-      }
-      if (settings.lyricsLrcFiles && lines != null) await writeLrc(path, lines);
+        final path = user.downloadedPath(t);
+        if (path == null) return;
+        if (mode != 'off') {
+          final words = lines == null
+              ? found.plain ?? ''
+              : mode == 'timed'
+              ? lrcText(lines)
+              : lines.map((l) => l.text).join('\n');
+          await TrackMetadata.addLyrics(path, words);
+        }
+        if (settings.lyricsLrcFiles && lines != null) await writeLrc(path, lines);
       });
     } catch (e) {
       debugPrint('Could not keep lyrics: ${e.runtimeType}');
@@ -932,6 +934,7 @@ class _ArionAppState extends State<ArionApp> {
       WidgetsBinding.instance.platformDispatcher.locale.languageCode,
     );
     if (Lang.code != languageBefore) {
+      DesktopWindow.relabelTray();
       // Redraw every text in the new language, keeping open pages, search
       // results and scroll positions (a new HomePage would drop them all).
       WidgetsBinding.instance.addPostFrameCallback((_) {

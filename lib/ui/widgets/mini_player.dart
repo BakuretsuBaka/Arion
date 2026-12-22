@@ -287,9 +287,9 @@ class _PlayerBar extends StatelessWidget {
         IconButton(tooltip: tr('Next'), onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
         IconButton(
           tooltip: switch (player.repeat) {
-            LoopMode.off => 'Enable repeat',
-            LoopMode.all => 'Enable repeat one',
-            LoopMode.one => 'Disable repeat',
+            LoopMode.off => tr('Enable repeat'),
+            LoopMode.all => tr('Enable repeat one'),
+            LoopMode.one => tr('Disable repeat'),
           },
           iconSize: 20,
           onPressed: player.cycleRepeat,

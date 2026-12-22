@@ -159,10 +159,6 @@ class LibraryService extends ChangeNotifier {
     _invalidate(metadataChanged: metadataChanged);
   }
 
-  /// A name with "&" or "," in it turned out to be one artist (or not): the
-  /// list of artists is made again.
-  /// Your songs by genre, the biggest first. A song counts under each of its
-  /// genres; those whose genre isn't known (yet) are under none.
   List<Genre> get genres => _genres ??= _groupGenres();
 
   List<Genre> _groupGenres() {
@@ -188,6 +184,10 @@ class LibraryService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A name with "&" or "," in it turned out to be one artist (or not): the
+  /// list of artists is made again.
+  /// Your songs by genre, the biggest first. A song counts under each of its
+  /// genres; those whose genre isn't known (yet) are under none.
   void artistNamesChanged() {
     if (_disposed) return;
     _artists = null;

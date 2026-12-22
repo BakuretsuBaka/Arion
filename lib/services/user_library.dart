@@ -1124,10 +1124,18 @@ class UserLibrary extends ChangeNotifier {
   }
 
   void unlikeAll(Iterable<Track> tracks) {
-    for (final t in tracks.toList()) {
-      _liked.remove(t.id);
-      if (!_wanted(t.id)) _deleteDownload(t.id);
-      onUnliked?.call(t);
+    // As with unlike: the other copies of each song go too. All are found
+    // first, while the likes they are found by are still there.
+    final songs = <String, Track>{};
+    for (final t in tracks) {
+      for (final id in {t.id, ..._likedCopies(t)}) {
+        songs[id] ??= _tracks[id] ?? t;
+      }
+    }
+    for (final MapEntry(key: id, value: song) in songs.entries) {
+      _liked.remove(id);
+      if (!_wanted(id)) _deleteDownload(id);
+      onUnliked?.call(song);
     }
     _changed();
   }
@@ -1322,8 +1330,6 @@ class UserLibrary extends ChangeNotifier {
     _changed(tracksChanged: false);
   }
 
-  /// Records a finished download. If the song was unliked while it was
-  /// downloading, the file is removed again.
   /// A download found the song's real album and cover.
   void applyDetails(Track full) {
     final stored = _tracks[full.id];
@@ -1444,6 +1450,8 @@ class UserLibrary extends ChangeNotifier {
     return (removed: removed, waiting: waiting);
   }
 
+  /// Records a finished download. If the song was unliked while it was
+  /// downloading, the file is removed again.
   void markDownloaded(Track t, String path) {
     final song = _tracks[t.id] ?? t;
     final old = _downloads[t.id];

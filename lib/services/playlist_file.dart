@@ -68,7 +68,7 @@ class PlaylistFile {
   /// A file name made from the playlist's name that every system accepts.
   static String fileName(String name) {
     var safe = name.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '').trim();
-    if (safe.length > 60) safe = safe.substring(0, 60).trim();
+    if (safe.length > 60) safe = String.fromCharCodes(safe.runes.take(60)).trim();
     return '${safe.isEmpty || safe.startsWith('.') ? 'playlist' : safe}$extension';
   }
 }

@@ -70,10 +70,11 @@ class SettingsService extends ChangeNotifier {
   String get downloadFolder => _prefs.getString('downloadFolder') ?? p.join(defaultMusicDir(), 'Arion');
   set downloadFolder(String v) => _set(() => _prefs.setString('downloadFolder', v));
 
-  /// Base URL of the JioSaavn API (github.com/ODSkyler/jiosaavn-api). Empty = built-in default.
+  /// Base URL of a HiFi API server. Empty = built-in default.
   String get hifiHost => _prefs.getString('hifiHost') ?? '';
   set hifiHost(String v) => _set(() => _prefs.setString('hifiHost', v.trim()));
 
+  /// Base URL of the JioSaavn API (github.com/ODSkyler/jiosaavn-api). Empty = built-in default.
   String get saavnHost => _prefs.getString('saavnHost') ?? '';
   set saavnHost(String v) => _set(() => _prefs.setString('saavnHost', v.trim().replaceFirst(RegExp(r'/+$'), '')));
 
@@ -239,12 +240,6 @@ class SettingsService extends ChangeNotifier {
   bool get queueTotals => _prefs.getBool('queueTotals') ?? false;
   set queueTotals(bool v) => _set(() => _prefs.setBool('queueTotals', v));
 
-  /// Both on until you switch them off; the history can be cleared in Settings.
-  /// Shows what is playing on your Discord profile. On unless you turn it off.
-  /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
-  /// This and [genericPages] stay on this device: they're no part of backups.
-  /// FLAC instead of MP3 from every source that offers both (for now KHInsider
-  /// and Zophar's Domain).
   /// How many genres a song is listed under in Genres and `genre:` searches.
   int get genreLimit => (_prefs.getInt('genreLimit') ?? GenreLookup.defaultLimit).clamp(1, storedGenres);
   set genreLimit(int v) => _set(() => _prefs.setInt('genreLimit', v.clamp(1, storedGenres)));
@@ -257,7 +252,6 @@ class SettingsService extends ChangeNotifier {
   bool get podcastsOtherDirectories => _prefs.getBool('podcastsOtherDirectories') ?? true;
   set podcastsOtherDirectories(bool v) => _set(() => _prefs.setBool('podcastsOtherDirectories', v));
 
-  /// Songs are looked up online (Deezer, Apple) for their genre.
   /// Skip the parts of YouTube music videos that aren't the song (SponsorBlock).
   bool get skipNonMusic => _prefs.getBool('skipNonMusic') ?? false;
   set skipNonMusic(bool v) => _set(() => _prefs.setBool('skipNonMusic', v));
@@ -266,6 +260,7 @@ class SettingsService extends ChangeNotifier {
   bool get skipNonMusicUnrated => _prefs.getBool('skipNonMusicUnrated') ?? false;
   set skipNonMusicUnrated(bool v) => _set(() => _prefs.setBool('skipNonMusicUnrated', v));
 
+  /// Songs are looked up online (Deezer, Apple) for their genre.
   bool get lookupGenres => _prefs.getBool('lookupGenres') ?? true;
   set lookupGenres(bool v) => _set(() => _prefs.setBool('lookupGenres', v));
 
@@ -282,6 +277,8 @@ class SettingsService extends ChangeNotifier {
   bool get lookupCovers => _prefs.getBool('lookupCovers') ?? false;
   set lookupCovers(bool v) => _set(() => _prefs.setBool('lookupCovers', v));
 
+  /// FLAC instead of MP3 from every source that offers both (for now KHInsider
+  /// and Zophar's Domain).
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 
@@ -298,6 +295,8 @@ class SettingsService extends ChangeNotifier {
   bool get discordButtons => _prefs.getBool('discordButtons') ?? true;
   set discordButtons(bool v) => _set(() => _prefs.setBool('discordButtons', v));
 
+  /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
+  /// This and [genericPages] stay on this device: they're no part of backups.
   bool get genericLinks => _prefs.getBool('genericLinks') ?? false;
   set genericLinks(bool v) => _set(() => _prefs.setBool('genericLinks', v));
 
@@ -311,9 +310,11 @@ class SettingsService extends ChangeNotifier {
 
   bool mayOpenAnyPage(String page) => genericLinks && genericPages.contains(page);
 
+  /// Shows what is playing on your Discord profile. On unless you turn it off.
   bool get discordPresence => _prefs.getBool('discordPresence') ?? true;
   set discordPresence(bool v) => _set(() => _prefs.setBool('discordPresence', v));
 
+  /// Both on until you switch them off; the history can be cleared in Settings.
   bool get recordHistory => _prefs.getBool('recordHistory') ?? true;
   set recordHistory(bool v) => _set(() => _prefs.setBool('recordHistory', v));
   bool get smartPlaylists => _prefs.getBool('smartPlaylists') ?? true;
@@ -323,7 +324,6 @@ class SettingsService extends ChangeNotifier {
   bool get queueSearchResults => _prefs.getBool('queueSearchResults') ?? false;
   set queueSearchResults(bool v) => _set(() => _prefs.setBool('queueSearchResults', v));
 
-  /// Move on to the next song when one can't be played.
   /// When the last song ends, carry on with a radio made from it.
   bool get radioWhenDone => _prefs.getBool('radioWhenDone') ?? false;
   set radioWhenDone(bool v) => _set(() => _prefs.setBool('radioWhenDone', v));
@@ -360,6 +360,7 @@ class SettingsService extends ChangeNotifier {
   String get appIcon => _prefs.getString('appIcon') ?? 'red';
   set appIcon(String v) => _set(() => _prefs.setString('appIcon', v));
 
+  /// Move on to the next song when one can't be played.
   bool get skipUnplayable => _prefs.getBool('skipUnplayable') ?? true;
   set skipUnplayable(bool v) => _set(() => _prefs.setBool('skipUnplayable', v));
 
@@ -445,12 +446,19 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// What each portable setting accepts; null means "skip this value".
+  /// Settings a backup holds but restoring would skip, for want of a check.
+  @visibleForTesting
+  static Set<String> get unchecked => _portable.difference(_checks.keys.toSet());
+
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'downloadLiked', 'autoEmbedCovers',
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+      'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup',
+      'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac',
     ])
       k: (v) => v is bool ? v : null,
+    'genreLimit': (v) => v is int && v >= 1 && v <= storedGenres ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,
     'fadeSeconds': (v) => v is int && v >= 0 && v <= 12 ? v : null,
     'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,

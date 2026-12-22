@@ -355,7 +355,6 @@ class _TrackAction {
   final VoidCallback run;
 }
 
-/// Whether any picture shows for [t].
 /// Whether [t] shows a cover of its own.
 bool hasCover(BuildContext context, Track t) {
   final shown = context.read<LibraryService?>()?.resolveForDisplay(t) ?? context.read<UserLibrary>().resolveForDisplay(t);
@@ -390,7 +389,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       ],
       [
         if (track.pageUrl != null)
-          _TrackAction(Icons.open_in_new_rounded, 'Open station website',
+          _TrackAction(Icons.open_in_new_rounded, tr('Open station website'),
               () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
       ],
     ].where((g) => g.isNotEmpty).toList();

@@ -7,6 +7,7 @@ import 'widgets/editable_cover.dart';
 import '../services/user_library.dart';
 import '../services/artist_images.dart';
 import '../services/artist_names.dart';
+import '../core/errors.dart';
 import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
@@ -50,7 +51,7 @@ class _ArtistPageState extends State<ArtistPage> {
       body: FutureBuilder<ArtistPageData>(
         future: _future,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text(tr('Could not load: {0}', [snap.error])));
+          if (snap.hasError) return Center(child: Text(tr('Could not load: {0}', [friendlyError(snap.error!)])));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           return _body(context, snap.data!);
         },
@@ -197,7 +198,7 @@ class _ArtistPageState extends State<ArtistPage> {
       ],
       _youLiked(context, image, tracks: data.topSongs, albumCoverUrl: albumCoverUrl),
       if (songs.isNotEmpty) ...[
-        _heading('Popular'),
+        _heading(tr('Popular')),
         for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
         if (songs.length > 5)
           Center(
@@ -209,7 +210,7 @@ class _ArtistPageState extends State<ArtistPage> {
       ],
       for (final (type, label) in [('album', 'Albums'), ('playlist', 'Playlists')])
         if (byType[type] case final list? when list.isNotEmpty) ...[
-          _heading(label),
+          _heading(tr(label)),
           CardRow(children: [
             for (final r in list) CollectionCard(result: r, source: widget.source, showSource: false),
           ]),

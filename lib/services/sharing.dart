@@ -62,11 +62,11 @@ class SharedPlaylist {
   final List<Track> tracks;
 }
 
-/// Unzips a playlist code, giving up past [limit] bytes: a link is short,
-/// but a hand-made one could unzip to gigabytes and freeze the app.
 /// The most a link may unzip to; a longer one is shared as a file instead.
 const playlistCodeLimit = 2 << 20;
 
+/// Unzips a playlist code, giving up past [limit] bytes: a link is short,
+/// but a hand-made one could unzip to gigabytes and freeze the app.
 List<int> _inflate(List<int> packed, {int limit = playlistCodeLimit}) {
   final out = _CappedSink(limit);
   final input = gzip.decoder.startChunkedConversion(out);

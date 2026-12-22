@@ -483,7 +483,7 @@ class _HomePageState extends State<HomePage> {
 
 class _LibrarySearch extends SearchDelegate<void> {
   @override
-  String get searchFieldLabel => 'Search your library';
+  String get searchFieldLabel => tr('Search your library');
 
   @override
   List<Widget> buildActions(BuildContext context) => [

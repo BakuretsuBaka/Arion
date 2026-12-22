@@ -35,7 +35,7 @@ class MiniWindow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(t?.title ?? 'Nothing playing',
+                Text(t?.title ?? tr('Nothing playing'),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(t == null ? '' : (t.isRadio ? (liveTitle ?? tr('Live')) : t.artist),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),

@@ -659,10 +659,10 @@ class _SearchTabState extends State<SearchTab>
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 for (final (f, label) in [
-                  (SearchFilter.all, 'All'),
-                  (SearchFilter.songs, 'Songs'),
-                  (SearchFilter.albums, 'Albums'),
-                  (SearchFilter.playlists, 'Playlists'),
+                  (SearchFilter.all, tr('All')),
+                  (SearchFilter.songs, tr('Songs')),
+                  (SearchFilter.albums, tr('Albums')),
+                  (SearchFilter.playlists, tr('Playlists')),
                   // The sources, in the order you arranged them in Settings.
                   ...context.read<SettingsService>().inSourceOrder(const [
                     (SearchFilter.saavn, 'Saavn'),
@@ -678,7 +678,7 @@ class _SearchTabState extends State<SearchTab>
                     (SearchFilter.listenfree, 'ListenFree'),
                     (SearchFilter.hifi, 'HiFi'),
                   ], (chip) => _sourceOf(chip.$1)!),
-                  (SearchFilter.podcasts, 'Podcasts'),
+                  (SearchFilter.podcasts, tr('Podcasts')),
                 ])
                   if (_filterEnabled(f))
                     Padding(
@@ -798,7 +798,7 @@ class _SearchTabState extends State<SearchTab>
 
   // ---------- results ----------
   /// Shown instead of an empty-results message while sources are still answering.
-  Widget _searching([String text = 'Searching…']) => Center(
+  Widget _searching([String? text]) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -809,7 +809,7 @@ class _SearchTabState extends State<SearchTab>
         ),
         const SizedBox(height: 12),
         Text(
-          text,
+          text ?? tr('Searching…'),
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
@@ -849,7 +849,7 @@ class _SearchTabState extends State<SearchTab>
       );
       // A show's name may match no song at all.
       if (filter == SearchFilter.all && _podcastsInAll) {
-        return ListView(children: [PodcastSearchRow(query: _query, heading: _heading('Podcasts'), orElse: SizedBox(height: 240, child: none))]);
+        return ListView(children: [PodcastSearchRow(query: _query, heading: _heading(tr('Podcasts')), orElse: SizedBox(height: 240, child: none))]);
       }
       return none;
     }
@@ -944,7 +944,7 @@ class _SearchTabState extends State<SearchTab>
       children: [
         _errorBanner(context),
         if (topArtist != null) ...[
-          _heading('Top result'),
+          _heading(tr('Top result')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Card(
@@ -1003,7 +1003,7 @@ class _SearchTabState extends State<SearchTab>
           ),
         ],
         if (top != null) ...[
-          _heading('Top result'),
+          _heading(tr('Top result')),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Card(
@@ -1062,14 +1062,14 @@ class _SearchTabState extends State<SearchTab>
         ],
         if (_songs.length > (top == null ? 0 : 1)) ...[
           _heading(
-            'Songs',
+            tr('Songs'),
             onMore: () => setState(() => _filter = SearchFilter.songs),
           ),
           for (final t in _songs.skip(top == null ? 0 : 1).take(8))
             TrackTile(track: t, onTap: () => _playSong(t, _songs)),
         ],
         if (_artists.isNotEmpty) ...[
-          _heading('Artists'),
+          _heading(tr('Artists')),
           CardRow(
             height: 200,
             width: 140,
@@ -1081,7 +1081,7 @@ class _SearchTabState extends State<SearchTab>
         ],
         if (_albums.isNotEmpty) ...[
           _heading(
-            'Albums',
+            tr('Albums'),
             onMore: () => setState(() => _filter = SearchFilter.albums),
           ),
           CardRow(
@@ -1092,7 +1092,7 @@ class _SearchTabState extends State<SearchTab>
           ),
         ],
         if (_playlists.isNotEmpty) ...[
-          _heading('Playlists'),
+          _heading(tr('Playlists')),
           CardRow(
             children: [
               for (final a in _playlists.take(24))
@@ -1103,10 +1103,10 @@ class _SearchTabState extends State<SearchTab>
         if (_podcastsInAll)
           PodcastSearchRow(
             query: _query,
-            heading: _heading('Podcasts', onMore: () => setState(() => _filter = SearchFilter.podcasts)),
+            heading: _heading(tr('Podcasts'), onMore: () => setState(() => _filter = SearchFilter.podcasts)),
           ),
         if (inLibrary.isNotEmpty) ...[
-          _heading('In your library'),
+          _heading(tr('In your library')),
           for (final t in inLibrary)
             TrackTile(track: t, onTap: () => _playSong(t, inLibrary)),
         ],
@@ -1135,7 +1135,7 @@ class _SearchTabState extends State<SearchTab>
         artists.isEmpty &&
         playlists.isEmpty) {
       if ((_outstanding[sourceId] ?? 0) > 0) {
-        return _searching('Searching ${source.name}…');
+        return _searching(tr('Searching {0}…', [source.name]));
       }
       return Center(
         child: Text(
@@ -1151,7 +1151,7 @@ class _SearchTabState extends State<SearchTab>
         SliverList.list(
           children: [
             if (artists.isNotEmpty) ...[
-              _heading('Artists'),
+              _heading(tr('Artists')),
               CardRow(
                 height: 200,
                 width: 140,
@@ -1177,7 +1177,7 @@ class _SearchTabState extends State<SearchTab>
               ),
             ],
             if (playlists.isNotEmpty) ...[
-              _heading('Playlists'),
+              _heading(tr('Playlists')),
               CardRow(
                 children: [
                   for (final a in playlists)
@@ -1189,7 +1189,7 @@ class _SearchTabState extends State<SearchTab>
                 ],
               ),
             ],
-            if (songs.isNotEmpty) _heading('Songs'),
+            if (songs.isNotEmpty) _heading(tr('Songs')),
           ],
         ),
         SliverList.builder(

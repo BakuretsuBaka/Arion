@@ -310,7 +310,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.blur_linear_rounded),
           title: Text(tr('Fade between songs')),
-          subtitle: Text(s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} seconds'),
+          subtitle: Text(s.fadeSeconds == 0 ? tr('Off') : tr('{0} seconds', [s.fadeSeconds])),
         ),
         SettingsWords([tr('Fade between songs')], Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -325,7 +325,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.equalizer_rounded),
           title: Text(tr('Equalizer')),
-          subtitle: Text(s.eqOn ? 'On' : tr('Off')),
+          subtitle: Text(s.eqOn ? tr('On') : tr('Off')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EqualizerPage())),
         ),
@@ -589,7 +589,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Icon(src.icon),
                 ]),
                 title: Text(src.name),
-                subtitle: Text(src.description),
+                subtitle: Text(tr(src.description)),
                 value: s.sourceEnabled(src.id),
                 onChanged: (v) => s.setSourceEnabled(src.id, v),
               ),
@@ -870,12 +870,12 @@ class _SettingsPageState extends State<SettingsPage> {
             leading: const Icon(Icons.system_update_rounded),
             title: Text(tr('Check for updates')),
             subtitle: Text(switch (u.state) {
-              UpdateState.checking => 'Checking…',
-              UpdateState.upToDate => 'Arion ${u.currentVersion} is up to date',
-              UpdateState.available => 'Version ${u.latest?.version} is available',
-              UpdateState.failed => 'Could not check: ${u.error}',
-              UpdateState.downloading || UpdateState.installing => 'Updating…',
-              UpdateState.idle => 'Downloads new versions from GitHub Releases',
+              UpdateState.checking => tr('Checking…'),
+              UpdateState.upToDate => tr('Arion {0} is up to date', [u.currentVersion]),
+              UpdateState.available => tr('Version {0} is available', [u.latest?.version]),
+              UpdateState.failed => tr('Could not check: {0}', [u.error]),
+              UpdateState.downloading || UpdateState.installing => tr('Updating…'),
+              UpdateState.idle => tr('Downloads new versions from GitHub Releases'),
             }),
             onTap: () async {
               await u.check();
@@ -921,11 +921,14 @@ class _SettingsPageState extends State<SettingsPage> {
   void _showShortcuts(BuildContext context) {
     final mod = Platform.isMacOS ? '⌘' : 'Ctrl';
     final rows = [
-      ('Space', 'Play / pause'),
-      ('$mod →', 'Next song'),
-      ('$mod ←', 'Previous song'),
-      ('$mod ↑ / ↓', 'Volume up / down'),
-      ('$mod F', 'Search'),
+      (tr('Space'), tr('Play / pause')),
+      ('$mod →', tr('Next song')),
+      ('$mod ←', tr('Previous song')),
+      ('$mod ↑ / ↓', tr('Volume up / down')),
+      ('$mod F', tr('Search')),
+      ('$mod V', tr('Open a pasted link')),
+      ('$mod Z', tr('Undo')),
+      ('$mod R', tr('Reload')),
     ];
     showDialog<void>(
       context: context,
@@ -1172,7 +1175,7 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
       Navigator.pop(context);
       toast(context, tr('Signed in to archive.org'));
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      if (mounted) setState(() => _error = e is ArchiveSignInException ? tr(e.message, e.args) : friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
