@@ -730,7 +730,9 @@ final _uploading = <String, String>{};
 
 /// Gives a link to your own file: the one from an earlier upload while it
 /// works, else uploads it, after asking.
-Future<void> shareUpload(BuildContext context, Track t) async {
+/// [again]: its details changed since it was uploaded, so ask to upload it
+/// once more, for a new link.
+Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final hours = settings.localLinkHours;
@@ -752,7 +754,7 @@ Future<void> shareUpload(BuildContext context, Track t) async {
     return;
   }
   final known = user.uploadLink(t.id, size: size, forGood: hours < 0);
-  if (known != null) {
+  if (known != null && !again) {
     await _handOut(known);
     return;
   }
@@ -761,7 +763,7 @@ Future<void> shareUpload(BuildContext context, Track t) async {
     return;
   }
   // A song that can be found online has a link there: nothing to upload.
-  if (settings.localLinkSearch) {
+  if (settings.localLinkSearch && !again) {
     if (_uploading.containsKey(t.id)) return;
     _uploading[t.id] = tr('Looking for this song online…');
     appMessenger.currentState
@@ -789,10 +791,11 @@ Future<void> shareUpload(BuildContext context, Track t) async {
   final go = await showDialog<bool>(
     context: navigator.context,
     builder: (context) => AlertDialog(
-      title: Text(tr('Upload this song to get a link?')),
+      title: Text(again ? tr('Upload again with the new details?') : tr('Upload this song to get a link?')),
       content: SizedBox(
         width: 420,
         child: Text([
+          if (again) tr('The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.'),
           tr('“{0}” is uploaded to {1}. Anyone with the link can get the file, including its tags, and the site sees your IP address. You can’t delete it yourself. Only upload music you are allowed to share.', [t.title, LocalUpload.host(hours)]),
           hours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [hours]),
         ].join('\n\n')),

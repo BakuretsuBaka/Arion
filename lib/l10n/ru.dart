@@ -892,4 +892,6 @@ const Map<String, String> ru = {
   'Producers in titles': 'Продюсеры в названиях',
   'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Для названий с «(prod. …)» или «produced by». Ваши файлы не меняются.',
   'Add results to playlist': 'Добавить результаты в плейлист',
+  'Upload again with the new details?': 'Загрузить снова с новыми данными?',
+  'The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.': 'По прежней ссылке по-прежнему доступен старый файл. Повторная загрузка создаст новую ссылку; старая будет работать, пока не истечёт.',
 };

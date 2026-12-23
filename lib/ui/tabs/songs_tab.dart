@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 
 import '../../core/track_query.dart';
+import '../../services/year_lookup.dart';
 import '../../services/library.dart';
 import '../../services/genre_lookup.dart';
 import '../../services/player.dart';
@@ -41,9 +42,10 @@ class _SongsTabState extends State<SongsTab> {
     final sorted = lib.sorted(sort, reverse: reverse);
     // A genre search looks up the genres of songs that have none yet.
     if (q.toLowerCase().contains('genre:')) GenreLookup.shared?.want(lib.tracks);
+    if (q.toLowerCase().contains('year:')) YearLookup.shared?.want(lib.tracks);
     final list = q.isEmpty
         ? sorted
-        : sorted.where(trackMatcher(q, genresOf: GenreLookup.genresOf)).toList();
+        : sorted.where(trackMatcher(q, genresOf: GenreLookup.genresOf, yearOf: YearLookup.yearFor)).toList();
     return Column(children: [
       SortBar(
         label: labels[sort]!,

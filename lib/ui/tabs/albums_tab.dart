@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../core/track.dart';
+import '../../services/year_lookup.dart';
 import '../../core/track_query.dart';
 import '../../core/play_context.dart';
 import '../../services/library.dart';
@@ -30,19 +32,23 @@ class AlbumsTab extends StatelessWidget {
     final q = query.trim().toLowerCase();
     final fields = FieldQuery(query);
     bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
-    bool artistShown(String name) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name);
-    bool albumShown(String name, String artist) => fields.isEmpty ? matches(name, artist) : fields.album(name) && fields.artist(artist);
+    // What only a song can answer keeps those with a song that does.
+    if (fields.years.isNotEmpty) YearLookup.shared?.want(lib.tracks);
+    bool hasSong(List<Track> songs) => !fields.songOnly || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor));
+    bool artistShown(String name, List<Track> songs) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name) && hasSong(songs);
+    bool albumShown(String name, String artist, List<Track> songs) =>
+        fields.isEmpty ? matches(name, artist) : fields.album(name) && fields.artist(artist) && hasSong(songs);
     final addedOnly = !artists && context.select<SettingsService, bool>((s) => s.albumsAddedOnly);
     final followedOnly = artists && context.select<SettingsService, bool>((s) => s.artistsFollowedOnly);
     final user = addedOnly || followedOnly ? context.watch<UserLibrary>() : null;
     final artistItems = artists
-        ? [for (final a in lib.artists) if (artistShown(a.name) && (!followedOnly || user!.isFollowing(a.name))) a]
+        ? [for (final a in lib.artists) if (artistShown(a.name, a.tracks) && (!followedOnly || user!.isFollowing(a.name))) a]
         : const <Artist>[];
     final albumItems = artists
         ? const <Album>[]
         : [
             for (final a in lib.albums)
-              if (albumShown(a.name, a.artist) && (user == null || user.savedAlbum(UserLibrary.albumSaveKey(a.tracks.first)) != null)) a,
+              if (albumShown(a.name, a.artist, a.tracks) && (user == null || user.savedAlbum(UserLibrary.albumSaveKey(a.tracks.first)) != null)) a,
           ];
     if (!artists && albumItems.isEmpty && (addedOnly || q.isNotEmpty)) {
       return Center(

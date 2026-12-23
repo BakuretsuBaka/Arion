@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/track.dart';
 import '../../core/track_query.dart';
+import '../../services/year_lookup.dart';
 import '../../services/genre_lookup.dart';
 import '../../l10n/tr.dart';
 import 'findable.dart';
@@ -55,7 +56,8 @@ class PlaylistTrackView {
     DateTime? Function(Track)? addedAt,
   }) {
     if (canReorder) return tracks;
-    final found = trackMatcher(query, genresOf: GenreLookup.genresOf);
+    if (query.toLowerCase().contains('year:')) YearLookup.shared?.want(tracks);
+    final found = trackMatcher(query, genresOf: GenreLookup.genresOf, yearOf: YearLookup.yearFor);
     bool matches(Track t) => (!downloadedOnly || onDevice(t)) && found(t);
 
     final hits = [

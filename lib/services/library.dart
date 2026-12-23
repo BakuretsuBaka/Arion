@@ -13,6 +13,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../core/credits.dart';
 import '../core/track.dart';
 import '../core/track_query.dart';
+import 'year_lookup.dart';
 import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
 import 'genre_lookup.dart';
@@ -349,7 +350,11 @@ class LibraryService extends ChangeNotifier {
   List<Track> search(String q) {
     final s = q.toLowerCase().trim();
     if (s.isEmpty) return const [];
-    if (s.contains('artist:') || s.contains('album:')) return tracks.where(trackMatcher(q)).toList();
+    final fields = FieldQuery(q);
+    if (!fields.isEmpty) {
+      if (fields.years.isNotEmpty) YearLookup.shared?.want(tracks);
+      return tracks.where(trackMatcher(q, yearOf: YearLookup.yearFor)).toList();
+    }
     final index = _searchIndex ??= [
       for (final t in tracks)
         (

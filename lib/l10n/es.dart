@@ -891,4 +891,6 @@ const Map<String, String> es = {
   'Producers in titles': 'Productores en los títulos',
   'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Para títulos con «(prod. …)» o «produced by». Tus archivos no se modifican.',
   'Add results to playlist': 'Añadir resultados a la playlist',
+  'Upload again with the new details?': '¿Volver a subirla con los datos nuevos?',
+  'The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.': 'El enlace que tienes sigue dando el archivo como era antes. Al subirlo de nuevo se crea un enlace nuevo; el antiguo sigue funcionando hasta que caduque.',
 };

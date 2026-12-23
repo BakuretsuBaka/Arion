@@ -64,4 +64,27 @@ void main() {
     expect(find('artist:'), ['One', 'Two', 'ZillaKami']);
     expect(FieldQuery('artist:"juice wrld" album:17 live').plain, 'juice wrld 17 live');
   });
+
+  test('year:, length:, explicit:, title: and format: filter songs', () {
+    Track song(String title, {int? year, int seconds = 200, bool explicit = false, String? path}) =>
+        Track(id: title, title: title, artist: 'A', year: year, duration: Duration(seconds: seconds), explicit: explicit, path: path, origin: TrackOrigin.local);
+    final all = [
+      song('Old', year: 1999, seconds: 400, path: '/m/old.flac'),
+      song('New', year: 2018, explicit: true, path: '/m/new.mp3'),
+      song('Undated'),
+    ];
+    List<String> find(String q) => [for (final t in all.where(trackMatcher(q))) t.title];
+    expect(find('year:2018'), ['New']);
+    expect(find('year:1990-2000'), ['Old']);
+    expect(find('year:>2000'), ['New']);
+    expect(find('year:20'), ['Old', 'New', 'Undated']);
+    expect(find('length:>5:00'), ['Old']);
+    expect(find('length:<5'), ['New', 'Undated']);
+    expect(find('explicit:yes'), ['New']);
+    expect(find('explicit:no'), ['Old', 'Undated']);
+    expect(find('title:undat'), ['Undated']);
+    expect(find('format:flac'), ['Old']);
+    expect([for (final t in all.where(trackMatcher('year:2001', yearOf: (t) => t.title == 'Undated' ? 2001 : t.year))) t.title], ['Undated']);
+    expect(FieldQuery('title:new year:2018 live').plain, 'new live');
+  });
 }

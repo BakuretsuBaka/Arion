@@ -36,6 +36,7 @@ import '../search_request.dart';
 import '../../services/search_ranking.dart';
 import '../../services/song_match.dart';
 import '../../core/track_query.dart';
+import '../../services/year_lookup.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -212,14 +213,25 @@ class _SearchTabState extends State<SearchTab>
         cancellation.signal.then((_) => const <OnlineResult>[]),
       ]);
       if (cancellation.isCancelled) return const [];
+      // Years the source didn't say, looked up for the first songs.
+      if (fields.years.isNotEmpty && kind == 'songs' && YearLookup.shared != null) {
+        Future<void> look() async {
+          for (final r in results.take(30)) {
+            if (cancellation.isCancelled) return;
+            if (r.track case final t?) await YearLookup.shared!.ensure(t);
+          }
+        }
+        await look().timeout(const Duration(seconds: 20), onTimeout: () {});
+        if (cancellation.isCancelled) return const [];
+      }
       if (!fields.isEmpty) {
         results = [
           for (final r in results)
             if (switch (kind) {
-              'albums' => fields.album(r.title) && fields.artist(r.subtitle),
-              'artists' => fields.albums.isEmpty && fields.artist(r.title),
+              'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle),
+              'artists' => !fields.songOnly && fields.albums.isEmpty && fields.artist(r.title),
               'playlists' => false,
-              _ => r.track == null || fields.track(r.track!),
+              _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor),
             })
               r,
         ];

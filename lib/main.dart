@@ -16,6 +16,7 @@ import 'core/upload_title.dart';
 import 'services/page_songs.dart';
 import 'services/artist_names.dart';
 import 'services/genre_lookup.dart';
+import 'services/year_lookup.dart';
 import 'services/archive_account.dart';
 import 'services/auto_backup.dart';
 import 'services/sharing.dart' show backupData;
@@ -500,6 +501,10 @@ Future<void> main(List<String> args) async {
   genreLookup.enabled = settings.lookupGenres;
   watch(() => settings.lookupGenres, (v) => genreLookup.enabled = v);
   genreLookup.addListener(library.genresChanged);
+  final yearLookup = YearLookup(File(p.join(support.path, 'years.json')));
+  await yearLookup.load();
+  YearLookup.shared = yearLookup;
+  yearLookup.addListener(library.genresChanged);
   GenreLookup.limit = settings.genreLimit;
   watch(() => settings.genreLimit, (v) {
     GenreLookup.limit = v;

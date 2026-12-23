@@ -16,7 +16,7 @@ import '../services/settings.dart';
 import '../services/track_metadata.dart';
 import 'playlist_actions.dart' show pickPhoto;
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show toast;
+import 'widgets/track_actions.dart' show shareUpload, toast;
 import '../services/user_library.dart';
 
 /// [appOnly]: the file can't be written to, so the changes are kept in Arion.
@@ -66,6 +66,13 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
     // Left as it was, the file's own genre tag isn't rewritten.
     final genres = cleanGenres(_genres.text.split(RegExp(r'[,;/|\n]')));
     final genresChanged = !listEquals(genres, _shownGenres);
+    // A link from an upload gives the file as it was then.
+    final uploaded = !widget.appOnly &&
+        settings.localLinkHours != 0 &&
+        user.ownLink(track.id) == null &&
+        user.uploadLink(track.id) != null &&
+        (title != track.rawTitle || artist != track.rawArtist || album != track.album || genresChanged);
+    final root = Navigator.of(context, rootNavigator: true).context;
     setState(() {
       _saving = true;
       _error = null;
@@ -94,6 +101,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       player.refreshTrack(user.resolve(updated));
       await library.scan([...settings.libraryFolders, settings.downloadFolder]);
       if (mounted) Navigator.pop(context);
+      if (uploaded && root.mounted) await shareUpload(root, user.resolve(updated), again: true);
     } catch (error) {
       if (!mounted) return;
       setState(() {
