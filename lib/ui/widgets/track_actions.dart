@@ -45,6 +45,19 @@ void toast(BuildContext context, String msg) {
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
 }
 
+/// "Opening link…", which stays until whatever follows takes it away: the
+/// thing opened, or what went wrong.
+void openingToast(BuildContext context) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr('Opening link…')),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(minutes: 3),
+      showCloseIcon: true,
+    ));
+}
+
 String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
   final offline = t.isDownloadable && context.read<SettingsService>().downloadLiked;
   if (nowLiked) return offline ? tr('Added to Liked Songs — downloading') : tr('Added to Liked Songs');

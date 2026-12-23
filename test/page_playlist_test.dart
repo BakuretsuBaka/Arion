@@ -1,5 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:arion/core/track.dart';
+import 'package:arion/services/page_songs.dart';
+import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/page_playlist.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -43,16 +47,37 @@ MP3jPLAYLISTS.MI_0 = [
     List<int> frame(String id, String value) => [...ascii.encode(id), 0, 0, 0, value.length + 1, 0, 0, 0, ...ascii.encode(value)];
     final frames = [...frame('TIT2', 'Real Title'), ...frame('TPE1', 'Real Band'), ...frame('TALB', 'Real Album')];
     final mp3 = [...ascii.encode('ID3'), 3, 0, 0, 0, 0, 0, frames.length, ...frames,
-      for (var i = 0; i < 20; i++) ...[0xFF, 0xFB, 0x90, 0x00, ...List.filled(413, 0)]];
+      for (var i = 0; i < 200; i++) ...[0xFF, 0xFB, 0x90, 0x00, ...List.filled(413, 0)]];
     final client = MockClient((request) async => request.url.path.endsWith('a.mp3')
         ? http.Response.bytes(mp3, 200, headers: {'content-type': 'audio/mpeg'})
         : http.Response('gone', 404));
     final list = PagePlaylist.parse('<script>new jPlayerPlaylist({}, [{title:"one", mp3:"a.mp3"}, {title:"two", artist:"Page Band", mp3:"b.mp3"}])</script>', page)!;
-    final songs = await list.withFileTags(client: client);
-    expect([for (final s in songs) (s.track.title, s.track.artist, s.track.album)], [
+    final songs = List.of(list.tracks);
+    await list.readFileTags((i, track, _) async => songs[i] = track, client: client, waits: const []);
+    expect([for (final t in songs) (t.title, t.artist, t.album)], [
       ('Real Title', 'Real Band', 'Real Album'),
       ('two', 'Page Band', 'Unknown album'),
     ]);
+
+    // A site that turns a file away once is asked again, and your own copy
+    // of a song takes its place.
+    var asked = 0;
+    final busy = MockClient((request) async => ++asked == 1
+        ? http.Response('slow down', 429)
+        : http.Response.bytes(mp3, 206, headers: {'content-type': 'audio/mpeg', 'content-range': 'bytes 0-${mp3.length - 1}/3200000'}));
+    final folder = await Directory.systemTemp.createTemp('arion-page-songs');
+    addTearDown(() => folder.delete(recursive: true));
+    final user = await UserLibrary.load(directory: folder);
+    final one = PagePlaylist('Page', [list.tracks.first]);
+    final read = <Track>[];
+    await one.readFileTags((i, track, _) async => read.add(track), client: busy, waits: const [Duration.zero]);
+    expect((read.single.title, asked), ('Real Title', 2));
+    final own = Track(id: 'mine', title: 'Real Title', artist: 'Real Band', origin: TrackOrigin.local, uri: '/a.mp3', duration: read.single.duration);
+    final mine = PageSongs(one, user, ownFiles: [own]);
+    await mine.fill(changed: (_, _) {}, client: busy, waits: const []);
+    expect(mine.tracks.single.id, 'mine');
+    expect(user.ownLink('mine'), 'https://example.com/music/a.mp3');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
   });
 
   test('other pages are left alone', () {

@@ -53,36 +53,48 @@ class PagePlaylist {
   static final _object = RegExp('\\{(?:[^{}"\']|$_string)*\\}');
   static final _field = RegExp('(?<![\\w\$])(["\']?)(title|name|artist|mp3|m4a|oga|flac|wav|poster|image)\\1\\s*:\\s*($_string)');
 
-  /// The songs with what their files' own tags say, which goes before what
-  /// the page calls them, and each file's cover. Only the start of each file
-  /// is read; after [budget] the rest stay as the page has them.
-  Future<List<({Track track, Uint8List? cover})>> withFileTags({http.Client? client, Duration budget = const Duration(seconds: 20)}) async {
-    final songs = [for (final t in tracks) (track: t, cover: null as Uint8List?)];
-    final clock = Stopwatch()..start();
+  /// Reads what each song's file says about itself, which goes before what the
+  /// page calls it, and hands the song and its cover to [found]. Only two
+  /// files are asked for at once, as small sites turn away more, and those
+  /// that fail are asked for again after each of [waits].
+  Future<void> readFileTags(
+    Future<void> Function(int index, Track track, Uint8List? cover) found, {
+    http.Client? client,
+    List<Duration> waits = const [Duration(seconds: 2), Duration(seconds: 8), Duration(seconds: 20)],
+  }) async {
     String? text(String? v) => v == null || v.trim().isEmpty ? null : cleanTag(v);
-    // A few at a time: a list can be long.
-    for (var i = 0; i < songs.length && clock.elapsed < budget; i += 6) {
-      await Future.wait([
-        for (var n = i; n < i + 6 && n < songs.length; n++)
-          () async {
-            final t = songs[n].track;
-            final tags = await DirectLink.tagsOf(Uri.parse(t.uri!), client: client);
-            if (tags == null) return;
-            songs[n] = (
-              track: t.copyWith(
-                title: text(tags.title),
-                artist: text(tags.artist),
-                album: text(tags.album),
-                year: tags.year,
-                trackNumber: tags.trackNumber,
-                duration: tags.duration,
-              ),
-              cover: tags.cover,
-            );
-          }(),
-      ]);
+    var left = [for (var i = 0; i < tracks.length; i++) i];
+    for (var round = 0; left.isNotEmpty && round <= waits.length; round++) {
+      if (round > 0) await Future<void>.delayed(waits[round - 1]);
+      final failed = <int>[];
+      var next = 0;
+      Future<void> reader() async {
+        while (next < left.length) {
+          final i = left[next++];
+          final t = tracks[i];
+          final tags = await DirectLink.tagsOf(Uri.parse(t.uri!), client: client);
+          if (tags == null) {
+            failed.add(i);
+            continue;
+          }
+          await found(
+            i,
+            t.copyWith(
+              title: text(tags.title),
+              artist: text(tags.artist),
+              album: text(tags.album),
+              year: tags.year,
+              trackNumber: tags.trackNumber,
+              duration: tags.duration,
+            ),
+            tags.cover,
+          );
+        }
+      }
+
+      await Future.wait([reader(), reader()]);
+      left = failed;
     }
-    return songs;
   }
 
   /// The fields of every object in the page's scripts that names an audio file.

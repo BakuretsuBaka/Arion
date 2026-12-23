@@ -3,6 +3,8 @@ import 'dart:async';
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
 import 'library.dart';
+import 'page_songs.dart';
+import '../ui/page_list_page.dart';
 import 'song_match.dart';
 import 'replacement.dart';
 import 'album_match.dart';
@@ -34,7 +36,7 @@ import '../ui/artist_page.dart';
 import '../ui/collection_page.dart';
 import '../ui/widgets/open_once.dart';
 import '../ui/now_playing.dart';
-import '../ui/widgets/track_actions.dart' show openArtistOf, toast;
+import '../ui/widgets/track_actions.dart' show openArtistOf, toast, openingToast;
 import 'player.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
@@ -198,7 +200,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, {ImportedSong? 
   final player = context.read<PlayerService>();
   final library = context.read<LibraryService?>();
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final song = known ?? await PlaylistImport.songFromLink(text);
     final enabled = [for (final s in sources) if (!settings.offlineMode && settings.sourceEnabled(s.id)) s];
@@ -225,7 +227,7 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final wanted = await PlaylistImport.fromLink(text);
     final album = await findAlbumResult(wanted, [for (final s in sources) if (settings.sourceEnabled(s.id)) s]);
@@ -255,7 +257,7 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
 
 /// The artist's page, from the user's own sources.
 Future<bool> _openArtistLink(BuildContext context, String text) async {
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final name = await PlaylistImport.artistFromLink(text);
     if (!context.mounted) return true;
@@ -270,7 +272,7 @@ Future<bool> _openArtistLink(BuildContext context, String text) async {
 }
 
 Future<bool> _openShortLink(BuildContext context, String text) async {
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   String? full;
   try {
     full = await PlaylistImport.resolveShort(text);
@@ -282,6 +284,7 @@ Future<bool> _openShortLink(BuildContext context, String text) async {
     toast(context, tr('Arion can’t open this kind of link'));
     return true;
   }
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   return openMusicLink(context, full);
 }
 
@@ -289,7 +292,7 @@ Future<bool> _openShortLink(BuildContext context, String text) async {
 /// Yandex Music, song.link): song.link says which song or album it is, and
 /// that is looked for in the user's own sources.
 Future<bool> _openViaSongLink(BuildContext context, String text) async {
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final info = await SongLink.lookup(text);
     if (!context.mounted) return true;
@@ -321,7 +324,7 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final (OnlineSource? source, OnlineResult? artist) = switch (link.source) {
       'youtube' => (src<YouTubeMusicSource>(), await src<YouTubeMusicSource>()?.artistById(link.id)),
@@ -379,7 +382,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
 
   try {
     if (link.kind == LinkKind.song) {
@@ -527,7 +530,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     final song = await DirectLink.load(text, known: (id) => user.stored(id) != null);
     if (song.cover != null) await user.setCover(song.track.id, song.cover!);
@@ -548,38 +551,24 @@ Future<void> openSiteLink(BuildContext context, String text) async {
   final player = context.read<PlayerService>();
   final ytdlp = context.read<YtDlp>();
   final user = context.read<UserLibrary>();
+  final library = context.read<LibraryService?>();
   final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
-  toast(context, tr('Opening link…'));
+  openingToast(context);
   try {
     // A page with its own player: its songs, on a page like an album's.
     final list = await PagePlaylist.load(text);
     if (list != null) {
-      final tracks = <Track>[];
-      for (final song in await list.withFileTags()) {
-        if (song.cover != null) await user.setCover(song.track.id, song.cover!);
-        final cover = user.coverPath(song.track.id);
-        tracks.add(cover == null ? song.track : song.track.copyWith(artPath: cover));
-      }
+      final songs = PageSongs(list, user, ownFiles: library?.localTracks ?? const []);
+      // A single song is read first, then played.
+      if (list.tracks.length == 1) await PageListPage.fill(songs, player);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      final first = tracks.first;
-      if (tracks.length == 1) {
-        await player.playQueue(tracks, from: first.artist);
+      if (list.tracks.length == 1) {
+        await player.playQueue(songs.tracks, from: songs.tracks.first.artist);
         NowPlayingPage.open(navigator);
-        return;
+      } else {
+        unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => PageListPage(songs: songs, page: text.trim()))));
       }
-      final page = text.trim();
-      unawaited(navigator.push(MaterialPageRoute<void>(
-        builder: (_) => CollectionPage(
-          title: list.title,
-          subtitle: songCountText(tracks.length),
-          tracks: tracks,
-          artUrl: first.artUrl,
-          pageUrl: page,
-          playlistKey: page,
-          icon: Icons.queue_music_rounded,
-        ),
-      )));
       return;
     }
     final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
