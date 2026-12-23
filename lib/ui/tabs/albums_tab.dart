@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../core/track_query.dart';
 import '../../core/play_context.dart';
 import '../../services/library.dart';
 import '../../services/player.dart';
@@ -27,18 +28,21 @@ class AlbumsTab extends StatelessWidget {
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final q = query.trim().toLowerCase();
+    final fields = FieldQuery(query);
     bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
+    bool artistShown(String name) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name);
+    bool albumShown(String name, String artist) => fields.isEmpty ? matches(name, artist) : fields.album(name) && fields.artist(artist);
     final addedOnly = !artists && context.select<SettingsService, bool>((s) => s.albumsAddedOnly);
     final followedOnly = artists && context.select<SettingsService, bool>((s) => s.artistsFollowedOnly);
     final user = addedOnly || followedOnly ? context.watch<UserLibrary>() : null;
     final artistItems = artists
-        ? [for (final a in lib.artists) if (matches(a.name, '') && (!followedOnly || user!.isFollowing(a.name))) a]
+        ? [for (final a in lib.artists) if (artistShown(a.name) && (!followedOnly || user!.isFollowing(a.name))) a]
         : const <Artist>[];
     final albumItems = artists
         ? const <Album>[]
         : [
             for (final a in lib.albums)
-              if (matches(a.name, a.artist) && (user == null || user.savedAlbum(UserLibrary.albumSaveKey(a.tracks.first)) != null)) a,
+              if (albumShown(a.name, a.artist) && (user == null || user.savedAlbum(UserLibrary.albumSaveKey(a.tracks.first)) != null)) a,
           ];
     if (!artists && albumItems.isEmpty && (addedOnly || q.isNotEmpty)) {
       return Center(

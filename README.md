@@ -132,6 +132,8 @@ Add your music folders in Settings, then **Rescan library** when files change. Y
 
 **Featured artists in titles** and **Producers in titles** (both off by default) read “feat.”, “ft.”, “(with …)” or “(prod. …)” in a title, and either list the song under those names too or move them to the artists. Files are not changed.
 
+Type **artist:** or **album:** in a search to look in that field only, such as `artist:zillakami` or `album:17`.
+
 When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.
 
 ### Offline

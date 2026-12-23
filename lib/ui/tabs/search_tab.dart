@@ -35,6 +35,7 @@ import '../../core/errors.dart';
 import '../search_request.dart';
 import '../../services/search_ranking.dart';
 import '../../services/song_match.dart';
+import '../../core/track_query.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -186,26 +187,43 @@ class _SearchTabState extends State<SearchTab>
           context.read<SettingsService>().offlineMode) {
         return const [];
       }
+      // "artist:" and "album:" are asked for as plain words, then what comes
+      // back is held to them.
+      final fields = FieldQuery(query);
+      final asked = fields.plain;
+      if (asked.isEmpty) return const [];
       final transport = RequestCancellation();
       unawaited(cancellation.signal.then((_) => transport.cancel()));
       final request = transport.run(
         () => switch (kind) {
-          'albums' => source.searchAlbums(query),
-          'artists' => source.searchArtists(query),
-          'playlists' => source.searchPlaylists(query),
+          'albums' => source.searchAlbums(asked),
+          'artists' => source.searchArtists(asked),
+          'playlists' => source.searchPlaylists(asked),
           _ =>
             source is MusifySource
-                ? source.search(query, withArtwork: false)
-                : source.search(query),
+                ? source.search(asked, withArtwork: false)
+                : source.search(asked),
         },
       );
-      final results = await Future.any([
+      var results = await Future.any([
         request
             .timeout(source is SaavnSource ? SaavnSource.requestTimeout : const Duration(seconds: 25))
             .whenComplete(transport.cancel),
         cancellation.signal.then((_) => const <OnlineResult>[]),
       ]);
       if (cancellation.isCancelled) return const [];
+      if (!fields.isEmpty) {
+        results = [
+          for (final r in results)
+            if (switch (kind) {
+              'albums' => fields.album(r.title) && fields.artist(r.subtitle),
+              'artists' => fields.albums.isEmpty && fields.artist(r.title),
+              'playlists' => false,
+              _ => r.track == null || fields.track(r.track!),
+            })
+              r,
+        ];
+      }
       _sourceCache[key] = (DateTime.now(), results);
       if (_sourceCache.length > 120) {
         _sourceCache.remove(_sourceCache.keys.first);
@@ -438,6 +456,7 @@ class _SearchTabState extends State<SearchTab>
     // Show results as each source answers instead of waiting for the slowest
     // one (SoundCloud through yt-dlp and archive.org take a few seconds;
     // Saavn and YouTube Music answer in well under one).
+    final asked = FieldQuery(q).plain;
     Timer? pendingPublish;
     void publish({bool done = false}) {
       if (!mounted || gen != _generation) return;
@@ -445,19 +464,19 @@ class _SearchTabState extends State<SearchTab>
         for (final l in slots) l ?? <T>[],
       ];
       final songs = rank(
-        q,
+        asked,
         interleave(each(songSlots)),
         (t) => (t.title, t.artist),
         catalog: (t) => catalogSources.contains(t.origin.name),
       );
       final albums = rank(
-        q,
+        asked,
         interleave(each(albumSlots)),
         (a) => (a.result.title, a.result.subtitle),
         catalog: (a) => catalogSources.contains(a.source.id),
       );
       final artists = rank(
-        q,
+        asked,
         // "X feat. Y" credits show up as separate artists on Saavn; they're noise here.
         interleave(
           each(artistSlots),
@@ -960,7 +979,7 @@ class _SearchTabState extends State<SearchTab>
     final found = _preferOwn(context, _songs);
     // An artist whose name is exactly the query beats any song (like Spotify).
     final topArtist = _artists
-        .where((a) => relevance(_query, a.result.title, '') == 100)
+        .where((a) => relevance(FieldQuery(_query).plain, a.result.title, '') == 100)
         .firstOrNull;
     final top = topArtist == null ? found.firstOrNull : null;
     // Not listed a second time below what already shows it.
@@ -1128,7 +1147,7 @@ class _SearchTabState extends State<SearchTab>
             ],
           ),
         ],
-        if (_podcastsInAll)
+        if (_podcastsInAll && FieldQuery(_query).isEmpty)
           PodcastSearchRow(
             query: _query,
             heading: _heading(tr('Podcasts'), onMore: () => setState(() => _filter = SearchFilter.podcasts)),

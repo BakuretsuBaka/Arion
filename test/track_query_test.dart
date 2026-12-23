@@ -46,4 +46,22 @@ void main() {
     expect(find('source:nothing'), isEmpty);
     expect(find('source:'), ['Alpha', 'Beta', 'Gamma']);
   });
+
+  test('artist: and album: look in that field only', () {
+    Track song(String title, String artist, String album) => Track(id: title, title: title, artist: artist, album: album, origin: TrackOrigin.local);
+    final all = [
+      song('One', 'ZillaKami', '17'),
+      song('Two', 'Juice WRLD', 'Summer of 2017'),
+      song('ZillaKami', 'Someone', 'Other'),
+    ];
+    List<String> find(String q) => [for (final t in all.where(trackMatcher(q))) t.title];
+    expect(find('artist:zillakami'), ['One']);
+    expect(find('artist:zilla'), ['One']);
+    expect(find('album:17'), ['One']);
+    expect(find('artist:"juice wrld"'), ['Two']);
+    expect(find('artist:juice wrld'), ['Two']);
+    expect(find('artist:zillakami album:other'), isEmpty);
+    expect(find('artist:'), ['One', 'Two', 'ZillaKami']);
+    expect(FieldQuery('artist:"juice wrld" album:17 live').plain, 'juice wrld 17 live');
+  });
 }
