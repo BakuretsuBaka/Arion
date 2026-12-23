@@ -130,6 +130,9 @@ void main() {
     expect(player.level, first);
     await player.playQueue([on('quiet', 'Two'), on('loud', 'Three')], start: 0, shuffled: false);
     expect(player.level, greaterThan(first));
+    // Another artist's album of the same name is another album.
+    await player.playQueue([on('quiet', 'One'), on('loud', 'One').copyWith(artist: 'Other')], start: 0, shuffled: false);
+    expect(player.level, greaterThan(first));
     loudness.save();
   });
 }

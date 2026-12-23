@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:path/path.dart' as p;
 
 import 'flac_first.dart';
 import '../core/play_context.dart';
@@ -1234,20 +1235,31 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   static String? _albumOf(Track t) =>
       t.isRadio || t.isPodcast || t.album == 'Unknown album' ? null : t.albumId ?? t.album.toLowerCase();
 
+  /// A name alone isn't enough: two artists may each have a "Greatest Hits".
+  /// Without a source's id, the artist has to agree, or for your own files the
+  /// folder, as on a compilation.
+  static bool _sameAlbum(Track a, Track b) {
+    final album = _albumOf(a);
+    if (album == null || album != _albumOf(b)) return false;
+    if (a.albumId != null) return a.origin == b.origin;
+    if (a.albumKey == b.albumKey) return true;
+    String? folder(Track t) => t.isLocal && t.path != null ? p.dirname(t.path!) : null;
+    return folder(a) != null && folder(a) == folder(b);
+  }
+
   /// The songs of [t]'s album beside it in the queue, when it is being played
   /// in order; empty otherwise.
   List<Track> _albumRun(Track t) {
-    final album = _albumOf(t);
     var from = index;
-    if (shuffle || album == null || from < 0 || from >= _order.length) return const [];
+    if (shuffle || _albumOf(t) == null || from < 0 || from >= _order.length) return const [];
     // [t] may be the song after the current one, being measured ahead.
     if (_order[from].id != t.id) from = _order.indexWhere((s) => s.id == t.id);
     if (from < 0) return const [];
     var to = from;
-    while (from > 0 && _albumOf(_order[from - 1]) == album) {
+    while (from > 0 && _sameAlbum(_order[from - 1], _order[from])) {
       from--;
     }
-    while (to + 1 < _order.length && _albumOf(_order[to + 1]) == album) {
+    while (to + 1 < _order.length && _sameAlbum(_order[to], _order[to + 1])) {
       to++;
     }
     return to > from ? _order.sublist(from, to + 1) : const [];
@@ -1264,7 +1276,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (run.isEmpty) return l.of(t.id);
     final now = LoudnessService.combined([for (final s in run) ?l.of(s.id)]);
     if (now == null) return null;
-    final album = _albumOf(t)!;
+    final album = '${_albumOf(t)}|${run.first.id}';
     final held = _albumLevel;
     if (held != null && held.$1 == album) {
       final before = LoudnessService.decibels(held.$2);
