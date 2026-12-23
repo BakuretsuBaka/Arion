@@ -40,7 +40,7 @@ const Map<String, String> ru = {
   'One artist': 'Один исполнитель',
   'Separate artists': 'Разные исполнители',
   'Totals in the queue': 'Итоги в очереди',
-  'Song count and total time for each part of the queue': 'Число песен и общая длительность для каждой части очереди',
+  'Song count and total time for each part of the queue; no time while repeat is on': 'Число песен и общая длительность для каждой части очереди; без времени, пока включён повтор',
   'EQ boosts removed': 'Усиление эквалайзера убрано',
   'Songs with no genre in their file: {0}. Arion looks up each one online (Deezer and Apple, which are sent the artist and title) and writes what it finds into the file. A file that already has a genre is never changed. A found genre can be wrong; Edit metadata changes it.': 'Песен без жанра в файле: {0}. Arion ищет каждую в интернете (Deezer и Apple, которым передаются исполнитель и название) и записывает найденное в файл. Файл, в котором жанр уже есть, не меняется. Найденный жанр может быть неверным; его можно изменить через «Изменить метаданные».',
   '“{0}” is a file on the host’s device, and the host doesn’t share files, so it can’t play here': '«{0}» — файл на устройстве хоста, а хост не делится файлами, поэтому здесь он не воспроизводится',

@@ -53,10 +53,13 @@ class QueuePage extends StatelessWidget {
             );
           },
         );
-    String summary(int first, int count) => queueSummary(
-          Iterable.generate(count, (i) => player.trackAt(first + i).duration),
-          countLabel: songCountText,
-        );
+    // Repeating, the queue has no end to count down to.
+    String summary(int first, int count) => player.repeat != LoopMode.off
+        ? songCountText(count)
+        : queueSummary(
+            Iterable.generate(count, (i) => player.trackAt(first + i).duration),
+            countLabel: songCountText,
+          );
 
     Widget heading(String s, {String? details, Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),

@@ -39,7 +39,7 @@ const Map<String, String> de = {
   'One artist': 'Ein Künstler',
   'Separate artists': 'Getrennte Künstler',
   'Totals in the queue': 'Summen in der Warteschlange',
-  'Song count and total time for each part of the queue': 'Anzahl der Songs und Gesamtdauer für jeden Teil der Warteschlange',
+  'Song count and total time for each part of the queue; no time while repeat is on': 'Anzahl der Songs und Gesamtdauer für jeden Teil der Warteschlange; keine Zeit, solange Wiederholen an ist',
   'EQ boosts removed': 'EQ-Anhebungen entfernt',
   'Songs with no genre in their file: {0}. Arion looks up each one online (Deezer and Apple, which are sent the artist and title) and writes what it finds into the file. A file that already has a genre is never changed. A found genre can be wrong; Edit metadata changes it.': 'Songs ohne Genre in der Datei: {0}. Arion sucht jeden online (bei Deezer und Apple, die Künstler und Titel erhalten) und schreibt das Gefundene in die Datei. Eine Datei, die schon ein Genre hat, wird nie geändert. Ein gefundenes Genre kann falsch sein; mit „Metadaten bearbeiten“ änderst du es.',
   '“{0}” is a file on the host’s device, and the host doesn’t share files, so it can’t play here': '„{0}“ ist eine Datei auf dem Gerät des Hosts, und der Host gibt keine Dateien frei, deshalb kann es hier nicht abgespielt werden',
