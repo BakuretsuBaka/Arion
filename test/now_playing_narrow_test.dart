@@ -4,6 +4,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/lyrics.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
@@ -63,6 +64,7 @@ void main() {
           ChangeNotifierProvider<PlayerService>.value(value: player),
           ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
           ChangeNotifierProvider.value(value: DownloadService(resolver)),
+          ChangeNotifierProvider.value(value: PodcastLibrary(File('${dir.path}/podcasts.json'))),
         ],
         // As in the app.
         child: MaterialApp(theme: ThemeData(useMaterial3: true, visualDensity: VisualDensity.compact, materialTapTargetSize: MaterialTapTargetSize.shrinkWrap), home: const NowPlayingPage()),
@@ -71,6 +73,17 @@ void main() {
       expect(tester.takeException(), isNull, reason: origin.name);
       expect(tester.getRect(find.byTooltip('Shuffle')).left, greaterThanOrEqualTo(24), reason: origin.name);
       expect(tester.getRect(find.byTooltip('Repeat')).right, lessThanOrEqualTo(336), reason: origin.name);
+      // On a phone: one ⋮ at the top right, no lyrics or sleep buttons there.
+      expect(find.byTooltip('Lyrics'), findsNothing);
+      expect(find.byTooltip('Sleep timer'), findsNothing);
+      final menu = find.byIcon(Icons.more_vert_rounded);
+      expect(menu, findsOneWidget);
+      expect(tester.getRect(menu).center.dy, lessThan(60));
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Sleep timer'), findsOneWidget);
+      await tester.tapAt(const Offset(180, 20));
+      await tester.pumpAndSettle();
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

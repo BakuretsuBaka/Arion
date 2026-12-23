@@ -315,6 +315,22 @@ class UserLibrary extends ChangeNotifier {
     if (stat.type == FileSystemEntityType.file && stat.size == size) _uploadStamps[id] = stat.modified.millisecondsSinceEpoch;
   }
 
+  /// Arion is about to write tags, a cover or lyrics into [path]. It stays
+  /// the same song, so call what this returns once written and its upload
+  /// link stays with it.
+  void Function() aboutToEdit(String path) {
+    final id = 'local:$path';
+    final upload = _uploads[id];
+    if (upload == null || _replaced(id, upload.$3)) return () {};
+    return () {
+      final stat = FileStat.statSync(path);
+      if (stat.type != FileSystemEntityType.file) return;
+      _uploads[id] = (upload.$1, upload.$2, stat.size);
+      _stamp(id, stat.size);
+      _changed(tracksChanged: false);
+    };
+  }
+
   void noteUpload(String id, String link, {required DateTime? expires, required int size}) {
     _uploads[id] = (link, expires?.millisecondsSinceEpoch ?? 0, size);
     _stamp(id, size);

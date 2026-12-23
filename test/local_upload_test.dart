@@ -92,6 +92,12 @@ void main() {
     expect(user.uploadLink(id), isNull);
     file.writeAsStringSync('a longer song');
     expect(user.uploadLink(id), isNull);
+    // Arion's own tag edit is the same song: the link stays.
+    user.noteUpload(id, 'https://files.catbox.moe/abc.mp3', expires: null, size: 13);
+    final written = user.aboutToEdit(file.path);
+    file.writeAsStringSync('a longer song with new tags');
+    written();
+    expect(user.uploadLink(id, size: file.lengthSync()), isNotNull);
     // A file that is gone keeps its link: that is still the song.
     file.deleteSync();
     expect(user.uploadLink(id), isNotNull);

@@ -530,6 +530,7 @@ Future<void> main(List<String> args) async {
       history.replaceTrack(id, kept);
     },
   );
+  TrackMetadata.aboutToEdit = user.aboutToEdit;
   final likedCopies = LikedCopies(
     user: user,
     library: library,

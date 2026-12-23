@@ -35,6 +35,7 @@ import 'artist_fix_dialog.dart';
 import 'artwork.dart';
 import 'save_track_file.dart';
 import '../../l10n/tr.dart';
+import 'sleep_timer.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -390,6 +391,11 @@ bool hasCover(BuildContext context, Track t) {
 List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist, {bool nowPlaying = false}) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
+  // The phone player has no button of its own for it.
+  final sleep = nowPlaying && MediaQuery.sizeOf(context).width <= 760
+      ? _TrackAction(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+          player.sleepActive ? '${tr('Sleep timer')} ✓' : tr('Sleep timer'), () => showSleepTimer(context))
+      : null;
   if (track.isRadio) {
     final saved = user.isStationSaved(track);
     return [
@@ -403,6 +409,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           player.addToQueue(track, next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
         }),
+        ?sleep,
       ],
       [
         if (track.pageUrl != null)
@@ -473,6 +480,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         }),
       if (nowPlaying)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
+      ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
         _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
       if (track.isPodcast && track.albumId != null)

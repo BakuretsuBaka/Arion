@@ -92,6 +92,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       _sharpCover = coverKey == null ? null : fetchedCover(MusifySource.largeCover(t), context.read<ArtworkCache?>());
     }
     final next = player.firstUpNext;
+    // On a phone the ⋮ menu sits at the top right and holds the sleep timer;
+    // the lyrics are opened from their card below.
+    final phone = MediaQuery.sizeOf(context).width <= 760;
     final art = Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
@@ -190,8 +193,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
               ),
             ),
-            LikeButton(track: t, size: 28),
-            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
+            // On a phone the heart ends where the seek bar's time does.
+            Transform.translate(offset: Offset(phone ? 12 : 0, 0), child: LikeButton(track: t, size: 28)),
+            if (!phone)
+              IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
           ],
         ),
         const SizedBox(height: 20),
@@ -325,9 +330,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ]),
         centerTitle: true,
         actions: [
-          if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
+          if (!phone && context.select<SettingsService, bool>((s) => s.lyricsEnabled))
             IconButton(tooltip: tr('Lyrics'), icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
-          IconButton(
+          if (!phone) IconButton(
             tooltip: tr('Sleep timer'),
             icon: Icon(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
                 color: player.sleepActive ? scheme.primary : null),
@@ -338,6 +343,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             icon: const Icon(Icons.queue_music_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
           ),
+          if (phone)
+            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
         ],
       ),
       // Swipe down to close, like Spotify's player sheet.

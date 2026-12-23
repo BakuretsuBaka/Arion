@@ -356,6 +356,9 @@ class TrackMetadata {
     return null;
   }
 
+  /// Told before Arion writes into a file; returns what to call once it has.
+  static void Function() Function(String path)? aboutToEdit;
+
   static Future<bool> _edit(String path, bool Function(File) edit) async {
     final absolute = p.normalize(p.absolute(path));
     if (!editable(absolute)) {
@@ -365,7 +368,10 @@ class TrackMetadata {
       throw const FileSystemException('This file is already being edited.');
     }
     try {
-      return await Isolate.run(() => _rewrite(absolute, edit));
+      final written = aboutToEdit?.call(path);
+      final changed = await Isolate.run(() => _rewrite(absolute, edit));
+      if (changed) written?.call();
+      return changed;
     } finally {
       _writing.remove(absolute);
     }
