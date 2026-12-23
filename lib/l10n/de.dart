@@ -883,4 +883,11 @@ const Map<String, String> de = {
   'Liking a file from outside your music folders saves a copy in Arion’s folder (Music/Arion unless you changed it), under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Wenn du eine Datei außerhalb deiner Musikordner likest, wird eine Kopie in Arions Ordner (Music/Arion, sofern nicht geändert) unter „Liked“ gespeichert, damit sie beim Löschen des Originals nicht verloren geht. Beim Entfernen des Likes bleibt die Kopie.',
   'Devices': 'Geräte',
   'Couldn’t open the device list': 'Die Geräteliste ließ sich nicht öffnen',
+  'Featured artists in titles': 'Gastkünstler in Titeln',
+  'For titles with “feat.”, “ft.”, “featuring” or “(with …)”. Your files stay as they are.': 'Für Titel mit „feat.“, „ft.“, „featuring“ oder „(with …)“. Deine Dateien bleiben unverändert.',
+  'Leave them': 'So lassen',
+  'List under them too': 'Auch bei ihnen listen',
+  'Move to artists': 'Zu den Künstlern',
+  'Producers in titles': 'Produzenten in Titeln',
+  'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Für Titel mit „(prod. …)“ oder „produced by“. Deine Dateien bleiben unverändert.',
 };

@@ -101,8 +101,8 @@ class TrackMetadata {
     String? known(String value, [String unknown = '']) =>
         value.trim().isEmpty || value == unknown ? null : value.trim();
     final wanted = (
-      title: known(track.title, 'Unknown'),
-      artist: known(track.artist, 'Unknown artist'),
+      title: known(track.rawTitle, 'Unknown'),
+      artist: known(track.rawArtist, 'Unknown artist'),
       album: known(track.album, 'Unknown album'),
       year: track.year,
       trackNumber: track.trackNumber,

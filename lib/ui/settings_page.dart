@@ -432,6 +432,34 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.namesFromTitles,
           onChanged: (v) => s.namesFromTitles = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.group_add_outlined),
+          title: Text(tr('Featured artists in titles')),
+          subtitle: Text(tr('For titles with “feat.”, “ft.”, “featuring” or “(with …)”. Your files stay as they are.')),
+          trailing: DropdownButton<String>(
+            value: s.featuredArtists,
+            items: [
+              DropdownMenuItem(value: 'off', child: Text(tr('Leave them'))),
+              DropdownMenuItem(value: 'list', child: Text(tr('List under them too'))),
+              DropdownMenuItem(value: 'move', child: Text(tr('Move to artists'))),
+            ],
+            onChanged: (v) => s.featuredArtists = v ?? 'off',
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.tune_rounded),
+          title: Text(tr('Producers in titles')),
+          subtitle: Text(tr('For titles with “(prod. …)” or “produced by”. Your files stay as they are.')),
+          trailing: DropdownButton<String>(
+            value: s.producerCredits,
+            items: [
+              DropdownMenuItem(value: 'off', child: Text(tr('Leave them'))),
+              DropdownMenuItem(value: 'list', child: Text(tr('List under them too'))),
+              DropdownMenuItem(value: 'move', child: Text(tr('Move to artists'))),
+            ],
+            onChanged: (v) => s.producerCredits = v ?? 'off',
+          ),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.person_search_rounded),
           title: Text(tr('Check the artist exists first')),

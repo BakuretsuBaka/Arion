@@ -52,7 +52,12 @@ void main() {
     addTearDown(() async {
       player.dispose();
       user.dispose();
-      await dir.delete(recursive: true);
+      // A save may still be writing into it.
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // The system clears its temporary files anyway.
+      }
     });
     return (settings, player, user);
   }

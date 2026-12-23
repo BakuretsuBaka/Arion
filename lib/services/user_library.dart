@@ -567,7 +567,7 @@ class UserLibrary extends ChangeNotifier {
     if (_uploads[next.id] case (_, _, final size)) _stamp(next.id, size);
     if (_editedTags.remove(id)) {
       _editedTags.add(next.id);
-      if (_tracks[id] case final old?) next = next.copyWith(title: old.title, artist: old.artist, album: old.album);
+      if (_tracks[id] case final old?) next = next.copyWith(title: old.rawTitle, artist: old.rawArtist, album: old.album);
     }
     _keptCopies[id] = (next.id, digest);
     replaceTrack(id, next);
@@ -1461,8 +1461,8 @@ class UserLibrary extends ChangeNotifier {
         ? null
         : Track(
             id: 'link:$link',
-            title: t.title,
-            artist: t.artist,
+            title: t.rawTitle,
+            artist: t.rawArtist,
             album: t.album,
             origin: TrackOrigin.link,
             uri: link,

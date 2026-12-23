@@ -288,7 +288,7 @@ class LibraryService extends ChangeNotifier {
     final spellings = <String, Map<String, int>>{};
     for (final t in tracks) {
       // The same names the song's credit links to: "A & B", "A feat. B", "A, B".
-      for (final part in creditParts(t.artist)) {
+      for (final part in creditParts(t.credit)) {
         if (!part.isName) continue;
         final a = part.text.trim();
         if (a.isEmpty) continue;

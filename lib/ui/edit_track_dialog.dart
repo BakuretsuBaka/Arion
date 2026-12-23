@@ -42,8 +42,8 @@ class _EditTrackDialog extends StatefulWidget {
 }
 
 class _EditTrackDialogState extends State<_EditTrackDialog> {
-  late final _title = TextEditingController(text: widget.track.title);
-  late final _artist = TextEditingController(text: widget.track.artist);
+  late final _title = TextEditingController(text: widget.track.rawTitle);
+  late final _artist = TextEditingController(text: widget.track.rawArtist);
   late final _album = TextEditingController(text: widget.track.album);
   // The song's own genres, else the ones found for it online, which is what
   // the rest of the app shows too.
@@ -262,10 +262,10 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
       }
     }
     if (renamed) {
-      final before = <_Tags>[for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: t.album, genres: null)];
+      final before = <_Tags>[for (final (t, path) in widget.songs) (track: t, path: path, artist: t.rawArtist, album: t.album, genres: null)];
       final (first, _) = widget.songs.first;
       final saved = user.savedAlbum(UserLibrary.albumSaveKey(first));
-      final done = await save.write([for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: name, genres: null)]);
+      final done = await save.write([for (final (t, path) in widget.songs) (track: t, path: path, artist: t.rawArtist, album: name, genres: null)]);
       if (saved != null && done.isNotEmpty) user.renameSavedAlbum(saved.id, first.copyWith(album: name), name);
       final failed = before.length - done.length;
       widget.messenger
@@ -373,7 +373,7 @@ class _EditManyDialogState extends State<_EditManyDialog> {
   }
 
   late final _was = [
-    _shared((t) => t.artist),
+    _shared((t) => t.rawArtist),
     _shared((t) => t.album),
     _shared((t) => cleanGenres(t.genres).join(', ')),
   ];
@@ -392,11 +392,11 @@ class _EditManyDialogState extends State<_EditManyDialog> {
     final save = _Saver(context.read<UserLibrary>(), context.read<LibraryService>(), context.read<PlayerService>(), context.read<SettingsService>());
     final wanted = genres == null ? null : cleanGenres(genres.split(RegExp(r'[,;/|\n]')));
     final before = <_Tags>[
-      for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: t.album, genres: wanted == null ? null : t.genres),
+      for (final (t, path) in widget.songs) (track: t, path: path, artist: t.rawArtist, album: t.album, genres: wanted == null ? null : t.genres),
     ];
     setState(() => _saving = true);
     final done = await save.write([
-      for (final (t, path) in widget.songs) (track: t, path: path, artist: artist ?? t.artist, album: album ?? t.album, genres: wanted),
+      for (final (t, path) in widget.songs) (track: t, path: path, artist: artist ?? t.rawArtist, album: album ?? t.album, genres: wanted),
     ]);
     if (mounted) Navigator.pop(context);
     final failed = before.length - done.length;
@@ -469,13 +469,13 @@ class _Saver {
     for (final (:track, :path, :artist, :album, :genres) in songs) {
       final changed = track.copyWith(artist: artist, album: album, genres: genres);
       if (!TrackMetadata.editable(path)) {
-        user.editInApp(track.id, title: track.title, artist: artist, album: album, genres: genres ?? track.genres);
+        user.editInApp(track.id, title: track.rawTitle, artist: artist, album: album, genres: genres ?? track.genres);
         player.refreshTrack(user.resolve(changed));
         done.add(track.id);
         continue;
       }
       try {
-        await TrackMetadata.write(path, title: track.title, artist: artist, album: album, genres: genres);
+        await TrackMetadata.write(path, title: track.rawTitle, artist: artist, album: album, genres: genres);
         final updated = (user.stored(track.id) ?? track).copyWith(artist: artist, album: album, genres: genres);
         user.updateTrack(updated);
         player.refreshTrack(user.resolve(updated));

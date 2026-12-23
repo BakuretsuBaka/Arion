@@ -170,7 +170,7 @@ class DownloadService extends ChangeNotifier {
 
   Future<File> _place(File staged, String folder, Track track, File? record) =>
       _nameSlots.run(() async {
-        final title = fitName(_safe('${track.artist} - ${track.title}'));
+        final title = fitName(_safe('${track.rawArtist} - ${track.rawTitle}'));
         var taken = _takenNames[folder];
         // A name that looks taken may belong to a file since deleted: look again.
         if (taken == null || taken.contains(_nameKey(title))) {

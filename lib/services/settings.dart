@@ -86,6 +86,14 @@ class SettingsService extends ChangeNotifier {
 
   /// Whether liking a file from outside your music folders copies it into
   /// Arion's folder.
+  /// See [Track.featured].
+  String get featuredArtists => const ['list', 'move'].contains(_prefs.getString('featuredArtists')) ? _prefs.getString('featuredArtists')! : 'off';
+  set featuredArtists(String v) => _set(() => _prefs.setString('featuredArtists', v));
+
+  /// See [Track.producers].
+  String get producerCredits => const ['list', 'move'].contains(_prefs.getString('producerCredits')) ? _prefs.getString('producerCredits')! : 'off';
+  set producerCredits(String v) => _set(() => _prefs.setString('producerCredits', v));
+
   bool get copyLikedFiles => _prefs.getBool('copyLikedFiles') ?? false;
   set copyLikedFiles(bool v) => _set(() => _prefs.setBool('copyLikedFiles', v));
 
@@ -442,7 +450,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareSongLinks', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -495,6 +503,8 @@ class SettingsService extends ChangeNotifier {
     'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
     'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
     'lyricsInTags': (v) => const ['off', 'plain', 'timed'].contains(v) ? v : null,
+    'producerCredits': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
+    'featuredArtists': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
     'theme': (v) => v is String && ThemeMode.values.asNameMap().containsKey(v) ? v : null,
     'language': (v) => const ['system', 'en', 'de', 'es', 'fr', 'ru'].contains(v) ? v : null,
     'startPage': (v) => v is String && pages.contains(v) ? v : null,

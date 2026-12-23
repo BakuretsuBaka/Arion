@@ -483,6 +483,16 @@ Future<void> main(List<String> args) async {
   names.addListener(library.artistNamesChanged);
   void applyYourNames() => names.setYours(settings.artistsTogether, settings.artistsApart);
   applyYourNames();
+  void applyGuests() {
+    Track.featured = settings.featuredArtists;
+    Track.producers = settings.producerCredits;
+  }
+  applyGuests();
+  watch(() => '${settings.featuredArtists} ${settings.producerCredits}', (_) {
+    applyGuests();
+    Track.namesRevision++;
+    library.artistNamesChanged();
+  });
   watch(() => '${settings.artistsTogether.join('\n')}\n\n${settings.artistsApart.join('\n')}', (_) => applyYourNames());
   final genreLookup = GenreLookup(File(p.join(support.path, 'genres.json')));
   await genreLookup.load();

@@ -1,3 +1,4 @@
+import 'featured.dart';
 import 'genres.dart';
 import 'dart:typed_data';
 
@@ -30,9 +31,9 @@ extension TrackOriginLabel on TrackOrigin {
 class Track {
   Track({
     required this.id,
-    required this.title,
+    required String title,
     required this.origin,
-    this.artist = 'Unknown artist',
+    String artist = 'Unknown artist',
     this.album = 'Unknown album',
     this.artUrl,
     this.artBytes,
@@ -52,7 +53,50 @@ class Track {
     this.albumId,
     this.gameRipPlatform,
     this.explicit = false,
-  }) : pageUrl = pageUrl ?? _pageFromId(origin, id);
+  }) : rawTitle = title,
+       rawArtist = artist,
+       pageUrl = pageUrl ?? _pageFromId(origin, id);
+
+  /// What to do with "(feat. …)" in titles, a setting: 'off', 'list' (the
+  /// guests' pages list the song too) or 'move' (from the title to the artist).
+  static String featured = 'off';
+
+  /// The same for "(prod. …)", a setting of its own.
+  static String producers = 'off';
+
+  static final _mayName = RegExp(r'feat|ft|with|prod', caseSensitive: false);
+  static final _shown = <(String, String), ({String title, String artist, String credit})>{};
+  static (String, String, int)? _shownFor;
+
+  ({String title, String artist, String credit}) get _names {
+    final plain = (title: rawTitle, artist: rawArtist, credit: rawArtist);
+    if ((featured == 'off' && producers == 'off') || rawArtist == 'Unknown artist' || !_mayName.hasMatch(rawTitle)) return plain;
+    final now = (featured, producers, wholeArtistNames.length + namesRevision * 1000000);
+    if (_shownFor != now || _shown.length > 20000) {
+      _shown.clear();
+      _shownFor = now;
+    }
+    return _shown[(rawTitle, rawArtist)] ??= () {
+      var (title: title, artist: artist, credit: credit) = plain;
+      for (final (mode, find) in [(featured, featuredIn), (producers, producersIn)]) {
+        if (mode == 'off') continue;
+        final found = find(title, credit);
+        credit = [credit, ...found.guests].join(', ');
+        if (mode == 'move') {
+          title = found.title;
+          artist = [artist, ...found.guests].join(', ');
+        }
+      }
+      return (title: title, artist: artist, credit: credit);
+    }();
+  }
+
+  /// As shown.
+  String get title => _names.title;
+  String get artist => _names.artist;
+
+  /// Everyone whose song this is, guests named in the title included.
+  String get credit => _names.credit;
 
   /// Mail.ru's search gives no page address, but every file has one. Also for
   /// songs saved before this.
@@ -65,8 +109,10 @@ class Track {
   final bool explicit;
 
   final String id;
-  final String title;
-  final String artist;
+  /// The title and artist as the source or the file has them: what is saved
+  /// and written to files.
+  final String rawTitle;
+  final String rawArtist;
   final String album;
   final TrackOrigin origin;
   final String? artUrl;
@@ -209,9 +255,9 @@ class Track {
     String? id, TrackOrigin? origin, String? albumId,
   }) => Track(
         id: id ?? this.id,
-        title: title ?? this.title,
+        title: title ?? rawTitle,
         origin: origin ?? this.origin,
-        artist: artist ?? this.artist,
+        artist: artist ?? rawArtist,
         album: album ?? this.album,
         artUrl: artUrl ?? this.artUrl,
         artBytes: artBytes ?? this.artBytes,
@@ -261,9 +307,9 @@ class Track {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'title': title,
+        'title': rawTitle,
         'origin': origin.name,
-        'artist': artist,
+        'artist': rawArtist,
         'album': album,
         if (artUrl != null) 'artUrl': artUrl,
         if (duration != null) 'durationMs': duration!.inMilliseconds,
@@ -311,7 +357,7 @@ class Track {
 
   /// Musify's lists name no album, so the title stands in until the song's own
   /// page has been asked.
-  bool get albumIsPlaceholder => origin == TrackOrigin.musify && albumId == null && album == title;
+  bool get albumIsPlaceholder => origin == TrackOrigin.musify && albumId == null && album == rawTitle;
   bool get isDownloadable => !isLocal && !isRadio && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,

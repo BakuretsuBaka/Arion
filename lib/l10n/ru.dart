@@ -884,4 +884,11 @@ const Map<String, String> ru = {
   'Liking a file from outside your music folders saves a copy in Arion’s folder (Music/Arion unless you changed it), under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Когда вы отмечаете «Нравится» файл не из ваших музыкальных папок, его копия сохраняется в папке Arion (Music/Arion, если вы её не меняли), в «Liked», чтобы он не пропал после удаления оригинала. Если убрать отметку, копия останется.',
   'Devices': 'Устройства',
   'Couldn’t open the device list': 'Не удалось открыть список устройств',
+  'Featured artists in titles': 'Приглашённые исполнители в названиях',
+  'For titles with “feat.”, “ft.”, “featuring” or “(with …)”. Your files stay as they are.': 'Для названий с «feat.», «ft.», «featuring» или «(with …)». Ваши файлы не меняются.',
+  'Leave them': 'Оставить',
+  'List under them too': 'Показывать и у них',
+  'Move to artists': 'Перенести в исполнители',
+  'Producers in titles': 'Продюсеры в названиях',
+  'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Для названий с «(prod. …)» или «produced by». Ваши файлы не меняются.',
 };
