@@ -107,6 +107,9 @@
   <p>By default, clicking a song in Search plays the other results after it. If you would rather hear just that song, turn off <b>Settings → Queue search results</b>.</p>
   <h3>Song radio</h3>
   <p>Like a song and want more of the same? Choose <b>Start song radio</b> in its menu.</p>
+  <h3>Upload titles</h3>
+  <p>Uploads named “Artist - Song” on YouTube, SoundCloud, Audius, Bandcamp and other sites are split into the artist and the song. You can turn this off, or have Arion split only when it knows the artist exists.</p>
+  <p>Songs marked explicit by their source carry an <b>E</b> badge.</p>
 </section>
 
 <section id="sources">
@@ -136,6 +139,7 @@
     <li>If you run your own JioSaavn or HiFi server, you can enter its address.</li>
   </ul>
   <p>These sources are unofficial ways in, so any of them can stop working for a while when a website changes.</p>
+  <p>Arion is for music: a video is saved as its sound only, and a wide video picture is squared when it becomes a cover.</p>
 </section>
 
 <section id="links">
@@ -160,10 +164,16 @@
     <li><b>Queue:</b> songs you add play next, in the order you added them. Open the queue to see what's coming, remove things or clear it. The player also shows what you're playing from.</li>
     <li><b>Shuffle and repeat:</b> switch them on and off with the buttons beside play.</li>
     <li><b>Lyrics:</b> when timed lyrics exist, they scroll along with the song, in the player or full screen. Tap a line to jump there. You can also allow plain, untimed lyrics from YouTube Music when there are no timed ones.</li>
+    <li><b>Carry on with a radio:</b> turn it on and similar songs follow when your last song ends.</li>
+    <li><b>Waveform seek bar:</b> shows how loud each part of a downloaded or local song is.</li>
+    <li><b>Queue totals:</b> optionally show how many songs are waiting and how long they last.</li>
+    <li><b>Skip the parts that aren't music:</b> in YouTube music videos, jumps over talking and skits that people have marked on SponsorBlock. Off until you turn it on.</li>
     <li><b>Sleep timer:</b> the moon button stops the music after a set time or at the end of the song.</li>
     <li><b>Playback speed:</b> in the menu of the song that's playing.</li>
     <li><b>Mini player:</b> on a computer, a small window that stays on top of your other apps.</li>
   </ul>
+  <h3>Keeping lyrics</h3>
+  <p>Lyrics of downloaded songs are saved for offline. In Settings, Arion can also write them into the downloaded file's tags, or put <kbd>.lrc</kbd> files beside your downloads, for other players.</p>
   <h3>Sound</h3>
   <p>In <b>Settings → Playback</b> you can turn on gapless playback, fade one song into the next (up to 12 seconds) and even out loud and quiet songs. The equalizer has five bands and ready-made settings: Flat, Bass boost, Treble boost, Vocal, Acoustic and Electronic.</p>
   <h3>When a song won't play</h3>
@@ -180,6 +190,10 @@
   <p>Arion groups your songs by genre, looking up any that are missing in the background. In your songs you can type <kbd>genre:pop</kbd> to show one genre, or <kbd>source:musify</kbd> to show one source.</p>
   <h3>Smart playlists</h3>
   <p>With listening history on, <b>On Repeat</b> holds what you're playing a lot now and <b>Repeat Rewind</b> what you used to play. They appear once there is enough history.</p>
+  <h3>Several songs at once</h3>
+  <p>On a computer, Ctrl/⌘ + click or Shift + click picks several songs. Right-click them to act on all of them, or drag songs onto a playlist. Ctrl/⌘ + Z brings back songs you removed from a playlist.</p>
+  <h3>Filters</h3>
+  <p>Albums can show only the ones you added, and Artists only the ones you follow.</p>
 </section>
 
 <section id="files">
@@ -191,10 +205,12 @@
     <li>The pencil on an album changes its name or cover for all its songs at once.</li>
     <li>Give songs, albums, playlists and artists your own picture, or search for a cover.</li>
     <li>Arion can find missing covers, artist photos and genres online. It can also write missing covers into your files.</li>
-    <li>It can check whether "A &amp; B" is one artist or two.</li>
+    <li>It can check whether "A &amp; B" is one artist or two. If it gets one wrong, choose <b>Fix artist names</b> in the song's menu.</li>
+    <li>It can write found genres into files that have none.</li>
   </ul>
   <p>Each of these lookups has its own switch in Settings.</p>
   <p>When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.</p>
+  <p>On a computer, <b>View in files</b> in a song's menu shows where the file is.</p>
 </section>
 
 <section id="import">
@@ -283,10 +299,12 @@
   <h2>Phone and computer extras</h2>
   <h3>Your system's own controls</h3>
   <p>Arion shows up in the Android notification and lock screen, in the Mac's Now Playing, in Windows' media overlay and in Linux media controls. Headphone buttons and media keys work. It pauses for calls and when you unplug your headphones.</p>
+  <h3>Keep playing with the window closed</h3>
+  <p>On a computer, turn on <b>Keep playing when the window is closed</b> and Arion stays in the tray, and on a Mac also in the Dock.</p>
   <h3>Tray icon</h3>
   <p>On a computer, a small icon near the clock or in the menu bar lets you play, pause, skip, open the mini player or quit. Some Linux desktops don't show it.</p>
   <h3>Discord</h3>
-  <p>On a computer, you can show the song you're playing on your Discord profile. It is on by default; you can turn it off in Settings.</p>
+  <p>On a computer, you can show the song you're playing on your Discord profile. It is on by default; you can turn it off in Settings, along with its <b>Listen to this song</b> and <b>Get Arion</b> buttons. For your own files it shows the online song's picture and link when Arion knows them.</p>
   <h3>Keyboard shortcuts</h3>
   <table>
     <tr><th><kbd>Space</kbd></th><td>Play or pause</td></tr>
@@ -294,6 +312,9 @@
     <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></th><td>Volume up or down</td></tr>
     <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>F</kbd></th><td>Search</td></tr>
     <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>R</kbd></th><td>Reload the page</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>V</kbd></th><td>Open a copied link</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>Z</kbd></th><td>Undo removing songs from a playlist</td></tr>
+    <tr><th><kbd>Ctrl/⌘</kbd> + <kbd>A</kbd>, <kbd>Esc</kbd></th><td>Pick all songs, or none, once some are picked</td></tr>
   </table>
 </section>
 
@@ -303,6 +324,8 @@
   <ul>
     <li>Pick light, dark or follow your system, with a pure black option for dark.</li>
     <li>Choose any accent colour.</li>
+    <li>On Android, pick the colour of the app icon.</li>
+    <li>On a computer, keep the large player's controls still, with or without lyrics.</li>
     <li>Use English, German, French, Spanish or Russian.</li>
     <li>Decide which page opens first.</li>
     <li>Reorder the main pages, and move the ones you don't use into the ⋯ menu or hide them.</li>
@@ -312,12 +335,13 @@
 
 <section id="privacy">
   <h2>Privacy</h2>
-  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. A file of yours is uploaded only if you turn on links for your own files and confirm it. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
+  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. A file of yours is uploaded only if you turn on links for your own files and confirm it. Skipping non-music parts asks SponsorBlock, and checking that an artist exists asks Deezer; both are choices you make in Settings. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
 </section>
 
 <section id="help">
   <h2>If something goes wrong</h2>
   <details><summary>A song won't play</summary><p>Arion first looks for the same recording in your other sources. If none has it, try another search result. Updating Arion often helps. Age-restricted and members-only videos can't be played.</p></details>
+  <details><summary>I want to know why a source failed</summary><p>When sources fail during a search, open the message to see why each one did.</p></details>
   <details><summary>A SoundCloud song stops after 30 seconds</summary><p>SoundCloud only offers a preview of some tracks. Pick the same song from another source.</p></details>
   <details><summary>JioSaavn is missing songs</summary><p>JioSaavn shows a smaller catalog outside India. Try another source.</p></details>
   <details><summary>My own files don't show up</summary><p>Check that their folder is added in Settings, then choose Rescan library. On Android, also check that Arion is allowed to read your music.</p></details>
