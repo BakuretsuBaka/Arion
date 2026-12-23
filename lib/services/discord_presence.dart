@@ -69,12 +69,12 @@ class DiscordPresence {
   static const _fallbackArt = 'arion';
   static const _getArion = 'https://bakuretsubaka.github.io/Arion/';
 
-  /// The page others can listen to [track] on, or null: not for your own
-  /// files, nor for addresses that may hold a key to something private.
-  static String? _listenLink(Track track) {
-    if (track.isLocal) return null;
+  /// The page others can listen to [track] on, or null: for your own files
+  /// only the [ownLink] remembered for them, and never an address that may
+  /// hold a key to something private.
+  static String? _listenLink(Track track, String? ownLink) {
     // The song itself where its site has no page per song.
-    final url = ZopharSource.shareLink(track) ?? SongLink.share(track.pageUrl);
+    final url = track.isLocal ? ownLink : ZopharSource.shareLink(track) ?? SongLink.share(track.pageUrl);
     if (url == null || url.length > 512) return null;
     final uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.userInfo.isNotEmpty) return null;
@@ -85,7 +85,7 @@ class DiscordPresence {
 
   /// What to show for [track], or null for nothing: only a song that is
   /// playing, and not a station or a podcast.
-  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true}) {
+  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true, String? ownLink}) {
     if (track == null || !playing || track.isRadio || track.isPodcast) return null;
     String clip(String s) {
       final t = s.trim();
@@ -95,7 +95,7 @@ class DiscordPresence {
     }
 
     final art = track.artUrl;
-    final listen = _listenLink(track);
+    final listen = _listenLink(track, ownLink);
     final start = now.subtract(position).millisecondsSinceEpoch;
     return {
       'type': 2, // Listening
@@ -175,8 +175,10 @@ class DiscordPresence {
   }
 
   Future<void> _update({bool force = false}) async {
+    final current = player.current;
     final activity = settings.discordPresence
-        ? activityFor(_asShown(player.current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons)
+        ? activityFor(_asShown(current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons,
+            ownLink: current == null ? null : player.user.ownLink(current.id))
         : null;
     if (activity == null && _shown == null && _connection == null) return;
     // What is shown, without the clock: sent again only when it changes (a new

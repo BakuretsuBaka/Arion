@@ -67,6 +67,13 @@ Track song({String? art, String album = 'Visions', TrackOrigin origin = TrackOri
 );
 
 void main() {
+  test('your own file’s button links the song met online for it', () {
+    final track = Track(id: 'local:1', title: 'Song', artist: 'Band', origin: TrackOrigin.local, uri: '/music/song.mp3');
+    Object? first(String? link) => (DiscordPresence.activityFor(track, playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026), ownLink: link)!['buttons'] as List).first;
+    expect(first('https://example.com/song'), {'label': 'Listen to this song', 'url': 'https://example.com/song'});
+    expect((first(null) as Map)['label'], 'Get Arion');
+  });
+
   test('a Zophar song’s button links the song, not its whole game', () {
     final track = Track(
       id: 'zophar:/soundfiles/nintendo-snes-spc/hover-racer/01%20Trackside.mp3',
