@@ -273,14 +273,14 @@ class MusifySource extends OnlineSource {
 
   /// The release link on a song's page ("/release/…"), the album it's on.
   static ({String href, String title})? releaseOn(dom.Document doc) {
-    for (final a in doc.querySelectorAll('a[href^="/release/"]')) {
-      final href = a.attributes['href']!.split('#').first;
-      final title = a.text.trim().isNotEmpty
-          ? a.text.trim()
-          : (a.attributes['title'] ?? '').trim();
-      if (title.isNotEmpty) return (href: href, title: title);
-    }
-    return null;
+    // The song's "Album" line, else the path above it. Other release links on
+    // the page (latest comments, popular releases) are other albums.
+    final a = doc.querySelector('a[itemprop="inAlbum"]') ?? doc.querySelector('a[itemprop="item"][href^="/release/"]');
+    final href = a?.attributes['href']?.split('#').first;
+    if (a == null || href == null || !href.startsWith('/release/')) return null;
+    final name = a.querySelector('meta[itemprop="name"]')?.attributes['content'] ?? a.text;
+    final title = name.trim();
+    return title.isEmpty ? null : (href: href, title: title);
   }
 
   /// The one song of a song's own page, or null.
@@ -297,6 +297,7 @@ class MusifySource extends OnlineSource {
       title: title,
       artist: artist.isEmpty ? 'Unknown artist' : artist,
       album: releaseOn(doc)?.title ?? title,
+      albumId: releaseOn(doc)?.href,
       origin: TrackOrigin.musify,
       artUrl: _art(head.querySelector('[data-art]')?.attributes['data-art']),
       duration: length == null ? null : Duration(minutes: int.parse(length[1]!), seconds: int.parse(length[2]!)),
@@ -325,6 +326,42 @@ class MusifySource extends OnlineSource {
 
   /// The song a pasted link points at.
   Future<Track?> song(String page) async => parseTrackPage(html.parse(await getText(Uri.parse(page))), page);
+
+  /// [t] with the album its page [doc] names.
+  static Track onRelease(Track t, dom.Document doc) {
+    final release = releaseOn(doc);
+    return release == null ? t : t.copyWith(album: release.title, albumId: release.href);
+  }
+
+  final _releases = <String, Future<Track>>{};
+  final _named = <String, Track>{};
+
+  /// A long list asks for many pages; only a couple at once.
+  final _releaseSlots = TaskSlots(2);
+
+  /// [t] with the album already found for it, else as it is.
+  Track named(Track t) {
+    final found = _named[t.id];
+    return found == null || !t.albumIsPlaceholder ? t : t.copyWith(album: found.album, albumId: found.albumId);
+  }
+
+  /// [t] with its real album, asked once; as it is when that can't be told.
+  Future<Track> withRelease(Track t) {
+    final page = t.pageUrl;
+    if (!t.albumIsPlaceholder || page == null) return Future.value(t);
+    return _releases[t.id] ??= () async {
+      try {
+        final body = await _releaseSlots.run(() => getText(Uri.parse(page)).timeout(const Duration(seconds: 15)));
+        final full = onRelease(t, html.parse(body));
+        if (!identical(full, t)) _named[t.id] = full;
+        return full;
+      } catch (_) {
+        // Asked again the next time.
+        _releases.remove(t.id);
+        return t;
+      }
+    }();
+  }
 
   /// The whole album a song belongs to (search results only carry the song).
   Future<List<Track>> albumOf(Track t) async {

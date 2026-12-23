@@ -1,9 +1,22 @@
+import 'package:arion/core/track.dart';
 import 'package:arion/services/links.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
 
 void main() {
+  test('a Musify list row learns its album from the song’s page', () {
+    final row = Track(id: 'musify:1', title: 'Song', artist: 'Band', album: 'Song', origin: TrackOrigin.musify);
+    expect(row.albumIsPlaceholder, isTrue);
+    final named = MusifySource.onRelease(row, html.parse('<a href="/release/other-9#messages">Other</a>'
+        '<a itemprop="inAlbum" href="/release/the-record-5"><meta itemprop="name" content="The Record">The Record</a>'));
+    expect((named.album, named.albumId, named.albumIsPlaceholder), ('The Record', '/release/the-record-5', false));
+    // Another album linked elsewhere on the page is not this song's.
+    expect(MusifySource.onRelease(row, html.parse('<a href="/release/other-9#messages">Other</a>')).album, 'Song');
+    // A single really is named after its song.
+    expect(MusifySource.onRelease(row, html.parse('<a itemprop="item" href="/release/song-6"><span>Song</span></a>')).albumIsPlaceholder, isFalse);
+  });
+
   test('song and album links are read', () {
     expect(MusicLink.parse('https://musify.club/track/some-artist-some-song-20296'),
         const MusicLink('musify', LinkKind.song, 'https://musify.club/track/some-artist-some-song-20296'));

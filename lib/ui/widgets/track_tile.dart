@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/settings.dart';
+import '../../sources/source.dart';
+import '../../sources/musify.dart';
 import '../../core/track.dart';
 import '../../services/downloads.dart';
 import '../../services/library.dart';
@@ -114,7 +117,7 @@ class TrackTile extends StatelessWidget {
         child: Align(alignment: AlignmentDirectional.centerStart, child: TextLink(text: text, style: muted, onTap: onTap)),
       ),
     );
-    final album = track.album == 'Unknown album' ? '' : track.album;
+    final album = (track.albumIsPlaceholder || track.album == 'Unknown album') ? '' : track.album;
     return Row(
       children: [
         Expanded(
@@ -129,7 +132,19 @@ class TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final original = this.track;
+    // A Musify list names no album: the row asks for the real one.
+    final musify = track.albumIsPlaceholder
+        ? context.read<List<OnlineSource>?>()?.whereType<MusifySource>().firstOrNull
+        : null;
+    if (musify == null || context.read<SettingsService?>()?.offlineMode == true) return _row(context, track);
+    return FutureBuilder<Track>(
+      future: musify.withRelease(track),
+      initialData: musify.named(track),
+      builder: (context, found) => _row(context, found.data ?? track),
+    );
+  }
+
+  Widget _row(BuildContext context, Track original) {
     final library = context.read<LibraryService?>();
     final (track, _) = library == null
         ? context.select(

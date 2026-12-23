@@ -103,7 +103,7 @@ class DiscordPresence {
       'state': clip(track.artist),
       'assets': {
         'large_image': art != null && art.startsWith('https://') && art.length <= 256 ? art : _fallbackArt,
-        if (track.album != 'Unknown album' && track.album.trim().length > 1) 'large_text': clip(track.album),
+        if (track.album != 'Unknown album' && !track.albumIsPlaceholder && track.album.trim().length > 1) 'large_text': clip(track.album),
       },
       // Two at most. Discord shows them to others, not on your own profile.
       if (buttons) 'buttons': [

@@ -1375,8 +1375,8 @@ class UserLibrary extends ChangeNotifier {
   void applyDetails(Track full) {
     final stored = _tracks[full.id];
     if (stored == null) return;
-    if (stored.album == full.album && stored.artUrl == full.artUrl) return;
-    _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
+    if (stored.album == full.album && stored.albumId == full.albumId && stored.artUrl == full.artUrl) return;
+    _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
     _changed();
   }
 

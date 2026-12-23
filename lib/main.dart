@@ -361,6 +361,27 @@ Future<void> main(List<String> args) async {
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
   artistImages.lookupsEnabled = settings.lookupArtistPhotos;
   watch(() => settings.lookupArtistPhotos, (v) => artistImages.lookupsEnabled = v);
+  // A Musify song that is played or liked is told its real album.
+  Future<void> nameAlbum(Track t) async {
+    final full = await musify.withRelease(t);
+    if (identical(full, t)) return;
+    user.applyDetails(full);
+    player.refreshTrack(full);
+  }
+
+  String? albumAsked;
+  player.addListener(() {
+    final t = player.current;
+    if (t == null || !t.albumIsPlaceholder || t.id == albumAsked || settings.offlineMode) return;
+    albumAsked = t.id;
+    unawaited(nameAlbum(t));
+  });
+  // Likes too; more than one at once is an album, which names itself.
+  final downloadLiked = user.onLiked;
+  user.onLiked = (tracks) {
+    if (tracks.length == 1 && !settings.offlineMode) unawaited(nameAlbum(tracks.single));
+    downloadLiked?.call(tracks);
+  };
   SongLink.shareAsSongLink = settings.shareSongLinks;
   watch(() => settings.shareSongLinks, (v) => SongLink.shareAsSongLink = v);
   SongLink.enabled = settings.songLinkLookup;

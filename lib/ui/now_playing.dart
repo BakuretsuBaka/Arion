@@ -159,7 +159,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
                     // A podcast's episodes carry the show as artist and album both;
                     // a self-titled album is shown like any other.
-                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && !(t.isPodcast && t.album == t.artist);
+                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && !t.albumIsPlaceholder && !(t.isPodcast && t.album == t.artist);
                     // The artist stays put; a long album name scrolls in what's left.
                     return LayoutBuilder(builder: (context, box) => Row(children: [
                       if (t.explicit)
