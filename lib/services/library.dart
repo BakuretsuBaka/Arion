@@ -395,6 +395,15 @@ class LibraryService extends ChangeNotifier {
     final download = user.trackForDownload(path);
     if (download != null) return resolve(download);
 
+    // A file that was copied when you liked it is that copy, while the two
+    // are still the same size.
+    if (user.keptCopy('local:$path') case final id?) {
+      final copy = File(id.substring(6));
+      if (await copy.exists() && await copy.length() == await File(path).length()) {
+        if (byId(id) case final kept?) return kept;
+      }
+    }
+
     if (ExportTrackIdentity.supports(path)) {
       final key = await Isolate.run(() => ExportTrackIdentity.read(path));
       final original = key == null ? null : user.trackForExport(key);

@@ -128,6 +128,8 @@ Age-restricted and members-only videos can't be played from their own source.
 ### Your own files
 Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.
 
+**Copy liked files into Arion’s folder** (off by default) keeps a copy of a file you like from outside your music folders, so deleting the original doesn't lose it.
+
 When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.
 
 ### Offline

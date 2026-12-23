@@ -880,4 +880,6 @@ const Map<String, String> ru = {
   'Sends the file’s title and artist to your search sources. If the song is found, you get that link and nothing is uploaded.': 'Отправляет название и исполнителя файла в ваши источники поиска. Если песня найдётся, вы получите эту ссылку и ничего не загрузится.',
   'Upload links in a Jam': 'Ссылки на загрузки в Jam',
   'A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.': 'Файл, который не удаётся отправить в Jam, передаётся как ссылка на его загрузку, и такие ссылки воспроизводятся. Это должно быть включено и у хоста, и у гостя; ссылку видят все участники Jam.',
+  'Copy liked files into Arion’s folder': 'Копировать понравившиеся файлы в папку Arion',
+  'Liking a file from outside your music folders saves a copy in the download folder, under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Когда вы отмечаете «Нравится» файл не из ваших музыкальных папок, его копия сохраняется в папке загрузок, в «Liked», чтобы он не пропал после удаления оригинала. Если убрать отметку, копия останется.',
 };

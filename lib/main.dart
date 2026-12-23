@@ -28,6 +28,7 @@ import 'services/device_sync.dart';
 import 'services/downloads.dart';
 import 'services/flac_first.dart';
 import 'services/library.dart';
+import 'services/liked_copies.dart';
 import 'services/listening_history.dart';
 import 'services/discord_presence.dart';
 import 'services/recap_playlist.dart';
@@ -526,6 +527,20 @@ Future<void> main(List<String> args) async {
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     onKept: player.replaceTrack,
   );
+  final likedCopies = LikedCopies(
+    user: user,
+    library: library,
+    enabled: () => settings.copyLikedFiles,
+    folders: () => [...settings.libraryFolders, settings.downloadFolder],
+    keepIn: () => p.join(settings.downloadFolder, 'Liked'),
+    skip: p.join(support.path, 'jam'),
+    onCopied: player.replaceTrack,
+  );
+  final likedBefore = user.onLiked;
+  user.onLiked = (tracks) {
+    likedBefore?.call(tracks);
+    unawaited(likedCopies.keep(tracks).catchError((Object e) => debugPrint('Could not copy liked files: ${e.runtimeType}')));
+  };
   // What an earlier Jam left behind.
   unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
   final jam = JamService(player, onlineSources, files: jamFiles)

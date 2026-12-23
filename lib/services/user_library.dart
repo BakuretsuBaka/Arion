@@ -506,6 +506,32 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  /// Files of yours that were copied into Arion's folder: the original's id →
+  /// the copy's, so opening the original again is still the song you liked.
+  final _keptCopies = <String, String>{};
+  String? keptCopy(String id) => _keptCopies[id];
+
+  /// The file [id] is now [next]: liked, in the same playlists, and with what
+  /// Arion knows about it.
+  void moveFile(String id, Track next) {
+    void move<T>(Map<String, T> map) {
+      if (map.remove(id) case final value?) map[next.id] = value;
+    }
+
+    move(_covers);
+    move(_albumCovers);
+    move(_appEdits);
+    move(_ownLinks);
+    move(_ownCopies);
+    move(_uploads);
+    if (_editedTags.remove(id)) {
+      _editedTags.add(next.id);
+      if (_tracks[id] case final old?) next = next.copyWith(title: old.title, artist: old.artist, album: old.album);
+    }
+    _keptCopies[id] = next.id;
+    replaceTrack(id, next);
+  }
+
   /// Takes a song that is no more out of Recently played.
   void forgetPlayed(String id) {
     final before = _recent.length;
@@ -675,6 +701,11 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['keptCopies'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is String) lib._keptCopies[k] = v;
+          }),
+        );
+        part(
           () => ((j!['uploads'] as Map?) ?? {}).forEach((k, v) {
             if (k is! String) return;
             if (v case [final String link, final int expires, final int size]) lib._uploads[k] = (link, expires, size);
@@ -822,6 +853,7 @@ class UserLibrary extends ChangeNotifier {
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_keptCopies.isNotEmpty) 'keptCopies': {..._keptCopies},
           if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
           if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},

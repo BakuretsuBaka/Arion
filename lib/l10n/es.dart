@@ -879,4 +879,6 @@ const Map<String, String> es = {
   'Sends the file’s title and artist to your search sources. If the song is found, you get that link and nothing is uploaded.': 'Envía el título y el artista del archivo a tus fuentes de búsqueda. Si se encuentra la canción, obtienes ese enlace y no se sube nada.',
   'Upload links in a Jam': 'Enlaces de subida en una Jam',
   'A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.': 'Un archivo que no se puede enviar a una Jam va como su enlace de subida, y esos enlaces se reproducen. El anfitrión y el invitado deben tenerlo activado; todos en la Jam pueden ver el enlace.',
+  'Copy liked files into Arion’s folder': 'Copiar a la carpeta de Arion los archivos que te gustan',
+  'Liking a file from outside your music folders saves a copy in the download folder, under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Al marcar como favorito un archivo de fuera de tus carpetas de música, se guarda una copia en la carpeta de descargas, en «Liked», para no perderlo si borras el original. Al quitarlo de favoritos, la copia se queda.',
 };
