@@ -91,6 +91,17 @@ class DirectLink {
     );
   }
 
+  /// What the file at [link] says about itself, from its start; null when it
+  /// can't be read.
+  static Future<LinkedTags?> tagsOf(Uri link, {http.Client? client}) async {
+    try {
+      final (head, size) = await _head(link, client ?? httpClient);
+      return await _tags(head, size, p.extension(link.path).toLowerCase());
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// A title (and artist, for "Artist - Title") from the file name.
   static ({String title, String? artist}) _fromName(Uri link) {
     var name = link.pathSegments.last;
@@ -154,7 +165,7 @@ class DirectLink {
   /// Files above this are not stretched out to their real size below.
   static const maxStretch = 1024 * 1024 * 1024;
 
-  static Future<_Tags?> _tags(Uint8List head, int? size, String extension) async {
+  static Future<LinkedTags?> _tags(Uint8List head, int? size, String extension) async {
     if (head.isEmpty) return null;
     final work = await Directory.systemTemp.createTemp('arion-link-');
     try {
@@ -190,9 +201,10 @@ class DirectLink {
   }
 }
 
-typedef _Tags = ({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover, Duration? duration});
+/// The details in a linked file's own tags.
+typedef LinkedTags = ({String? title, String? artist, String? album, int? year, int? trackNumber, Uint8List? cover, Duration? duration});
 
-_Tags? _read(String path) {
+LinkedTags? _read(String path) {
   try {
     final m = readMetadata(File(path), getImage: true);
     final length = m.duration;

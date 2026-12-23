@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -51,6 +52,38 @@ class PagePlaylist {
   static const _string = r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""";
   static final _object = RegExp('\\{(?:[^{}"\']|$_string)*\\}');
   static final _field = RegExp('(?<![\\w\$])(["\']?)(title|name|artist|mp3|m4a|oga|flac|wav|poster|image)\\1\\s*:\\s*($_string)');
+
+  /// The songs with what their files' own tags say, which goes before what
+  /// the page calls them, and each file's cover. Only the start of each file
+  /// is read; after [budget] the rest stay as the page has them.
+  Future<List<({Track track, Uint8List? cover})>> withFileTags({http.Client? client, Duration budget = const Duration(seconds: 20)}) async {
+    final songs = [for (final t in tracks) (track: t, cover: null as Uint8List?)];
+    final clock = Stopwatch()..start();
+    String? text(String? v) => v == null || v.trim().isEmpty ? null : cleanTag(v);
+    // A few at a time: a list can be long.
+    for (var i = 0; i < songs.length && clock.elapsed < budget; i += 6) {
+      await Future.wait([
+        for (var n = i; n < i + 6 && n < songs.length; n++)
+          () async {
+            final t = songs[n].track;
+            final tags = await DirectLink.tagsOf(Uri.parse(t.uri!), client: client);
+            if (tags == null) return;
+            songs[n] = (
+              track: t.copyWith(
+                title: text(tags.title),
+                artist: text(tags.artist),
+                album: text(tags.album),
+                year: tags.year,
+                trackNumber: tags.trackNumber,
+                duration: tags.duration,
+              ),
+              cover: tags.cover,
+            );
+          }(),
+      ]);
+    }
+    return songs;
+  }
 
   /// The fields of every object in the page's scripts that names an audio file.
   static List<Map<String, String>> _songs(String html) {
@@ -123,7 +156,7 @@ class PagePlaylist {
         id: id,
         title: track,
         artist: artist,
-        album: name,
+        album: 'Unknown album',
         origin: TrackOrigin.link,
         uri: file.toString(),
         pageUrl: file.toString(),

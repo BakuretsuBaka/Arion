@@ -547,6 +547,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
 Future<void> openSiteLink(BuildContext context, String text) async {
   final player = context.read<PlayerService>();
   final ytdlp = context.read<YtDlp>();
+  final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
@@ -554,10 +555,16 @@ Future<void> openSiteLink(BuildContext context, String text) async {
     // A page with its own player: its songs, on a page like an album's.
     final list = await PagePlaylist.load(text);
     if (list != null) {
+      final tracks = <Track>[];
+      for (final song in await list.withFileTags()) {
+        if (song.cover != null) await user.setCover(song.track.id, song.cover!);
+        final cover = user.coverPath(song.track.id);
+        tracks.add(cover == null ? song.track : song.track.copyWith(artPath: cover));
+      }
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      final first = list.tracks.first;
-      if (list.tracks.length == 1) {
-        await player.playQueue(list.tracks, from: first.artist);
+      final first = tracks.first;
+      if (tracks.length == 1) {
+        await player.playQueue(tracks, from: first.artist);
         NowPlayingPage.open(navigator);
         return;
       }
@@ -565,8 +572,8 @@ Future<void> openSiteLink(BuildContext context, String text) async {
       unawaited(navigator.push(MaterialPageRoute<void>(
         builder: (_) => CollectionPage(
           title: list.title,
-          subtitle: songCountText(list.tracks.length),
-          tracks: list.tracks,
+          subtitle: songCountText(tracks.length),
+          tracks: tracks,
           artUrl: first.artUrl,
           pageUrl: page,
           playlistKey: page,
