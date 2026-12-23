@@ -539,7 +539,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.file_copy_outlined),
           title: Text(tr('Copy liked files into Arion’s folder')),
-          subtitle: Text(tr('Liking a file from outside your music folders saves a copy in the download folder, under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.')),
+          subtitle: Text(tr('Liking a file from outside your music folders saves a copy in Arion’s folder (Music/Arion unless you changed it), under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.')),
           value: s.copyLikedFiles,
           onChanged: (v) => s.copyLikedFiles = v,
         ),
