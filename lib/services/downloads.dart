@@ -771,7 +771,14 @@ class DownloadService extends ChangeNotifier {
       // file too.
       if (SongDetails.needsCover(track)) url = await standInCover?.call(track) ?? url;
       await cache?.cache(url);
-      final cached = cache?.pathFor(url);
+      var cached = cache?.pathFor(url);
+      // Sites turn a picture away now and then, more so for a whole album at
+      // once: asked once more.
+      if (cache != null && !cache.offline && url != null && cached == null && track.artBytes == null) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        await cache.cache(url);
+        cached = cache.pathFor(url);
+      }
       final bytes = track.artBytes ?? (cached == null ? null : await File(cached).readAsBytes());
       // Videos come with a wide frame; other sources' covers stay as they are.
       return bytes != null && hasVideoFrame(track) ? compute(cropWideCover, bytes) : bytes;
