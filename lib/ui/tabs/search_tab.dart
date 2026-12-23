@@ -34,6 +34,7 @@ import '../playlist_import_page.dart';
 import '../../core/errors.dart';
 import '../search_request.dart';
 import '../../services/search_ranking.dart';
+import '../../services/song_match.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -860,7 +861,7 @@ class _SearchTabState extends State<SearchTab>
       SearchFilter.all => _all(context),
       SearchFilter.songs =>
         _songs.isNotEmpty
-            ? _songList(_songs)
+            ? _songList(_preferOwn(context, _songs))
             : _loading
             ? _searching()
             : Center(child: Text(tr('No songs found'))),
@@ -934,15 +935,38 @@ class _SearchTabState extends State<SearchTab>
     return context.read<LibraryService>().search(_query);
   }
 
+  LibrarySongLookup? _ownFiles;
+  int? _ownFilesRevision;
+
+  /// [songs] as they are played: your own file where you have one. Not in a
+  /// source's own view, which shows that source's copy.
+  List<Track> _preferOwn(BuildContext context, List<Track> songs) {
+    final revision = context.select((LibraryService library) => library.contentRevision);
+    if (revision != _ownFilesRevision) {
+      _ownFilesRevision = revision;
+      final library = context.read<LibraryService>();
+      _ownFiles = librarySongLookup(library.localTracks, hasFile: (_) => true, isLiked: library.user.isLiked);
+    }
+    final user = context.read<LibraryService>().user;
+    return preferOwnFiles(songs, _ownFiles!, onMatch: (own, online) {
+      // So your file has a link to copy. Not while building.
+      final link = songLink(online);
+      if (link != null && user.ownLink(own.id) == null) scheduleMicrotask(() => user.noteOwnLink(own.id, link));
+    });
+  }
+
   Widget _all(BuildContext context) {
-    final inLibrary = _libraryMatches(context).take(4).toList();
+    final found = _preferOwn(context, _songs);
     // An artist whose name is exactly the query beats any song (like Spotify).
     final topArtist = _artists
         .where((a) => relevance(_query, a.result.title, '') == 100)
         .firstOrNull;
-    final top = topArtist == null ? _songs.firstOrNull : null;
+    final top = topArtist == null ? found.firstOrNull : null;
+    // Not listed a second time below what already shows it.
+    final shown = {for (final t in found.take(top == null ? 8 : 9)) t.id};
+    final inLibrary = _libraryMatches(context).where((t) => !shown.contains(t.id)).take(4).toList();
     final scheme = Theme.of(context).colorScheme;
-    return SongSelection(tracks: [..._songs, ...inLibrary], child: ListView(
+    return SongSelection(tracks: [...found, ...inLibrary], child: ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         _errorBanner(context),
@@ -1014,7 +1038,7 @@ class _SearchTabState extends State<SearchTab>
               color: scheme.surfaceContainerHigh,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => _playSong(top, _songs),
+                onTap: () => _playSong(top, found),
                 onLongPress: () => showTrackActions(context, top),
                 onSecondaryTapUp: (d) =>
                     showTrackMenuAt(context, top, d.globalPosition),
@@ -1053,7 +1077,7 @@ class _SearchTabState extends State<SearchTab>
                       LikeButton(track: top),
                       IconButton.filled(
                         iconSize: 24,
-                        onPressed: () => _playSong(top, _songs),
+                        onPressed: () => _playSong(top, found),
                         icon: const Icon(Icons.play_arrow_rounded),
                       ),
                     ],
@@ -1063,13 +1087,13 @@ class _SearchTabState extends State<SearchTab>
             ),
           ),
         ],
-        if (_songs.length > (top == null ? 0 : 1)) ...[
+        if (found.length > (top == null ? 0 : 1)) ...[
           _heading(
             tr('Songs'),
             onMore: () => setState(() => _filter = SearchFilter.songs),
           ),
-          for (final t in _songs.skip(top == null ? 0 : 1).take(8))
-            TrackTile(track: t, onTap: () => _playSong(t, _songs)),
+          for (final t in found.skip(top == null ? 0 : 1).take(8))
+            TrackTile(track: t, onTap: () => _playSong(t, found)),
         ],
         if (_artists.isNotEmpty) ...[
           _heading(tr('Artists')),

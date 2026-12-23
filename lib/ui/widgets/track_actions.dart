@@ -474,7 +474,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
     ],
     [
-      if (songLink(track) != null)
+      if (songLink(track, context.read<UserLibrary>()) != null)
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track)),
       if (track.pageUrl != null && !track.isPlayable)

@@ -37,11 +37,12 @@ Future<void> shareText(BuildContext context, String text, {required String copie
 }
 
 /// The song's page on its site (its file, where a site has no page per song),
-/// or null for local files.
-String? songLink(Track t) => t.isLocal ? null : ZopharSource.shareLink(t) ?? SongLink.share(t.pageUrl);
+/// or for a local file the link remembered for it, else null.
+String? songLink(Track t, [UserLibrary? user]) =>
+    t.isLocal ? user?.ownLink(t.id) : ZopharSource.shareLink(t) ?? SongLink.share(t.pageUrl);
 
 Future<void> shareSong(BuildContext context, Track t) async {
-  final link = songLink(t);
+  final link = songLink(t, context.read<UserLibrary>());
   if (link == null) return;
   await shareText(context, link, copied: 'Song link copied');
 }

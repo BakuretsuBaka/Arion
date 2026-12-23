@@ -251,6 +251,18 @@ class UserLibrary extends ChangeNotifier {
     if (_appEdits.remove(id) != null) _changed();
   }
 
+  /// The web links of your own files: local song id → the link of the same
+  /// song met online.
+  final _ownLinks = <String, String>{};
+  String? ownLink(String id) => _ownLinks[id];
+
+  /// Remembers [link] for your file [id]; the first one met stays.
+  void noteOwnLink(String id, String link) {
+    if (_ownLinks.containsKey(id)) return;
+    _ownLinks[id] = link;
+    _changed(tracksChanged: false);
+  }
+
   /// Covers given to songs that had none: song id → file in [_coverFolder].
   final _covers = <String, String>{};
   Directory get _coverFolder => Directory(p.join(_file.parent.path, 'song_covers'));
@@ -567,6 +579,11 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['ownLinks'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is String) lib._ownLinks[k] = v;
+          }),
+        );
+        part(
           () => ((j!['songCovers'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String && p.basename(v) == v) {
               lib._covers[k] = v;
@@ -707,6 +724,7 @@ class UserLibrary extends ChangeNotifier {
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
+          if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
           'offline': _offline.toList(),
           // Recently played lives in library-history.json only (it changes
           // with every song; the library doesn't need rewriting for that).
