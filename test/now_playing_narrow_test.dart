@@ -75,8 +75,11 @@ void main() {
       expect(tester.getRect(find.byTooltip('Repeat')).right, lessThanOrEqualTo(336), reason: origin.name);
       // On a phone: one ⋮ at the top right, no lyrics or sleep buttons there.
       expect(find.byTooltip('Lyrics'), findsNothing);
-      expect(find.byTooltip('Queue'), findsNothing);
-      expect(find.byIcon(Icons.queue_music_rounded), findsOneWidget);
+      // Spotify's row under the controls: devices, share, queue.
+      final row = [for (final tip in ['Devices', 'Share', 'Queue']) tester.getCenter(find.byTooltip(tip))];
+      expect(row.map((o) => o.dy).toSet(), hasLength(1));
+      expect(row[0].dx < row[1].dx && row[1].dx < row[2].dx, isTrue);
+      expect(find.textContaining('Queue'), findsNothing);
       expect(find.byTooltip('Sleep timer'), findsNothing);
       final menu = find.byIcon(Icons.more_vert_rounded);
       expect(menu, findsOneWidget);
@@ -174,6 +177,7 @@ void main() {
         ));
         await tester.pump(const Duration(seconds: 1));
         final reason = '$height, steady: $steady';
+        expect(find.textContaining('QUEUE'), findsOneWidget, reason: reason);
         expect(tester.takeException(), isNull, reason: reason);
         expect(find.text('Lyrics'), lyrics ? findsOneWidget : findsNothing, reason: reason);
         if (lyrics) {

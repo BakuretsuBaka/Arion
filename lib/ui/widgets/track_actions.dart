@@ -709,6 +709,18 @@ class DownloadButton extends StatelessWidget {
 /// Phones share through the system share sheet; desktops copy the link.
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
 
+/// What Share does for [t], the same as in its menu. Null when there is
+/// nothing to hand out.
+VoidCallback? shareAction(BuildContext context, Track t) {
+  final user = context.read<UserLibrary>();
+  if (t.isRadio) return null;
+  if (songLink(t, user) != null) return () => shareSong(context, t);
+  if (canUpload(context.read<SettingsService>(), t) && !user.downloadedPaths.contains(t.path)) {
+    return () => shareUpload(context, t);
+  }
+  return null;
+}
+
 bool canUpload(SettingsService settings, Track t) =>
     settings.localLinkHours != 0 && t.isLocal && (t.path?.isNotEmpty ?? false) && !t.path!.startsWith('content:');
 

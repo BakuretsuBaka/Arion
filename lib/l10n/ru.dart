@@ -882,4 +882,6 @@ const Map<String, String> ru = {
   'A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.': 'Файл, который не удаётся отправить в Jam, передаётся как ссылка на его загрузку, и такие ссылки воспроизводятся. Это должно быть включено и у хоста, и у гостя; ссылку видят все участники Jam.',
   'Copy liked files into Arion’s folder': 'Копировать понравившиеся файлы в папку Arion',
   'Liking a file from outside your music folders saves a copy in Arion’s folder (Music/Arion unless you changed it), under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Когда вы отмечаете «Нравится» файл не из ваших музыкальных папок, его копия сохраняется в папке Arion (Music/Arion, если вы её не меняли), в «Liked», чтобы он не пропал после удаления оригинала. Если убрать отметку, копия останется.',
+  'Devices': 'Устройства',
+  'Couldn’t open the device list': 'Не удалось открыть список устройств',
 };

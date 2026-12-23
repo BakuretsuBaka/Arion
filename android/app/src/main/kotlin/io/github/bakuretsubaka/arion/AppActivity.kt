@@ -1,6 +1,10 @@
 package io.github.bakuretsubaka.arion
 
 import android.content.ComponentName
+import android.content.Intent
+import android.media.MediaRouter2
+import android.os.Build
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
@@ -80,6 +84,29 @@ class AppActivity : AudioServiceActivity() {
         icons.values.filter { it != wanted }.forEach { enable(it, false) }
     }
 
+    // Android has no one way to open its output picker, so the newest that
+    // works is used, and Bluetooth settings when none does.
+    private fun showOutputs(): Boolean {
+        if (Build.VERSION.SDK_INT >= 34 &&
+            runCatching { MediaRouter2.getInstance(this).showSystemOutputSwitcher() }.getOrDefault(false)
+        ) return true
+        if (Build.VERSION.SDK_INT in 31..33) {
+            val sent = runCatching {
+                sendBroadcast(
+                    Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+                        .setPackage("com.android.systemui")
+                        .putExtra("package_name", packageName),
+                )
+            }
+            if (sent.isSuccess) return true
+        }
+        val panel = Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+            .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", packageName)
+        return listOf(panel, Intent(Settings.ACTION_BLUETOOTH_SETTINGS)).any {
+            runCatching { startActivity(it) }.isSuccess
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/icon").setMethodCallHandler { call, result ->
@@ -90,6 +117,10 @@ class AppActivity : AudioServiceActivity() {
             }
             wantedIcon = color
             result.success(null)
+        }
+        // The player's devices button.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/output").setMethodCallHandler { call, result ->
+            if (call.method == "show") result.success(showOutputs()) else result.notImplemented()
         }
         // Audio files opened from other apps arrive as content: links that only
         // Android can read; copy one to the cache for Dart.

@@ -1,9 +1,11 @@
 import 'widgets/artist_links.dart';
 import 'widgets/skip_icon.dart';
+import '../services/audio_output.dart';
 import '../services/lyrics.dart';
 import 'widgets/reload.dart';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -95,6 +97,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     // On a phone only the ⋮ menu is at the top right, holding the sleep timer;
     // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
+    void openQueue() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
     final art = Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
@@ -286,13 +289,51 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ]),
           ),
         const SizedBox(height: 8),
-        Center(
-          child: TextButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
-            icon: const Icon(Icons.queue_music_rounded),
-            label: Text(next == null ? tr('Queue') : tr('Queue • next: {0}', [next.title]), maxLines: 1, overflow: TextOverflow.ellipsis),
+        // On a phone, Spotify's row of small buttons: devices on the left,
+        // share and queue on the right.
+        if (phone)
+          Row(children: [
+            if (defaultTargetPlatform == TargetPlatform.android)
+              Transform.translate(
+                offset: const Offset(-12, 0),
+                child: IconButton(
+                  tooltip: tr('Devices'),
+                  icon: const Icon(Icons.speaker_group_outlined),
+                  onPressed: () async {
+                    if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+                  },
+                ),
+              ),
+            const Spacer(),
+            IconButton(
+              tooltip: tr('Share'),
+              icon: const Icon(Icons.ios_share_rounded),
+              onPressed: shareAction(context, t),
+            ),
+            Transform.translate(
+              offset: const Offset(12, 0),
+              child: IconButton(tooltip: tr('Queue'), icon: const Icon(Icons.queue_music_rounded), onPressed: openQueue),
+            ),
+          ])
+        else
+          Center(
+            child: TextButton.icon(
+              onPressed: openQueue,
+              icon: const Icon(Icons.queue_music_rounded),
+              // Spaced capitals like "PLAYING FROM"; the title stays as written.
+              label: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: (next == null ? tr('Queue') : tr('Queue • next: {0}', [''])).toUpperCase(),
+                    style: const TextStyle(fontSize: 11, letterSpacing: 1.2),
+                  ),
+                  if (next != null) TextSpan(text: next.title),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
-        ),
         if (player.replacementOrigin case final origin?)
           Padding(
             padding: const EdgeInsets.only(top: 4),

@@ -881,4 +881,6 @@ const Map<String, String> es = {
   'A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.': 'Un archivo que no se puede enviar a una Jam va como su enlace de subida, y esos enlaces se reproducen. El anfitrión y el invitado deben tenerlo activado; todos en la Jam pueden ver el enlace.',
   'Copy liked files into Arion’s folder': 'Copiar a la carpeta de Arion los archivos que te gustan',
   'Liking a file from outside your music folders saves a copy in Arion’s folder (Music/Arion unless you changed it), under Liked, so deleting the original doesn’t lose it. Unliking keeps the copy.': 'Al marcar como favorito un archivo de fuera de tus carpetas de música, se guarda una copia en la carpeta de Arion (Music/Arion si no la has cambiado), en «Liked», para no perderlo si borras el original. Al quitarlo de favoritos, la copia se queda.',
+  'Devices': 'Dispositivos',
+  'Couldn’t open the device list': 'No se pudo abrir la lista de dispositivos',
 };
