@@ -141,7 +141,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
         final theme = SliderTheme.of(context);
         final slider = SliderTheme(
           data: theme.copyWith(
-            trackHeight: levels != null ? (compact ? 24 : 40) : (compact ? 4 : 6),
+            trackHeight: levels != null ? (compact ? 28 : 48) : (compact ? 4 : 6),
             trackShape: levels == null ? null : WaveformTrackShape(levels),
             activeTrackColor: levels == null ? null : Theme.of(context).colorScheme.onSurface,
             thumbShape: levels != null
@@ -174,7 +174,8 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
                       textAlign: TextAlign.right,
                     ),
                   ),
-                  Expanded(child: slider),
+                  // Tall bars need air under the play button.
+                  Expanded(child: levels == null ? slider : Padding(padding: const EdgeInsets.only(top: 6), child: slider)),
                   SizedBox(width: timeWidth, child: Text(total, style: style)),
                 ],
               )
