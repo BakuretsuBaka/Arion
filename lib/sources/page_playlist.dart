@@ -53,6 +53,28 @@ class PagePlaylist {
   static final _object = RegExp('\\{(?:[^{}"\']|$_string)*\\}');
   static final _field = RegExp('(?<![\\w\$])(["\']?)(title|name|artist|mp3|m4a|oga|flac|wav|poster|image)\\1\\s*:\\s*($_string)');
 
+  /// Whether what [t]'s file says about it has yet to be read.
+  static bool unread(Track t) => t.origin == TrackOrigin.link && t.duration == null && t.album == 'Unknown album' && t.uri != null;
+
+  /// [t] as its file describes it, and the file's cover; null when the file
+  /// can't be read.
+  static Future<({Track track, Uint8List? cover})?> readTags(Track t, {http.Client? client}) async {
+    final tags = await DirectLink.tagsOf(Uri.parse(t.uri!), client: client);
+    if (tags == null) return null;
+    String? text(String? v) => v == null || v.trim().isEmpty ? null : cleanTag(v);
+    return (
+      track: t.copyWith(
+        title: text(tags.title),
+        artist: text(tags.artist),
+        album: text(tags.album),
+        year: tags.year,
+        trackNumber: tags.trackNumber,
+        duration: tags.duration,
+      ),
+      cover: tags.cover,
+    );
+  }
+
   /// Reads what each song's file says about itself, which goes before what the
   /// page calls it, and hands the song and its cover to [found]. Only two
   /// files are asked for at once, as small sites turn away more, and those
@@ -62,7 +84,6 @@ class PagePlaylist {
     http.Client? client,
     List<Duration> waits = const [Duration(seconds: 2), Duration(seconds: 8), Duration(seconds: 20)],
   }) async {
-    String? text(String? v) => v == null || v.trim().isEmpty ? null : cleanTag(v);
     var left = [for (var i = 0; i < tracks.length; i++) i];
     for (var round = 0; left.isNotEmpty && round <= waits.length; round++) {
       if (round > 0) await Future<void>.delayed(waits[round - 1]);
@@ -72,23 +93,12 @@ class PagePlaylist {
         while (next < left.length) {
           final i = left[next++];
           final t = tracks[i];
-          final tags = await DirectLink.tagsOf(Uri.parse(t.uri!), client: client);
-          if (tags == null) {
+          final read = await readTags(t, client: client);
+          if (read == null) {
             failed.add(i);
             continue;
           }
-          await found(
-            i,
-            t.copyWith(
-              title: text(tags.title),
-              artist: text(tags.artist),
-              album: text(tags.album),
-              year: tags.year,
-              trackNumber: tags.trackNumber,
-              duration: tags.duration,
-            ),
-            tags.cover,
-          );
+          await found(i, read.track, read.cover);
         }
       }
 

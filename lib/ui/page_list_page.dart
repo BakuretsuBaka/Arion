@@ -31,9 +31,23 @@ class _PageListPageState extends State<PageListPage> {
   @override
   void initState() {
     super.initState();
+    PageSongs.readLater.addListener(_readLater);
     unawaited(PageListPage.fill(widget.songs, context.read<PlayerService>(), changed: () {
       if (mounted) setState(() {});
     }));
+  }
+
+  /// A song whose file couldn't be read was, when it was played.
+  void _readLater() {
+    final read = PageSongs.readLater.value;
+    final i = read == null ? -1 : widget.songs.tracks.indexWhere((t) => t.id == read.id);
+    if (i >= 0 && mounted) setState(() => widget.songs.tracks[i] = read!.now);
+  }
+
+  @override
+  void dispose() {
+    PageSongs.readLater.removeListener(_readLater);
+    super.dispose();
   }
 
   @override

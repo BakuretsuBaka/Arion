@@ -76,6 +76,14 @@ MP3jPLAYLISTS.MI_0 = [
     final mine = PageSongs(one, user, ownFiles: [own]);
     await mine.fill(changed: (_, _) {}, client: busy, waits: const []);
     expect(mine.tracks.single.id, 'mine');
+
+    // One that couldn't be read while opening is read when it plays.
+    final page1 = list.tracks.first;
+    expect(PagePlaylist.unread(page1), isTrue);
+    final later = (await PageSongs.readAgain(page1, user, const [], client: busy))!;
+    expect((later.title, later.artist), ('Real Title', 'Real Band'));
+    expect(PagePlaylist.unread(later), isFalse);
+    expect(await PageSongs.readAgain(later, user, const [], client: busy), isNull);
     expect(user.ownLink('mine'), 'https://example.com/music/a.mp3');
     await Future<void>.delayed(const Duration(milliseconds: 600));
   });

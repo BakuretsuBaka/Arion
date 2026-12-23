@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
 import 'core/upload_title.dart';
+import 'services/page_songs.dart';
 import 'services/artist_names.dart';
 import 'services/genre_lookup.dart';
 import 'services/archive_account.dart';
@@ -375,6 +376,20 @@ Future<void> main(List<String> args) async {
     if (t == null || !t.albumIsPlaceholder || t.id == albumAsked || settings.offlineMode) return;
     albumAsked = t.id;
     unawaited(nameAlbum(t));
+  });
+  // A page's song whose file couldn't be read is tried again when it plays.
+  Future<void> readAgain(Track t) async {
+    final now = await PageSongs.readAgain(t, user, library.localTracks);
+    if (now == null) return;
+    now.id == t.id ? player.refreshTrack(library.resolve(now)) : player.replaceTrack(t.id, now);
+  }
+
+  String? tagsAsked;
+  player.addListener(() {
+    final t = player.current;
+    if (t == null || !player.playing || t.id == tagsAsked || settings.offlineMode) return;
+    tagsAsked = t.id;
+    unawaited(readAgain(t));
   });
   // Likes too; more than one at once is an album, which names itself.
   final downloadLiked = user.onLiked;

@@ -1422,6 +1422,15 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// A download found the song's real album and cover.
+  /// What a song's file says, read after the song was already saved.
+  void applyFileTags(Track read) {
+    final stored = _tracks[read.id];
+    if (stored == null) return;
+    _tracks[read.id] = _withEditedTags(stored.copyWith(
+        title: read.title, artist: read.artist, album: read.album, duration: read.duration, year: read.year, trackNumber: read.trackNumber));
+    _changed();
+  }
+
   void applyDetails(Track full) {
     final stored = _tracks[full.id];
     if (stored == null) return;
