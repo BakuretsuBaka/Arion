@@ -86,6 +86,13 @@ class LibraryService extends ChangeNotifier {
     yield* _local;
   }
 
+  /// The files you have yourself: not the copies Arion downloaded, which
+  /// belong to the songs they were downloaded for.
+  Iterable<Track> get ownFiles {
+    final downloaded = user.downloadedPaths;
+    return _local.where((t) => !downloaded.contains(t.path));
+  }
+
   List<Track>? _merged;
   List<Track>? _liked;
   List<Album>? _albums;

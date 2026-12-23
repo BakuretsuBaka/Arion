@@ -379,7 +379,7 @@ Future<void> main(List<String> args) async {
   });
   // A page's song whose file couldn't be read is tried again when it plays.
   Future<void> readAgain(Track t) async {
-    final now = await PageSongs.readAgain(t, user, library.localTracks);
+    final now = await PageSongs.readAgain(t, user, library.ownFiles);
     if (now == null) return;
     now.id == t.id ? player.refreshTrack(library.resolve(now)) : player.replaceTrack(t.id, now);
   }

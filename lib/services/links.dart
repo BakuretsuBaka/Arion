@@ -559,7 +559,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
     // A page with its own player: its songs, on a page like an album's.
     final list = await PagePlaylist.load(text);
     if (list != null) {
-      final songs = PageSongs(list, user, ownFiles: library?.localTracks ?? const []);
+      final songs = PageSongs(list, user, ownFiles: library?.ownFiles ?? const []);
       // A single song is read first, then played.
       if (list.tracks.length == 1) await PageListPage.fill(songs, player);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();

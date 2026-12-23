@@ -85,6 +85,13 @@ MP3jPLAYLISTS.MI_0 = [
     expect(PagePlaylist.unread(later), isFalse);
     expect(await PageSongs.readAgain(later, user, const [], client: busy), isNull);
     expect(user.ownLink('mine'), 'https://example.com/music/a.mp3');
+
+    // A liked page song stays itself when the list is opened again.
+    user.like(read.single);
+    final again = PageSongs(one, user, ownFiles: [own]);
+    await again.fill(changed: (_, _) {}, client: busy, waits: const []);
+    expect(again.tracks.single.id, read.single.id);
+    expect(user.isLiked(again.tracks.single), isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 600));
   });
 

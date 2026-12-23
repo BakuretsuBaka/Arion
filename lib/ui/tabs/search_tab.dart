@@ -945,10 +945,10 @@ class _SearchTabState extends State<SearchTab>
     if (revision != _ownFilesRevision) {
       _ownFilesRevision = revision;
       final library = context.read<LibraryService>();
-      _ownFiles = librarySongLookup(library.localTracks, hasFile: (_) => true, isLiked: library.user.isLiked);
+      _ownFiles = librarySongLookup(library.ownFiles, hasFile: (_) => true, isLiked: library.user.isLiked);
     }
     final user = context.read<LibraryService>().user;
-    return preferOwnFiles(songs, _ownFiles!, onMatch: (own, online) {
+    return preferOwnFiles(songs, _ownFiles!, keep: user.isLiked, onMatch: (own, online) {
       // So your file has a link to copy. Not while building.
       final link = songLink(online);
       if (link != null && user.ownLink(own.id) == null) scheduleMicrotask(() => user.noteOwnLink(own.id, link));

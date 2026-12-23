@@ -48,7 +48,9 @@ class PageSongs {
 
   /// [song] as it is listed: your own file of it, or with its file's cover.
   static Future<Track> _filled(Track song, Uint8List? cover, UserLibrary user, LibrarySongLookup lookup) async {
-    final own = song.duration == null ? null : lookup(song.title, song.artist, song.duration);
+    // One you liked or listed stays that song, so it is still known as liked.
+    final kept = user.uses(song.id) || user.isLiked(song);
+    final own = kept || song.duration == null ? null : lookup(song.title, song.artist, song.duration);
     if (own != null) {
       // A link with a query may hold a key, so that one isn't kept.
       final link = songLink(song);

@@ -198,11 +198,13 @@ double _cover(Set<String> part, Set<String> whole) {
 }
 
 /// Search results with a song you have as your own file swapped for that file.
-/// [lookup] is over those files; a result without a length is left as it is.
-List<Track> preferOwnFiles(List<Track> results, LibrarySongLookup lookup, {void Function(Track own, Track online)? onMatch}) {
+/// [lookup] is over those files; a result without a length, or one to [keep]
+/// (you liked that very copy), is left as it is.
+List<Track> preferOwnFiles(List<Track> results, LibrarySongLookup lookup,
+    {bool Function(Track)? keep, void Function(Track own, Track online)? onMatch}) {
   final seen = <String>{};
   Track mine(Track t) {
-    final own = t.isLocal || t.duration == null ? null : lookup(t.title, t.artist, t.duration);
+    final own = t.isLocal || t.duration == null || (keep?.call(t) ?? false) ? null : lookup(t.title, t.artist, t.duration);
     if (own != null) onMatch?.call(own, t);
     return own ?? t;
   }
