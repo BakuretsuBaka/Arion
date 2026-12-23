@@ -288,15 +288,36 @@ class UserLibrary extends ChangeNotifier {
   /// [forGood], only one that doesn't expire.
   String? uploadLink(String id, {int? size, bool forGood = false, DateTime? now}) {
     final found = _uploads[id];
-    if (found == null || (size != null && found.$3 != size)) return null;
+    if (found == null || (size != null && found.$3 != size) || _replaced(id, found.$3)) return null;
     final (link, expires, _) = found;
     if (expires == 0) return link;
     final left = expires - (now ?? DateTime.now()).millisecondsSinceEpoch;
     return forGood || left < const Duration(minutes: 2).inMilliseconds ? null : link;
   }
 
+  /// When each uploaded file was last written, as of its upload.
+  final _uploadStamps = <String, int>{};
+
+  /// Whether another file, or a changed one, is where the uploaded one was.
+  /// Not for a file that has gone: its link is still that song.
+  bool _replaced(String id, int size) {
+    if (!id.startsWith('local:')) return false;
+    final stat = FileStat.statSync(id.substring(6));
+    if (stat.type != FileSystemEntityType.file) return false;
+    final stamp = _uploadStamps[id];
+    return stat.size != size || (stamp != null && stamp != stat.modified.millisecondsSinceEpoch);
+  }
+
+  void _stamp(String id, int size) {
+    _uploadStamps.remove(id);
+    if (!id.startsWith('local:')) return;
+    final stat = FileStat.statSync(id.substring(6));
+    if (stat.type == FileSystemEntityType.file && stat.size == size) _uploadStamps[id] = stat.modified.millisecondsSinceEpoch;
+  }
+
   void noteUpload(String id, String link, {required DateTime? expires, required int size}) {
     _uploads[id] = (link, expires?.millisecondsSinceEpoch ?? 0, size);
+    _stamp(id, size);
     _changed(tracksChanged: false);
   }
 
@@ -502,18 +523,19 @@ class UserLibrary extends ChangeNotifier {
       pl.trackIds[i] = next.id;
       if (pl.added.remove(id) case final at?) pl.added[next.id] = at;
     }
-    forgetPlayed(id);
+    _renameRecent(id, next);
     _changed();
   }
 
   /// Files of yours that were copied into Arion's folder: the original's id →
-  /// the copy's, so opening the original again is still the song you liked.
-  final _keptCopies = <String, String>{};
-  String? keptCopy(String id) => _keptCopies[id];
+  /// the copy's and what the original held, so opening the original again is
+  /// still the song you liked. 1.20.57 didn't keep the latter.
+  final _keptCopies = <String, (String, String?)>{};
+  (String, String?)? keptCopy(String id) => _keptCopies[id];
 
   /// The file [id] is now [next]: liked, in the same playlists, and with what
   /// Arion knows about it.
-  void moveFile(String id, Track next) {
+  void moveFile(String id, Track next, {String? digest}) {
     void move<T>(Map<String, T> map) {
       if (map.remove(id) case final value?) map[next.id] = value;
     }
@@ -523,13 +545,41 @@ class UserLibrary extends ChangeNotifier {
     move(_appEdits);
     move(_ownLinks);
     move(_ownCopies);
+    if (_uploads[id] case (_, _, final size) when _replaced(id, size)) _uploads.remove(id);
+    _uploadStamps.remove(id);
     move(_uploads);
+    if (_uploads[next.id] case (_, _, final size)) _stamp(next.id, size);
     if (_editedTags.remove(id)) {
       _editedTags.add(next.id);
       if (_tracks[id] case final old?) next = next.copyWith(title: old.title, artist: old.artist, album: old.album);
     }
-    _keptCopies[id] = next.id;
+    _keptCopies[id] = (next.id, digest);
     replaceTrack(id, next);
+  }
+
+  void _renameRecent(String id, Track next) {
+    var changed = false;
+    for (final (i, item) in _recent.indexed.toList()) {
+      final context = item.context;
+      if (item.track?.id == id) {
+        _recent[i] = RecentItem.song(next)..at = item.at;
+      } else if (context != null && context.trackIds.contains(id)) {
+        _recent[i] = RecentItem.from(PlayContext(
+          kind: context.kind,
+          title: context.title,
+          subtitle: context.subtitle,
+          artUrl: context.artUrl,
+          playlistId: context.playlistId,
+          trackIds: [for (final x in context.trackIds) x == id ? next.id : x],
+          pageUrl: context.pageUrl,
+          playlistKey: context.playlistKey,
+        ))..at = item.at;
+      } else {
+        continue;
+      }
+      changed = true;
+    }
+    if (changed) _saveHistory();
   }
 
   /// Takes a song that is no more out of Recently played.
@@ -701,8 +751,15 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['uploadStamps'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is int) lib._uploadStamps[k] = v;
+          }),
+        );
+        part(
           () => ((j!['keptCopies'] as Map?) ?? {}).forEach((k, v) {
-            if (k is String && v is String) lib._keptCopies[k] = v;
+            if (k is! String) return;
+            if (v is String) lib._keptCopies[k] = (v, null);
+            if (v case [final String copy, ...final rest]) lib._keptCopies[k] = (copy, rest.whereType<String>().firstOrNull);
           }),
         );
         part(
@@ -711,6 +768,9 @@ class UserLibrary extends ChangeNotifier {
             if (v case [final String link, final int expires, final int size]) lib._uploads[k] = (link, expires, size);
           }),
         );
+        for (final MapEntry(:key, value: (_, _, size)) in lib._uploads.entries) {
+          if (!lib._uploadStamps.containsKey(key)) lib._stamp(key, size);
+        }
         part(
           () => ((j!['songCovers'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String && p.basename(v) == v) {
@@ -853,7 +913,8 @@ class UserLibrary extends ChangeNotifier {
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
-          if (_keptCopies.isNotEmpty) 'keptCopies': {..._keptCopies},
+          if (_keptCopies.isNotEmpty) 'keptCopies': {for (final MapEntry(:key, value: (copy, digest)) in _keptCopies.entries) key: [copy, ?digest]},
+          if (_uploadStamps.isNotEmpty) 'uploadStamps': {..._uploadStamps},
           if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
           if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},

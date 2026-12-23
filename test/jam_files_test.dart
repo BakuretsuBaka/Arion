@@ -186,9 +186,16 @@ void main() {
     host.jam.useLinks = () => true;
     expect(await guest.jam.addFromAnywhere(gone), isTrue);
     expect(host.player.songs.single.uri, 'https://files.catbox.moe/abc.mp3');
+    // The online song it was matched with can't be found: the link still goes.
+    guest.jam.onlineCopy = (_) => Track(id: 'gone:1', title: 'Mine', artist: 'Me', origin: TrackOrigin.saavn);
+    host.jam.useLinks = () => false;
+    expect(await guest.jam.addFromAnywhere(gone), isFalse);
+    host.jam.useLinks = () => true;
+    expect(await guest.jam.addFromAnywhere(gone), isTrue);
+    guest.jam.onlineCopy = null;
     guest.jam.uploadLink = (_) => 'https://example.com/other.mp3';
     expect(await guest.jam.addFromAnywhere(gone), isFalse);
-    expect(host.player.songs, hasLength(1));
+    expect(host.player.songs, hasLength(2));
   });
 
   test('a listening guest plays the host’s own files straight from the host, with seeking', () async {

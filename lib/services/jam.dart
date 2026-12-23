@@ -1025,14 +1025,21 @@ class JamService extends ChangeNotifier {
       if (await sendSong(t, next: next, now: now)) return true;
       if (!identical(ws, _ws)) return false;
       final online = onlineCopy?.call(t);
-      if (online != null) return _askHost(ws, online, next: next, now: now);
+      if (online != null) {
+        final found = await _askHost(ws, online, next: next, now: now);
+        // No answer at all: it may still be added, so nothing more is sent.
+        if (found != false) return found == true;
+        if (!identical(ws, _ws)) return false;
+      }
       final link = useLinks() ? uploadLink?.call(t) : null;
-      return link != null && await _askHost(ws, t, link: link, next: next, now: now);
+      if (link != null) return await _askHost(ws, t, link: link, next: next, now: now) == true;
+      // Never matched online: the host can still search by title and artist.
+      return online == null && await _askHost(ws, t, next: next, now: now) == true;
     }
-    return _askHost(ws, t, next: next, now: now);
+    return await _askHost(ws, t, next: next, now: now) == true;
   }
 
-  Future<bool> _askHost(WebSocket ws, Track t, {String? link, required bool next, required bool now}) async {
+  Future<bool?> _askHost(WebSocket ws, Track t, {String? link, required bool next, required bool now}) async {
     final id = ++_req;
     final c = Completer<bool>();
     _finding[id] = c;
@@ -1049,9 +1056,9 @@ class JamService extends ChangeNotifier {
       if (next) 'next': true,
       if (now) 'now': true,
     }));
-    return c.future.timeout(const Duration(seconds: 40), onTimeout: () {
+    return c.future.then<bool?>((ok) => ok).timeout(const Duration(seconds: 40), onTimeout: () {
       _finding.remove(id);
-      return false;
+      return null;
     });
   }
 

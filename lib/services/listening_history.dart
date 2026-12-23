@@ -84,7 +84,29 @@ class ListeningHistory extends ChangeNotifier {
 
   /// How long the play of [id] at [at] has been listened to so far. Saved
   /// with the next [saveHeard] or change.
-  void heard(String id, int at, Duration time) => _heardMs[(id, at)] = time.inMilliseconds;
+  void heard(String id, int at, Duration time) => _heardMs[(_moved[id] ?? id, at)] = time.inMilliseconds;
+
+  /// Songs that changed id since Arion started: one may still be playing.
+  final _moved = <String, String>{};
+
+  /// The song [id] is now [next] (a file that moved): its plays follow.
+  void replaceTrack(String id, Track next) {
+    _moved[id] = next.id;
+    if (_tracks.remove(id) == null) return;
+    _tracks[next.id] = next;
+    for (var i = 0; i < _plays.length; i++) {
+      final (song, at) = _plays[i];
+      if (song != id) continue;
+      _plays[i] = (next.id, at);
+      if (_heardMs.remove((id, at)) case final ms?) _heardMs[(next.id, at)] = ms;
+    }
+    for (final (_, ids) in _smart.values) {
+      for (var i = 0; i < ids.length; i++) {
+        if (ids[i] == id) ids[i] = next.id;
+      }
+    }
+    _save();
+  }
 
   void saveHeard() => _write();
 

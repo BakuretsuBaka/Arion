@@ -80,6 +80,24 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 700));
   });
 
+  test('a changed file does not hand out the old upload', () async {
+    final user = await UserLibrary.load(directory: folder);
+    final file = File('${folder.path}/mine.mp3')..writeAsStringSync('first');
+    final id = 'local:${file.path}';
+    user.noteUpload(id, 'https://files.catbox.moe/abc.mp3', expires: null, size: 5);
+    expect(user.uploadLink(id), isNotNull);
+    // The same size, written later.
+    file.writeAsStringSync('other');
+    file.setLastModifiedSync(DateTime.now().add(const Duration(minutes: 1)));
+    expect(user.uploadLink(id), isNull);
+    file.writeAsStringSync('a longer song');
+    expect(user.uploadLink(id), isNull);
+    // A file that is gone keeps its link: that is still the song.
+    file.deleteSync();
+    expect(user.uploadLink(id), isNotNull);
+    await user.flush();
+  });
+
   test('an uploaded link is kept while it works', () async {
     final user = await UserLibrary.load(directory: folder);
     final now = DateTime(2026, 1, 1);

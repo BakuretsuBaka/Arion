@@ -41,7 +41,10 @@ class LikedCopies {
   /// Copies those of [liked] that need it, one after another.
   Future<void> keep(List<Track> liked) {
     if (!enabled()) return _queue;
-    return _queue = _queue.then((_) => _keep(liked));
+    // A job that failed must not hold up the ones after it.
+    return _queue = _queue.then((_) => _keep(liked)).catchError((Object e) {
+      debugPrint('Could not copy liked files: ${e.runtimeType}');
+    });
   }
 
   Future<void> _keep(List<Track> liked) async {
@@ -50,7 +53,7 @@ class LikedCopies {
       final path = t.path;
       if (!t.isLocal || t.openedFile != null || path == null) continue;
       if ([...folders(), skip].any((root) => root.isNotEmpty && p.isWithin(root, path))) continue;
-      File? part;
+      File? part, unused;
       try {
         final original = File(path);
         if (!await original.exists()) continue;
@@ -63,21 +66,26 @@ class LikedCopies {
         // Under another name until it is whole, so a scan doesn't list half of it.
         part = await original.copy('${copy.path}.part');
         await part.rename(copy.path);
+        unused = copy;
+        final digest = await LibraryService.fileDigest(copy.path);
         final next = await library.readOpenedFile(copy.path);
         // Unliked meanwhile, or not readable: no copy is left behind.
         if (next == null || !user.isLiked(t)) {
           await copy.delete();
           continue;
         }
-        user.moveFile(t.id, next);
-        onCopied?.call(t.id, next);
+        user.moveFile(t.id, next, digest: digest);
+        unused = null;
         copied = true;
-      } on FileSystemException catch (error) {
-        debugPrint('Could not copy a liked file: ${error.osError?.errorCode}');
-        try {
-          await part?.delete();
-        } on FileSystemException {
-          // Already renamed or never made.
+        onCopied?.call(t.id, next);
+      } catch (error) {
+        debugPrint('Could not copy a liked file: ${error.runtimeType}');
+        for (final left in [part, unused]) {
+          try {
+            await left?.delete();
+          } on FileSystemException {
+            // Already renamed or never made.
+          }
         }
       }
     }

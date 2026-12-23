@@ -181,7 +181,7 @@ void main() {
   });
 
   test('a song that nowhere online plays comes from your other device', () async {
-    player.borrowFromPaired = (t) async => Track(id: t.id, title: t.title, origin: TrackOrigin.link, uri: '/borrowed/a.mp3');
+    player.borrowFromPaired = (t, _) async => Track(id: t.id, title: t.title, origin: TrackOrigin.link, uri: '/borrowed/a.mp3');
     await player.playQueue([song('a')], shuffled: false);
     await pumpEventQueue();
     engine.fail('Failed to open https://example.invalid/a.mp3');

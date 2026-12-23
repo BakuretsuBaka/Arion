@@ -525,7 +525,10 @@ Future<void> main(List<String> args) async {
     temporary: Directory(p.join(support.path, 'jam')),
     keepIn: () => p.join(settings.downloadFolder, 'Jam'),
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
-    onKept: player.replaceTrack,
+    onKept: (id, kept) {
+      player.replaceTrack(id, kept);
+      history.replaceTrack(id, kept);
+    },
   );
   final likedCopies = LikedCopies(
     user: user,
@@ -534,7 +537,10 @@ Future<void> main(List<String> args) async {
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     keepIn: () => p.join(settings.downloadFolder, 'Liked'),
     skip: p.join(support.path, 'jam'),
-    onCopied: player.replaceTrack,
+    onCopied: (id, copy) {
+      player.replaceTrack(id, copy);
+      history.replaceTrack(id, copy);
+    },
   );
   final likedBefore = user.onLiked;
   user.onLiked = (tracks) {
@@ -605,8 +611,8 @@ Future<void> main(List<String> args) async {
   } on FileSystemException catch (e) {
     debugPrint('Could not clear borrowed songs: ${e.runtimeType}');
   }
-  player.borrowFromPaired = (song) async {
-    final file = await deviceSync.borrow(song, borrowed);
+  player.borrowFromPaired = (song, cancelled) async {
+    final file = await deviceSync.borrow(song, borrowed, cancelled: cancelled);
     return file == null
         ? null
         : Track(

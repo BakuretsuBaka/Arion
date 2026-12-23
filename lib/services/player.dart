@@ -427,7 +427,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// The last resort for a song no source can play: a copy another of your
   /// devices has, to play from a file.
-  Future<Track?> Function(Track song)? borrowFromPaired;
+  Future<Track?> Function(Track song, bool Function() cancelled)? borrowFromPaired;
+
+  /// The playback attempt a borrowed copy is being fetched for.
+  int _borrowFor = -1;
   void Function(Track song)? onUnreadableDownload;
 
   /// Songs playing from another source this session, by their own id. The
@@ -445,6 +448,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void _stopFallbacks() {
     final active = _fallbacks;
     _fallbacks = null;
+    _borrowFor = -1;
     if (active != null) unawaited(active.$2.cancel());
   }
 
@@ -877,17 +881,21 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   int _failuresInARow = 0;
 
-  Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track) borrow, Track? previous) async* {
-    try {
-      if (online != null) {
-        await for (final choice in online) {
-          yield choice;
+  Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track, bool Function()) borrow, Track? previous) async* {
+    if (online != null) {
+      final choices = StreamIterator(online);
+      try {
+        while (await choices.moveNext().timeout(const Duration(seconds: 25))) {
+          yield choices.current;
         }
+      } catch (_) {
+        // A search that failed or hung still leaves your other devices.
+      } finally {
+        unawaited(choices.cancel());
       }
-    } catch (_) {
-      // A search that failed still leaves your other devices.
     }
-    final copy = await borrow(track);
+    // A whole file may be on its way, so it gets far longer than a search.
+    final copy = await borrow(track, () => _borrowFor != _generation);
     if (copy != null && copy.uri != previous?.uri) yield copy;
   }
 
@@ -913,6 +921,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     final candidates = _fallbacks!.$2;
     final gen = ++_generation;
+    _borrowFor = gen;
+    final patience = !track.isRadio && borrowFromPaired != null ? const Duration(minutes: 4) : const Duration(seconds: 25);
     final at = track.isRadio ? null : _resumeAt ?? position;
     _openingMedia = false;
     _playWhenLoaded = play;
@@ -923,7 +933,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     Track? other;
     try {
       await _stopPlayer();
-      if (await candidates.moveNext().timeout(const Duration(seconds: 25))) {
+      if (await candidates.moveNext().timeout(patience)) {
         other = candidates.current;
       }
     } catch (_) {

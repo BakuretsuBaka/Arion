@@ -77,7 +77,8 @@ extension UserLibrarySync on UserLibrary {
     for (final id in {..._ownLinks.keys, ..._ownCopies.keys, ..._uploads.keys}) {
       final sent = out(id);
       if (sent == null || !sent.startsWith('file:')) continue;
-      final upload = _uploads[id];
+      var upload = _uploads[id];
+      if (upload != null && _replaced(id, upload.$3)) upload = null;
       final data = {
         'own': ?_ownLinks[id],
         'copy': ?_ownCopies[id]?.toPortableJson(),

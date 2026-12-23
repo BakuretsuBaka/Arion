@@ -216,6 +216,14 @@ void main() {
     expect(p.isWithin(into.path, copy.path), isTrue);
     expect(await phone.sync.borrow(online('nobody'), into), isNull);
     expect(phone.user.downloadedPath(song), isNull);
+    // No longer wanted: nothing is fetched.
+    final unwanted = Directory(p.join(phone.root.path, 'unwanted'));
+    expect(await phone.sync.borrow(song, unwanted, cancelled: () => true), isNull);
+    expect(unwanted.existsSync(), isFalse);
+    // Asked for twice at once, it is one transfer and both get the file.
+    final twice = Directory(p.join(phone.root.path, 'twice'));
+    final both = await Future.wait([phone.sync.borrow(song, twice), phone.sync.borrow(song, twice)]);
+    expect([for (final f in both) f!.readAsStringSync()], ['the rare song', 'the rare song']);
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a failed download comes from the device that has the song', () async {

@@ -387,6 +387,8 @@ class LibraryService extends ChangeNotifier {
   }
 
   /// Resolves a file selected for playback to its existing library track.
+  static Future<String> fileDigest(String path) async => '${await sha256.bind(File(path).openRead()).first}';
+
   Future<Track?> resolveOpenedFile(String path) async {
     if (!audioExtensions.contains(p.extension(path).toLowerCase()) ||
         !await File(path).exists()) {
@@ -395,11 +397,11 @@ class LibraryService extends ChangeNotifier {
     final download = user.trackForDownload(path);
     if (download != null) return resolve(download);
 
-    // A file that was copied when you liked it is that copy, while the two
-    // are still the same size.
-    if (user.keptCopy('local:$path') case final id?) {
+    // A file that was copied when you liked it is that copy, while it is
+    // still the file that was copied.
+    if (user.keptCopy('local:$path') case (final id, final digest)) {
       final copy = File(id.substring(6));
-      if (await copy.exists() && await copy.length() == await File(path).length()) {
+      if (await copy.exists() && await fileDigest(path) == (digest ?? await fileDigest(copy.path))) {
         if (byId(id) case final kept?) return kept;
       }
     }

@@ -34,6 +34,7 @@ void main() {
     expect(user.likedIds.single, dropped.id);
 
     on = true;
+    user.addRecent(dropped);
     user.noteOwnLink(dropped.id, 'https://example.com/song');
     final already = (await library.resolveOpenedFile(mine.path))!;
     user.like(already);
@@ -42,10 +43,42 @@ void main() {
     expect(user.likedIds.toSet(), {'local:$copy', already.id});
     expect(playlist.trackIds, ['local:$copy']);
     expect(user.ownLink('local:$copy'), 'https://example.com/song');
+    expect(user.recent.single.track!.id, 'local:$copy');
     // Dragged in again, it is still the song you liked.
     expect((await library.resolveOpenedFile(file.path))!.id, 'local:$copy');
+    // Another song of the same size in its place is not.
+    file.writeAsStringSync('new song');
+    expect((await library.resolveOpenedFile(file.path))!.id, dropped.id);
     file.deleteSync();
     expect(user.playableFile(library.byId('local:$copy')!), copy);
+    await user.flush();
+    user.dispose();
+  });
+
+  test('one failed copy does not stop the next', () async {
+    final root = Directory.systemTemp.createTempSync('arion_liked_fail');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final files = [for (final name in ['one', 'two']) File(p.join(root.path, '$name.mp3'))..writeAsStringSync(name)];
+    final user = await UserLibrary.load(directory: Directory(p.join(root.path, 'data'))..createSync());
+    final library = LibraryService(user);
+    var broken = true;
+    final copies = LikedCopies(
+      user: user,
+      library: library,
+      enabled: () => true,
+      folders: () => const [],
+      // Not a file system problem, the kind that used to stick.
+      keepIn: () => broken ? throw StateError('broken') : p.join(root.path, 'Liked'),
+      skip: '',
+    );
+    final one = (await library.resolveOpenedFile(files[0].path))!;
+    final two = (await library.resolveOpenedFile(files[1].path))!;
+    user.like(one);
+    await copies.keep([one]);
+    broken = false;
+    user.like(two);
+    await copies.keep([two]);
+    expect(user.likedIds, contains('local:${p.join(root.path, 'Liked', 'two.mp3')}'));
     await user.flush();
     user.dispose();
   });
