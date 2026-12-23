@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
 import 'library.dart';
@@ -12,6 +14,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../sources/musify.dart';
+import '../sources/page_playlist.dart';
 import '../sources/mailru.dart';
 import '../sources/listenfree.dart';
 import '../sources/bandcamp.dart';
@@ -548,6 +551,30 @@ Future<void> openSiteLink(BuildContext context, String text) async {
   final navigator = Navigator.of(context);
   toast(context, tr('Opening link…'));
   try {
+    // A page with its own player: its songs, on a page like an album's.
+    final list = await PagePlaylist.load(text);
+    if (list != null) {
+      if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      final first = list.tracks.first;
+      if (list.tracks.length == 1) {
+        await player.playQueue(list.tracks, from: first.artist);
+        NowPlayingPage.open(navigator);
+        return;
+      }
+      final page = text.trim();
+      unawaited(navigator.push(MaterialPageRoute<void>(
+        builder: (_) => CollectionPage(
+          title: list.title,
+          subtitle: songCountText(list.tracks.length),
+          tracks: list.tracks,
+          artUrl: first.artUrl,
+          pageUrl: page,
+          playlistKey: page,
+          icon: Icons.queue_music_rounded,
+        ),
+      )));
+      return;
+    }
     final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
