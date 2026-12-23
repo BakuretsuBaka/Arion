@@ -353,8 +353,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       if (song != null) context.read<LyricsService>().retry(song).ignore();
       player.refreshArtwork();
       player.reload();
-    }, child: Scaffold(
+      // White buttons like Spotify's, not Material's grey.
+    }, child: Theme(data: Theme.of(context).copyWith(
+      iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: scheme.onSurface)),
+    ), child: Scaffold(
       appBar: AppBar(
+        iconTheme: IconThemeData(color: scheme.onSurface),
+        actionsIconTheme: IconThemeData(color: scheme.onSurface),
         leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
         // "Playing from Liked Songs", like Spotify.
         title: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -478,7 +483,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         }),
       ),
       ),
-    ));
+    )));
   }
 }
 
