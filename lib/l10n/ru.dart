@@ -273,6 +273,7 @@ const Map<String, String> ru = {
   'Songs added: {0}': 'Добавлено песен: {0}',
   'Queue search results': 'Добавлять результаты в очередь',
   'Clicking a song in Search plays the other results next. Off: only that song plays.': 'После песни из поиска играют остальные результаты. Выключено: играет только эта песня.',
+  'Edit album': 'Изменить альбом',
   'Edit metadata': 'Изменить метаданные',
   'Share as file': 'Поделиться файлом',
   'Save as file…': 'Сохранить в файл…',

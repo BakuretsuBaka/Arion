@@ -272,6 +272,50 @@ class UserLibrary extends ChangeNotifier {
     return name == null ? null : p.join(_coverFolder.path, name);
   }
 
+  /// Covers chosen for an album, by song: they go before the song's own, which
+  /// comes back when the choice is removed.
+  final _albumCovers = <String, String>{};
+
+  String? albumCoverPath(String id) {
+    final name = _albumCovers[id];
+    return name == null ? null : p.join(_coverFolder.path, name);
+  }
+
+  Track withAlbumCover(Track t) {
+    final path = albumCoverPath(t.id);
+    return path == null ? t : t.copyWith(artPath: path);
+  }
+
+  Future<void> setAlbumCover(List<String> ids, Uint8List jpg) async {
+    if (ids.isEmpty) return;
+    await _coverFolder.create(recursive: true);
+    final name = 'album-${sha256.convert(utf8.encode(ids.first))}-${DateTime.now().microsecondsSinceEpoch}.jpg';
+    await File(p.join(_coverFolder.path, name)).writeAsBytes(jpg, flush: true);
+    _dropAlbumCovers(ids);
+    for (final id in ids) {
+      _albumCovers[id] = name;
+    }
+    _changed();
+  }
+
+  void removeAlbumCover(List<String> ids) {
+    if (!ids.any(_albumCovers.containsKey)) return;
+    _dropAlbumCovers(ids);
+    _changed();
+  }
+
+  /// Forgets the chosen cover of [ids], and its file once no song has it.
+  void _dropAlbumCovers(List<String> ids) {
+    final old = {for (final id in ids) ?_albumCovers.remove(id)};
+    for (final name in old.difference(_albumCovers.values.toSet())) {
+      try {
+        File(p.join(_coverFolder.path, name)).deleteSync();
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+  }
+
   Future<void> setCover(String id, Uint8List jpg) async {
     await _coverFolder.create(recursive: true);
     // A new name each time, so a replaced picture isn't shown from the image
@@ -310,7 +354,7 @@ class UserLibrary extends ChangeNotifier {
   }
 
   Track _withCover(Track t) {
-    final path = coverPath(t.id);
+    final path = albumCoverPath(t.id) ?? coverPath(t.id);
     return path == null ? t : t.copyWith(artPath: path);
   }
 
@@ -579,6 +623,11 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['albumCovers'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is String && p.basename(v) == v) lib._albumCovers[k] = v;
+          }),
+        );
+        part(
           () => ((j!['ownLinks'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String) lib._ownLinks[k] = v;
           }),
@@ -725,6 +774,7 @@ class UserLibrary extends ChangeNotifier {
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},
           'offline': _offline.toList(),
           // Recently played lives in library-history.json only (it changes
           // with every song; the library doesn't need rewriting for that).

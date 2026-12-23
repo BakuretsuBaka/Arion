@@ -291,7 +291,7 @@ Future<void> setPlaylistOffline(BuildContext context, Playlist pl, bool on) asyn
 }
 
 /// Asks for a picture and which square of it to use. Null when given up.
-Future<Uint8List?> _pickPhoto(BuildContext context) async {
+Future<Uint8List?> pickPhoto(BuildContext context) async {
   try {
     final f = await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo'));
     if (f == null) return null;
@@ -333,7 +333,7 @@ class EditableGenreCover extends StatelessWidget {
         if (v == 'remove') user.removeCover(key);
         if (v != 'choose' || !context.mounted) return;
       }
-      final bytes = await _pickPhoto(context);
+      final bytes = await pickPhoto(context);
       if (bytes != null) await user.setCover(key, bytes);
     }
 
@@ -384,7 +384,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
   bool get _hasPhoto => _newPhoto != null || (widget.playlist.cover != null && !_removePhoto);
 
   Future<void> _choose() async {
-    final bytes = await _pickPhoto(context);
+    final bytes = await pickPhoto(context);
     if (bytes == null || !mounted) return;
     setState(() {
       _newPhoto = bytes;

@@ -142,7 +142,9 @@ class Artwork extends StatelessWidget {
                     ),
             );
           });
-    final disk = file ?? embedded ?? local;
+    // A cover chosen for the song's album goes before the song's own.
+    final chosen = track == null ? null : context.select<UserLibrary?, String?>((user) => user?.albumCoverPath(track!.id));
+    final disk = file ?? chosen ?? embedded ?? local;
     final hasImage =
         disk != null ||
         bytes != null ||

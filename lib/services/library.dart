@@ -116,10 +116,10 @@ class LibraryService extends ChangeNotifier {
     _invalidate();
   }
 
-  Track resolve(Track track) => _withLocalArtwork(user.resolve(track));
+  Track resolve(Track track) => user.withAlbumCover(_withLocalArtwork(user.resolve(track)));
 
   Track resolveForDisplay(Track track) =>
-      _withLocalArtwork(user.resolveForDisplay(track));
+      user.withAlbumCover(_withLocalArtwork(user.resolveForDisplay(track)));
 
   Track _withLocalArtwork(Track resolved) {
     final downloaded = _downloadArt[resolved.path];

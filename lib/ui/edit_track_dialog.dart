@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -12,6 +14,8 @@ import '../services/library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/track_metadata.dart';
+import 'playlist_actions.dart' show pickPhoto;
+import 'widgets/artwork.dart';
 import '../services/user_library.dart';
 
 /// [appOnly]: the file can't be written to, so the changes are kept in Arion.
@@ -196,6 +200,139 @@ Future<void> editManyMetadata(BuildContext context, List<(Track, String)> songs,
   context: context,
   builder: (_) => _EditManyDialog(songs: songs, without: without, messenger: ScaffoldMessenger.of(context)),
 );
+
+/// An album's name and cover, changed for all of [songs] at once; each comes
+/// with its file, or '' without one. Returns the new name when it changed.
+Future<String?> editAlbum(BuildContext context, String name, List<(Track, String)> songs) => showDialog<String>(
+      context: context,
+      builder: (_) => _EditAlbumDialog(name: name, songs: songs, messenger: ScaffoldMessenger.of(context)),
+    );
+
+class _EditAlbumDialog extends StatefulWidget {
+  const _EditAlbumDialog({required this.name, required this.songs, required this.messenger});
+  final String name;
+  final List<(Track, String)> songs;
+  final ScaffoldMessengerState messenger;
+
+  @override
+  State<_EditAlbumDialog> createState() => _EditAlbumDialogState();
+}
+
+class _EditAlbumDialogState extends State<_EditAlbumDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  Uint8List? _picked;
+  bool _remove = false;
+  bool _saving = false;
+
+  List<String> get _ids => [for (final (t, _) in widget.songs) t.id];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final user = context.read<UserLibrary>();
+    final save = _Saver(user, context.read<LibraryService>(), context.read<PlayerService>(), context.read<SettingsService>());
+    final player = context.read<PlayerService>();
+    final library = context.read<LibraryService>();
+    final name = _name.text.trim();
+    final renamed = name.isNotEmpty && name != widget.name;
+    setState(() => _saving = true);
+    if (_picked case final bytes?) {
+      await user.setAlbumCover(_ids, bytes);
+    } else if (_remove) {
+      user.removeAlbumCover(_ids);
+    }
+    if (_picked != null || _remove) {
+      // What is queued gets the picture too, or its own back.
+      for (final (t, _) in widget.songs) {
+        player.refreshTrack(library.resolve(t));
+      }
+    }
+    if (renamed) {
+      final before = <_Tags>[for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: t.album, genres: null)];
+      final done = await save.write([for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: name, genres: null)]);
+      final failed = before.length - done.length;
+      widget.messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          content: Text(failed == 0 ? tr('Changed {0}', [songCountText(done.length)]) : tr('Changed {0}; {1} could not be saved', [songCountText(done.length), songCountText(failed)])),
+          action: done.isEmpty
+              ? null
+              : SnackBarAction(label: tr('Undo'), onPressed: () => save.write([for (final old in before) if (done.contains(old.track.id)) old])),
+        ));
+    }
+    if (mounted) Navigator.pop(context, renamed ? name : null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.read<UserLibrary>();
+    final chosen = _ids.map(user.albumCoverPath).nonNulls.firstOrNull;
+    final (first, _) = widget.songs.first;
+    final Widget cover = _picked != null
+        ? Image.memory(_picked!, width: 160, height: 160, fit: BoxFit.cover)
+        : _remove
+            // As it was: the song's own, without the choice.
+            ? Artwork(url: first.artUrl, bytes: first.artBytes, file: first.artPath == chosen ? null : first.artPath, size: 160, radius: 8)
+            : Artwork(track: first, url: first.artUrl, size: 160, radius: 8);
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(tr('Edit album')),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ClipRRect(borderRadius: BorderRadius.circular(8), child: cover),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          final bytes = await pickPhoto(context);
+                          if (bytes != null && mounted) {
+                            setState(() {
+                              _picked = bytes;
+                              _remove = false;
+                            });
+                          }
+                        },
+                  child: Text(tr('Choose photo')),
+                ),
+                if (_picked != null || chosen != null && !_remove)
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                              _picked = null;
+                              _remove = chosen != null;
+                            }),
+                    child: Text(tr('Remove photo')),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _name,
+                enabled: !_saving,
+                decoration: InputDecoration(labelText: tr('Album'), floatingLabelBehavior: FloatingLabelBehavior.always),
+              ),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: _saving ? null : _save, child: Text(tr('Save'))),
+        ],
+      ),
+    );
+  }
+}
 
 /// What one song is given.
 typedef _Tags = ({Track track, String path, String artist, String album, List<String>? genres});

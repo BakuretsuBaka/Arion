@@ -267,6 +267,7 @@ const Map<String, String> fr = {
   'Songs added: {0}': 'Titres ajoutés : {0}',
   'Queue search results': 'Mettre les résultats en file',
   'Clicking a song in Search plays the other results next. Off: only that song plays.': 'Cliquer sur un titre dans la recherche joue ensuite les autres résultats. Désactivé : seul ce titre est joué.',
+  'Edit album': 'Modifier l’album',
   'Edit metadata': 'Modifier les métadonnées',
   'Share as file': 'Partager en fichier',
   'Save as file…': 'Enregistrer en fichier…',

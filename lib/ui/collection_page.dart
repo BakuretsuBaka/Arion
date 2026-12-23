@@ -1,3 +1,4 @@
+import 'edit_track_dialog.dart';
 import 'widgets/reload.dart';
 import 'dart:typed_data';
 
@@ -113,6 +114,9 @@ final _songCount = RegExp(r'^\d+\s+(songs?|tracks?)$', caseSensitive: false);
 
 class _CollectionPageState extends State<CollectionPage> {
   Future<List<Track>>? _future;
+
+  /// The album's name after it was changed here.
+  String? _albumName;
   PlaylistTrackView _view = const PlaylistTrackView();
 
   /// This album's shuffle button; albums start in order.
@@ -230,9 +234,8 @@ class _CollectionPageState extends State<CollectionPage> {
   bool _bareSubtitle(BuildContext context, String about) =>
       _year.hasMatch(about.trim()) || context.read<List<OnlineSource>>().any((s) => s.name == about.trim());
 
-  String _title(List<Track> tracks) => widget.useLoadedAlbumTitle
-      ? tracks.firstOrNull?.album ?? widget.title
-      : widget.title;
+  String _title(List<Track> tracks) =>
+      _albumName ?? (widget.useLoadedAlbumTitle ? tracks.firstOrNull?.album ?? widget.title : widget.title);
 
   /// For Recently played: Liked Songs, an album or an online playlist.
   PlayContext? _playContext(List<Track> tracks) {
@@ -567,7 +570,8 @@ class _CollectionPageState extends State<CollectionPage> {
                               ? const Artwork(size: 180, radius: 20)
                               : Artwork(
                             track: albumTrack,
-                            file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
+                            file: (widget.isAlbum && list.isNotEmpty ? context.watch<UserLibrary>().albumCoverPath(list.first.id) : null) ??
+                                albumTrack?.artPath ?? widget.artPath ?? albumCover,
                             bytes: albumTrack?.artBytes ?? widget.artBytes,
                             url: large.data ?? albumTrack?.artUrl ?? widget.artUrl,
                             size: 180,
@@ -708,6 +712,18 @@ class _CollectionPageState extends State<CollectionPage> {
                                 songCountText(playable.length),
                               ]),
                             );
+                          },
+                        ),
+                      if (widget.isAlbum && !loading && list.isNotEmpty)
+                        IconButton(
+                          tooltip: tr('Edit album'),
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () async {
+                            final name = await editAlbum(context, _albumName ?? widget.title, [
+                              for (final t in list)
+                                (user.resolveForDisplay(t), user.resolveForDisplay(t).path ?? ''),
+                            ]);
+                            if (mounted) setState(() => _albumName = name ?? _albumName);
                           },
                         ),
                       if (sourceTracks.isNotEmpty)
