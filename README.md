@@ -114,6 +114,7 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 | A page on a site yt-dlp doesn't support | Only with Settings → Try links from unsupported sites |
 | A Spotify, Deezer or Apple Music song | Looks for it in your sources and plays it |
 | An Amazon Music, Napster, Pandora or Yandex Music song or album, or a song.link / album.link page | Asks song.link which one it is, then looks for it in your sources like the three above (Settings → Open links from more services; only the link is sent) |
+| A web page with its own MP3 player (jPlayer) | Lists its songs and plays them one after another |
 | A direct audio file (`.mp3`, `.m4a`, `.ogg`, `.opus`, `.flac`, `.wav`, `.aac`) | Plays it, with the tags and cover inside the file |
 | A page on another site yt-dlp knows (Vimeo, Streamable, …) | Plays its sound |
 
@@ -125,27 +126,31 @@ Age-restricted and members-only videos can't be played from their own source.
 **Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in YouTube Music, JioSaavn, Musify and SoundCloud, so at least one of them has to be on. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
-Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. Audio files can also be opened with Arion from your file manager.
+Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.
+
+When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.
 
 ### Offline
 - Use the download button on a song, album, playlist or Liked Songs.
 - **Download Liked Songs** downloads every song you like, and removes the download when you unlike it.
 - If a download fails for good, Arion takes the same song from another source.
+- When a song won't stream from any source, Arion can borrow the copy a synced device has downloaded, over Wi-Fi.
 - **Download on Wi-Fi only** waits for Wi-Fi.
 - **Offline mode** shows and plays only what is on the device.
 - **Settings → Storage** shows what takes up space and clears the cache.
 - On a Mac, downloads can also be added to Apple's Music app.
 
 ### Sync, copying and backup
-- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, where you left off and your music files.
+- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, where you left off, your music files and the links known for them.
 - **Get music from another device** copies the songs from its music folders once.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 
 ### Listening together and sharing
-- **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing.
-- **Share a song** as a link to its page on the source site.
-- **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so nothing is uploaded. Long playlists can be shared as a file instead.
+- **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing. Guests can add their own files too; if one can't be sent, the host looks up the matching online song.
+- **Share a song** as a link to its page on the source site. Your own files have a link once Arion has come across the same song online.
+- **Links for your own files** (off by default, Settings → Sharing): for a file with no link, **Copy song link** can upload it to [catbox.moe](https://catbox.moe) to stay, or to its litterbox for 1 hour to 3 days. It asks before every upload, and can search online first so that nothing is uploaded when the song is found. Anyone with the link can get the file, and you can't delete it yourself, so upload only what you may share. **Upload links in a Jam**, a separate switch on both devices, lets such a link stand in for a file that can't be sent.
+- **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so sharing it uploads nothing. Files of yours are included when Arion knows their online song or you have uploaded them. Long playlists can be shared as a file instead.
 
 ### History and statistics
 With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. History stays on your devices and in your backups, and you can clear it at any time.
@@ -175,6 +180,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp.
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.
+- **catbox.moe** or its litterbox receives a file of yours only if you turn on links for your own files and confirm the upload.
 
 ## Building
 

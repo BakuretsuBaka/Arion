@@ -146,6 +146,7 @@
     <tr><th>Spotify, Deezer or Apple Music</th><td>Songs, albums and artists are found in your own sources. Playlists are imported.</td></tr>
     <tr><th>Zophar's Domain game page</th><td>Opens that game's soundtrack</td></tr>
     <tr><th>Shared Arion playlist</th><td>Offers to add it</td></tr>
+    <tr><th>A web page with its own MP3 player</th><td>Lists its songs and plays them one after another</td></tr>
     <tr><th>A direct audio file</th><td>Plays it</td></tr>
     <tr><th>Video sites such as Vimeo</th><td>Plays the sound</td></tr>
   </table>
@@ -166,7 +167,7 @@
   <h3>Sound</h3>
   <p>In <b>Settings → Playback</b> you can turn on gapless playback, fade one song into the next (up to 12 seconds) and even out loud and quiet songs. The equalizer has five bands and ready-made settings: Flat, Bass boost, Treble boost, Vocal, Acoustic and Electronic.</p>
   <h3>When a song won't play</h3>
-  <p>Arion looks for the same recording in your other sources and plays that instead. Your likes and playlists stay as they are. If nothing works, it can stop with a message or skip to the next song, as you prefer.</p>
+  <p>Arion looks for the same recording in your other sources and plays that instead. Your likes and playlists stay as they are. If no source has it, a copy that a synced device has downloaded is borrowed over Wi-Fi. If nothing works, it can stop with a message or skip to the next song, as you prefer.</p>
   <p>Close the app and come back later: your queue and your place in the song are still there.</p>
 </section>
 
@@ -187,11 +188,13 @@
   <h3>Tidying up</h3>
   <ul>
     <li><b>Edit metadata</b> fixes a song's title, artist and other details. Not every file type allows it.</li>
+    <li>The pencil on an album changes its name or cover for all its songs at once.</li>
     <li>Give songs, albums, playlists and artists your own picture, or search for a cover.</li>
     <li>Arion can find missing covers, artist photos and genres online. It can also write missing covers into your files.</li>
     <li>It can check whether "A &amp; B" is one artist or two.</li>
   </ul>
   <p>Each of these lookups has its own switch in Settings.</p>
+  <p>When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.</p>
 </section>
 
 <section id="import">
@@ -240,15 +243,15 @@
     <li>The host opens <b>Your Library → Jam</b> and chooses <b>Start a Jam</b>.</li>
     <li>Guests choose <b>Join a Jam</b>, add their name if they like, and type the code. On Android and Mac they can scan the QR code.</li>
   </ol>
-  <p>Guests see what's playing and what's up next, and can search and add songs. Add to queue and Play next work from anywhere in Arion while you are in a Jam, and tapping a song plays it in the Jam. Guests can also add songs from their own music files, and tap ♡ on one of the host's files to keep a copy.</p>
-  <p>With <b>Listen on this device</b>, a guest hears the music on their own device too, in step with the host. Pausing there only silences that device, and playing again catches up. It needs the same song in one of the guest's sources,.</p>
+  <p>Guests see what's playing and what's up next, and can search and add songs. Add to queue and Play next work from anywhere in Arion while you are in a Jam, and tapping a song plays it in the Jam. Guests can also add songs from their own music files, and tap ♡ on one of the host's files to keep a copy. If a file can't be sent, the host looks up the matching online song.</p>
+  <p>With <b>Listen on this device</b>, a guest hears the music on their own device too, in step with the host. Pausing there only silences that device, and playing again catches up. For online songs it needs the same song in one of the guest's sources; the host's own files play straight from the host.</p>
   <p>The host decides whether guests can change what's playing (skip, play a song now, reorder and remove songs; adding songs is always allowed), can remove a guest, and can end the Jam at any time.</p>
 </section>
 
 <section id="sync">
   <h2>Sync and backup</h2>
   <h3>Keep two devices the same</h3>
-  <p>Open <b>Your Library → Sync</b>. Choose <b>Show a code</b> on one device and <b>Enter a code</b> on the other. From then on, whenever Arion is open on both and they share a Wi-Fi, your liked songs, playlists, albums, podcasts, recently played, your place in what you were hearing and your music files stay in step.</p>
+  <p>Open <b>Your Library → Sync</b>. Choose <b>Show a code</b> on one device and <b>Enter a code</b> on the other. From then on, whenever Arion is open on both and they share a Wi-Fi, your liked songs, playlists, albums, podcasts, recently played, your place in what you were hearing, your music files and the links known for them stay in step.</p>
   <h3>Copy your music once</h3>
   <p><b>Share this device's music</b> on one device and <b>Get music from another device</b> on the other copies the songs over, without keeping the two linked.</p>
   <h3>Backups</h3>
@@ -259,12 +262,15 @@
 <section id="share">
   <h2>Sharing</h2>
   <ul>
-    <li><b>A song:</b> share a link to its page on the site it comes from.</li>
-    <li><b>A playlist:</b> share a link to a simple web page listing its songs, with a button to open it in Arion. The playlist travels inside the link, so nothing is uploaded. Long playlists can be sent as a file.</li>
+    <li><b>A song:</b> share a link to its page on the site it comes from. Your own files have one once Arion has come across the same song online.</li>
+    <li><b>A playlist:</b> share a link to a simple web page listing its songs, with a button to open it in Arion. The playlist travels inside the link, so sharing it uploads nothing. Files of yours are included when Arion knows their online song or you have uploaded them. Long playlists can be sent as a file.</li>
     <li><b>Your name:</b> add one in Settings if shared playlists should say who sent them.</li>
     <li><b>song.link:</b> optionally share links that open on any streaming service, for songs from YouTube Music, SoundCloud and TIDAL.</li>
   </ul>
-  <p>Songs that exist only as files on your device can't be shared as links.</p>
+  <h3>Links for your own files</h3>
+  <p>For music of yours that isn't online, such as your own recordings. It is off until you turn it on in <b>Settings → Sharing</b> and choose how long links last. <b>Copy song link</b> then uploads the file to catbox.moe (stays) or its litterbox (1 hour to 3 days), after asking each time. You can also have Arion search online first, so nothing is uploaded when the song is found there.</p>
+  <p>Anyone with the link can get the file, and you can't delete it yourself. Only upload music you are allowed to share.</p>
+  <p>With <b>Upload links in a Jam</b> on for both host and guest, such a link can stand in for a file that can't be sent. Everyone in the Jam can see it.</p>
 </section>
 
 <section id="recap">
@@ -306,7 +312,7 @@
 
 <section id="privacy">
   <h2>Privacy</h2>
-  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
+  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. A file of yours is uploaded only if you turn on links for your own files and confirm it. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
 </section>
 
 <section id="help">
