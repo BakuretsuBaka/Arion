@@ -203,11 +203,17 @@ class SettingsService extends ChangeNotifier {
   bool get waveformSeekBar => _prefs.getBool('waveformSeekBar') ?? false;
   set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));
 
-  /// Links for your own files by uploading them: how many hours one lasts, 0
-  /// for off and -1 for good.
+  /// Links for your own files by uploading them. Someone who had picked a
+  /// duration before there was a switch keeps it on.
+  bool get localLinks => _prefs.getBool('localLinks') ?? (_prefs.getInt('localLinkHours') ?? 0) != 0;
+  set localLinks(bool v) => _set(() => _prefs.setBool('localLinks', v));
+
+  /// How many hours such a link lasts, -1 for good, and 0 while the feature is
+  /// off. Setting it doesn't turn the feature on.
   int get localLinkHours {
-    final v = _prefs.getInt('localLinkHours') ?? 0;
-    return LocalUpload.choices.contains(v) ? v : 0;
+    if (!localLinks) return 0;
+    final v = _prefs.getInt('localLinkHours');
+    return LocalUpload.choices.contains(v) ? v! : -1;
   }
 
   set localLinkHours(int v) => _set(() => _prefs.setInt('localLinkHours', v));

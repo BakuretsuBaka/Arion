@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/local_upload.dart';
+import 'package:arion/services/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arion/services/sharing.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/source.dart';
@@ -47,6 +49,23 @@ void main() {
     expect((await LocalUpload.findOnline(file, [_Source([online('long', 200), online('same', 101)])]))?.id, 'same');
     expect(await LocalUpload.findOnline(file, [_Source([online('long', 200)])]), isNull);
     expect(await LocalUpload.findOnline(file.copyWith(artist: 'Unknown artist'), [_Source([online('same', 100)])]), isNull);
+  });
+
+  test('the switch turns links on, never expiring unless you choose', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    expect(settings.localLinkHours, 0);
+    settings.localLinks = true;
+    expect(settings.localLinkHours, -1);
+    settings.localLinkHours = 12;
+    settings.localLinks = false;
+    expect(settings.localLinkHours, 0);
+    settings.localLinks = true;
+    expect(settings.localLinkHours, 12);
+    // A duration picked before there was a switch leaves it on.
+    SharedPreferences.setMockInitialValues({'localLinkHours': 24});
+    final earlier = SettingsService(await SharedPreferences.getInstance());
+    expect((earlier.localLinks, earlier.localLinkHours), (true, 24));
   });
 
   test('a shared playlist carries an uploaded file as its link', () async {

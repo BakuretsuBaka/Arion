@@ -699,22 +699,31 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.shareSongLinks,
           onChanged: (v) => s.shareSongLinks = v,
         ),
-        ListTile(
-          leading: const Icon(Icons.cloud_upload_outlined),
+        SwitchListTile(
+          secondary: const Icon(Icons.cloud_upload_outlined),
           title: Text(tr('Links for your own files')),
-          subtitle: Text('${_linkHours(s.localLinkHours)} • ${tr('“Copy song link” on a file with no link of its own uploads it to catbox.moe, after asking')}'),
+          subtitle: Text(tr('“Copy song link” on a file with no link of its own uploads it to catbox.moe, after asking')),
+          value: s.localLinks,
+          onChanged: (v) => s.localLinks = v,
         ),
-        SettingsWords([tr('Links for your own files')], Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Slider(
-            value: LocalUpload.choices.indexOf(s.localLinkHours).toDouble(),
-            max: LocalUpload.choices.length - 1,
-            divisions: LocalUpload.choices.length - 1,
-            label: _linkHours(s.localLinkHours),
-            onChanged: (v) => s.localLinkHours = LocalUpload.choices[v.round()],
-          ),
-        )),
-        if (s.localLinkHours != 0)
+        if (s.localLinks)
+          SettingsWords([tr('Links for your own files')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(_linkHours(s.localLinkHours)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Slider(
+                value: LocalUpload.choices.indexOf(s.localLinkHours).toDouble(),
+                max: LocalUpload.choices.length - 1,
+                divisions: LocalUpload.choices.length - 1,
+                label: _linkHours(s.localLinkHours),
+                onChanged: (v) => s.localLinkHours = LocalUpload.choices[v.round()],
+              ),
+            ),
+          ])),
+        if (s.localLinks)
           SwitchListTile(
             secondary: const Icon(Icons.travel_explore_rounded),
             title: Text(tr('Search online before uploading')),
@@ -1272,7 +1281,6 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
 }
 
 String _linkHours(int hours) => switch (hours) {
-      0 => tr('Off'),
       < 0 => tr('Links never expire'),
       1 => tr('Links expire after 1 hour'),
       12 => tr('Links expire after 12 hours'),

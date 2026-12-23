@@ -11,9 +11,9 @@ import 'song_match.dart';
 /// Puts one of your own files online so it has a link: on catbox.moe to stay,
 /// or on its litterbox for a while.
 class LocalUpload {
-  /// How long a link may last, in hours, in the settings' order: 0 is off and
-  /// -1 is for good.
-  static const choices = [0, 1, 12, 24, 72, -1];
+  /// How long a link may last, in hours, in the settings' order: -1 is for
+  /// good.
+  static const choices = [1, 12, 24, 72, -1];
 
   static String host(int hours) => hours < 0 ? 'catbox.moe' : 'litterbox.catbox.moe';
 
