@@ -227,37 +227,56 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      var resumeAfter = false;
-      session.interruptionEventStream.listen((e) {
-        if (e.begin) {
-          if (e.type == AudioInterruptionType.duck) {
-            player.setDucked(true);
-          } else if (player.playing) {
-            resumeAfter = true;
-            player.pause();
-          }
-        } else {
-          player.setDucked(false);
-          if (resumeAfter && e.type != AudioInterruptionType.duck) player.play();
-          resumeAfter = false;
-        }
-      });
+      final focus = AudioFocus(player, request: () => session.setActive(true), unknownIsForGood: Platform.isAndroid);
+      session.interruptionEventStream.listen(focus.interrupted);
       session.becomingNoisyEventStream.listen((_) => player.pause());
-      // Take audio focus when music starts.
-      var active = false;
-      void syncFocus() {
-        if (player.playing && !active) {
-          active = true;
-          session.setActive(true);
-        } else if (!player.playing && active && !resumeAfter) {
-          active = false;
-        }
-      }
-
-      player.addListener(syncFocus);
-      syncFocus();
+      player.addListener(focus.sync);
+      focus.sync();
     } catch (e) {
       debugPrint('Could not set up audio focus: $e');
+    }
+  }
+}
+
+/// Takes audio focus when music starts and gives way to other apps' audio.
+class AudioFocus {
+  AudioFocus(this.player, {required this.request, required this.unknownIsForGood});
+
+  final PlayerService player;
+  final void Function() request;
+
+  /// Android reports another app taking over for good as an unknown
+  /// interruption, and never says that it ended.
+  final bool unknownIsForGood;
+
+  bool _resumeAfter = false;
+  bool _active = false;
+
+  void interrupted(AudioInterruptionEvent e) {
+    if (!e.begin) {
+      player.setDucked(false);
+      if (_resumeAfter && e.type != AudioInterruptionType.duck) player.play();
+      _resumeAfter = false;
+    } else if (e.type == AudioInterruptionType.duck) {
+      player.setDucked(true);
+    } else if (unknownIsForGood && e.type == AudioInterruptionType.unknown) {
+      // Focus is gone: the next play has to ask for it again.
+      _resumeAfter = false;
+      player.setDucked(false);
+      player.pause();
+      sync();
+    } else if (player.playingOrStarting) {
+      _resumeAfter = true;
+      player.pause();
+    }
+  }
+
+  void sync() {
+    if (player.playing && !_active) {
+      _active = true;
+      request();
+    } else if (!player.playing && _active && !_resumeAfter) {
+      _active = false;
     }
   }
 }

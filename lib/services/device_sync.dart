@@ -139,7 +139,12 @@ class DeviceSyncService extends ChangeNotifier {
   bool _disposed = false;
 
   /// A sync is running (either way); one at a time.
-  bool busy = false;
+  bool get busy => _syncing || _answering > 0;
+
+  /// Counted apart: a round here can end while another device's is still
+  /// being answered, and the other way round.
+  bool _syncing = false;
+  int _answering = 0;
   String? error;
 
   String? _code;
@@ -171,6 +176,8 @@ class DeviceSyncService extends ChangeNotifier {
       // Never paired.
     }
     id = saved ?? _randomHex(8);
+    // Earlier versions could pair a device with itself.
+    devices.removeWhere((d) => d.id == id);
     if (devices.isNotEmpty) await _listen();
     user.addListener(_changedHere);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
@@ -614,7 +621,7 @@ class DeviceSyncService extends ChangeNotifier {
     for (var from = 0; from < ids.length; from += 200) {
       final batch = ids.skip(from).take(200).toList();
       final answer = await _post(peer, '/have', {
-        'port': _server!.port,
+        'port': _openPort,
         'ids': batch,
         'recordings': {
           for (final id in batch)
@@ -718,7 +725,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// Brings this device and every paired one that answers up to date.
   Future<void> syncNow({bool force = false}) async {
     if (busy || _disposed) return;
-    busy = true;
+    _syncing = true;
     try {
       for (final peer in [...devices]) {
         try {
@@ -729,10 +736,14 @@ class DeviceSyncService extends ChangeNotifier {
         }
       }
     } finally {
-      busy = false;
+      _syncing = false;
       _notify();
     }
   }
+
+  /// Where the other device reaches this one. A round still running when sync
+  /// is stopped ends here.
+  int get _openPort => _server?.port ?? (throw const SocketException.closed());
 
   /// Until your folders have been read, a song can look gone when it isn't.
   bool get _ready => library.hasScanned && !library.scanning;
@@ -749,13 +760,13 @@ class DeviceSyncService extends ChangeNotifier {
     _notify();
     await _pull(peer);
     // The other one copies what it is missing from here.
-    if (await _post(peer, '/pull', {'port': _server!.port}, wait: const Duration(hours: 1)) == null) return;
+    if (await _post(peer, '/pull', {'port': _openPort}, wait: const Duration(hours: 1)) == null) return;
     (state, _, _) = await _snapshot(peer.id);
     final session = _outSession(player?.sessionSnapshot());
     // Without a base (a reset device) it can't say what it deleted: the
     // other one must then merge as if for the first time.
     final fresh = (await _base(peer.id)).state.isEmpty;
-    final answer = await _post(peer, '/sync', {'port': _server!.port, 'state': state, 'session': session, 'fresh': fresh});
+    final answer = await _post(peer, '/sync', {'port': _openPort, 'state': state, 'session': session, 'fresh': fresh});
     if (answer == null) return;
     final merged = (answer['state'] as Map).cast<String, Object?>();
     // What changed here meanwhile stays.
@@ -768,7 +779,7 @@ class DeviceSyncService extends ChangeNotifier {
       ..had = _have
       ..seen.addAll(_paths.keys);
     await _saveBase(peer.id);
-    final done = await _post(peer, '/ack', {'port': _server!.port});
+    final done = await _post(peer, '/ack', {'port': _openPort});
     if (done == null) return;
     peer.syncedAt = DateTime.now();
     await _save();
@@ -994,12 +1005,11 @@ class DeviceSyncService extends ChangeNotifier {
           json({});
         case 'sync':
           // Both starting at once: the device with the lower id goes first.
-          final wasBusy = busy;
-          if (!_ready || wasBusy && id.compareTo(peer.id) < 0) {
+          if (!_ready || busy && id.compareTo(peer.id) < 0) {
             response.statusCode = HttpStatus.conflict;
             return;
           }
-          busy = true;
+          _answering++;
           try {
             final (mine, base, own) = await _snapshot(peer.id);
             final merged = merge3(j['fresh'] == true ? {} : base, mine, (j['state'] as Map).cast());
@@ -1009,7 +1019,7 @@ class DeviceSyncService extends ChangeNotifier {
             _unacknowledged[peer.id] = (merged, _have);
             json({'state': merged, 'session': session});
           } finally {
-            busy = wasBusy;
+            _answering--;
           }
         case 'ack':
           if (_unacknowledged.remove(peer.id) case (final merged, final had)) {
@@ -1051,8 +1061,14 @@ class DeviceSyncService extends ChangeNotifier {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
+    final other = _device(j['id']);
+    if (other == id) {
+      // This device's own code, typed into itself: [pair] says so.
+      response.write(jsonEncode({'id': id}));
+      return;
+    }
     final secret = BigInt.parse(_randomHex(32), radix: 16);
-    final device = PairedDevice(_device(j['id']), j['name'] as String, _key(j['public'] as String, secret, _token), from, j['port'] as int);
+    final device = PairedDevice(other, j['name'] as String, _key(j['public'] as String, secret, _token), from, j['port'] as int);
     // One code pairs one device.
     final public = BigInt.two.modPow(secret, _prime).toRadixString(16);
     hideCode();

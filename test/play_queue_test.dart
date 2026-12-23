@@ -104,6 +104,18 @@ void main() {
       expect(q.current!.title, 'c');
     });
 
+    test('an added song with album songs before it survives shuffling', () {
+      // Added during b, then back to a: b now comes before it.
+      PlayQueue back() => started(['a', 'b', 'c'], at: 1)
+        ..addToQueue([song('x')])
+        ..index = 0;
+      expect(ids(back().order), ['a', 'b', 'x', 'c']);
+      final shuffled = back()..reorder(shuffle: true, random: Random(1));
+      expect(ids(shuffled.order.take(2)), ['a', 'x']);
+      expect(ids(shuffled.order.skip(2)).toSet(), {'b', 'c'});
+      expect(shuffled.queuedCount, 1);
+    });
+
     test('next playable song, with and without wrapping', () {
       final q = started(['a', 'b', 'c'], at: 1);
       bool notA(Track t) => t.title != 'a';

@@ -1,14 +1,49 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/core/play_context.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('a backup can’t choose where a playlist’s picture is written', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final root = await Directory.systemTemp.createTemp('arion-backup-cover');
+    addTearDown(() => root.delete(recursive: true));
+    final data = await Directory(p.join(root.path, 'data')).create();
+    final outside = await Directory(p.join(root.path, 'outside')).create();
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => data.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final user = await UserLibrary.load(directory: data);
+    addTearDown(user.dispose);
+    await user.importData({
+      'playlists': [
+        for (final (id, ext) in [
+          ('pl_1', 'png'),
+          (p.join(outside.path, 'a'), 'jpg'),
+          ('../../outside/b', 'plist'),
+          ('pl_2', '/../../../outside/c'),
+        ])
+          {'id': id, 'name': 'x', 'created': 0, 'tracks': <String>[], 'coverData': base64Encode([1, 2, 3]), 'coverExt': ext},
+      ],
+    });
+    await user.flush();
+    expect(outside.listSync(), isEmpty);
+    expect(user.playlists, hasLength(4));
+    for (final pl in user.playlists) {
+      expect(p.dirname(pl.cover!), p.join(data.path, 'playlist_covers'));
+      expect(File(pl.cover!).readAsBytesSync(), [1, 2, 3]);
+    }
+    expect([for (final pl in user.playlists) p.extension(pl.cover!)], ['.png', '.jpg', '.jpg', '.jpg']);
+  });
+
   test(
     'history persists independently and restores recent album tracks',
     () async {

@@ -212,7 +212,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (!value && lastError == _unavailableOffline) lastError = null;
     final track = current;
     if (value && track != null && !_needsOpen && (_loading || !_playingFile)) {
-      final wasPlaying = playing || _loading;
+      final wasPlaying = playingOrStarting;
       ++_generation;
       _loading = false;
       buffering = false;
@@ -576,7 +576,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _stopFallbacks();
     }
     final gen = ++_generation;
-    _sleptWhileLoading = false;
+    _playWhenLoaded = play;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     index = i;
     lastError = null;
@@ -624,14 +624,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // to start as it opens: a seek sent before a stream has loaded can be
       // dropped, and the episode then began again and lost your place.
       final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
-      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: play && !_sleptWhileLoading);
-      if (gen != _generation) return;
-      if (_sleptWhileLoading) await _player.pause();
+      _pressedWhileOpening = false;
+      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: _playWhenLoaded);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
+      if (_pressedWhileOpening) await (_playWhenLoaded ? _player.play() : _player.pause());
+      if (gen != _generation) return;
       _resumeAt = null;
       _openingMedia = false;
       _loading = false;
@@ -647,10 +648,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (gen != _generation) return;
       if (await _recoverAudioEffects('$e') || gen != _generation) return;
       if (_canRetryStream(t)) {
-        await _retryStream(t, at: _resumeAt ?? position, play: play);
+        await _retryStream(t, at: _resumeAt ?? position, play: _playWhenLoaded);
         return;
       }
-      await _failPlayback(t, error: '$e', play: play);
+      await _failPlayback(t, error: '$e', play: _playWhenLoaded);
       return;
     }
     notifyListeners();
@@ -708,7 +709,21 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool sleepAfterSong = false;
   bool get sleepActive => sleepAt != null || sleepAfterSong;
 
-  bool _sleptWhileLoading = false;
+  /// Whether the song being loaded starts once it is open: pausing meanwhile
+  /// has nothing to pause yet, but the song mustn't start after it.
+  bool _playWhenLoaded = true;
+
+  /// Play or pause was pressed after the engine was told which of them.
+  bool _pressedWhileOpening = false;
+
+  void _setPlayWhenLoaded(bool play) {
+    _playWhenLoaded = play;
+    _pressedWhileOpening = true;
+  }
+
+  /// Playing, or about to once the song has loaded.
+  bool get playingOrStarting => playing || (_loading && !_needsOpen && _playWhenLoaded);
+
   int _slept = 0;
 
   void setSleepTimer(Duration? after, {bool endOfSong = false}) {
@@ -719,8 +734,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _sleepTimer = Timer(after, () {
         sleepAt = null;
         _slept++;
-        // A song still opening would start once it is open.
-        if (_loading) _sleptWhileLoading = true;
         pause();
         notifyListeners();
       });
@@ -882,6 +895,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final gen = ++_generation;
     final at = track.isRadio ? null : _resumeAt ?? position;
     _openingMedia = false;
+    _playWhenLoaded = play;
     _loading = true;
     buffering = true;
     playing = false;
@@ -903,7 +917,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _replacements[track.id] = other;
     _links.remove(track.id);
     _retried = false;
-    await _playAt(index, fresh: true, play: play, resumeAt: at);
+    await _playAt(index, fresh: true, play: _playWhenLoaded, resumeAt: at);
     return true;
   }
 
@@ -922,6 +936,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
+    _playWhenLoaded = play;
     if (_retryUnreadableDownload(track, error)) {
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
@@ -959,6 +974,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         _order.length > 1 &&
         _failuresInARow < _order.length;
     if (autoSkip &&
+        _playWhenLoaded &&
         failedGeneration == _generation &&
         (index < _order.length - 1 || wraps)) {
       Future.delayed(const Duration(seconds: 2), () {
@@ -1162,6 +1178,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (_needsOpen) {
       return _playAt(index, resumeAt: _resumeAt);
     }
+    if (_loading) return playingOrStarting ? pause() : play();
     // After the queue ended, play starts the last song again.
     if (!playing && _player.state.completed) return _playAt(index);
     await _player.playOrPause();
@@ -1171,11 +1188,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   Future<void> play() async {
     if (current == null || playing) return;
+    if (_loading && !_needsOpen) {
+      _setPlayWhenLoaded(true);
+      return;
+    }
     return toggle();
   }
 
   @override
   Future<void> pause() async {
+    if (_loading) _setPlayWhenLoaded(false);
     if (playing) await _player.pause();
   }
 
@@ -1200,7 +1222,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     audioEffectsBypassed = true;
     final gen = ++_generation;
     final at = _resumeAt ?? position;
-    final wasPlaying = playing || _loading;
+    final wasPlaying = playingOrStarting;
     await native.setProperty('af', '');
     if (gen == _generation && !_needsOpen) {
       await _playAt(index, play: wasPlaying, resumeAt: at);

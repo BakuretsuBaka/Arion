@@ -22,7 +22,13 @@ class _Player implements SyncPlayer {
   @override
   Map<String, dynamic>? sessionSnapshot() => session;
   @override
-  Future<void> adoptSession(Map<String, dynamic> s) async => adopted = s;
+  Future<void> adoptSession(Map<String, dynamic> s) async {
+    adopted = s;
+    await adopting?.call();
+  }
+
+  /// Holds up the answer to another device's sync.
+  Future<void> Function()? adopting;
 }
 
 class _Device {
@@ -294,6 +300,48 @@ void main() {
     expect(mac.library.liked, hasLength(24));
     expect(phone.library.liked, hasLength(24));
     for (final d in [mac, phone]) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a device is not paired with itself by its own code', () async {
+    final mac = await _Device.open('alone');
+    expect(await mac.sync.showCode(), isNull);
+    final code = mac.sync.code!;
+    expect(await mac.sync.pair(code), isNotNull);
+    expect(mac.sync.devices, isEmpty);
+    expect(mac.sync.code, code); // still there for the other device
+    await mac.sync.stop();
+  });
+
+  test('two devices syncing at once can both sync again', () async {
+    final a = await _Device.open('one'), b = await _Device.open('two');
+    expect(await a.sync.showCode(), isNull);
+    expect(await b.sync.pair(a.sync.code!), isNull);
+    Future<void> idle() async {
+      for (var i = 0; i < 250 && (a.sync.busy || b.sync.busy); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect([a.sync.busy, b.sync.busy], [false, false]);
+    }
+
+    await idle();
+    // The one with the higher id answers the other in the middle of its own
+    // round, and that answer takes longer than the round.
+    final (low, high) = a.sync.id.compareTo(b.sync.id) < 0 ? (a, b) : (b, a);
+    low.player.session = {'at': 1000, 'order': [online('x').toJson()], 'index': 0, 'positionMs': 1};
+    late Future<void> own;
+    var overlapped = false;
+    high.player.adopting = () async {
+      await own;
+      overlapped = true;
+    };
+    own = high.sync.syncNow(force: true);
+    await Future.wait([own, low.sync.syncNow(force: true)]);
+    await idle();
+    expect(overlapped, isTrue);
+    for (final d in [low, high]) {
       await d.sync.stop();
       await d.user.flush();
     }

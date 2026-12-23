@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/media_session.dart' show AudioFocus;
 import 'package:arion/services/mp4_defragment.dart';
 import 'package:arion/services/non_music_skips.dart';
 import 'package:arion/services/player.dart';
@@ -11,6 +12,7 @@ import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
+import 'package:audio_session/audio_session.dart' show AudioInterruptionEvent, AudioInterruptionType;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
@@ -37,6 +39,12 @@ class _Engine extends PlatformPlayer {
 
   @override
   Future<void> pause() async => playingController.add(false);
+  @override
+  Future<void> play() async => playingController.add(true);
+  @override
+  Future<void> playOrPause() async => playingController.add(!state.playing);
+  @override
+  Future<void> setVolume(double volume) async {}
   @override
   Future<void> seek(Duration duration) async => seeks.add(duration);
   @override
@@ -131,6 +139,56 @@ void main() {
     await opening;
     await pumpEventQueue();
     expect(player.playing, isFalse);
+  });
+
+  test('pausing while a song is opening keeps it from playing, and play undoes that', () async {
+    for (final (press, plays) in [
+      (() => player.pause(), false),
+      (() => player.toggle(), false),
+      (() async {
+        await player.pause();
+        await player.play();
+      }, true),
+    ]) {
+      engine.hold = Completer<void>();
+      final opening = player.playQueue([song('a')], shuffled: false);
+      await pumpEventQueue();
+      expect(player.playingOrStarting, isTrue);
+      await press();
+      expect(player.playingOrStarting, plays);
+      engine.hold!.complete();
+      await opening;
+      await pumpEventQueue();
+      expect(player.playing, plays);
+    }
+  });
+
+  test('audio focus is asked for again after another app took it for good', () async {
+    var asked = 0;
+    final focus = AudioFocus(player, request: () => asked++, unknownIsForGood: true);
+    player.addListener(focus.sync);
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    expect(asked, 1);
+
+    // A call: paused, then carries on with the focus it still has.
+    focus.interrupted(AudioInterruptionEvent(true, AudioInterruptionType.pause));
+    await pumpEventQueue();
+    expect(player.playing, isFalse);
+    focus.interrupted(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+    await pumpEventQueue();
+    expect(player.playing, isTrue);
+    expect(asked, 1);
+
+    // Another music app: nothing says when it ends.
+    focus.interrupted(AudioInterruptionEvent(true, AudioInterruptionType.unknown));
+    await pumpEventQueue();
+    expect(player.playing, isFalse);
+    expect(asked, 1);
+    await player.play();
+    await pumpEventQueue();
+    expect(player.playing, isTrue);
+    expect(asked, 2);
   });
 
   group('a video saved as audio', () {

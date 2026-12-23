@@ -771,11 +771,13 @@ class JamService extends ChangeNotifier {
     final first = Completer<String?>();
     ws.listen(
       (data) {
+        if (!identical(ws, _ws)) return; // left, maybe in another Jam by now
         if (_onHostMessage(data) && !first.isCompleted) first.complete(null);
       },
       onDone: () {
         if (!first.isCompleted) first.complete(tr('The host closed the connection.'));
-        _guestEnded(tr('The Jam has ended.'));
+        // A connection left behind closes late: it isn't this Jam's.
+        if (identical(ws, _ws)) _guestEnded(tr('The Jam has ended.'));
       },
       onError: (_) {},
       cancelOnError: true,
@@ -783,7 +785,7 @@ class JamService extends ChangeNotifier {
     ws.add(jsonEncode({'t': 'hello', 'name': name.trim()}));
     final err = await first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
     if (err != null) {
-      _closeGuest();
+      identical(ws, _ws) ? _closeGuest() : unawaited(ws.close());
       return err;
     }
     role = JamRole.guest;

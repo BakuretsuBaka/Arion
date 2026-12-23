@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/player.dart';
@@ -362,6 +365,35 @@ void main() {
     await until(() => guest.role == JamRole.off);
     expect(guest.notice, isNotNull);
     expect(host.guests, isEmpty);
+  });
+
+  test('the connection to a Jam you left can’t end the one you are in now', () async {
+    // A host that is slow to notice you left.
+    final slow = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    late WebSocket old;
+    slow.listen((request) async {
+      old = await WebSocketTransformer.upgrade(request);
+      old.add(jsonEncode({'t': 'state', 'playing': false}));
+    });
+    final host = JamService(FakePlayer(), const [],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+      await slow.close(force: true);
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(encodeJamCode([127, 0, 0, 1], slow.port, 1), 'Sam'), isNull);
+    await guest.stop();
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+
+    old.add(jsonEncode({'t': 'closed'}));
+    await old.close();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(guest.role, JamRole.guest);
+    expect(guest.notice, isNull);
+    expect(host.guestNames, ['Sam']);
   });
 
   test('a guest can put any song into the Jam, to play last or next, and the host finds it itself', () async {

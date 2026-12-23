@@ -1742,13 +1742,23 @@ class UserLibrary extends ChangeNotifier {
       final file = File(
         p.join(
           dir.path,
-          '${pl.id}-${DateTime.now().millisecondsSinceEpoch}.$ext',
+          coverFileName(pl.id, DateTime.now(), ext),
         ),
       );
       await file.writeAsBytes(bytes);
       pl.cover = file.path;
     }
     _changed(tracksChanged: false);
+  }
+
+  /// The id and [ext] can come from someone else's backup, so they never
+  /// decide where the picture goes or what kind of file it is.
+  @visibleForTesting
+  static String coverFileName(String id, DateTime now, String ext) {
+    final name = RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id) ? id : sha256.convert(utf8.encode(id)).toString();
+    final type = ext.toLowerCase();
+    final known = const {'jpg', 'jpeg', 'png', 'webp', 'gif'}.contains(type);
+    return '$name-${now.millisecondsSinceEpoch}.${known ? type : 'jpg'}';
   }
 
   void _deleteCover(Playlist pl) {
