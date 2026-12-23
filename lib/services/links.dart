@@ -533,7 +533,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
   openingToast(context);
   try {
     final song = await DirectLink.load(text, known: (id) => user.stored(id) != null);
-    if (song.cover != null) await user.setCover(song.track.id, song.cover!);
+    if (song.cover != null && user.coverPath(song.track.id) == null) await user.setCover(song.track.id, song.cover!);
     final cover = user.coverPath(song.track.id);
     final t = cover == null ? song.track : song.track.copyWith(artPath: cover);
     await player.playQueue([t], from: t.artist);
@@ -560,11 +560,11 @@ Future<void> openSiteLink(BuildContext context, String text) async {
     final list = await PagePlaylist.load(text);
     if (list != null) {
       final songs = PageSongs(list, user, ownFiles: library?.ownFiles ?? const []);
-      // A single song is read first, then played.
-      if (list.tracks.length == 1) await PageListPage.fill(songs, player);
+      // A single song is read first, then played; a slow site isn't waited for.
+      if (list.tracks.length == 1) await PageListPage.fill(songs, player).timeout(const Duration(seconds: 3), onTimeout: () {});
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       if (list.tracks.length == 1) {
-        await player.playQueue(songs.tracks, from: songs.tracks.first.artist);
+        await player.playQueue(List.of(songs.tracks), from: songs.tracks.first.artist);
         NowPlayingPage.open(navigator);
       } else {
         unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => PageListPage(songs: songs, page: text.trim()))));

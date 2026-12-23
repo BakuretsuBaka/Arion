@@ -257,7 +257,7 @@ class _CollectionPageState extends State<CollectionPage> {
   String? _saveKey(List<Track> list) =>
       widget.playlistKey ??
       (widget.isAlbum && list.isNotEmpty
-          ? UserLibrary.albumSaveKey(list.first)
+          ? UserLibrary.albumSaveKey(_albumName == null ? list.first : list.first.copyWith(album: _albumName))
           : null);
 
   Playlist? _saved(UserLibrary user, String key) => widget.playlistKey != null

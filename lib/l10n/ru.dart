@@ -70,6 +70,7 @@ const Map<String, String> ru = {
   'Wrote genres into {0} songs, {1} had none to find': 'Жанры записаны в {0} песен, для {1} ничего не найдено',
   'Wrote genres into {0} songs': 'Жанры записаны в {0} песен',
   'In the large player, the controls stay in place, whether or not there are lyrics and however long the title is': 'В большом плеере элементы управления остаются на месте — есть ли текст песни или нет и какой бы длинный ни был заголовок',
+  'Couldn’t save the cover': 'Не удалось сохранить обложку',
   'Couldn’t add that song to the Jam': 'Не удалось добавить эту песню в Jam',
   'Couldn’t add {0} songs to the Jam': 'Не удалось добавить песни в Jam: {0}',
   'Arion can’t write tags into {0} files, so these changes stay in Arion.': 'Arion не может записывать теги в файлы {0}, поэтому эти изменения остаются только в Arion.',

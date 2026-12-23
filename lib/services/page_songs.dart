@@ -23,6 +23,8 @@ class PageSongs {
     Future<void> found(int i, Track song, Uint8List? cover) async {
       final was = tracks[i];
       tracks[i] = await _filled(song, cover, user, _own);
+      // One liked or listed before its details came gets them too.
+      if (tracks[i].id == was.id) user.applyFileTags(tracks[i]);
       changed(was, tracks[i]);
     }
 
@@ -39,8 +41,7 @@ class PageSongs {
     final read = await PagePlaylist.readTags(t, client: client);
     if (read == null) return null;
     final own = librarySongLookup(ownFiles, hasFile: (_) => true, isLiked: user.isLiked);
-    // A cover chosen by hand stays.
-    final now = await _filled(read.track, user.coverPath(t.id) == null ? read.cover : null, user, own);
+    final now = await _filled(read.track, read.cover, user, own);
     if (now.id == t.id) user.applyFileTags(now);
     readLater.value = (id: t.id, now: now);
     return now;
@@ -53,11 +54,13 @@ class PageSongs {
     final own = kept || song.duration == null ? null : lookup(song.title, song.artist, song.duration);
     if (own != null) {
       // A link with a query may hold a key, so that one isn't kept.
+      user.noteOwnCopy(own.id, song);
       final link = songLink(song);
       if (link != null && !Uri.parse(link).hasQuery) user.noteOwnLink(own.id, link);
       return own;
     }
-    if (cover != null) await user.setCover(song.id, cover);
+    // A cover it has already, perhaps one you chose, stays.
+    if (cover != null && user.coverPath(song.id) == null) await user.setCover(song.id, cover);
     final path = user.coverPath(song.id);
     return path == null ? song : song.copyWith(artPath: path);
   }

@@ -949,9 +949,10 @@ class _SearchTabState extends State<SearchTab>
     }
     final user = context.read<LibraryService>().user;
     return preferOwnFiles(songs, _ownFiles!, keep: user.isLiked, onMatch: (own, online) {
-      // So your file has a link to copy. Not while building.
+      // So your file has a link to copy and can be shared. Not while building.
       final link = songLink(online);
       if (link != null && user.ownLink(own.id) == null) scheduleMicrotask(() => user.noteOwnLink(own.id, link));
+      if (!user.hasOwnCopy(own.id)) scheduleMicrotask(() => user.noteOwnCopy(own.id, online));
     });
   }
 

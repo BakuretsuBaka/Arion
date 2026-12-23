@@ -39,7 +39,8 @@ class PagePlaylist {
       final found = _songs(html);
       if (found.isEmpty) return null;
       await UploadTitle.check([for (final s in found) s['title'] ?? s['name'] ?? '']);
-      return parse(html, link);
+      // Addresses on the page count from where it was found, after redirects.
+      return parse(html, response is http.BaseResponseWithUrl ? (response as http.BaseResponseWithUrl).url : link);
     } catch (_) {
       // Left to whatever else can open the link.
       return null;

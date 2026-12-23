@@ -16,6 +16,7 @@ import '../services/settings.dart';
 import '../services/track_metadata.dart';
 import 'playlist_actions.dart' show pickPhoto;
 import 'widgets/artwork.dart';
+import 'widgets/track_actions.dart' show toast;
 import '../services/user_library.dart';
 
 /// [appOnly]: the file can't be written to, so the changes are kept in Arion.
@@ -241,7 +242,16 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
     final renamed = name.isNotEmpty && name != widget.name;
     setState(() => _saving = true);
     if (_picked case final bytes?) {
-      await user.setAlbumCover(_ids, bytes);
+      try {
+        await user.setAlbumCover(_ids, bytes);
+      } catch (error) {
+        logError('Could not save the cover', error);
+        if (mounted) {
+          setState(() => _saving = false);
+          toast(context, tr('Couldn’t save the cover'));
+        }
+        return;
+      }
     } else if (_remove) {
       user.removeAlbumCover(_ids);
     }
@@ -253,7 +263,10 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
     }
     if (renamed) {
       final before = <_Tags>[for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: t.album, genres: null)];
+      final (first, _) = widget.songs.first;
+      final saved = user.savedAlbum(UserLibrary.albumSaveKey(first));
       final done = await save.write([for (final (t, path) in widget.songs) (track: t, path: path, artist: t.artist, album: name, genres: null)]);
+      if (saved != null && done.isNotEmpty) user.renameSavedAlbum(saved.id, first.copyWith(album: name), name);
       final failed = before.length - done.length;
       widget.messenger
         ..hideCurrentSnackBar()
@@ -263,7 +276,12 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
           content: Text(failed == 0 ? tr('Changed {0}', [songCountText(done.length)]) : tr('Changed {0}; {1} could not be saved', [songCountText(done.length), songCountText(failed)])),
           action: done.isEmpty
               ? null
-              : SnackBarAction(label: tr('Undo'), onPressed: () => save.write([for (final old in before) if (done.contains(old.track.id)) old])),
+              : SnackBarAction(
+                  label: tr('Undo'),
+                  onPressed: () {
+                    if (saved != null) user.renameSavedAlbum(saved.id, first, saved.name);
+                    save.write([for (final old in before) if (done.contains(old.track.id)) old]);
+                  }),
         ));
     }
     if (mounted) Navigator.pop(context, renamed ? name : null);

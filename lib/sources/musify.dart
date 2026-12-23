@@ -336,6 +336,10 @@ class MusifySource extends OnlineSource {
   final _releases = <String, Future<Track>>{};
   final _named = <String, Track>{};
 
+  /// When a page named no album, to ask again later: it may have been a
+  /// passing error page.
+  final _none = <String, DateTime>{};
+
   /// A long list asks for many pages; only a couple at once.
   final _releaseSlots = TaskSlots(2);
 
@@ -349,11 +353,15 @@ class MusifySource extends OnlineSource {
   Future<Track> withRelease(Track t) {
     final page = t.pageUrl;
     if (!t.albumIsPlaceholder || page == null) return Future.value(t);
+    if (_none[t.id] case final at? when DateTime.now().difference(at) > const Duration(minutes: 10)) {
+      _none.remove(t.id);
+      _releases.remove(t.id);
+    }
     return _releases[t.id] ??= () async {
       try {
         final body = await _releaseSlots.run(() => getText(Uri.parse(page)).timeout(const Duration(seconds: 15)));
         final full = onRelease(t, html.parse(body));
-        if (!identical(full, t)) _named[t.id] = full;
+        identical(full, t) ? _none[t.id] = DateTime.now() : _named[t.id] = full;
         return full;
       } catch (_) {
         // Asked again the next time.

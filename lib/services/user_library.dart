@@ -257,6 +257,22 @@ class UserLibrary extends ChangeNotifier {
   String? ownLink(String id) => _ownLinks[id];
 
   /// Remembers [link] for your file [id]; the first one met stays.
+  /// The online song a file of your own stood in for. A shared playlist or a
+  /// backup has that one in its place, as the file exists only here.
+  final _ownCopies = <String, Track>{};
+
+  bool hasOwnCopy(String id) => _ownCopies.containsKey(id);
+
+  void noteOwnCopy(String id, Track online) {
+    // A link with a query may hold a key, so that one isn't kept.
+    if (online.isLocal || (online.origin == TrackOrigin.link && (Uri.tryParse(online.uri ?? '')?.hasQuery ?? true))) return;
+    _ownCopies[id] = online;
+    _changed(tracksChanged: false);
+  }
+
+  /// [t] as it can leave this device; null for a file that has no online copy.
+  Track? onlineCopy(Track t) => t.isLocal ? _ownCopies[t.id] : t;
+
   void noteOwnLink(String id, String link) {
     if (_ownLinks.containsKey(id)) return;
     _ownLinks[id] = link;
@@ -628,6 +644,11 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['ownCopies'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is Map) lib._ownCopies[k] = Track.fromJson(v.cast());
+          }),
+        );
+        part(
           () => ((j!['ownLinks'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String) lib._ownLinks[k] = v;
           }),
@@ -774,6 +795,7 @@ class UserLibrary extends ChangeNotifier {
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},
           'offline': _offline.toList(),
           // Recently played lives in library-history.json only (it changes
@@ -833,11 +855,14 @@ class UserLibrary extends ChangeNotifier {
   /// A playlist's songs and the dates they were added, without local files:
   /// their paths must not leave this device, not even as a date's key.
   Map<String, dynamic> _portable(Playlist list) {
-    final ids = [
-      for (final id in list.trackIds)
-        if (_tracks[id]?.isLocal == false) id,
-    ];
-    final dates = {for (final id in ids) id: ?list.added[id]};
+    final ids = <String>[];
+    final dates = <String, int>{};
+    for (final id in list.trackIds) {
+      final out = _portableId(id);
+      if (out == null || ids.contains(out)) continue;
+      ids.add(out);
+      if (list.added[id] case final at?) dates[out] = at;
+    }
     return {
       ...list.toJson(),
       'tracks': ids,
@@ -846,6 +871,9 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- backup ----
+  /// The id [id] goes by elsewhere, or null when it can't leave this device.
+  String? _portableId(String id) => _ownCopies[id]?.id ?? (_tracks[id]?.isLocal == false ? id : null);
+
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
   Future<Map<String, dynamic>> exportData() async {
@@ -863,13 +891,11 @@ class UserLibrary extends ChangeNotifier {
     return {
       'tracks': {
         for (final id in ids)
-          if (_tracks[id] case final t? when !t.isLocal)
-            id: t.toPortableJson(),
+          ?_portableId(id): ?(_ownCopies[id] ?? _tracks[id])?.toPortableJson(),
       },
       'liked': {
         for (final e in _liked.entries)
-          if (_tracks[e.key]?.isLocal == false)
-            e.key: e.value.millisecondsSinceEpoch,
+          ?_portableId(e.key): e.value.millisecondsSinceEpoch,
       },
       'playlists': [
         for (final pl in playlists)
@@ -904,19 +930,34 @@ class UserLibrary extends ChangeNotifier {
         if (trackFromExternalJson(value) case final t? when t.id == key)
           t.id: t,
     };
+    // A song that left here in place of your file is that file again.
+    final files = {for (final e in _ownCopies.entries) if (_tracks[e.key] != null) e.value.id: e.key};
+    String here(String id) => files[id] ?? id;
+    Playlist mine(Playlist pl) {
+      final added = {for (final e in pl.added.entries) here(e.key): e.value};
+      final ids = [for (final id in pl.trackIds) here(id)];
+      pl.trackIds
+        ..clear()
+        ..addAll(ids);
+      pl.added
+        ..clear()
+        ..addAll(added);
+      return pl;
+    }
+
     final importedLikes = ((j['liked'] as Map?) ?? const {}).map(
       (id, value) => MapEntry(
-        id as String,
+        here(id as String),
         DateTime.fromMillisecondsSinceEpoch(value as int),
       ),
     );
     final importedPlaylists = [
       for (final raw in (j['playlists'] as List?) ?? const [])
         (
-          Playlist.fromJson({
+          mine(Playlist.fromJson({
             ...(raw as Map).cast<String, dynamic>(),
             'cover': null,
-          }),
+          })),
           raw['coverData'],
           '${raw['coverExt'] ?? 'jpg'}',
         ),
@@ -927,7 +968,7 @@ class UserLibrary extends ChangeNotifier {
     ];
     final importedAlbums = [
       for (final raw in (j['albums'] as List?) ?? const [])
-        Playlist.fromJson((raw as Map).cast()),
+        mine(Playlist.fromJson((raw as Map).cast())),
     ];
 
     final importedFolders = [
@@ -1749,6 +1790,27 @@ class UserLibrary extends ChangeNotifier {
       savedAlbums.where((a) => a.savedFrom == key).firstOrNull;
 
   static String albumSaveKey(Track t) => 'album:${t.albumKey}';
+
+  /// The saved album [id] after its songs were renamed: it goes by [first]'s
+  /// album now, and keeps its songs and whether it is offline.
+  void renameSavedAlbum(String id, Track first, String name) {
+    final i = savedAlbums.indexWhere((a) => a.id == id);
+    if (i < 0) return;
+    final a = savedAlbums[i];
+    savedAlbums[i] = Playlist(
+      id: a.id,
+      name: name,
+      created: a.created,
+      trackIds: a.trackIds,
+      cover: a.cover,
+      description: a.description,
+      savedFrom: albumSaveKey(first),
+      pinned: a.pinned,
+      folder: a.folder,
+      added: a.added,
+    );
+    _changed();
+  }
 
   Playlist saveAlbum(String name, List<Track> tracks) {
     final a = Playlist(

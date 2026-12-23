@@ -39,8 +39,12 @@ class DirectLink {
 
   static bool isAudio(String text) => parse(text) != null;
 
-  /// No host, this computer or a home network.
-  static final ownNetwork = RegExp(r'^($|localhost$|.*\.local$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)');
+  /// No host, this computer or a home network: its names (also one without a
+  /// dot, such as "router") and its addresses, IPv4 and IPv6.
+  static final ownNetwork = RegExp(
+      r'^($|[^.:]+\.?$|.*\.(local|localhost|localdomain|lan|home|internal|home\.arpa)\.?$'
+      r'|(0|10|127)\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.'
+      r'|::|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)');
 
   /// The `https` address worth trying for an `http` link, or null. Home
   /// network servers and unusual ports hardly ever have one.

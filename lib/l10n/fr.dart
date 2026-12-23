@@ -64,6 +64,7 @@ const Map<String, String> fr = {
   'Wrote genres into {0} songs, {1} had none to find': 'Genres écrits pour {0} morceaux, {1} sans résultat',
   'Wrote genres into {0} songs': 'Genres écrits pour {0} morceaux',
   'In the large player, the controls stay in place, whether or not there are lyrics and however long the title is': 'Dans le grand lecteur, les commandes restent en place, avec ou sans paroles et quelle que soit la longueur du titre',
+  'Couldn’t save the cover': 'Impossible d’enregistrer la pochette',
   'Couldn’t add that song to the Jam': 'Impossible d’ajouter ce morceau au Jam',
   'Couldn’t add {0} songs to the Jam': 'Impossible d’ajouter {0} morceaux au Jam',
   'Arion can’t write tags into {0} files, so these changes stay in Arion.': 'Arion ne peut pas écrire de tags dans les fichiers {0} : ces modifications restent dans Arion.',
