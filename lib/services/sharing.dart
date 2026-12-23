@@ -145,7 +145,8 @@ class PlaylistCode {
 
 Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks) async {
   final user = context.read<UserLibrary>();
-  final shareable = [for (final t in tracks) if (user.onlineCopy(t) case final o?) user.forSharing(o)];
+  final uploads = context.read<SettingsService>().localLinkHours != 0;
+  final shareable = [for (final t in tracks) ?user.sharedCopy(t, uploads: uploads)];
   if (shareable.isEmpty) {
     toast(context, tr('Only songs from online sources can be shared'));
     return;
@@ -168,7 +169,8 @@ Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks
 /// handed to the share sheet on phones.
 Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tracks) async {
   final user = context.read<UserLibrary>();
-  final shareable = [for (final t in tracks) if (user.onlineCopy(t) case final o?) user.forSharing(o)];
+  final uploads = context.read<SettingsService>().localLinkHours != 0;
+  final shareable = [for (final t in tracks) ?user.sharedCopy(t, uploads: uploads)];
   if (shareable.isEmpty) {
     toast(context, tr('Only songs from online sources can be shared'));
     return;

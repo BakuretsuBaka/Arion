@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/local_upload.dart';
+import 'package:arion/services/sharing.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/source.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,18 @@ void main() {
     expect((await LocalUpload.findOnline(file, [_Source([online('long', 200), online('same', 101)])]))?.id, 'same');
     expect(await LocalUpload.findOnline(file, [_Source([online('long', 200)])]), isNull);
     expect(await LocalUpload.findOnline(file.copyWith(artist: 'Unknown artist'), [_Source([online('same', 100)])]), isNull);
+  });
+
+  test('a shared playlist carries an uploaded file as its link', () async {
+    final user = await UserLibrary.load(directory: folder);
+    final file = Track(id: '/m/a.mp3', title: 'Mine', artist: 'Me', origin: TrackOrigin.local, uri: '/m/a.mp3', path: '/m/a.mp3');
+    expect(user.sharedCopy(file, uploads: true), isNull);
+    user.noteUpload(file.id, 'https://files.catbox.moe/abc.mp3', expires: null, size: 3);
+    expect(user.sharedCopy(file, uploads: false), isNull);
+    final sent = user.sharedCopy(file, uploads: true)!;
+    final received = PlaylistCode.decode(PlaylistCode.encode('Mix', [sent]))!.tracks.single;
+    expect((received.title, received.uri), ('Mine', 'https://files.catbox.moe/abc.mp3'));
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   });
 
   test('an uploaded link is kept while it works', () async {

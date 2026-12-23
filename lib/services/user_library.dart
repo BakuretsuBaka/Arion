@@ -1342,6 +1342,29 @@ class UserLibrary extends ChangeNotifier {
 
   /// [t] with its web address again, for sharing: a downloaded copy plays
   /// from disk, and only the saved song still knows where it came from.
+  /// [t] as a shared playlist carries it: the online song it is, or with
+  /// [uploads], your file's upload while that link works. Null when it stays
+  /// here. Nothing is uploaded for this.
+  Track? sharedCopy(Track t, {required bool uploads}) {
+    final online = onlineCopy(t);
+    if (online != null) return forSharing(online);
+    final link = uploads ? uploadLink(t.id) : null;
+    return link == null
+        ? null
+        : Track(
+            id: 'link:$link',
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            origin: TrackOrigin.link,
+            uri: link,
+            pageUrl: link,
+            duration: t.duration,
+            year: t.year,
+            trackNumber: t.trackNumber,
+          );
+  }
+
   Track forSharing(Track t) {
     final saved = stored(t.id);
     return t.path == null || saved == null || saved.path != null || saved.uri == null ? t : t.copyWith(uri: saved.uri);
