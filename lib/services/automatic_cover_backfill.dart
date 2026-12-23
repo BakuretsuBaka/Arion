@@ -215,8 +215,10 @@ class AutomaticCoverBackfill {
     }
   }
 
+  /// The "2" looks at every file once more, now that any picture format can
+  /// be saved.
   static String _stamp(FileStat stat) =>
-      '${stat.size}/${stat.modified.microsecondsSinceEpoch}/${stat.changed.microsecondsSinceEpoch}';
+      '2/${stat.size}/${stat.modified.microsecondsSinceEpoch}/${stat.changed.microsecondsSinceEpoch}';
 
   bool _isProcessed(String key, FileStat stat) {
     final mark = _processed[key];

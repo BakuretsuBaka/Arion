@@ -186,7 +186,9 @@ class CoverBackfill {
           await TrackMetadata.embedCover(file.path, bytes, expected: tags)) {
         return CoverBackfillOutcome.added;
       }
-      return CoverBackfillOutcome.skipped;
+      // A picture the song has but that couldn't be fetched is tried again
+      // sooner than a song without any.
+      return bytes == null && file.download?.artUrl != null ? CoverBackfillOutcome.failed : CoverBackfillOutcome.skipped;
     } catch (_) {
       return ready()
           ? CoverBackfillOutcome.failed

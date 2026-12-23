@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../core/genres.dart';
@@ -175,7 +176,8 @@ class TrackMetadata {
     final year = take(wanted.year, original.year?.year == 0 ? null : original.year) ? wanted.year : null;
     final number = take(wanted.trackNumber, original.trackNumber) ? wanted.trackNumber : null;
     final disc = take(wanted.discNumber, original.discNumber) ? wanted.discNumber : null;
-    final mime = cover == null || original.pictures.isNotEmpty ? null : _imageMime(cover);
+    final picture = cover == null || original.pictures.isNotEmpty ? null : _writable(cover);
+    final mime = picture == null ? null : _imageMime(picture);
     final genres = wanted.genres.isEmpty || genresIn(copy).isNotEmpty ? const <String>[] : wanted.genres;
     if (title == null && artist == null && album == null && year == null && number == null && disc == null && mime == null && genres.isEmpty) {
       return false;
@@ -199,7 +201,7 @@ class TrackMetadata {
         if (tags is Mp3Metadata) tags.contentType = null;
       }
     }
-    if (mime != null) tags.setPictures([Picture(cover!, mime, PictureType.coverFront)]);
+    if (mime != null) tags.setPictures([Picture(picture!, mime, PictureType.coverFront)]);
     _store(copy, tags);
 
     final verified = readMetadata(copy, getImage: false);
@@ -292,14 +294,28 @@ class TrackMetadata {
     });
   }
 
-  /// Adds a JPEG or PNG front cover, keeping any existing embedded artwork.
+  /// [bytes] as a picture files take, JPEG or PNG: WebP, GIF and the like are
+  /// turned into JPEG. Null when it can't be read.
+  static Uint8List? _writable(Uint8List bytes) {
+    if (_imageMime(bytes) != null) return bytes;
+    try {
+      final picture = img.decodeImage(bytes);
+      return picture == null ? null : img.encodeJpg(picture, quality: 92);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Adds a front cover, keeping any existing embedded artwork.
   static Future<bool> embedCover(
     String path,
     Uint8List bytes, {
     CoverTags? expected,
   }) async {
-    final mime = _imageMime(bytes);
-    if (!supports(path) || mime == null) return false;
+    if (!supports(path)) return false;
+    final picture = _imageMime(bytes) != null ? bytes : await Isolate.run(() => _writable(bytes));
+    final mime = picture == null ? null : _imageMime(picture);
+    if (picture == null || mime == null) return false;
     return _edit(path, (copy) {
       final original = readMetadata(copy, getImage: true);
       if (original.pictures.isNotEmpty ||
@@ -308,11 +324,11 @@ class TrackMetadata {
       }
 
       final tags = readAllMetadata(copy, getImage: false);
-      tags.setPictures([Picture(bytes, mime, PictureType.coverFront)]);
+      tags.setPictures([Picture(picture, mime, PictureType.coverFront)]);
       _store(copy, tags);
 
       final verified = readMetadata(copy, getImage: true);
-      final fingerprint = sha256.convert(bytes);
+      final fingerprint = sha256.convert(picture);
       if (!verified.pictures.any(
             (picture) => sha256.convert(picture.bytes) == fingerprint,
           ) ||
