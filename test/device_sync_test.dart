@@ -167,6 +167,57 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('the links known for your files travel to your other device', () async {
+    final mac = await _Device.open('links-mac'), phone = await _Device.open('links-phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    await mac.song('Mine');
+    final id = mac.local('Mine').id;
+    mac.user.noteUpload(id, 'https://files.catbox.moe/abc.mp3', expires: null, size: 13);
+    mac.user.noteOwnLink(id, 'https://example.com/page');
+    mac.user.noteOwnCopy(id, online('one'));
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var round = 0; round < 2; round++) {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow(force: true);
+      for (final d in [mac, phone]) {
+        final here = d.local('Mine').id;
+        expect(d.user.uploadLink(here), 'https://files.catbox.moe/abc.mp3');
+        expect(d.user.ownLink(here), 'https://example.com/page');
+        expect(d.user.onlineCopy(d.local('Mine'))?.id, 'saavn:one');
+      }
+    }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a song only your other device has downloaded is borrowed to play', () async {
+    final mac = await _Device.open('lends'), phone = await _Device.open('borrows');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    final song = online('rare');
+    final file = File(p.join(mac.root.path, 'rare.mp3'))..writeAsStringSync('the rare song');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, file.path);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    final into = Directory(p.join(phone.root.path, 'borrowed'));
+    final copy = await phone.sync.borrow(song, into);
+    expect(copy!.readAsStringSync(), 'the rare song');
+    expect(p.isWithin(into.path, copy.path), isTrue);
+    expect(await phone.sync.borrow(online('nobody'), into), isNull);
+    expect(phone.user.downloadedPath(song), isNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a failed download comes from the device that has the song', () async {
     final mac = await _Device.open('has'), phone = await _Device.open('lacks');
     final song = online('hard');

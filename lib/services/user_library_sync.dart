@@ -72,6 +72,19 @@ extension UserLibrarySync on UserLibrary {
       final sha = coverShas[p.join(_coverFolder.path, name)];
       if (sent != null && sha != null) state['cover:$sent'] = sha;
     }
+    // The links known for your files, so your other devices have them too.
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final id in {..._ownLinks.keys, ..._ownCopies.keys, ..._uploads.keys}) {
+      final sent = out(id);
+      if (sent == null || !sent.startsWith('file:')) continue;
+      final upload = _uploads[id];
+      final data = {
+        'own': ?_ownLinks[id],
+        'copy': ?_ownCopies[id]?.toPortableJson(),
+        if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'up': [upload.$1, upload.$2, upload.$3],
+      };
+      if (data.isNotEmpty) state['links:$sent'] = data;
+    }
     for (final item in _recent) {
       final context = item.context;
       Object? sent;
@@ -277,6 +290,24 @@ extension UserLibrarySync on UserLibrary {
           artist: data['artist'] as String,
           album: data['album'] as String,
         );
+      }
+    }
+
+    // Only ever added: a device that doesn't have the file, or an older Arion,
+    // leaves them out, which mustn't delete them here.
+    for (final (sent, data) in entries('links')) {
+      final id = local(sent);
+      if (id == null || data is! Map) continue;
+      if (data['own'] case final String link) noteOwnLink(id, link);
+      if (!hasOwnCopy(id)) {
+        if (trackFromExternalJson(data['copy']) case final copy?) noteOwnCopy(id, copy);
+      }
+      if (data['up'] case [final String link, final int expires, final int size] when LocalUpload.isLink(link)) {
+        final mine = _uploads[id];
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (mine == null || (mine.$2 != 0 && mine.$2 < now)) {
+          noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size);
+        }
       }
     }
 

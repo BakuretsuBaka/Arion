@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/external_track.dart';
+import 'local_upload.dart';
 import '../core/names.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';

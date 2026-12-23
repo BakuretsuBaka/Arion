@@ -655,6 +655,41 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
+  /// A copy of [track] that a paired device has downloaded, fetched into
+  /// [into] to play now. Null when none of them answers or has it.
+  Future<File?> borrow(Track track, Directory into) async {
+    if (_server == null || track.isLocal || track.isPodcast || track.isRadio) return null;
+    for (final peer in [...devices]) {
+      final answer = await _post(peer, '/have', {
+        'port': _openPort,
+        'ids': [track.id],
+        'recordings': {
+          if (track.album != 'Unknown album' && track.duration != null)
+            track.id: [track.title, track.artist, track.album, track.duration!.inMilliseconds],
+        },
+      }, wait: const Duration(seconds: 6));
+      final f = (answer?['songs'] as List?)?.cast<Map>().firstOrNull;
+      if (f == null) continue;
+      final extension = '${f['ext']}'.toLowerCase(), sha = '${f['sha']}';
+      // The digest names the file, so it has to be one.
+      if (!audioExtensions.contains(extension) || !RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) continue;
+      final file = File(p.join(into.path, '$sha$extension'));
+      if (await file.exists()) return file;
+      final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+      try {
+        await into.create(recursive: true);
+        final entry = SyncEntry(f['i'] as int, '${p.basename(into.path)}/$sha$extension', f['s'] as int, 0, sha);
+        await client.fetch(entry, into.parent.path);
+        return File(FileSyncClient.destination(into.parent.path, entry));
+      } catch (e) {
+        debugPrint('Could not borrow a song: ${e.runtimeType}');
+      } finally {
+        client.close();
+      }
+    }
+    return null;
+  }
+
   Future<List<Map<String, Object>>> _offer(List<String> ids, Map recordings) async {
     final songs = <Map<String, Object>>[];
     final byTitle = <String, List<Track>>{};

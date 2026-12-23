@@ -424,6 +424,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Looks for the same recording elsewhere when a song won't play.
   Stream<Track> Function(Track song)? findReplacements;
   Stream<Track> Function(Track station)? findRadioAlternatives;
+
+  /// The last resort for a song no source can play: a copy another of your
+  /// devices has, to play from a file.
+  Future<Track?> Function(Track song)? borrowFromPaired;
   void Function(Track song)? onUnreadableDownload;
 
   /// Songs playing from another source this session, by their own id. The
@@ -873,6 +877,20 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   int _failuresInARow = 0;
 
+  Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track) borrow, Track? previous) async* {
+    try {
+      if (online != null) {
+        await for (final choice in online) {
+          yield choice;
+        }
+      }
+    } catch (_) {
+      // A search that failed still leaves your other devices.
+    }
+    final copy = await borrow(track);
+    if (copy != null && copy.uri != previous?.uri) yield copy;
+  }
+
   /// Before giving up on a song: play it from another source. True when that
   /// happened, or the listener moved on while looking.
   Future<bool> _playElsewhere(Track track, {required bool play}) async {
@@ -883,13 +901,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final previous = _replacements.remove(track.id);
     if (_fallbacks?.$1 != track.id) {
       _stopFallbacks();
-      final choices = track.isRadio
-          ? findRadioAlternatives?.call(track)
-          : findReplacements?.call(track);
+      var choices = (track.isRadio
+              ? findRadioAlternatives?.call(track)
+              : findReplacements?.call(track))
+          ?.where((choice) => choice.uri != previous?.uri)
+          .take(3);
+      final borrow = track.isRadio ? null : borrowFromPaired;
+      if (borrow != null) choices = _thenBorrowed(choices, track, borrow, previous);
       if (choices == null) return false;
-      _fallbacks = (track.id, StreamIterator(
-        choices.where((choice) => choice.uri != previous?.uri).take(3),
-      ));
+      _fallbacks = (track.id, StreamIterator(choices));
     }
     final candidates = _fallbacks!.$2;
     final gen = ++_generation;

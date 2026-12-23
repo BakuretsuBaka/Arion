@@ -528,7 +528,18 @@ Future<void> main(List<String> args) async {
   );
   // What an earlier Jam left behind.
   unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
-  final jam = JamService(player, onlineSources, files: jamFiles)..onNotice = toastAnywhere;
+  final jam = JamService(player, onlineSources, files: jamFiles)
+    ..onNotice = toastAnywhere
+    ..onlineCopy = user.onlineCopy
+    ..useLinks = (() => settings.jamLinks)
+    ..uploadLink = (file) {
+      if (settings.localLinkHours == 0) return null;
+      try {
+        return user.uploadLink(file.id, size: File(file.path!).lengthSync());
+      } on FileSystemException {
+        return null;
+      }
+    };
   // In someone's Jam, "Add to queue" and "Play next" are for that Jam.
   player.jamTakeover = (tracks, {bool next = false}) {
     if (jam.role != JamRole.guest) return false;
@@ -572,6 +583,27 @@ Future<void> main(List<String> args) async {
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );
+  // Songs borrowed from a paired device last only until the next start.
+  final borrowed = Directory(p.join(support.path, 'borrowed'));
+  try {
+    if (borrowed.existsSync()) borrowed.deleteSync(recursive: true);
+  } on FileSystemException catch (e) {
+    debugPrint('Could not clear borrowed songs: ${e.runtimeType}');
+  }
+  player.borrowFromPaired = (song) async {
+    final file = await deviceSync.borrow(song, borrowed);
+    return file == null
+        ? null
+        : Track(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            origin: TrackOrigin.link,
+            uri: file.path,
+            duration: song.duration,
+          );
+  };
   unawaited(deviceSync.start().catchError((Object e) => debugPrint('Could not start sync: ${e.runtimeType}')));
 
   await windowReady;

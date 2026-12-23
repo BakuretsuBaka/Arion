@@ -180,6 +180,16 @@ void main() {
     expect(player.playing, isFalse);
   });
 
+  test('a song that nowhere online plays comes from your other device', () async {
+    player.borrowFromPaired = (t) async => Track(id: t.id, title: t.title, origin: TrackOrigin.link, uri: '/borrowed/a.mp3');
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    engine.fail('Failed to open https://example.invalid/a.mp3');
+    await pumpEventQueue();
+    expect(engine.queued, ['/borrowed/a.mp3']);
+    expect(player.current!.uri, 'https://example.invalid/a.mp3');
+  });
+
   test('audio focus is asked for again after another app took it for good', () async {
     var asked = 0;
     final focus = AudioFocus(player, request: () => asked++, unknownIsForGood: true);

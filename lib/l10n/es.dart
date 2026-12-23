@@ -877,4 +877,6 @@ const Map<String, String> es = {
   'Song link copied': 'Enlace de la canción copiado',
   'Search online before uploading': 'Buscar en internet antes de subir',
   'Sends the file’s title and artist to your search sources. If the song is found, you get that link and nothing is uploaded.': 'Envía el título y el artista del archivo a tus fuentes de búsqueda. Si se encuentra la canción, obtienes ese enlace y no se sube nada.',
+  'Upload links in a Jam': 'Enlaces de subida en una Jam',
+  'A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.': 'Un archivo que no se puede enviar a una Jam va como su enlace de subida, y esos enlaces se reproducen. El anfitrión y el invitado deben tenerlo activado; todos en la Jam pueden ver el enlace.',
 };

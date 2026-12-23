@@ -217,6 +217,10 @@ class SettingsService extends ChangeNotifier {
   bool get localLinkSearch => _prefs.getBool('localLinkSearch') ?? false;
   set localLinkSearch(bool v) => _set(() => _prefs.setBool('localLinkSearch', v));
 
+  /// Whether upload links are used in a Jam, see JamService.useLinks.
+  bool get jamLinks => _prefs.getBool('jamLinks') ?? false;
+  set jamLinks(bool v) => _set(() => _prefs.setBool('jamLinks', v));
+
   /// Seconds a song fades out at its end and the next fades in (0 = off).
   int get fadeSeconds => _prefs.getInt('fadeSeconds') ?? 0;
   set fadeSeconds(int v) => _set(() => _prefs.setInt('fadeSeconds', v));

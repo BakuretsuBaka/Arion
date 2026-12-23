@@ -42,6 +42,9 @@ class LocalUpload {
 
   static final _link = RegExp(r'^https://(files|litter)\.catbox\.moe/[\w.\-]+$');
 
+  /// Whether [url] is a link [upload] could have answered with.
+  static bool isLink(String? url) => url != null && _link.hasMatch(url);
+
   /// Uploads [file] and answers with its link.
   static Future<String> upload(File file, int hours, {http.Client? client}) async {
     // The app's own client gives up on an answer that takes as long as an

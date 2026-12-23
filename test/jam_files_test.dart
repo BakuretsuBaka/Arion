@@ -168,6 +168,29 @@ void main() {
     await guest.user.flush();
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a file that can’t be sent goes as its upload link, when both allow that', () async {
+    final host = await _Device.open('linkhost'), guest = await _Device.open('linkguest');
+    addTearDown(() async {
+      await guest.jam.stop();
+      await host.jam.stop();
+    });
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G'), isNull);
+    // A file that isn't there stands for one that doesn't get through.
+    final gone = Track(id: 'local:/nowhere/x.mp3', title: 'Mine', artist: 'Me', origin: TrackOrigin.local, uri: '/nowhere/x.mp3', path: '/nowhere/x.mp3');
+    guest.jam.uploadLink = (_) => 'https://files.catbox.moe/abc.mp3';
+    guest.jam.useLinks = () => true;
+    // The host hasn't turned it on: the address is left alone.
+    expect(await guest.jam.addFromAnywhere(gone), isFalse);
+    expect(host.player.songs, isEmpty);
+    host.jam.useLinks = () => true;
+    expect(await guest.jam.addFromAnywhere(gone), isTrue);
+    expect(host.player.songs.single.uri, 'https://files.catbox.moe/abc.mp3');
+    guest.jam.uploadLink = (_) => 'https://example.com/other.mp3';
+    expect(await guest.jam.addFromAnywhere(gone), isFalse);
+    expect(host.player.songs, hasLength(1));
+  });
+
   test('a listening guest plays the host’s own files straight from the host, with seeking', () async {
     final host = await _Device.open('host'), guest = await _Device.open('guest');
     addTearDown(() async {

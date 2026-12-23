@@ -722,6 +722,13 @@ class _SettingsPageState extends State<SettingsPage> {
             value: s.localLinkSearch,
             onChanged: (v) => s.localLinkSearch = v,
           ),
+        SwitchListTile(
+          secondary: const Icon(Icons.group_outlined),
+          title: Text(tr('Upload links in a Jam')),
+          subtitle: Text(tr('A file that can’t be sent to a Jam goes as its upload link, and such links are played. Host and guest both need this on; everyone in the Jam can see the link.')),
+          value: s.jamLinks,
+          onChanged: (v) => s.jamLinks = v,
+        ),
 
         SettingsHeader(tr('Backup')),
         ListTile(

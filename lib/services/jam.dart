@@ -13,6 +13,7 @@ import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import 'jam_files.dart';
 import 'jam_follower.dart';
+import 'local_upload.dart';
 import 'song_match.dart' show findSong;
 import 'wrong_code_guard.dart';
 import '../core/errors.dart';
@@ -21,7 +22,8 @@ import '../core/errors.dart';
 /// host's hotspot) joins it with a code, searches and adds songs to the shared
 /// queue. No server is involved: the host runs a tiny WebSocket server and the
 /// guests talk to it directly. Guests only ever receive titles and covers, and
-/// can only add songs the host's own search returned, never files or links.
+/// can only add songs the host's own search returned, never files or links;
+/// the one exception, off unless turned on, is a link to an uploaded file.
 
 enum JamRole { off, host, guest }
 
@@ -219,6 +221,26 @@ class JamService extends ChangeNotifier {
 
   /// Called with something to tell the user outside the Jam page.
   void Function(String message)? onNotice;
+
+  /// The online song a file of yours is, when Arion has met it.
+  Track? Function(Track file)? onlineCopy;
+
+  /// The link of an upload you made of a file, while it works.
+  String? Function(Track file)? uploadLink;
+
+  /// Whether upload links are used in a Jam: yours sent when a file can't be,
+  /// and ones sent this way played.
+  bool Function() useLinks = () => false;
+
+  Track _uploaded(String link, String title, String artist, Duration? length) => Track(
+        id: 'link:$link',
+        title: title,
+        artist: artist.isEmpty ? 'Unknown artist' : artist,
+        duration: length,
+        origin: TrackOrigin.link,
+        uri: link,
+        pageUrl: link,
+      );
 
   /// A file's path stays private: guests know it by a made-up name.
   final _publicIds = <String, String>{};
@@ -607,8 +629,12 @@ class JamService extends ChangeNotifier {
         final ms = m['ms'];
         final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
         Track? t;
+        final link = m['link'];
         try {
-          t = await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms);
+          // Only an address of the upload sites, and only when turned on.
+          t = link is String && useLinks() && LocalUpload.isLink(link)
+              ? _uploaded(link, title.trim(), artist.trim(), ms is int && ms > 0 ? Duration(milliseconds: ms) : null)
+              : await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms);
         } catch (_) {
           t = null;
         }
@@ -850,6 +876,9 @@ class JamService extends ChangeNotifier {
         artUrl: t.artUrl,
       );
     }
+    if (useLinks() && LocalUpload.isLink(t.page)) {
+      return _uploaded(t.page!, t.title, t.artist, t.durationMs == null ? null : Duration(milliseconds: t.durationMs!)).copyWith(artUrl: t.artUrl);
+    }
     Track? found;
     try {
       found = await _byId(t.id, t.page, t.title, t.artist, t.durationMs);
@@ -984,11 +1013,26 @@ class JamService extends ChangeNotifier {
   }
 
   /// Puts a song from anywhere in the app into the Jam: your own file is
-  /// sent over, any other is looked up by the host. False when it didn't work.
+  /// sent over, any other is looked up by the host. A file that can't be sent
+  /// goes as the online song it is, else as its upload link. False when it
+  /// didn't work.
   Future<bool> addFromAnywhere(Track t, {bool next = false, bool now = false}) async {
     final ws = _ws;
     if (ws == null || t.isRadio || t.isPodcast) return false;
-    if (t.isLocal && t.path != null) return sendSong(t, next: next, now: now);
+    if (t.isLocal && t.path != null) {
+      // Already on its way: that one answers.
+      if (working.contains(t.id)) return false;
+      if (await sendSong(t, next: next, now: now)) return true;
+      if (!identical(ws, _ws)) return false;
+      final online = onlineCopy?.call(t);
+      if (online != null) return _askHost(ws, online, next: next, now: now);
+      final link = useLinks() ? uploadLink?.call(t) : null;
+      return link != null && await _askHost(ws, t, link: link, next: next, now: now);
+    }
+    return _askHost(ws, t, next: next, now: now);
+  }
+
+  Future<bool> _askHost(WebSocket ws, Track t, {String? link, required bool next, required bool now}) async {
     final id = ++_req;
     final c = Completer<bool>();
     _finding[id] = c;
@@ -999,7 +1043,8 @@ class JamService extends ChangeNotifier {
       'artist': t.artist == 'Unknown artist' ? '' : t.artist,
       // The song's own id and page, so the host can get exactly this one.
       if (!t.isLocal && t.id.length <= 100) 'tid': t.id,
-      if (t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
+      if (!t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
+      'link': ?link,
       if (t.duration != null) 'ms': t.duration!.inMilliseconds,
       if (next) 'next': true,
       if (now) 'now': true,
