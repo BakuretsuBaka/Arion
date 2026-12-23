@@ -890,4 +890,5 @@ const Map<String, String> de = {
   'Move to artists': 'Zu den Künstlern',
   'Producers in titles': 'Produzenten in Titeln',
   'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Für Titel mit „(prod. …)“ oder „produced by“. Deine Dateien bleiben unverändert.',
+  'Add results to playlist': 'Ergebnisse zur Playlist hinzufügen',
 };

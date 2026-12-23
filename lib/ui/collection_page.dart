@@ -728,10 +728,12 @@ class _CollectionPageState extends State<CollectionPage> {
                         ),
                       if (sourceTracks.isNotEmpty)
                         IconButton(
-                          tooltip: tr('Add all to playlist'),
+                          // With a search on, only what it found.
+                          tooltip: _view.filtered ? tr('Add results to playlist') : tr('Add all to playlist'),
                           icon: const Icon(Icons.playlist_add_rounded),
-                          onPressed: () =>
-                              showAddToPlaylist(context, sourceTracks),
+                          onPressed: _view.filtered && !_visible.any((t) => t.isPlayable)
+                              ? null
+                              : () => showAddToPlaylist(context, _view.filtered ? _visible.where((t) => t.isPlayable).toList() : sourceTracks),
                         ),
                       if (!offline &&
                           saveKey != null &&

@@ -891,4 +891,5 @@ const Map<String, String> ru = {
   'Move to artists': 'Перенести в исполнители',
   'Producers in titles': 'Продюсеры в названиях',
   'For titles with “(prod. …)” or “produced by”. Your files stay as they are.': 'Для названий с «(prod. …)» или «produced by». Ваши файлы не меняются.',
+  'Add results to playlist': 'Добавить результаты в плейлист',
 };
