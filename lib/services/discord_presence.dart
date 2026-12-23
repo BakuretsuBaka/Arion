@@ -153,6 +153,15 @@ class DiscordPresence {
   /// Discord allows only a few updates in a short time.
   final Duration minGap;
 
+  /// The web picture of the online song a file of yours was matched with,
+  /// which Discord can show where the file's own it can't.
+  String? _matchedArt(Track track) {
+    if (!track.isLocal) return null;
+    final art = player.user.onlineCopy(track)?.artUrl;
+    final uri = art == null ? null : Uri.tryParse(art);
+    return uri == null || uri.scheme != 'https' || DirectLink.ownNetwork.hasMatch(uri.host) ? null : art;
+  }
+
   /// The song as the app shows it: the album and tags you edited or the
   /// download brought, and, for a song that has no cover of its own (or only
   /// the artist's photo, or one that is only inside its file, which Discord
@@ -161,6 +170,7 @@ class DiscordPresence {
   Track? _asShown(Track? track) {
     if (track == null) return null;
     var shown = player.user.resolveForDisplay(track);
+    if (_matchedArt(shown) case final art?) shown = shown.copyWith(artUrl: art);
     if (SongDetails.needsWebCover(shown)) {
       final found = _details.knownCover(shown);
       if (found != null) {

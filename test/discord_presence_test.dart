@@ -312,5 +312,12 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     expect(details.asked, 1);
     expect(images().last, 'https://img.invalid/real-cover.jpg');
+    // Matched with an online song: its picture, with nothing looked up.
+    SongDetails.lookupAnyCover = false;
+    user.noteOwnCopy('local:3', song().copyWith(artUrl: 'https://img.invalid/matched.jpg'));
+    await player.playOne(local.copyWith(id: 'local:3'));
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(details.asked, 1);
+    expect(images().last, 'https://img.invalid/matched.jpg');
   });
 }
