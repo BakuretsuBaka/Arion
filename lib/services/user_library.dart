@@ -256,7 +256,6 @@ class UserLibrary extends ChangeNotifier {
   final _ownLinks = <String, String>{};
   String? ownLink(String id) => _ownLinks[id];
 
-  /// Remembers [link] for your file [id]; the first one met stays.
   /// The online song a file of your own stood in for. A shared playlist or a
   /// backup has that one in its place, as the file exists only here.
   final _ownCopies = <String, Track>{};
@@ -273,9 +272,30 @@ class UserLibrary extends ChangeNotifier {
   /// [t] as it can leave this device; null for a file that has no online copy.
   Track? onlineCopy(Track t) => t.isLocal ? _ownCopies[t.id] : t;
 
+  /// Remembers [link] for your file [id]; the first one met stays.
   void noteOwnLink(String id, String link) {
     if (_ownLinks.containsKey(id)) return;
     _ownLinks[id] = link;
+    _changed(tracksChanged: false);
+  }
+
+  /// Files of yours you uploaded for a link: id → the link, when it expires
+  /// (0 never) and the size the file had. Never shown to anyone by itself.
+  final _uploads = <String, (String, int, int)>{};
+
+  /// The link from an earlier upload of [id] that still works, or null. With
+  /// [forGood], only one that doesn't expire.
+  String? uploadLink(String id, {int? size, bool forGood = false, DateTime? now}) {
+    final found = _uploads[id];
+    if (found == null || (size != null && found.$3 != size)) return null;
+    final (link, expires, _) = found;
+    if (expires == 0) return link;
+    final left = expires - (now ?? DateTime.now()).millisecondsSinceEpoch;
+    return forGood || left < const Duration(minutes: 2).inMilliseconds ? null : link;
+  }
+
+  void noteUpload(String id, String link, {required DateTime? expires, required int size}) {
+    _uploads[id] = (link, expires?.millisecondsSinceEpoch ?? 0, size);
     _changed(tracksChanged: false);
   }
 
@@ -654,6 +674,12 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         part(
+          () => ((j!['uploads'] as Map?) ?? {}).forEach((k, v) {
+            if (k is! String) return;
+            if (v case [final String link, final int expires, final int size]) lib._uploads[k] = (link, expires, size);
+          }),
+        );
+        part(
           () => ((j!['songCovers'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is String && p.basename(v) == v) {
               lib._covers[k] = v;
@@ -795,6 +821,7 @@ class UserLibrary extends ChangeNotifier {
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
           if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},
           'offline': _offline.toList(),

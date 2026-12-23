@@ -319,5 +319,13 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     expect(details.asked, 1);
     expect(images().last, 'https://img.invalid/matched.jpg');
+    // A link from an upload you made is offered while the feature is on.
+    String? button() => (fake.frames.last.$2['args']['activity']['buttons'] as List).first['url'] as String?;
+    user.noteUpload('local:3', 'https://litter.catbox.moe/x.mp3', expires: DateTime.now().add(const Duration(hours: 1)), size: 3);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(button(), isNot('https://litter.catbox.moe/x.mp3'));
+    settings.localLinkHours = 1;
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(button(), 'https://litter.catbox.moe/x.mp3');
   });
 }

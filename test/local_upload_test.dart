@@ -1,0 +1,67 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/local_upload.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/sources/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+class _Source extends Fake implements OnlineSource {
+  _Source(this.tracks);
+  final List<Track> tracks;
+
+  @override
+  Future<List<OnlineResult>> search(String query) async =>
+      [for (final t in tracks) OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, track: t)];
+}
+
+void main() {
+  late Directory folder;
+  setUp(() async => folder = await Directory.systemTemp.createTemp('arion-upload'));
+  tearDown(() => folder.delete(recursive: true));
+
+  test('a file goes to litterbox for a while or catbox for good', () async {
+    final file = File('${folder.path}/My Private Name.mp3')..writeAsBytesSync([1, 2, 3]);
+    final sent = <(String, String)>[];
+    final client = MockClient((request) async {
+      sent.add((request.url.host, request.body));
+      return http.Response('https://litter.catbox.moe/abc123.mp3\n', 200);
+    });
+    expect(await LocalUpload.upload(file, 12, client: client), 'https://litter.catbox.moe/abc123.mp3');
+    await LocalUpload.upload(file, -1, client: client);
+    expect([for (final s in sent) s.$1], ['litterbox.catbox.moe', 'catbox.moe']);
+    expect(sent.first.$2, allOf(contains('12h'), contains('song.mp3'), isNot(contains('Private'))));
+    expect(sent.last.$2, isNot(contains('name="time"')));
+    // Anything but a link of theirs is a failure.
+    final bad = MockClient((_) async => http.Response('No file', 200));
+    await expectLater(LocalUpload.upload(file, 1, client: bad), throwsA(isA<HttpException>()));
+  });
+
+  test('a song found online isn’t one to upload', () async {
+    final file = Track(id: '/m/a.mp3', title: 'Song', artist: 'Band', origin: TrackOrigin.local, uri: '/m/a.mp3', duration: const Duration(seconds: 100));
+    Track online(String id, int seconds) =>
+        Track(id: id, title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, pageUrl: 'https://a.invalid/$id', duration: Duration(seconds: seconds));
+    expect((await LocalUpload.findOnline(file, [_Source([online('long', 200), online('same', 101)])]))?.id, 'same');
+    expect(await LocalUpload.findOnline(file, [_Source([online('long', 200)])]), isNull);
+    expect(await LocalUpload.findOnline(file.copyWith(artist: 'Unknown artist'), [_Source([online('same', 100)])]), isNull);
+  });
+
+  test('an uploaded link is kept while it works', () async {
+    final user = await UserLibrary.load(directory: folder);
+    final now = DateTime(2026, 1, 1);
+    user.noteUpload('a', 'temp', expires: now.add(const Duration(hours: 1)), size: 3);
+    expect(user.uploadLink('a', size: 3, now: now), 'temp');
+    expect(user.uploadLink('a', size: 3, forGood: true, now: now), isNull);
+    expect(user.uploadLink('a', size: 4, now: now), isNull);
+    expect(user.uploadLink('a', size: 3, now: now.add(const Duration(hours: 1))), isNull);
+    user.noteUpload('a', 'kept', expires: null, size: 3);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final again = await UserLibrary.load(directory: folder);
+    expect(again.uploadLink('a', size: 3, forGood: true), 'kept');
+    // It is not the file's link: nothing else hands it out.
+    expect(again.ownLink('a'), isNull);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+  });
+}

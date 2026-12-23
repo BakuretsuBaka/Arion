@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/genres.dart';
 import 'genre_lookup.dart';
+import 'local_upload.dart';
 
 class SettingsService extends ChangeNotifier {
   SettingsService(this._prefs);
@@ -203,6 +204,20 @@ class SettingsService extends ChangeNotifier {
   set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));
 
   /// Seconds a song fades out at its end and the next fades in (0 = off).
+  /// Links for your own files by uploading them: how many hours one lasts, 0
+  /// for off and -1 for good.
+  int get localLinkHours {
+    final v = _prefs.getInt('localLinkHours') ?? 0;
+    return LocalUpload.choices.contains(v) ? v : 0;
+  }
+
+  set localLinkHours(int v) => _set(() => _prefs.setInt('localLinkHours', v));
+
+  /// Whether such a file is searched for online first, which sends its title
+  /// and artist to your search sources.
+  bool get localLinkSearch => _prefs.getBool('localLinkSearch') ?? false;
+  set localLinkSearch(bool v) => _set(() => _prefs.setBool('localLinkSearch', v));
+
   int get fadeSeconds => _prefs.getInt('fadeSeconds') ?? 0;
   set fadeSeconds(int v) => _set(() => _prefs.setInt('fadeSeconds', v));
 

@@ -44,7 +44,7 @@ String? songLink(Track t, [UserLibrary? user]) =>
 Future<void> shareSong(BuildContext context, Track t) async {
   final link = songLink(t, context.read<UserLibrary>());
   if (link == null) return;
-  await shareText(context, link, copied: 'Song link copied');
+  await shareText(context, link, copied: tr('Song link copied'));
 }
 
 // ---------------------------------------------------------------------------

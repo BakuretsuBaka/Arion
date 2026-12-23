@@ -19,6 +19,7 @@ import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/app_icon.dart';
 import '../services/settings.dart';
+import '../services/local_upload.dart';
 import '../services/sharing.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
@@ -698,6 +699,29 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.shareSongLinks,
           onChanged: (v) => s.shareSongLinks = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.cloud_upload_outlined),
+          title: Text(tr('Links for your own files')),
+          subtitle: Text('${_linkHours(s.localLinkHours)} • ${tr('“Copy song link” on a file with no link of its own uploads it to catbox.moe, after asking')}'),
+        ),
+        SettingsWords([tr('Links for your own files')], Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Slider(
+            value: LocalUpload.choices.indexOf(s.localLinkHours).toDouble(),
+            max: LocalUpload.choices.length - 1,
+            divisions: LocalUpload.choices.length - 1,
+            label: _linkHours(s.localLinkHours),
+            onChanged: (v) => s.localLinkHours = LocalUpload.choices[v.round()],
+          ),
+        )),
+        if (s.localLinkHours != 0)
+          SwitchListTile(
+            secondary: const Icon(Icons.travel_explore_rounded),
+            title: Text(tr('Search online before uploading')),
+            subtitle: Text(tr('Sends the file’s title and artist to your search sources. If the song is found, you get that link and nothing is uploaded.')),
+            value: s.localLinkSearch,
+            onChanged: (v) => s.localLinkSearch = v,
+          ),
 
         SettingsHeader(tr('Backup')),
         ListTile(
@@ -1239,3 +1263,12 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
     );
   }
 }
+
+String _linkHours(int hours) => switch (hours) {
+      0 => tr('Off'),
+      < 0 => tr('Links never expire'),
+      1 => tr('Links expire after 1 hour'),
+      12 => tr('Links expire after 12 hours'),
+      24 => tr('Links expire after 1 day'),
+      _ => tr('Links expire after 3 days'),
+    };

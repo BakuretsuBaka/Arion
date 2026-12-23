@@ -43,6 +43,8 @@ class DiscordPresence {
         _now = clock ?? DateTime.now {
     player.addListener(_changed);
     settings.addListener(_changed);
+    // A link made while the song plays is shown too.
+    player.user.addListener(_changed);
     player.positionListenable.addListener(_tick);
     _changed();
   }
@@ -162,6 +164,12 @@ class DiscordPresence {
     return uri == null || uri.scheme != 'https' || DirectLink.ownNetwork.hasMatch(uri.host) ? null : art;
   }
 
+  /// The link of a file of yours: the one met online, else one from an upload
+  /// you made while that still works. Nothing is uploaded from here.
+  String? _ownLink(Track track) =>
+      player.user.ownLink(track.id) ??
+      (track.isLocal && settings.localLinkHours != 0 ? player.user.uploadLink(track.id) : null);
+
   /// The song as the app shows it: the album and tags you edited or the
   /// download brought, and, for a song that has no cover of its own (or only
   /// the artist's photo, or one that is only inside its file, which Discord
@@ -188,7 +196,7 @@ class DiscordPresence {
     final current = player.current;
     final activity = settings.discordPresence
         ? activityFor(_asShown(current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons,
-            ownLink: current == null ? null : player.user.ownLink(current.id))
+            ownLink: current == null ? null : _ownLink(current))
         : null;
     if (activity == null && _shown == null && _connection == null) return;
     // What is shown, without the clock: sent again only when it changes (a new
@@ -271,6 +279,7 @@ class DiscordPresence {
   void dispose() {
     _debounce?.cancel();
     player.removeListener(_changed);
+    player.user.removeListener(_changed);
     settings.removeListener(_changed);
     player.positionListenable.removeListener(_tick);
     if (_shown != null) _send({'cmd': 'SET_ACTIVITY', 'args': {'pid': pid}});

@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,6 +23,8 @@ import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/track_metadata.dart';
 import '../edit_track_dialog.dart';
+import '../../core/errors.dart';
+import '../../services/local_upload.dart';
 import '../../services/sharing.dart';
 import '../../services/song_radio.dart';
 import '../../services/user_library.dart';
@@ -489,7 +493,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
     [
       if (songLink(track, context.read<UserLibrary>()) != null)
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
-            () => shareSong(context, track)),
+            () => shareSong(context, track))
+      // Only a file with no link otherwise, and only when turned on.
+      else if (canUpload(context.read<SettingsService>(), track))
+        _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
+            () => shareUpload(context, track)),
       if (track.pageUrl != null && !track.isPlayable)
         _TrackAction(Icons.open_in_new_rounded, tr('Open on {0}', [track.origin.label]),
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
@@ -691,3 +699,112 @@ class DownloadButton extends StatelessWidget {
 
 /// Phones share through the system share sheet; desktops copy the link.
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
+
+bool canUpload(SettingsService settings, Track t) =>
+    settings.localLinkHours != 0 && t.isLocal && (t.path?.isNotEmpty ?? false) && !t.path!.startsWith('content:');
+
+/// Songs being uploaded, so one isn't sent twice at once.
+final _uploading = <String>{};
+
+/// Gives a link to your own file: the one from an earlier upload while it
+/// works, else uploads it, after asking.
+Future<void> shareUpload(BuildContext context, Track t) async {
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  final hours = settings.localLinkHours;
+  if (_uploading.contains(t.id)) return;
+  // Read before the first wait, while the page is surely there.
+  final sources = settings.inSourceOrder(
+      context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id) && settings.inAllSearch(s.id)), (s) => s.id);
+  final file = File(t.path!);
+  final int size;
+  try {
+    size = await file.length();
+  } on FileSystemException {
+    toastAnywhere(tr('This file can’t be read'));
+    return;
+  }
+  final known = user.uploadLink(t.id, size: size, forGood: hours < 0);
+  if (known != null) {
+    await _handOut(known);
+    return;
+  }
+  if (settings.offlineMode) {
+    toastAnywhere(tr('Uploading needs the internet; offline mode is on'));
+    return;
+  }
+  // A song that can be found online has a link there: nothing to upload.
+  if (settings.localLinkSearch) {
+    if (!_uploading.add(t.id)) return;
+    appMessenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Looking for this song online…')),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 30),
+      ));
+    final online = await LocalUpload.findOnline(t, sources).whenComplete(() => _uploading.remove(t.id));
+    appMessenger.currentState?.hideCurrentSnackBar();
+    if (online != null) {
+      final link = songLink(online)!;
+      user.noteOwnLink(t.id, link);
+      user.noteOwnCopy(t.id, online);
+      await _handOut(link);
+      return;
+    }
+  }
+  if (size > LocalUpload.limit(hours)) {
+    toastAnywhere(tr('This file is too large to upload ({0} MB at most)', [LocalUpload.limit(hours) ~/ 1000000]));
+    return;
+  }
+  if (!context.mounted) return;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Upload this song to get a link?')),
+      content: SizedBox(
+        width: 420,
+        child: Text([
+          tr('“{0}” is uploaded to {1}. Anyone with the link can get the file, including its tags, and the site sees your IP address. You can’t delete it yourself. Only upload music you are allowed to share.', [t.title, LocalUpload.host(hours)]),
+          hours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [hours]),
+        ].join('\n\n')),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Upload'))),
+      ],
+    ),
+  );
+  if (go != true || !_uploading.add(t.id)) return;
+  final messenger = appMessenger.currentState;
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr('Uploading…')),
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(minutes: 30),
+      showCloseIcon: true,
+    ));
+  try {
+    // Counted from before the upload, so a link is never thought to last longer.
+    final expires = hours < 0 ? null : DateTime.now().add(Duration(hours: hours));
+    final link = await LocalUpload.upload(file, hours);
+    user.noteUpload(t.id, link, expires: expires, size: size);
+    messenger?.hideCurrentSnackBar();
+    await _handOut(link);
+  } catch (e) {
+    logError('Could not upload a song', e);
+    toastAnywhere(tr('Upload failed: {0}', [friendlyError(e)]));
+  } finally {
+    _uploading.remove(t.id);
+  }
+}
+
+Future<void> _handOut(String link) async {
+  if (Platform.isAndroid || Platform.isIOS) {
+    await SharePlus.instance.share(ShareParams(text: link));
+    return;
+  }
+  await Clipboard.setData(ClipboardData(text: link));
+  toastAnywhere(tr('Song link copied'));
+}
