@@ -54,6 +54,8 @@ class _Engine extends PlatformPlayer {
 
   void moveTo(Duration at) => positionController.add(at);
 
+  void fail(String error) => errorController.add(error);
+
   void advance() {
     completedController.add(true);
     completedController.add(false);
@@ -161,6 +163,21 @@ void main() {
       await pumpEventQueue();
       expect(player.playing, plays);
     }
+  });
+
+  test('a stream that fails while paused is fetched again but stays paused', () async {
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    await player.pause();
+    await pumpEventQueue();
+    engine.moveTo(const Duration(seconds: 5));
+    await pumpEventQueue();
+    engine.fail('tcp: connection reset by peer');
+    // The engine is given a moment to reconnect by itself first.
+    await Future<void>.delayed(const Duration(milliseconds: 5300));
+    await pumpEventQueue();
+    expect(engine.queued, ['https://example.invalid/a.mp3']);
+    expect(player.playing, isFalse);
   });
 
   test('audio focus is asked for again after another app took it for good', () async {

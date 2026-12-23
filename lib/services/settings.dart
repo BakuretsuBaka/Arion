@@ -203,7 +203,6 @@ class SettingsService extends ChangeNotifier {
   bool get waveformSeekBar => _prefs.getBool('waveformSeekBar') ?? false;
   set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));
 
-  /// Seconds a song fades out at its end and the next fades in (0 = off).
   /// Links for your own files by uploading them: how many hours one lasts, 0
   /// for off and -1 for good.
   int get localLinkHours {
@@ -218,6 +217,7 @@ class SettingsService extends ChangeNotifier {
   bool get localLinkSearch => _prefs.getBool('localLinkSearch') ?? false;
   set localLinkSearch(bool v) => _set(() => _prefs.setBool('localLinkSearch', v));
 
+  /// Seconds a song fades out at its end and the next fades in (0 = off).
   int get fadeSeconds => _prefs.getInt('fadeSeconds') ?? 0;
   set fadeSeconds(int v) => _set(() => _prefs.setInt('fadeSeconds', v));
 

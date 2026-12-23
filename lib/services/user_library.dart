@@ -1340,8 +1340,6 @@ class UserLibrary extends ChangeNotifier {
     return null;
   }
 
-  /// [t] with its web address again, for sharing: a downloaded copy plays
-  /// from disk, and only the saved song still knows where it came from.
   /// [t] as a shared playlist carries it: the online song it is, or with
   /// [uploads], your file's upload while that link works. Null when it stays
   /// here. Nothing is uploaded for this.
@@ -1365,6 +1363,8 @@ class UserLibrary extends ChangeNotifier {
           );
   }
 
+  /// [t] with its web address again, for sharing: a downloaded copy plays
+  /// from disk, and only the saved song still knows where it came from.
   Track forSharing(Track t) {
     final saved = stored(t.id);
     return t.path == null || saved == null || saved.path != null || saved.uri == null ? t : t.copyWith(uri: saved.uri);

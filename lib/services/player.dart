@@ -709,8 +709,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool sleepAfterSong = false;
   bool get sleepActive => sleepAt != null || sleepAfterSong;
 
-  /// Whether the song being loaded starts once it is open: pausing meanwhile
-  /// has nothing to pause yet, but the song mustn't start after it.
+  /// Whether you want the song playing. While one loads, pausing has nothing to
+  /// pause yet, but the song mustn't start after it.
   bool _playWhenLoaded = true;
 
   /// Play or pause was pressed after the engine was told which of them.
@@ -1014,10 +1014,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
     }
     if (_canRetryStream(track) || (hiccup && !_retried && !track.isRadio)) {
-      await _retryStream(track, at: positionAtError);
+      await _retryStream(track, at: positionAtError, play: _playWhenLoaded);
       return;
     }
-    await _failPlayback(track, error: error);
+    await _failPlayback(track, error: error, play: _playWhenLoaded);
   }
 
   /// Plays [tracks]. [start] is the song that was tapped (it plays first,
@@ -1181,6 +1181,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (_loading) return playingOrStarting ? pause() : play();
     // After the queue ended, play starts the last song again.
     if (!playing && _player.state.completed) return _playAt(index);
+    _playWhenLoaded = !playing;
     await _player.playOrPause();
   }
 
@@ -1198,6 +1199,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   Future<void> pause() async {
     if (_loading) _setPlayWhenLoaded(false);
+    // Kept for a stream that fails while paused: it stays paused.
+    _playWhenLoaded = false;
     if (playing) await _player.pause();
   }
 

@@ -495,7 +495,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track))
       // Only a file with no link otherwise, and only when turned on.
-      else if (canUpload(context.read<SettingsService>(), track))
+      // A download's file isn't one of yours: it came from online.
+      else if (canUpload(context.read<SettingsService>(), track) && !context.read<UserLibrary>().downloadedPaths.contains(track.path))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareUpload(context, track)),
       if (track.pageUrl != null && !track.isPlayable)
@@ -703,8 +704,9 @@ bool get isPhone => Platform.isAndroid || Platform.isIOS;
 bool canUpload(SettingsService settings, Track t) =>
     settings.localLinkHours != 0 && t.isLocal && (t.path?.isNotEmpty ?? false) && !t.path!.startsWith('content:');
 
-/// Songs being uploaded, so one isn't sent twice at once.
-final _uploading = <String>{};
+/// Songs being looked for or uploaded, with what is being done, so one isn't
+/// sent twice at once.
+final _uploading = <String, String>{};
 
 /// Gives a link to your own file: the one from an earlier upload while it
 /// works, else uploads it, after asking.
@@ -712,7 +714,12 @@ Future<void> shareUpload(BuildContext context, Track t) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final hours = settings.localLinkHours;
-  if (_uploading.contains(t.id)) return;
+  if (_uploading[t.id] case final doing?) {
+    toastAnywhere(doing);
+    return;
+  }
+  // The row this was chosen from can be gone by the time there is a question.
+  final navigator = Navigator.of(context, rootNavigator: true);
   // Read before the first wait, while the page is surely there.
   final sources = settings.inSourceOrder(
       context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id) && settings.inAllSearch(s.id)), (s) => s.id);
@@ -735,7 +742,8 @@ Future<void> shareUpload(BuildContext context, Track t) async {
   }
   // A song that can be found online has a link there: nothing to upload.
   if (settings.localLinkSearch) {
-    if (!_uploading.add(t.id)) return;
+    if (_uploading.containsKey(t.id)) return;
+    _uploading[t.id] = tr('Looking for this song online…');
     appMessenger.currentState
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -757,9 +765,9 @@ Future<void> shareUpload(BuildContext context, Track t) async {
     toastAnywhere(tr('This file is too large to upload ({0} MB at most)', [LocalUpload.limit(hours) ~/ 1000000]));
     return;
   }
-  if (!context.mounted) return;
+  if (!navigator.mounted) return;
   final go = await showDialog<bool>(
-    context: context,
+    context: navigator.context,
     builder: (context) => AlertDialog(
       title: Text(tr('Upload this song to get a link?')),
       content: SizedBox(
@@ -775,7 +783,8 @@ Future<void> shareUpload(BuildContext context, Track t) async {
       ],
     ),
   );
-  if (go != true || !_uploading.add(t.id)) return;
+  if (go != true || _uploading.containsKey(t.id)) return;
+  _uploading[t.id] = tr('Uploading…');
   final messenger = appMessenger.currentState;
   messenger
     ?..hideCurrentSnackBar()
