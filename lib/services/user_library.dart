@@ -960,8 +960,8 @@ class UserLibrary extends ChangeNotifier {
     final edited = stored == null
         ? track
         : track.copyWith(
-            title: stored.title,
-            artist: stored.artist,
+            title: stored.rawTitle,
+            artist: stored.rawArtist,
             album: stored.album,
           );
     final app = _appEdits[track.id];

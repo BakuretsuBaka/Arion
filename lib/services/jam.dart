@@ -111,8 +111,8 @@ class JamTrack {
 
   factory JamTrack.of(Track t) => JamTrack(
         id: t.id,
-        title: t.title,
-        artist: t.artist,
+        title: t.rawTitle,
+        artist: t.rawArtist,
         artUrl: t.artUrl != null && t.artUrl!.startsWith('http') ? t.artUrl : null,
         durationMs: t.duration?.inMilliseconds,
         page: !t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300 ? t.pageUrl : null,

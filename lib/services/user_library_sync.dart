@@ -64,7 +64,7 @@ extension UserLibrarySync on UserLibrary {
     for (final id in _editedTags) {
       final track = _tracks[id];
       if (track != null && !track.isLocal) {
-        state['edit:$id'] = {'title': track.title, 'artist': track.artist, 'album': track.album};
+        state['edit:$id'] = {'title': track.rawTitle, 'artist': track.rawArtist, 'album': track.album};
       }
     }
     for (final MapEntry(key: id, value: name) in _covers.entries) {

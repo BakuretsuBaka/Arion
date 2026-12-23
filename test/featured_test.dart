@@ -52,4 +52,12 @@ void main() {
       expect(producersIn(title, 'Cy').title, clean, reason: title);
     }
   });
+
+  test('radio stations and podcast episodes are left alone', () {
+    Track.featured = 'move';
+    for (final origin in [TrackOrigin.radio, TrackOrigin.podcast]) {
+      final t = Track(id: origin.name, title: 'Episode 5 (with John Smith)', artist: 'The Show', origin: origin);
+      expect((t.title, t.artist), ('Episode 5 (with John Smith)', 'The Show'));
+    }
+  });
 }

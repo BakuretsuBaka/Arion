@@ -633,8 +633,8 @@ Future<void> main(List<String> args) async {
         ? null
         : Track(
             id: song.id,
-            title: song.title,
-            artist: song.artist,
+            title: song.rawTitle,
+            artist: song.rawArtist,
             album: song.album,
             origin: TrackOrigin.link,
             uri: file.path,

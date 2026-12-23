@@ -866,7 +866,9 @@ class _SearchTabState extends State<SearchTab>
         _songs.isEmpty &&
         _albums.isEmpty &&
         _artists.isEmpty &&
-        _playlists.isEmpty) {
+        _playlists.isEmpty &&
+        // "year:" and the like may only be answered by your own songs.
+        !(filter == SearchFilter.all && !FieldQuery(_query).isEmpty && _libraryMatches(context).isNotEmpty)) {
       final none = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -963,6 +965,7 @@ class _SearchTabState extends State<SearchTab>
 
   List<Track> _libraryMatches(BuildContext context) {
     context.select((LibraryService library) => library.contentRevision);
+    if (FieldQuery(_query).years.isNotEmpty) context.select((LibraryService _) => YearLookup.shared?.revision);
     return context.read<LibraryService>().search(_query);
   }
 

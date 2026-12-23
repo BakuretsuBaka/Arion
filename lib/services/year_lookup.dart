@@ -34,6 +34,9 @@ class YearLookup extends ChangeNotifier {
   Timer? _tell;
   bool _disposed = false;
 
+  /// Counts what has arrived, so lists filtered by year are made again.
+  int revision = 0;
+
   /// An album nobody knew the year of is asked about again after this.
   static const retryAfter = Duration(days: 3);
 
@@ -80,7 +83,7 @@ class YearLookup extends ChangeNotifier {
   Future<void> ensure(Track t) async {
     if (!_needed(t) || httpClient.offline) return;
     try {
-      _remember(t, await _deezer.yearOf(t));
+      _remember(t, await _deezer.yearOf(t, strict: true));
     } catch (_) {
       // Asked again next time.
     }
@@ -97,7 +100,7 @@ class YearLookup extends ChangeNotifier {
           continue;
         }
         try {
-          _remember(t, await _deezer.yearOf(t));
+          _remember(t, await _deezer.yearOf(t, strict: true));
           _tellSoon();
         } catch (_) {
           _asked.remove(key(t));
@@ -122,7 +125,9 @@ class YearLookup extends ChangeNotifier {
     if (_disposed) return;
     _tell ??= Timer(const Duration(seconds: 1), () {
       _tell = null;
-      if (!_disposed) notifyListeners();
+      if (_disposed) return;
+      revision++;
+      notifyListeners();
     });
   }
 

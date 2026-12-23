@@ -353,7 +353,7 @@ class LibraryService extends ChangeNotifier {
     final fields = FieldQuery(q);
     if (!fields.isEmpty) {
       if (fields.years.isNotEmpty) YearLookup.shared?.want(tracks);
-      return tracks.where(trackMatcher(q, yearOf: YearLookup.yearFor)).toList();
+      return tracks.where(trackMatcher(q, genresOf: GenreLookup.genresOf, yearOf: YearLookup.yearFor)).toList();
     }
     final index = _searchIndex ??= [
       for (final t in tracks)

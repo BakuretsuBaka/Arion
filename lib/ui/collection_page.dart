@@ -33,6 +33,8 @@ import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
 import '../l10n/tr.dart';
+import '../services/year_lookup.dart';
+import '../services/library.dart';
 
 
 /// The year of an album of [tracks]: the one most of its songs name (the
@@ -126,7 +128,7 @@ class _CollectionPageState extends State<CollectionPage> {
   List<Track> _sourceTracks = const [];
   List<Track> _downloadableTracks = const [];
   Duration _totalDuration = Duration.zero;
-  (List<Track>, PlaylistTrackView, bool, int, int)? _filterKey;
+  (List<Track>, PlaylistTrackView, bool, int, int, int?)? _filterKey;
   List<Track> _visible = const [];
   List<Track> _playable = const [];
   (List<Track>, int, int, int)? _downloadCountKey;
@@ -151,6 +153,7 @@ class _CollectionPageState extends State<CollectionPage> {
       offline,
       checkFiles ? user.downloadsRevision : 0,
       checkFiles ? user.availabilityRevision : 0,
+      YearLookup.shared?.revision,
     );
     if (_filterKey == key) return;
     _filterKey = key;
@@ -426,6 +429,8 @@ class _CollectionPageState extends State<CollectionPage> {
       (s) => s?.offlineMode ?? false,
     );
     _updateSummary(list);
+    // Years looked up for a year: search arrive one by one.
+    if (_view.query.toLowerCase().contains('year:')) context.select((LibraryService? _) => YearLookup.shared?.revision);
     _updateFilter(list, user, offline);
     final sourceTracks = _sourceTracks;
     final visible = _visible;

@@ -70,7 +70,7 @@ class Track {
 
   ({String title, String artist, String credit}) get _names {
     final plain = (title: rawTitle, artist: rawArtist, credit: rawArtist);
-    if ((featured == 'off' && producers == 'off') || rawArtist == 'Unknown artist' || !_mayName.hasMatch(rawTitle)) return plain;
+    if ((featured == 'off' && producers == 'off') || isRadio || isPodcast || rawArtist == 'Unknown artist' || !_mayName.hasMatch(rawTitle)) return plain;
     final now = (featured, producers, wholeArtistNames.length + namesRevision * 1000000);
     if (_shownFor != now || _shown.length > 20000) {
       _shown.clear();

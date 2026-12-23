@@ -39,9 +39,16 @@ class DeezerCatalog {
 
   static bool sameLength(Duration? a, Duration b) => a == null || b == Duration.zero || (a - b).abs() <= const Duration(seconds: 7);
 
+  /// Too many requests comes as an ordinary answer: a failure, not "nothing".
+  static Map _answer(String text) {
+    final body = jsonDecode(text) as Map;
+    if (body['error'] case {'code': 4}) throw const FormatException('Deezer: quota exceeded');
+    return body;
+  }
+
   Future<List<Map>> _data(Uri uri) async {
-    final body = jsonDecode(await _get(uri));
-    return ((body as Map)['data'] as List? ?? const []).whereType<Map>().toList();
+    final body = _answer(await _get(uri));
+    return (body['data'] as List? ?? const []).whereType<Map>().toList();
   }
 
   /// The release [t] is on: the one named like its album when it names one.
@@ -81,17 +88,21 @@ class DeezerCatalog {
 
   /// The year [t]'s album came out, for a source that doesn't say. Only from
   /// a release named like the album, so another one's year never shows.
-  Future<int?> yearOf(Track t) async {
+  /// With [strict], a request that failed throws rather than being a null like
+  /// "it has none", so the answer isn't kept.
+  Future<int?> yearOf(Track t, {bool strict = false}) async {
     if (t.album == 'Unknown album') return null;
     final album = await albumOf(t);
+    if (strict && album == null && !_found.containsKey(_key(t))) throw const FormatException('Deezer did not answer');
     if (album == null || plain(album.title) != plain(t.album)) return null;
     if (_years[album.id] case final year?) return year;
     try {
-      final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/album/${album.id}')));
-      final released = DateTime.tryParse('${(body as Map)['release_date']}');
+      final body = _answer(await _get(Uri.https('api.deezer.com', '/album/${album.id}')));
+      final released = DateTime.tryParse('${body['release_date']}');
       if (released == null || released.year <= 1000) return null;
       return _years[album.id] = released.year;
     } catch (_) {
+      if (strict) rethrow;
       return null; // Offline or refused: ask again next time.
     }
   }

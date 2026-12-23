@@ -627,7 +627,7 @@ class DeviceSyncService extends ChangeNotifier {
           for (final id in batch)
             if (failed[id] case final t? when !t.isLocal && !t.isPodcast &&
                 !t.isRadio && t.album != 'Unknown album' && t.duration != null)
-              id: [t.title, t.artist, t.album, t.duration!.inMilliseconds],
+              id: [t.rawTitle, t.rawArtist, t.album, t.duration!.inMilliseconds],
         },
       });
       if (answer == null) break;
@@ -669,7 +669,7 @@ class DeviceSyncService extends ChangeNotifier {
           'ids': [track.id],
           'recordings': {
             if (track.album != 'Unknown album' && track.duration != null)
-              track.id: [track.title, track.artist, track.album, track.duration!.inMilliseconds],
+              track.id: [track.rawTitle, track.rawArtist, track.album, track.duration!.inMilliseconds],
           },
         }, wait: const Duration(seconds: 6)).then((answer) => (peer, answer)),
     ]);
@@ -720,7 +720,7 @@ class DeviceSyncService extends ChangeNotifier {
     if (recordings.isNotEmpty) {
       for (final track in user.downloadedTracksForDisplay) {
         if (!track.isLocal && !track.isPodcast && !track.isRadio) {
-          (byTitle[track.title.trim().toLowerCase()] ??= []).add(track);
+          (byTitle[track.rawTitle.trim().toLowerCase()] ??= []).add(track);
         }
       }
     }
