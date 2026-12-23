@@ -92,8 +92,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       _sharpCover = coverKey == null ? null : fetchedCover(MusifySource.largeCover(t), context.read<ArtworkCache?>());
     }
     final next = player.firstUpNext;
-    // On a phone the ⋮ menu sits at the top right and holds the sleep timer;
-    // the lyrics are opened from their card below.
+    // On a phone only the ⋮ menu is at the top right, holding the sleep timer;
+    // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
     final art = Hero(
       tag: 'artwork',
@@ -338,7 +338,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 color: player.sleepActive ? scheme.primary : null),
             onPressed: () => showSleepTimer(context),
           ),
-          IconButton(
+          if (!phone) IconButton(
             tooltip: tr('Queue'),
             icon: const Icon(Icons.queue_music_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),

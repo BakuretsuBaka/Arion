@@ -75,6 +75,8 @@ void main() {
       expect(tester.getRect(find.byTooltip('Repeat')).right, lessThanOrEqualTo(336), reason: origin.name);
       // On a phone: one ⋮ at the top right, no lyrics or sleep buttons there.
       expect(find.byTooltip('Lyrics'), findsNothing);
+      expect(find.byTooltip('Queue'), findsNothing);
+      expect(find.byIcon(Icons.queue_music_rounded), findsOneWidget);
       expect(find.byTooltip('Sleep timer'), findsNothing);
       final menu = find.byIcon(Icons.more_vert_rounded);
       expect(menu, findsOneWidget);
