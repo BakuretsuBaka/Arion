@@ -904,4 +904,6 @@ const Map<String, String> es = {
   'No credits found for this song': 'No se han encontrado créditos para esta canción',
   'Could not get the credits': 'No se han podido obtener los créditos',
   'From {0}: {1}': 'De {0}: {1}',
+  'Full player': 'Reproductor',
+  'Everywhere': 'En todas partes',
 };

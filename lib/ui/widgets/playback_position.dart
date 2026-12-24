@@ -95,9 +95,12 @@ class PlaybackProgressBar extends StatelessWidget {
 }
 
 class PlaybackSeekBar extends StatefulWidget {
-  const PlaybackSeekBar({super.key, this.compact = false});
+  const PlaybackSeekBar({super.key, this.compact = false, this.bottomBar = false});
 
   final bool compact;
+
+  /// The one in the bar at the bottom, not the full player's.
+  final bool bottomBar;
 
   @override
   State<PlaybackSeekBar> createState() => _PlaybackSeekBarState();
@@ -109,7 +112,8 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   /// The bars to draw, when that is switched on and the song is a file here
   /// that has been read. Null shows the plain slider.
   List<int>? _levels(BuildContext context, PlayerService player, Duration duration) {
-    final on = context.select((SettingsService? s) => s?.waveformSeekBar ?? false);
+    final bottomBar = widget.bottomBar;
+    final on = context.select((SettingsService? s) => s != null && s.waveformSeekBar && !(bottomBar && s.waveformPlayerOnly));
     final track = context.select((PlayerService p) => p.current);
     if (!on || track == null || track.isRadio) return null;
     final levels = context.select((WaveformService? w) => w?.of(track.id));

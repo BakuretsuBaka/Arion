@@ -905,4 +905,6 @@ const Map<String, String> ru = {
   'No credits found for this song': 'Для этой песни создатели не найдены',
   'Could not get the credits': 'Не удалось получить список создателей',
   'From {0}: {1}': 'Из {0}: {1}',
+  'Full player': 'Плеер',
+  'Everywhere': 'Везде',
 };

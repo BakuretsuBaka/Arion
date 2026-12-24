@@ -294,12 +294,27 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.queueTotals,
           onChanged: (v) => s.queueTotals = v,
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.waves_rounded),
+        ListTile(
+          leading: const Icon(Icons.waves_rounded),
           title: Text(tr('Waveform seek bar')),
-          subtitle: Text(tr('Shows how loud each part of a downloaded or local song is')),
-          value: s.waveformSeekBar,
-          onChanged: (v) => s.waveformSeekBar = v,
+          // Below the words: beside them it doesn't fit a phone in every language.
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Shows how loud each part of a downloaded or local song is')),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 0, label: Text(tr('Off'))),
+                ButtonSegment(value: 1, label: Text(tr('Full player'))),
+                ButtonSegment(value: 2, label: Text(tr('Everywhere'))),
+              ],
+              selected: {!s.waveformSeekBar ? 0 : s.waveformPlayerOnly ? 1 : 2},
+              onSelectionChanged: (v) {
+                s.waveformPlayerOnly = v.first == 1;
+                s.waveformSeekBar = v.first != 0;
+              },
+            ),
+          ]),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.graphic_eq_rounded),

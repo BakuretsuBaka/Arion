@@ -302,7 +302,7 @@ class _PlayerBar extends StatelessWidget {
       if (t.isRadio)
         Padding(padding: const EdgeInsets.only(top: 6), child: LiveStatus(title: player.liveTitle, small: true))
       else
-        PlaybackSeekBar(key: ValueKey(t.id), compact: true),
+        PlaybackSeekBar(key: ValueKey(t.id), compact: true, bottomBar: true),
     ]);
 
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [

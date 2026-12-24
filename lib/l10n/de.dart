@@ -904,4 +904,6 @@ const Map<String, String> de = {
   'No credits found for this song': 'Keine Mitwirkenden für diesen Song gefunden',
   'Could not get the credits': 'Die Mitwirkenden konnten nicht geladen werden',
   'From {0}: {1}': 'Von {0}: {1}',
+  'Full player': 'Großer Player',
+  'Everywhere': 'Überall',
 };
