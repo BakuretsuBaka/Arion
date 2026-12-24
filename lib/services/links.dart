@@ -217,7 +217,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, {ImportedSong? 
     // The strict, quick match first; then the looser one playlist import uses.
     final found = library?.songLookup()(song.title, song.artist, song.duration) ??
         await findReplacement(wanted, enabled) ??
-        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration).timeout(const Duration(seconds: 25));
+        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25));
     if (found == null) throw Exception('Not found');
     await player.playQueue([found], from: found.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();

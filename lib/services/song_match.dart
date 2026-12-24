@@ -98,13 +98,24 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
 /// [duration] is the song's length where the other service says it; a
 /// result of a clearly different length (live take, extended mix, music
 /// video with an intro) then counts less.
-Future<Track?> findSong(String query, List<OnlineSource> sources, {double confident = 0.9, Duration? duration}) async {
+///
+/// [within] limits the whole search: when it is up, the best match seen so far
+/// is the answer, so slow sources at the end can't lose what the others had.
+Future<Track?> findSong(String query, List<OnlineSource> sources,
+    {double confident = 0.9, Duration? duration, Duration? within}) async {
   final q = query.trim();
   if (q.isEmpty) return null;
   final seen = <Track>[];
+  final watch = Stopwatch()..start();
   for (final s in sources) {
+    var wait = const Duration(seconds: 12);
+    if (within != null) {
+      final left = within - watch.elapsed;
+      if (left <= Duration.zero) break;
+      if (left < wait) wait = left;
+    }
     try {
-      final r = await s.search(q).timeout(const Duration(seconds: 12));
+      final r = await s.search(q).timeout(wait);
       final tracks = [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!];
       final best = bestMatch(q, tracks, duration: duration);
       if (best != null && matchScore(q, best, duration: duration) >= confident) return best;
@@ -136,6 +147,10 @@ Track? bestMatch(String onAir, List<Track> candidates, {Duration? duration}) {
   return duration == null ? null : bestMatch(onAir, candidates);
 }
 
+/// " - 2009 Remaster" and the like at the end, as Spotify writes them: the
+/// same song, so it doesn't count against a match.
+final _remastered = RegExp(r'\s+[-–—]\s+(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:\d{4}|version))?\s*$', caseSensitive: false);
+
 const _versionWords = ['remix', 'live', 'cover', 'karaoke', 'instrumental', 'acoustic', 'sped up', 'slowed', 'nightcore', 'mix'];
 final _versionPatterns = [for (final w in _versionWords) RegExp('\\b$w\\b')];
 
@@ -143,9 +158,11 @@ final _versionPatterns = [for (final w in _versionWords) RegExp('\\b$w\\b')];
 /// the song should have), a result within a few seconds gets a small bonus,
 /// one that is clearly longer or shorter loses points.
 double matchScore(String onAir, Track t, {Duration? duration}) {
-  final score = _scoreAs(onAir, t, t.rawTitle, t.rawArtist, duration);
+  final asked = onAir.replaceFirst(_remastered, '');
+  double as(String title, String artist) => _scoreAs(asked, t, title.replaceFirst(_remastered, ''), artist, duration);
+  final score = as(t.rawTitle, t.rawArtist);
   if (!t.renamed) return score;
-  final shown = _scoreAs(onAir, t, t.title, t.artist, duration);
+  final shown = as(t.title, t.artist);
   return shown > score ? shown : score;
 }
 
