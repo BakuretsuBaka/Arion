@@ -894,4 +894,5 @@ const Map<String, String> ru = {
   'Add results to playlist': 'Добавить результаты в плейлист',
   'Upload again with the new details?': 'Загрузить снова с новыми данными?',
   'The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.': 'По прежней ссылке по-прежнему доступен старый файл. Повторная загрузка создаст новую ссылку; старая будет работать, пока не истечёт.',
+  'Go to queue': 'Перейти к очереди',
 };

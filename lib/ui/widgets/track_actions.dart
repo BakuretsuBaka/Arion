@@ -18,6 +18,7 @@ import '../../services/reveal_file.dart';
 import '../../services/podcast_library.dart';
 import '../../sources/podcasts.dart';
 import '../podcast_pages.dart';
+import '../queue_page.dart';
 import 'open_once.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
@@ -396,6 +397,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       ? _TrackAction(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
           player.sleepActive ? '${tr('Sleep timer')} ✓' : tr('Sleep timer'), () => showSleepTimer(context))
       : null;
+  // Also below the player, but looked for here too.
+  final queue = nowPlaying && MediaQuery.sizeOf(context).width <= 760
+      ? _TrackAction(Icons.queue_music_rounded, tr('Go to queue'),
+          () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())))
+      : null;
   if (track.isRadio) {
     final saved = user.isStationSaved(track);
     return [
@@ -409,6 +415,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           player.addToQueue(track, next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
         }),
+        ?queue,
         ?sleep,
       ],
       [
@@ -453,6 +460,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           player.addToQueue(user.resolve(track));
           toast(context, tr('Added to queue'));
         }),
+      ?queue,
       // A song that failed to download can be retried from here.
       if (!offline && track.isDownloadable && !downloaded && context.read<DownloadService>().jobFor(track)?.error != null)
         _TrackAction(Icons.download_rounded, tr('Retry download'), () {

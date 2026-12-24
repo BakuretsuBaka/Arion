@@ -28,12 +28,12 @@ class _Quiet extends PlatformPlayer {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('totals in the queue are off until turned on', () async {
+  test('totals in the queue are on until turned off', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
-    expect(settings.queueTotals, isFalse);
-    settings.queueTotals = true;
     expect(settings.queueTotals, isTrue);
+    settings.queueTotals = false;
+    expect(settings.queueTotals, isFalse);
   });
 
   Future<(SettingsService, PlayerService, UserLibrary)> setUpApp(WidgetTester tester) async {
@@ -77,6 +77,7 @@ void main() {
     final (settings, player, user) = await setUpApp(tester);
     Track song(String n) => Track(id: 'saavn:$n', title: n, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$n', duration: const Duration(minutes: 3, seconds: 30));
     await tester.runAsync(() => player.playQueue([song('a'), song('b'), song('c')]));
+    settings.queueTotals = false;
     await tester.pumpWidget(app(settings, player, user, const QueuePage()));
     expect(find.textContaining('7:00'), findsNothing);
     settings.queueTotals = true;

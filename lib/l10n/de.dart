@@ -893,4 +893,5 @@ const Map<String, String> de = {
   'Add results to playlist': 'Ergebnisse zur Playlist hinzufügen',
   'Upload again with the new details?': 'Mit den neuen Angaben erneut hochladen?',
   'The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.': 'Der bisherige Link liefert noch die Datei von vorher. Erneutes Hochladen erzeugt einen neuen Link; der alte funktioniert, bis er abläuft.',
+  'Go to queue': 'Zur Warteschlange',
 };

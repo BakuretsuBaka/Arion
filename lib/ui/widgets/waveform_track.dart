@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
   const WaveformTrackShape(this.levels);
 
+  /// How far down the track the line the bars stand on is.
+  static const line = 0.7;
+
   /// Loudness from 0 to 255, start to end.
   final List<int> levels;
 
@@ -31,7 +34,7 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
     // read, so the heights are spread over the song's own range.
     final sorted = List.of(levels)..sort();
     final quiet = sorted[sorted.length ~/ 20], loud = max(sorted.last, quiet + 1);
-    final floor = rect.top + rect.height * 0.7;
+    final floor = rect.top + rect.height * line;
     final shapes = Path(), mirror = Path();
     for (var i = 0; i < bars; i++) {
       final from = i * levels.length ~/ bars;

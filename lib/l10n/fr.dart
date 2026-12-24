@@ -889,4 +889,5 @@ const Map<String, String> fr = {
   'Add results to playlist': 'Ajouter les résultats à la playlist',
   'Upload again with the new details?': 'Envoyer à nouveau avec les nouvelles informations ?',
   'The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.': 'Le lien actuel donne encore le fichier tel qu’il était. Un nouvel envoi crée un nouveau lien ; l’ancien reste valable jusqu’à son expiration.',
+  'Go to queue': 'Aller à la file d’attente',
 };

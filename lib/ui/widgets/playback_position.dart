@@ -163,20 +163,19 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
         );
         // "3:16:06" needs more room than "3:16", or it wraps onto two lines.
         final timeWidth = duration.inHours > 0 ? 56.0 : 40.0;
+        // Beside a waveform the times sit on the line its bars stand on, not
+        // level with the middle of the track.
+        final drop = levels == null ? 0.0 : (WaveformTrackShape.line - 0.5) * 28;
+        Widget time(String text, {TextAlign? align}) => SizedBox(
+              width: timeWidth,
+              child: Transform.translate(offset: Offset(0, drop), child: Text(text, style: style, textAlign: align)),
+            );
         return compact
             ? Row(
                 children: [
-                  SizedBox(
-                    width: timeWidth,
-                    child: Text(
-                      elapsed,
-                      style: style,
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
-                  // Tall bars need air under the play button.
-                  Expanded(child: levels == null ? slider : Padding(padding: const EdgeInsets.only(top: 6), child: slider)),
-                  SizedBox(width: timeWidth, child: Text(total, style: style)),
+                  time(elapsed, align: TextAlign.right),
+                  Expanded(child: slider),
+                  time(total),
                 ],
               )
             : Column(

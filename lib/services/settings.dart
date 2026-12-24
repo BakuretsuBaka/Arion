@@ -274,8 +274,8 @@ class SettingsService extends ChangeNotifier {
   bool get gapless => _prefs.getBool('gapless') ?? true;
   set gapless(bool v) => _set(() => _prefs.setBool('gapless', v));
 
-  /// Song count and total time over each part of the queue. Off by default.
-  bool get queueTotals => _prefs.getBool('queueTotals') ?? false;
+  /// Song count and total time over each part of the queue. On by default.
+  bool get queueTotals => _prefs.getBool('queueTotals') ?? true;
   set queueTotals(bool v) => _set(() => _prefs.setBool('queueTotals', v));
 
   /// How many genres a song is listed under in Genres and `genre:` searches.
