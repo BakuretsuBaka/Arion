@@ -290,7 +290,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.timer_outlined),
           title: Text(tr('Totals in the queue')),
-          subtitle: Text(tr('Song count and total time for each part of the queue; no time while repeat is on')),
+          subtitle: Text(tr('Song count and total time for each part of the queue; while repeat is on, no time for the album or playlist')),
           value: s.queueTotals,
           onChanged: (v) => s.queueTotals = v,
         ),

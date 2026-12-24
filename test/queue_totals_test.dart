@@ -88,6 +88,23 @@ void main() {
     expect(find.textContaining('7:00'), findsNothing);
   });
 
+  testWidgets('on repeat, only what was added to the queue has a time', (tester) async {
+    final (settings, player, user) = await setUpApp(tester);
+    Track song(String n) => Track(id: 'saavn:$n', title: n, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$n', duration: const Duration(minutes: 3, seconds: 30));
+    await tester.runAsync(() async {
+      await player.playQueue([song('a'), song('b'), song('c')]);
+      player.addAllToQueue([song('d')]);
+      player.cycleRepeat();
+    });
+    await tester.pumpWidget(app(settings, player, user, const QueuePage()));
+    expect(find.textContaining('1 song'), findsOneWidget);
+    expect(find.textContaining('3:30'), findsOneWidget);
+    expect(find.text('2 songs'), findsOneWidget);
+    // The current song has play or pause where other rows have their heart.
+    expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
+    expect(find.byIcon(Icons.pause_rounded).evaluate().length + find.byIcon(Icons.play_arrow_rounded).evaluate().length, greaterThan(0));
+  });
+
   testWidgets('Remove EQ boosts can be undone', (tester) async {
     final (settings, player, user) = await setUpApp(tester);
     settings.eqGains = [4, 2, -2, 2, 4];

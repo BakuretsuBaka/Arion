@@ -53,8 +53,9 @@ class QueuePage extends StatelessWidget {
             );
           },
         );
-    // Repeating, the queue has no end to count down to.
-    String summary(int first, int count) => player.repeat != LoopMode.off
+    // Repeating, the album or playlist has no end to count down to. What was
+    // added to the queue does: it is [endless] that says which this is.
+    String summary(int first, int count, {bool endless = false}) => endless
         ? songCountText(count)
         : queueSummary(
             Iterable.generate(count, (i) => player.trackAt(first + i).duration),
@@ -79,7 +80,18 @@ class QueuePage extends StatelessWidget {
       body: CustomScrollView(slivers: [
         if (current != null) ...[
           SliverToBoxAdapter(child: heading(tr('Now playing'))),
-          SliverToBoxAdapter(child: TrackTile(track: current, onTap: player.toggle, swipeToQueue: false)),
+          SliverToBoxAdapter(
+            child: TrackTile(
+              track: current,
+              onTap: player.toggle,
+              swipeToQueue: false,
+              inPlaceOfLike: IconButton(
+                tooltip: player.playingOrStarting ? tr('Pause') : tr('Play'),
+                icon: Icon(player.playingOrStarting ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                onPressed: player.toggle,
+              ),
+            ),
+          ),
         ],
         if (upNextCount == 0) SliverToBoxAdapter(child: heading(tr('Nothing up next'))),
         // Spotify: what you added to the queue plays first, then the rest of
@@ -96,7 +108,7 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(
             child: heading(
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
-              details: totals ? summary(start + queued, upNextCount - queued) : null,
+              details: totals ? summary(start + queued, upNextCount - queued, endless: player.repeat != LoopMode.off) : null,
               trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),

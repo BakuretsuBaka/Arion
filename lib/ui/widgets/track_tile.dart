@@ -32,6 +32,7 @@ class TrackTile extends StatelessWidget {
     this.swipeToQueue = true,
     this.showAlbum = true,
     this.columns,
+    this.inPlaceOfLike,
   });
 
   final Track track;
@@ -45,6 +46,9 @@ class TrackTile extends StatelessWidget {
 
   /// Album name in the second line (off on an album's own page).
   final bool showAlbum;
+
+  /// Shown where the like button goes (the queue's current song).
+  final Widget? inPlaceOfLike;
 
   /// Set on wide windows to lay the row out as a table.
   final TrackColumns? columns;
@@ -339,6 +343,8 @@ class TrackTile extends StatelessWidget {
                     width: TrackColumns.buttonWidth + 16,
                     child: showLike && track.isPlayable ? LikeButton(track: track, size: 20) : null,
                   )
+                else if (inPlaceOfLike != null)
+                  inPlaceOfLike!
                 else if (showLike && track.isPlayable)
                   LikeButton(track: track, size: 20),
                 if (columns != null)
