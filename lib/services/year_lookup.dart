@@ -84,6 +84,7 @@ class YearLookup extends ChangeNotifier {
     if (!_needed(t) || httpClient.offline) return;
     try {
       _remember(t, await _deezer.yearOf(t, strict: true));
+      _tellSoon();
     } catch (_) {
       // Asked again next time.
     }

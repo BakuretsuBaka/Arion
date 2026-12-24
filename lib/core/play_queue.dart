@@ -93,11 +93,17 @@ class PlayQueue {
     _queued.insertAll(at, List.filled(waiting.length, true));
   }
 
-  /// Before jumping ahead to [to], past the songs added to the queue: they
-  /// are moved along, to stay next. Returns where the song at [to] ends up.
+  /// Before jumping ahead to [to]. Past the songs added to the queue, they
+  /// are moved along, to stay next; to one of them, those before it are
+  /// skipped for good, like Spotify. Returns where the song at [to] ends up.
   int keepQueuedAfter(int to) {
     final n = queuedCount;
-    if (n == 0 || to <= index + n || to >= _order.length) return to;
+    if (n == 0 || to <= index || to >= _order.length) return to;
+    if (to <= index + n) {
+      _order.removeRange(index + 1, to);
+      _queued.removeRange(index + 1, to);
+      return index + 1;
+    }
     final songs = _order.sublist(index + 1, index + 1 + n);
     _order.removeRange(index + 1, index + 1 + n);
     _queued.removeRange(index + 1, index + 1 + n);
@@ -183,7 +189,9 @@ class PlayQueue {
     final queued = waiting;
     List<Track> before = const [], after;
     if (shuffle) {
-      after = [..._original]..remove(cur);
+      after = [..._original];
+      // One you queued is its own entry: the album's copy of the song stays.
+      if (!curQueued) after.remove(cur);
       after.shuffle(random ?? Random());
     } else {
       final i = curQueued ? -1 : _original.indexOf(cur);

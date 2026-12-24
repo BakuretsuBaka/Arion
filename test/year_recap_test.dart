@@ -250,6 +250,8 @@ void main() {
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 2)!.artist), 'Odd');
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 4)!.artist), 'Even');
     expect(id(5), isNotNull);
+    // The page's position is not the slide: albums and genres may be missing.
+    expect(RecapPage.slideIds(recap), [0, 1, 2, 3, 4, 5, 6, 7]);
   });
 }
 

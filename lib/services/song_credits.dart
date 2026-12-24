@@ -23,7 +23,10 @@ class CreditsLookup {
 
   /// Whether there is anywhere to ask about [t].
   static bool canAsk(Track t, {required bool youtube}) =>
-      !t.isRadio && !t.isPodcast && t.rawArtist != 'Unknown artist' && t.rawTitle.trim().isNotEmpty && (youtube || t.id.startsWith('saavn:'));
+      !t.isRadio && !t.isPodcast && t.rawArtist != 'Unknown artist' && t.rawTitle.trim().isNotEmpty && (youtube || _saavnId(t) != null);
+
+  /// ListenFree is JioSaavn's catalogue under another name, with its ids.
+  static String? _saavnId(Track t) => ['saavn:', 'listenfree:'].where(t.id.startsWith).map((p) => t.id.substring(p.length)).firstOrNull;
 
   /// Null when no service credits this song. Throws when none could be asked.
   Future<SongCredits?> of(Track t) async {
@@ -80,10 +83,11 @@ class CreditsLookup {
   /// JioSaavn's own site names each artist's part; the mirrors Arion plays
   /// from leave that out.
   Future<SongCredits?> _fromSaavn(Track t) async {
-    if (!t.id.startsWith('saavn:')) return null;
+    final id = _saavnId(t);
+    if (id == null) return null;
     final body = jsonDecode(await _get(Uri.https('www.jiosaavn.com', '/api.php', {
       '__call': 'song.getDetails',
-      'pids': t.id.substring('saavn:'.length),
+      'pids': id,
       '_format': 'json',
       '_marker': '0',
       'ctx': 'web6dot0',

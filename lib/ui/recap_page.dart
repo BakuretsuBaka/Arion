@@ -20,6 +20,9 @@ import 'widgets/artwork.dart';
 class RecapPage extends StatefulWidget {
   const RecapPage({super.key});
 
+  /// The slides in the order they are shown: some years lack albums or genres.
+  static List<int> slideIds(YearRecap r) => [0, 1, 2, 3, 4, if (r.topAlbums.isNotEmpty) 5, if (r.topGenres.isNotEmpty) 8, 6, 7];
+
   /// The song for a slide: your favourites, and each artist or album's own.
   static Track? musicFor(YearRecap r, int slide) {
     Track? at(List<Counted> list, int i) => list.isEmpty ? null : list[i < list.length ? i : 0].track;
@@ -61,7 +64,8 @@ class _RecapPageState extends State<RecapPage> {
     _musicKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final song = recap == null ? null : RecapPage.musicFor(recap, _page);
+      final ids = recap == null ? const <int>[] : RecapPage.slideIds(recap);
+      final song = recap == null ? null : RecapPage.musicFor(recap, ids[_page.clamp(0, ids.length - 1)]);
       if (song == null) {
         _took = false;
         _player.endPreview().ignore();
@@ -97,7 +101,8 @@ class _RecapPageState extends State<RecapPage> {
   Future<void> _readAhead(YearRecap recap) async {
     if (_waveforms == null || _readYear == recap.year) return;
     _readYear = recap.year;
-    for (var slide = 0; slide < 9 && mounted; slide++) {
+    for (final slide in RecapPage.slideIds(recap)) {
+      if (!mounted) return;
       final song = RecapPage.musicFor(recap, slide);
       if (song == null) continue;
       final total = song.duration;

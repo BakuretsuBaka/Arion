@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/request_cancellation.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/core/track_query.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
@@ -48,7 +50,61 @@ class _CollectionsSource extends OnlineSource {
   }
 }
 
+class _OneSong extends _CollectionsSource {
+  _OneSong() : super('one-song');
+
+  var asked = 0;
+
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    asked++;
+    final track = Track(id: 'saavn:later', title: 'Downloaded later', artist: 'x', origin: TrackOrigin.saavn, uri: 'https://a.invalid/x');
+    return [OnlineResult(title: 'Downloaded later', subtitle: 'x', kind: ResultKind.track, track: track)];
+  }
+
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) async => const [];
+}
+
 void main() {
+  testWidgets('a format search looks at the files again, without asking the source again', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-format');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final source = _OneSong();
+    String? file;
+    FieldQuery.fileOf = (t) => file;
+    addTearDown(() => FieldQuery.fileOf = null);
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [source]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    Future<void> search(String q) async {
+      await tester.enterText(find.byType(EditableText), q);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await search('later format:flac');
+    expect(find.text('Downloaded later'), findsNothing);
+    final asked = source.asked;
+    file = '/downloads/later.flac';
+    await search('something');
+    await search('later format:flac');
+    expect(find.text('Downloaded later'), findsWidgets);
+    expect(source.asked, asked + 1); // only for "something"
+  });
+
   testWidgets(
     'a fast source renders while a slow one is pending and obsolete results are ignored',
     (tester) async {

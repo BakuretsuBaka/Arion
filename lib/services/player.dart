@@ -1078,10 +1078,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (jamPlay!(tapped)) return;
     }
     // Playing something yourself ends the music behind the recap for good.
-    if (previewing && !_startingPreview) {
-      previewing = false;
-      _beforePreview = null;
-    }
     // Like Spotify, shuffle is a mode: new queues follow it unless told otherwise.
     shuffled ??= _shuffleWanted;
     tracks = tracks.map(user.resolveForDisplay).toList();
@@ -1113,6 +1109,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         notifyListeners();
       }
       return;
+    }
+    if (previewing && !_startingPreview) {
+      previewing = false;
+      _beforePreview = null;
     }
     playingFrom = from;
     playingContext = context;
@@ -1601,7 +1601,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void _writeSession() {
     _sessionSave = null;
     final file = sessionFile;
-    if (file == null || current == null) return;
+    // The recap's music is not where you were.
+    if (file == null || current == null || previewing) return;
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
@@ -1756,6 +1757,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// or handed to your other devices, and what was queued comes back after.
   bool previewing = false;
   bool _startingPreview = false;
+  int _previewTurn = 0;
   Map<String, dynamic>? _beforePreview;
   bool _playAfterPreview = false;
 
@@ -1765,11 +1767,18 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Plays [t] behind the recap from [at], in place of what you are listening
   /// to, which comes back afterwards.
   Future<void> preview(Track t, {Duration? at}) async {
+    // One that can't play leaves your own music as it is.
+    final song = user.resolveForDisplay(t);
+    if (_offlineMode ? !canPlay(song) : !song.isPlayable) return;
+    _previewTurn++;
     final entering = !previewing;
     if (entering) {
       if (inJam?.call() ?? false) return;
       _playAfterPreview = playing || (_loading && _playWhenLoaded);
       _beforePreview = sessionSnapshot();
+      // Saved now: nothing is until you're back.
+      _sessionSave?.cancel();
+      _writeSession();
       previewing = true;
     }
     if (!entering && current?.id == t.id && playing) return;
@@ -1785,10 +1794,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// if it was.
   Future<void> endPreview() async {
     if (!previewing) return;
-    previewing = false;
+    final turn = ++_previewTurn;
     final gen = ++_generation;
     _cancelStreamRequests();
     await _stopPlayer();
+    // You started something else, or the recap a song, meanwhile: that stays.
+    if (turn != _previewTurn || !previewing) return;
+    previewing = false;
     final before = _beforePreview;
     _beforePreview = null;
     _needsOpen = true;
@@ -1828,7 +1840,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   @override
   Future<void> adoptSession(Map<String, dynamic> session) async {
-    if (playing || _loading) return;
+    if (playing || _loading || previewing) return;
     ++_generation;
     _stopFallbacks();
     _cancelStreamRequests();

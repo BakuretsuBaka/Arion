@@ -101,4 +101,22 @@ void main() {
     await ask(eager, 'one');
     expect(reads, 4);
   });
+
+  test('only one file is read at a time, and each only once', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_waveform');
+    addTearDown(() => dir.delete(recursive: true));
+    var now = 0, most = 0, reads = 0;
+    final s = WaveformService(dir, meter: (path) async {
+      reads++;
+      now++;
+      if (now > most) most = now;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      now--;
+      return const [];
+    });
+    const length = Duration(seconds: 60);
+    s.request('a', 'one', length);
+    await Future.wait([s.read('a', 'one', length), s.read('b', 'two', length), s.read('c', 'three', length)]);
+    expect([most, reads], [1, 3]);
+  });
 }

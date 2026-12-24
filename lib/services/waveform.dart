@@ -79,18 +79,44 @@ class WaveformService extends ChangeNotifier {
   Future<Uint8List?> read(String id, String path, Duration total) {
     if (_known[id] case final known?) return Future.value(known);
     if (total <= Duration.zero) return Future.value(null);
-    return _reads[id] ??= () async {
+    if (_reads[id] case final reading?) return reading;
+    if (_failedLately(id, path)) return Future.value(null);
+    return _reads[id] = () async {
       try {
-        final found = bars(await _meter(path), total);
-        if (found != null && !_disposed) _keep(id, found);
+        final found = bars(await _decode(path), total);
+        if (_disposed) return found;
+        if (found == null) {
+          _failed[id] = (path, DateTime.now());
+        } else {
+          _keep(id, found);
+        }
         return found;
       } catch (e) {
         debugPrint('Could not read a waveform: ${e.runtimeType}');
+        _failed[id] = (path, DateTime.now());
         return null;
       } finally {
         _reads.remove(id);
       }
     }();
+  }
+
+  bool _failedLately(String id, String path) =>
+      switch (_failed[id]) { (final failed, final at) => failed == path && DateTime.now().difference(at) < retryAfter, null => false };
+
+  Future<void>? _turn;
+
+  /// One file at a time, whoever asks: each read runs an audio engine.
+  Future<List<Level>> _decode(String path) {
+    final before = _turn;
+    final result = before == null ? _meter(path) : before.then((_) => _disposed ? Future.value(<Level>[]) : _meter(path));
+    late final Future<void> mine;
+    void done() {
+      if (identical(_turn, mine)) _turn = null;
+    }
+    mine = result.then((_) => done(), onError: (_) => done());
+    _turn = mine;
+    return result;
   }
 
   void _keep(String id, Uint8List found) {
@@ -107,7 +133,7 @@ class WaveformService extends ChangeNotifier {
   /// through songs doesn't queue them all up.
   void request(String id, String path, Duration total) {
     if (total <= Duration.zero || _known.containsKey(id) || _reading == id) return;
-    if (_failed[id] case (final failed, final at) when failed == path && DateTime.now().difference(at) < retryAfter) return;
+    if (_failedLately(id, path)) return;
     _next = (id, path, total);
     if (_reading == null) unawaited(_run());
   }
@@ -117,19 +143,8 @@ class WaveformService extends ChangeNotifier {
       final (id, path, total) = _next!;
       _next = null;
       _reading = id;
-      Uint8List? found;
-      try {
-        found = bars(await _meter(path), total);
-      } catch (e) {
-        debugPrint('Could not read a waveform: ${e.runtimeType}');
-      }
+      await read(id, path, total);
       _reading = null;
-      if (_disposed) return;
-      if (found == null) {
-        _failed[id] = (path, DateTime.now());
-        continue;
-      }
-      _keep(id, found);
     }
   }
 

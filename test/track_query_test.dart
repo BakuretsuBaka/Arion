@@ -85,7 +85,7 @@ void main() {
     expect(find('title:undat'), ['Undated']);
     expect(find('format:flac'), ['Old']);
     // A downloaded song's file is known to the library, not to the song.
-    FieldQuery.fileOf = (t) => t.title == 'Undated' ? '/downloads/undated.M4A' : null;
+    FieldQuery.fileOf = (t) => t.title == 'Undated' ? '/downloads/undated.M4A' : t.path;
     expect(find('format:m4a'), ['Undated']);
     expect(find('format:flac'), ['Old']);
     FieldQuery.fileOf = null;

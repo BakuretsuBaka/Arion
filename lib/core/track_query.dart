@@ -111,7 +111,8 @@ class FieldQuery {
     }
     if (explicit.isNotEmpty && !explicit.contains(t.explicit)) return false;
     if (formats.isNotEmpty) {
-      final file = (fileOf?.call(t) ?? t.path ?? t.openedFile)?.toLowerCase();
+      // Where the files are known, one that is gone has no format.
+      final file = (fileOf == null ? t.path ?? t.openedFile : fileOf!(t))?.toLowerCase();
       if (file == null || !formats.any((f) => file.endsWith('.$f'))) return false;
     }
     return true;

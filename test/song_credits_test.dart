@@ -53,6 +53,7 @@ void main() {
     final found = await lookup.of(song('Lantern'));
     expect(found?.service, 'JioSaavn');
     expect([for (final s in found!.sections) s.role], ['Performed by', 'Music', 'Lyrics']);
+    expect((await lookup.of(song('Lantern', id: 'listenfree:x')))?.service, 'JioSaavn');
     expect(await lookup.of(song('Lantern', id: 'musify:1')), isNull);
   });
 }

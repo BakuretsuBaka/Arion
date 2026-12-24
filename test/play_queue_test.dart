@@ -315,6 +315,54 @@ void main() {
       expect(again.current!.title, 'b');
     });
 
+    test('the recap is never saved over your queue', () async {
+      final session = File('${dir.path}/queue.json');
+      player.sessionFile = session;
+      await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
+      await player.preview(song('recap'));
+      await player.flushSession(); // quitting with the recap open
+      player.sessionFile = null;
+      final saved = jsonDecode(await session.readAsString()) as Map;
+      expect([for (final t in saved['order'] as List) (t as Map)['title']], ['a', 'b']);
+    });
+
+    test('a song chosen as the recap closes is the one that stays', () async {
+      await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
+      await player.preview(song('recap'));
+      final closing = player.endPreview();
+      final chosen = player.playOne(song('chosen'));
+      await Future.wait([closing, chosen]);
+      expect(ids(player.queue), ['chosen']);
+      expect(player.previewing, isFalse);
+    });
+
+    test('a recap song that cannot play leaves your music yours', () async {
+      await player.playQueue([song('a')]);
+      await player.preview(Track(id: 'saavn:none', title: 'none', artist: 'x', origin: TrackOrigin.saavn));
+      expect(player.previewing, isFalse);
+      expect(player.current!.title, 'a');
+    });
+
+    test('skipping to a later song in the queue drops the ones before it', () async {
+      await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
+      player.addAllToQueue([song('x'), song('y'), song('z')]);
+      await player.jumpTo(2);
+      expect(player.current!.title, 'y');
+      expect(ids(player.queue), ['a', 'y', 'z', 'b']);
+      expect(player.queuedCount, 1);
+    });
+
+    test('shuffling on a queued copy keeps the album\'s own', () {
+      final songs = [for (final n in ['a', 'b', 'c']) song(n)];
+      final q = PlayQueue()
+        ..replace([...songs], songs)
+        ..index = 0;
+      q.addToQueue([song('b')]);
+      q.goTo(1);
+      q.reorder(shuffle: true, random: Random(1));
+      expect(ids(q.upNext).toSet(), {'a', 'b', 'c'});
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');

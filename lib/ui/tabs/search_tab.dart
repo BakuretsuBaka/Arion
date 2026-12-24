@@ -169,7 +169,54 @@ class _SearchTabState extends State<SearchTab>
   RequestCancellation _searchCancellation = RequestCancellation();
   bool _resumeSearch = false;
 
+  /// [source]'s answers to [query], held to its "artist:", "year:" and other
+  /// fields. Only the answers are kept: what a field says about a song (a file
+  /// downloaded since, a year learnt since) is asked every time.
   Future<List<OnlineResult>> _request(
+    OnlineSource source,
+    String query,
+    String kind,
+    int generation,
+  ) async {
+    final results = await _answers(source, query, kind, generation);
+    final fields = FieldQuery(query);
+    if (fields.isEmpty) return results;
+    final cancellation = _searchCancellation;
+    // Years the source didn't say, looked up for the first songs.
+    if (fields.years.isNotEmpty && kind == 'songs' && YearLookup.shared != null) {
+      final songs = [for (final r in results.take(30)) ?r.track];
+      int known() => songs.where((t) => YearLookup.yearFor(t) != null).length;
+      Future<void> look() async {
+        for (final t in songs) {
+          if (cancellation.isCancelled) return;
+          await YearLookup.shared!.ensure(t);
+        }
+      }
+      final looking = look();
+      var late = false;
+      await looking.timeout(const Duration(seconds: 20), onTimeout: () => late = true);
+      if (cancellation.isCancelled) return const [];
+      if (late) {
+        final before = known();
+        // Show the ones whose year came in after all.
+        unawaited(looking.then((_) {
+          if (mounted && generation == _generation && known() > before) _run(_query, force: true);
+        }));
+      }
+    }
+    return [
+      for (final r in results)
+        if (switch (kind) {
+          'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle),
+          'artists' => !fields.songOnly && fields.albums.isEmpty && fields.artist(r.title),
+          'playlists' => false,
+          _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor),
+        })
+          r,
+    ];
+  }
+
+  Future<List<OnlineResult>> _answers(
     OnlineSource source,
     String query,
     String kind,
@@ -190,8 +237,7 @@ class _SearchTabState extends State<SearchTab>
       }
       // "artist:" and "album:" are asked for as plain words, then what comes
       // back is held to them.
-      final fields = FieldQuery(query);
-      final asked = fields.plain;
+      final asked = FieldQuery(query).plain;
       if (asked.isEmpty) return const [];
       final transport = RequestCancellation();
       unawaited(cancellation.signal.then((_) => transport.cancel()));
@@ -206,36 +252,13 @@ class _SearchTabState extends State<SearchTab>
                 : source.search(asked),
         },
       );
-      var results = await Future.any([
+      final results = await Future.any([
         request
             .timeout(source is SaavnSource ? SaavnSource.requestTimeout : const Duration(seconds: 25))
             .whenComplete(transport.cancel),
         cancellation.signal.then((_) => const <OnlineResult>[]),
       ]);
       if (cancellation.isCancelled) return const [];
-      // Years the source didn't say, looked up for the first songs.
-      if (fields.years.isNotEmpty && kind == 'songs' && YearLookup.shared != null) {
-        Future<void> look() async {
-          for (final r in results.take(30)) {
-            if (cancellation.isCancelled) return;
-            if (r.track case final t?) await YearLookup.shared!.ensure(t);
-          }
-        }
-        await look().timeout(const Duration(seconds: 20), onTimeout: () {});
-        if (cancellation.isCancelled) return const [];
-      }
-      if (!fields.isEmpty) {
-        results = [
-          for (final r in results)
-            if (switch (kind) {
-              'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle),
-              'artists' => !fields.songOnly && fields.albums.isEmpty && fields.artist(r.title),
-              'playlists' => false,
-              _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor),
-            })
-              r,
-        ];
-      }
       _sourceCache[key] = (DateTime.now(), results);
       if (_sourceCache.length > 120) {
         _sourceCache.remove(_sourceCache.keys.first);
@@ -441,7 +464,10 @@ class _SearchTabState extends State<SearchTab>
       if (src != null) _searchExtra(src, q, gen);
     }
 
-    final cached = _cache[key];
+    // What these keep can change with a download or a year learnt: filtered
+    // afresh from the sources' kept answers.
+    final changing = FieldQuery(q).formats.isNotEmpty || FieldQuery(q).years.isNotEmpty;
+    final cached = changing ? null : _cache[key];
     if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
       _outstanding.removeWhere((id, _) => !_extra.containsKey(id));
       setState(() {

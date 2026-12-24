@@ -111,7 +111,7 @@ Future<void> main(List<String> args) async {
   offlineMode.bind((v) => artwork.offline = v);
   offlineMode.bind((v) => httpClient.offline = v);
   final user = await UserLibrary.load(directory: support);
-  FieldQuery.fileOf = user.playableFile;
+  FieldQuery.fileOf = user.playableFileForDisplay;
   final library = LibraryService(
     user,
     artworkDirectory: Directory(p.join(support.path, 'local_covers')),
