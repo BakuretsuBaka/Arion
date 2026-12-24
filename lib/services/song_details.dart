@@ -119,7 +119,7 @@ class SongDetails {
   Future<void> _queue = Future.value();
   DateTime _last = DateTime.fromMillisecondsSinceEpoch(0);
 
-  static bool _unnamed(Track t) => t.album.isEmpty || t.album == 'Unknown album' || t.album == t.title;
+  static bool _unnamed(Track t) => t.album.isEmpty || t.album == 'Unknown album' || t.album == t.rawTitle;
 
   /// A real cover from the source itself. Mail.ru uses the artist's profile
   /// picture (…/_avatarbig) when it has none.
@@ -130,7 +130,7 @@ class SongDetails {
     if (t.origin != TrackOrigin.musify) return full;
     try {
       // Musify's own are about 250 px; without a match it stays.
-      final url = await sharpCover?.call(t.artist, t.title) ?? await MusifySource.pageCover(full);
+      final url = await sharpCover?.call(t.rawArtist, t.rawTitle) ?? await MusifySource.pageCover(full);
       return url == null ? full : full.copyWith(artUrl: url);
     } catch (_) {
       return full;
@@ -182,7 +182,7 @@ class SongDetails {
       final wait = spacing - DateTime.now().difference(_last);
       if (wait > Duration.zero) await Future<void>.delayed(wait);
       _last = DateTime.now();
-      final term = '${Track.primaryArtist(_name(t.artist))} ${_name(t.title)}';
+      final term = '${Track.primaryArtist(_name(t.rawArtist))} ${_name(t.rawTitle)}';
       return _get(Uri.https('itunes.apple.com', '/search', {'term': term, 'entity': 'song', 'limit': '25'}));
     });
     _queue = request.then((_) {}, onError: (Object _) {});
@@ -194,10 +194,12 @@ class SongDetails {
   /// before a compilation, then the oldest. When only the length differs
   /// (another edit), just the cover is taken.
   static Track? match(Track t, List<Map> results) {
-    final named = [
-      for (final r in results)
-        if (_plain(r['trackName']) == _plain(t.title) && _artist(r['artistName']) == _artist(t.artist) && r['collectionName'] is String) r,
-    ];
+    List<Map> called(String title, String artist) => [
+          for (final r in results)
+            if (_plain(r['trackName']) == _plain(title) && _artist(r['artistName']) == _artist(artist) && r['collectionName'] is String) r,
+        ];
+    var named = called(t.rawTitle, t.rawArtist);
+    if (named.isEmpty && t.renamed) named = called(t.title, t.artist);
     int compilation(Map r) => r['collectionArtistName'] == null ? 0 : 1;
     named.sort((a, b) {
       final own = compilation(a) - compilation(b);

@@ -24,9 +24,9 @@ Future<Track?> findReplacement(Track song, Iterable<OnlineSource> sources) async
 /// Yields candidates as sources answer, so playback can start while slower
 /// searches finish. An unknown duration only wins after the verified results.
 Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
-  final artist = Track.primaryArtist(song.artist).trim();
+  final artist = Track.primaryArtist(song.rawArtist).trim();
   final canSearch = artist.isNotEmpty && artist != 'Unknown artist' &&
-      song.title.trim().isNotEmpty;
+      song.rawTitle.trim().isNotEmpty;
   final exactSource = song.origin == TrackOrigin.saavn && song.id.startsWith('saavn:')
       ? sources.whereType<ListenFreeSource>().firstOrNull
       : null;
@@ -34,7 +34,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
   if (!canSearch && exactSource == null && soundtrackSource == null) {
     return const Stream.empty();
   }
-  final query = '$artist - ${song.title}';
+  final query = '$artist - ${song.rawTitle}';
   final wanted = song.duration;
   final cancellation = RequestCancellation();
   final seen = {song.uri};

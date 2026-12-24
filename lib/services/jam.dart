@@ -1046,8 +1046,8 @@ class JamService extends ChangeNotifier {
     ws.add(jsonEncode({
       't': 'find',
       'id': id,
-      'title': t.title,
-      'artist': t.artist == 'Unknown artist' ? '' : t.artist,
+      'title': t.rawTitle,
+      'artist': t.rawArtist == 'Unknown artist' ? '' : t.rawArtist,
       // The song's own id and page, so the host can get exactly this one.
       if (!t.isLocal && t.id.length <= 100) 'tid': t.id,
       if (!t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,

@@ -74,8 +74,8 @@ class FlacFirst {
   void failed() => _restUntil = _now().add(rest);
 
   Future<({Track track, ResolvedStream stream})?> _look(Track t) async {
-    final artist = Track.primaryArtist(t.artist);
-    final results = await _search('$artist ${t.title}');
+    final artist = Track.primaryArtist(t.rawArtist);
+    final results = await _search('$artist ${t.rawTitle}');
     final match = sameRecording(t, [for (final r in results) ?r.track]);
     if (match != null) {
       final stream = await _stream(match);
@@ -89,7 +89,7 @@ class FlacFirst {
   /// artist, and the same length to a few seconds. A near miss would play the
   /// wrong thing, so without both lengths only an exact name counts.
   static Track? sameRecording(Track song, List<Track> candidates) {
-    final name = '${Track.primaryArtist(song.artist)} - ${song.title}';
+    final name = '${Track.primaryArtist(song.rawArtist)} - ${song.rawTitle}';
     Track? best;
     var bestScore = 0.0;
     for (final c in candidates) {

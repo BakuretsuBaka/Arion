@@ -22,7 +22,7 @@ Future<Track?> findSoundtrackTrack(Track original, OnlineSource source) async {
           : null);
   final length = original.duration;
   final game = soundtrackName(original.album);
-  final title = soundtrackName(original.title);
+  final title = soundtrackName(original.rawTitle);
   if (platform == null ||
       length == null ||
       length <= Duration.zero ||
@@ -64,7 +64,7 @@ Future<Track?> findSoundtrackTrack(Track original, OnlineSource source) async {
         track.uri == original.uri ||
         track.gameRipPlatform != platform ||
         soundtrackName(track.album) != game ||
-        soundtrackName(track.title) != title ||
+        soundtrackName(track.rawTitle) != title ||
         duration == null ||
         duration <= Duration.zero ||
         (duration - length).abs() > tolerance) {

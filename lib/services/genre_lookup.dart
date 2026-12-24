@@ -56,7 +56,7 @@ class GenreLookup extends ChangeNotifier {
   /// Songs not looked up yet.
   int get pending => _queue.length + (_running ? 1 : 0);
 
-  static String key(Track t) => '${DeezerCatalog.artistOf(t.artist)}|${DeezerCatalog.plain(t.title)}';
+  static String key(Track t) => '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.rawTitle)}';
 
   Future<void> load() async {
     try {
@@ -194,14 +194,16 @@ class GenreLookup extends ChangeNotifier {
     }
     final body = jsonDecode(
       await _get(Uri.https('itunes.apple.com', '/search', {
-        'term': '${Track.primaryArtist(t.artist)} ${t.title}',
+        'term': '${Track.primaryArtist(t.rawArtist)} ${t.rawTitle}',
         'entity': 'song',
         'limit': '5',
       })),
     );
     for (final r in ((body as Map)['results'] as List? ?? const []).whereType<Map>()) {
-      if (DeezerCatalog.plain('${r['trackName']}') == DeezerCatalog.plain(t.title) &&
-          DeezerCatalog.artistOf('${r['artistName']}') == DeezerCatalog.artistOf(t.artist)) {
+      bool called(String title, String artist) =>
+          DeezerCatalog.plain('${r['trackName']}') == DeezerCatalog.plain(title) &&
+          DeezerCatalog.artistOf('${r['artistName']}') == DeezerCatalog.artistOf(artist);
+      if (called(t.rawTitle, t.rawArtist) || called(t.title, t.artist)) {
         final genres = cleanGenres(['${r['primaryGenreName']}']);
         if (genres.isNotEmpty) return genres;
       }

@@ -328,8 +328,8 @@ class LyricsService extends ChangeNotifier {
       if (failure != null) throw failure;
       return hit;
     }
-    final title = cleanTitle(t.title);
-    final artist = _firstArtist(t.artist);
+    final title = cleanTitle(t.rawTitle);
+    final artist = _firstArtist(t.rawArtist);
     if (title.isNotEmpty && artist.isNotEmpty && artist != 'Unknown artist') {
       try {
         final text = await otherSource!(artist, title, t.duration).timeout(const Duration(seconds: 20));
@@ -343,8 +343,8 @@ class LyricsService extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>?> _fetchFromLrclib(Track t) async {
-    final title = cleanTitle(t.title);
-    final artist = _firstArtist(t.artist);
+    final title = cleanTitle(t.rawTitle);
+    final artist = _firstArtist(t.rawArtist);
     if (title.isEmpty || artist.isEmpty || artist == 'Unknown artist') return null;
     final secs = t.duration?.inSeconds;
 

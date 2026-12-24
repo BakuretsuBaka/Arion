@@ -18,8 +18,8 @@ class SongIdentity {
     if (t.isRadio || t.isPodcast) return null;
     final length = t.duration;
     if (length == null || length < const Duration(seconds: 1)) return null;
-    final artist = _words(Track.primaryArtist(t.artist));
-    final title = _title(t.title);
+    final artist = _words(Track.primaryArtist(t.rawArtist));
+    final title = _title(t.rawTitle);
     if (artist.isEmpty || artist == 'unknown artist' || title.isEmpty) return null;
     return '$artist|$title';
   }

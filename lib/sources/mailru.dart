@@ -32,18 +32,18 @@ class MailRuSource extends OnlineSource {
       final named = DeezerCatalog.plain(t.album);
       final more = [
         for (final x in await search('$artist ${t.album}'))
-          if (x.id != t.id && DeezerCatalog.plain(x.album) == named && DeezerCatalog.artistOf(x.artist) == DeezerCatalog.artistOf(t.artist)) x,
+          if (x.id != t.id && DeezerCatalog.plain(x.album) == named && DeezerCatalog.artistOf(x.rawArtist) == DeezerCatalog.artistOf(t.rawArtist)) x,
       ];
-      final seen = {DeezerCatalog.plain(t.title)};
-      return [t, ...more.where((x) => seen.add(DeezerCatalog.plain(x.title)))];
+      final seen = {DeezerCatalog.plain(t.rawTitle)};
+      return [t, ...more.where((x) => seen.add(DeezerCatalog.plain(x.rawTitle)))];
     }
     final songs = await _catalog.songsOf(album.id);
     final pool = [...await search('$artist ${album.title}'), ...await search(artist)];
     Track? pick(CatalogSong song, List<Track> from) {
       final title = DeezerCatalog.plain(song.title);
       bool fits(Track x) =>
-          DeezerCatalog.plain(x.title) == title &&
-          DeezerCatalog.artistOf(x.artist) == DeezerCatalog.artistOf(song.artist) &&
+          (DeezerCatalog.plain(x.rawTitle) == title || DeezerCatalog.plain(x.title) == title) &&
+          DeezerCatalog.artistOf(x.rawArtist) == DeezerCatalog.artistOf(song.artist) &&
           DeezerCatalog.sameLength(x.duration, song.length);
       // The upload you came from, for its own song.
       if (fits(t)) return t;

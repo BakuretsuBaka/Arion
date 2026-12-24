@@ -9,6 +9,12 @@ typedef LibrarySongLookup =
 String _recordingName(String value) =>
     value.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
+extension LookUpTrack on LibrarySongLookup {
+  /// Your song that [t] is, by the source's names, else by the shown ones.
+  Track? ofTrack(Track t) =>
+      this(t.rawTitle, t.rawArtist, t.duration) ?? (t.renamed ? this(t.title, t.artist, t.duration) : null);
+}
+
 /// A strict local match keeps version words and avoids picking between
 /// different editions when there isn't an incoming duration.
 LibrarySongLookup librarySongLookup(
@@ -22,7 +28,10 @@ LibrarySongLookup librarySongLookup(
   final index = <(String, String), List<Track>>{};
   for (final track in tracks) {
     if (track.isRadio || track.isPodcast || !track.isPlayable) continue;
-    (index[key(track.title, track.artist)] ??= []).add(track);
+    // Under the source's names, and under the shown ones where those differ.
+    for (final identity in {key(track.rawTitle, track.rawArtist), key(track.title, track.artist)}) {
+      (index[identity] ??= []).add(track);
+    }
   }
   return (title, artist, duration) {
     final identity = key(title, artist);
@@ -134,8 +143,15 @@ final _versionPatterns = [for (final w in _versionWords) RegExp('\\b$w\\b')];
 /// the song should have), a result within a few seconds gets a small bonus,
 /// one that is clearly longer or shorter loses points.
 double matchScore(String onAir, Track t, {Duration? duration}) {
-  final title = _words(t.title);
-  final artist = _words(t.artist);
+  final score = _scoreAs(onAir, t, t.rawTitle, t.rawArtist, duration);
+  if (!t.renamed) return score;
+  final shown = _scoreAs(onAir, t, t.title, t.artist, duration);
+  return shown > score ? shown : score;
+}
+
+double _scoreAs(String onAir, Track t, String name, String by, Duration? duration) {
+  final title = _words(name);
+  final artist = _words(by);
   if (title.isEmpty) return 0;
   final parts = onAir.split(RegExp(r'\s+[-–—|]\s+'));
   double score;
@@ -152,7 +168,7 @@ double matchScore(String onAir, Track t, {Duration? duration}) {
   }
   // A cover / remix / live version when the station didn't say so.
   final asked = onAir.toLowerCase();
-  final full = '${t.title} ${t.album}'.toLowerCase();
+  final full = '$name ${t.album}'.toLowerCase();
   for (final w in _versionPatterns) {
     if (w.hasMatch(full) && !w.hasMatch(asked)) {
       score -= 0.3;
@@ -204,7 +220,7 @@ List<Track> preferOwnFiles(List<Track> results, LibrarySongLookup lookup,
     {bool Function(Track)? keep, void Function(Track own, Track online)? onMatch}) {
   final seen = <String>{};
   Track mine(Track t) {
-    final own = t.isLocal || t.duration == null || (keep?.call(t) ?? false) ? null : lookup(t.title, t.artist, t.duration);
+    final own = t.isLocal || t.duration == null || (keep?.call(t) ?? false) ? null : lookup.ofTrack(t);
     if (own != null) onMatch?.call(own, t);
     return own ?? t;
   }

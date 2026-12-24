@@ -95,6 +95,11 @@ class Track {
   String get title => _names.title;
   String get artist => _names.artist;
 
+  /// Whether the shown title or artist differs from the source's. Lookups and
+  /// matching go by [rawTitle] and [rawArtist], as the other side has them,
+  /// and by the shown ones only when that finds nothing.
+  bool get renamed => title != rawTitle || artist != rawArtist;
+
   /// Everyone whose song this is, guests named in the title included.
   String get credit => _names.credit;
 

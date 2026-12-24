@@ -23,9 +23,9 @@ class LocalUpload {
   /// The song of [file] on one of [sources], with a page to link to; null when
   /// none has it. A file that is found online isn't uploaded.
   static Future<Track?> findOnline(Track file, Iterable<OnlineSource> sources) async {
-    if (file.artist == 'Unknown artist' || file.title.trim().isEmpty) return null;
+    if (file.artist == 'Unknown artist' || file.rawTitle.trim().isEmpty) return null;
     final mine = librarySongLookup([file], hasFile: (_) => true, isLiked: (_) => false);
-    final query = '${file.title} ${Track.primaryArtist(file.artist)}';
+    final query = '${file.rawTitle} ${Track.primaryArtist(file.rawArtist)}';
     final found = await Future.wait([
       for (final source in sources)
         Future.sync(() => source.search(query)).timeout(const Duration(seconds: 12)).catchError((Object _) => const <OnlineResult>[]),
@@ -34,7 +34,7 @@ class LocalUpload {
       for (final result in results) {
         final t = result.track;
         if (t == null || t.duration == null || songLink(t) == null) continue;
-        if (mine(t.title, t.artist, t.duration) != null) return t;
+        if (mine.ofTrack(t) != null) return t;
       }
     }
     return null;

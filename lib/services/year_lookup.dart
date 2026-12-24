@@ -40,7 +40,7 @@ class YearLookup extends ChangeNotifier {
   /// An album nobody knew the year of is asked about again after this.
   static const retryAfter = Duration(days: 3);
 
-  static String key(Track t) => '${DeezerCatalog.artistOf(t.artist)}|${DeezerCatalog.plain(t.album)}';
+  static String key(Track t) => '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.album)}';
 
   Future<void> load() async {
     try {

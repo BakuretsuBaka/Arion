@@ -22,8 +22,8 @@ class DeezerCatalog {
   final _slots = TaskSlots(4);
   final _found = <String, Future<CatalogAlbum?>>{};
 
-  static String _key(Track t) =>
-      '${artistOf(t.artist)}|${plain(t.album)}|${plain(t.title)}|${(t.duration?.inSeconds ?? 0) ~/ 5}';
+  static String _key(Track t, String title, String artist) =>
+      '${artistOf(artist)}|${plain(t.album)}|${plain(title)}|${(t.duration?.inSeconds ?? 0) ~/ 5}';
 
   static final _guests = RegExp(r'\s*[\(\[]\s*(feat|ft)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$', caseSensitive: false);
 
@@ -53,18 +53,21 @@ class DeezerCatalog {
 
   /// The release [t] is on: the one named like its album when it names one.
   /// Only an exact artist and title count, so another song's cover never shows.
-  Future<CatalogAlbum?> albumOf(Track t) {
-    if (t.artist == 'Unknown artist' || (!_injected && httpClient.offline)) return Future.value(null);
-    final key = _key(t);
+  Future<CatalogAlbum?> albumOf(Track t) async =>
+      await _albumNamed(t, t.rawTitle, t.rawArtist) ?? (t.renamed ? await _albumNamed(t, t.title, t.artist) : null);
+
+  Future<CatalogAlbum?> _albumNamed(Track t, String title, String artist) {
+    if (artist == 'Unknown artist' || (!_injected && httpClient.offline)) return Future.value(null);
+    final key = _key(t, title, artist);
     final known = _found[key];
     if (known != null) return known;
     if (_found.length >= 500) _found.remove(_found.keys.first);
     return _found[key] = _slots.run(() async {
       try {
-        final term = '${Track.primaryArtist(t.artist)} ${t.title.replaceAll(_guests, '')}';
+        final term = '${Track.primaryArtist(artist)} ${title.replaceAll(_guests, '')}';
         final named = [
           for (final r in await _data(Uri.https('api.deezer.com', '/search', {'q': term, 'limit': '25'})))
-            if (plain('${r['title']}') == plain(t.title) && artistOf('${(r['artist'] as Map?)?['name']}') == artistOf(t.artist) && r['album'] is Map) r,
+            if (plain('${r['title']}') == plain(title) && artistOf('${(r['artist'] as Map?)?['name']}') == artistOf(artist) && r['album'] is Map) r,
         ];
         // The same length first; uploads are often cut or padded, so
         // artist and title are enough when no length fits.
@@ -93,7 +96,9 @@ class DeezerCatalog {
   Future<int?> yearOf(Track t, {bool strict = false}) async {
     if (t.album == 'Unknown album') return null;
     final album = await albumOf(t);
-    if (strict && album == null && !_found.containsKey(_key(t))) throw const FormatException('Deezer did not answer');
+    // A request that failed isn't kept, under either of the names asked for.
+    final unanswered = !_found.containsKey(_key(t, t.rawTitle, t.rawArtist)) || (t.renamed && !_found.containsKey(_key(t, t.title, t.artist)));
+    if (strict && album == null && unanswered) throw const FormatException('Deezer did not answer');
     if (album == null || plain(album.title) != plain(t.album)) return null;
     if (_years[album.id] case final year?) return year;
     try {

@@ -1208,7 +1208,7 @@ class UserLibrary extends ChangeNotifier {
   /// page has another id than the one that was liked.
   Map<String, List<(String, Duration?)>>? _likedIndex;
 
-  static String _songKey(Track t) => '${t.title.trim().toLowerCase()}|${t.albumKey}';
+  static String _songKey(Track t) => '${t.rawTitle.trim().toLowerCase()}|${t.albumKey}';
 
   Map<String, List<(String, Duration?)>> get _likedByName {
     final index = _likedIndex;
@@ -1649,7 +1649,7 @@ class UserLibrary extends ChangeNotifier {
     return x != null &&
         y != null &&
         (x - y).abs() <= const Duration(seconds: 2) &&
-        a.title.trim().toLowerCase() == b.title.trim().toLowerCase() &&
+        a.rawTitle.trim().toLowerCase() == b.rawTitle.trim().toLowerCase() &&
         a.album != 'Unknown album' &&
         a.albumKey == b.albumKey;
   }
@@ -1678,7 +1678,7 @@ class UserLibrary extends ChangeNotifier {
     for (final id in ids) {
       final song = _tracks[id], path = _downloads[id];
       if (song == null || path == null || _unreadableDownloads.contains(path)) continue;
-      final same = kept.putIfAbsent(song.title.trim().toLowerCase(), () => []);
+      final same = kept.putIfAbsent(song.rawTitle.trim().toLowerCase(), () => []);
       final other = same.where((t) => sameSong(t, song)).firstOrNull;
       final keep = other == null ? null : _downloads[other.id];
       if (keep == null || keep == path) {

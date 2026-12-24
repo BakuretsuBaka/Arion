@@ -443,7 +443,7 @@ class MusifySource extends OnlineSource {
         ? tracks.where((t) => t.artUrl == null).take(15).toList()
         : const <Track>[];
     final found = await Future.wait(
-      missing.map((t) => coverFor(t.artist, t.title)),
+      missing.map((t) => coverFor(t.rawArtist, t.rawTitle)),
     );
     final covers = {
       for (var i = 0; i < missing.length; i++) missing[i].id: found[i],
@@ -553,11 +553,11 @@ class MusifySource extends OnlineSource {
   static String? coverOn(dom.Document doc) => _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
 
   /// The best cover for a large view: Apple's 1000 px one, else the page's.
-  static Future<String?> largeCover(Track t) async => await sharperCover(t.artist, t.title) ?? await pageCover(t);
+  static Future<String?> largeCover(Track t) async => await sharperCover(t.rawArtist, t.rawTitle) ?? await pageCover(t);
 
   /// [largeCover] without waiting, when it was already looked up.
   static String? knownLargeCover(Track t) {
-    final key = '${_plain(t.artist)}|${_plain(t.title)}';
+    final key = '${_plain(t.rawArtist)}|${_plain(t.rawTitle)}';
     return _sharp.containsKey(key) ? _sharp[key] ?? _pageCovers[t.pageUrl] : null;
   }
 

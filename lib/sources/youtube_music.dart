@@ -209,7 +209,7 @@ class YouTubeMusicSource extends OnlineSource {
     String? videoId;
     for (final hit in hits) {
       final t = hit.track;
-      if (t == null || norm(t.title) != norm(title) || !norm(t.artist).contains(norm(artist))) continue;
+      if (t == null || norm(t.rawTitle) != norm(title) || !norm(t.rawArtist).contains(norm(artist))) continue;
       if (duration != null && t.duration != null && (duration - t.duration!).abs() > const Duration(seconds: 7)) continue;
       videoId = Uri.tryParse(t.pageUrl ?? '')?.queryParameters['v'];
       if (videoId != null) break;
