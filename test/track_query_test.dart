@@ -84,6 +84,11 @@ void main() {
     expect(find('explicit:no'), ['Old', 'Undated']);
     expect(find('title:undat'), ['Undated']);
     expect(find('format:flac'), ['Old']);
+    // A downloaded song's file is known to the library, not to the song.
+    FieldQuery.fileOf = (t) => t.title == 'Undated' ? '/downloads/undated.M4A' : null;
+    expect(find('format:m4a'), ['Undated']);
+    expect(find('format:flac'), ['Old']);
+    FieldQuery.fileOf = null;
     expect([for (final t in all.where(trackMatcher('year:2001', yearOf: (t) => t.title == 'Undated' ? 2001 : t.year))) t.title], ['Undated']);
     expect(FieldQuery('title:new year:2018 live').plain, 'new live');
   });

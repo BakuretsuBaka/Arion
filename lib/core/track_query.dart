@@ -82,6 +82,10 @@ class FieldQuery {
   }
   const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats);
 
+  /// The file [Track] is kept in, a download included: set at startup, since
+  /// a downloaded song doesn't carry its file itself.
+  static String? Function(Track)? fileOf;
+
   final String plain;
   final List<String> artists, albums, titles, formats;
   final List<(int, int)> years, lengths;
@@ -107,7 +111,7 @@ class FieldQuery {
     }
     if (explicit.isNotEmpty && !explicit.contains(t.explicit)) return false;
     if (formats.isNotEmpty) {
-      final file = (t.path ?? t.openedFile)?.toLowerCase();
+      final file = (fileOf?.call(t) ?? t.path ?? t.openedFile)?.toLowerCase();
       if (file == null || !formats.any((f) => file.endsWith('.$f'))) return false;
     }
     return true;

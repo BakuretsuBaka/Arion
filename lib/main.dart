@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/track.dart';
+import 'core/track_query.dart';
 import 'core/upload_title.dart';
 import 'services/page_songs.dart';
 import 'services/artist_names.dart';
@@ -110,6 +111,7 @@ Future<void> main(List<String> args) async {
   offlineMode.bind((v) => artwork.offline = v);
   offlineMode.bind((v) => httpClient.offline = v);
   final user = await UserLibrary.load(directory: support);
+  FieldQuery.fileOf = user.playableFile;
   final library = LibraryService(
     user,
     artworkDirectory: Directory(p.join(support.path, 'local_covers')),
