@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import 'qr_camera.dart';
 
 /// Encodes the same invite shown to guests who type or paste their code.
 class JamQrCode extends StatelessWidget {
@@ -38,9 +39,68 @@ class JamQrScanner extends StatefulWidget {
 }
 
 class _JamQrScannerState extends State<JamQrScanner> {
+  bool _returned = false;
+
+  /// Takes a Jam code back to the join form; anything else is ignored.
+  bool _offer(String? raw) {
+    if (!mounted || _returned || ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    final code = raw?.trim();
+    if (code == null || decodeJamCode(code) == null) return false;
+    _returned = true;
+    Navigator.of(context).pop(code);
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unavailable = Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          tr('Camera unavailable. You can still enter the Jam code.'),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('Scan QR code'))),
+      body: Column(
+        children: [
+          Expanded(
+            child: defaultTargetPlatform == TargetPlatform.android
+                ? QrCamera(onCode: _offer, unavailable: unavailable)
+                : _AppleScanner(onCode: _offer, unavailable: unavailable),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(tr('Point your camera at the host’s Jam QR code.')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// macOS reads the code with Apple's own Vision.
+class _AppleScanner extends StatefulWidget {
+  const _AppleScanner({required this.onCode, required this.unavailable});
+
+  final bool Function(String? code) onCode;
+  final Widget unavailable;
+
+  @override
+  State<_AppleScanner> createState() => _AppleScannerState();
+}
+
+class _AppleScannerState extends State<_AppleScanner> {
   final _camera = MobileScannerController(formats: [BarcodeFormat.qrCode]);
   late final AppLifecycleListener _lifecycle;
-  bool _returned = false;
+  bool _done = false;
 
   @override
   void initState() {
@@ -51,7 +111,7 @@ class _JamQrScannerState extends State<JamQrScanner> {
       },
       onResume: () {
         final camera = _camera.value;
-        if (!_returned && camera.hasCameraPermission && !camera.isStarting) {
+        if (!_done && camera.hasCameraPermission && !camera.isStarting) {
           unawaited(_camera.start());
         }
       },
@@ -66,51 +126,21 @@ class _JamQrScannerState extends State<JamQrScanner> {
   }
 
   void _detect(BarcodeCapture capture) {
-    if (!mounted || _returned || ModalRoute.of(context)?.isCurrent != true) {
-      return;
-    }
+    if (_done) return;
     for (final barcode in capture.barcodes) {
-      final code = barcode.rawValue?.trim();
-      if (barcode.format != BarcodeFormat.qrCode ||
-          code == null ||
-          decodeJamCode(code) == null) {
+      if (barcode.format != BarcodeFormat.qrCode || !widget.onCode(barcode.rawValue)) {
         continue;
       }
-      _returned = true;
+      _done = true;
       unawaited(_camera.stop());
-      Navigator.of(context).pop(code);
       return;
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('Scan QR code'))),
-    body: Column(
-      children: [
-        Expanded(
-          child: MobileScanner(
-            controller: _camera,
-            onDetect: _detect,
-            errorBuilder: (context, error) => Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  tr('Camera unavailable. You can still enter the Jam code.'),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(tr('Point your camera at the host’s Jam QR code.')),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileScanner(
+    controller: _camera,
+    onDetect: _detect,
+    errorBuilder: (context, error) => widget.unavailable,
   );
 }

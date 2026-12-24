@@ -12,7 +12,9 @@ import 'package:arion/ui/jam_qr.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:zxing2/qrcode.dart' hide BarcodeFormat;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -167,6 +169,54 @@ class _JamForm extends JamService {
   }
 }
 
+CameraImageData _frameShowing(String text) {
+  final matrix = Encoder.encode(text, ErrorCorrectionLevel.l).matrix!;
+  const scale = 8, width = 480, height = 360;
+  final bytes = Uint8List(width * height)..fillRange(0, width * height, 230);
+  final left = (width - matrix.width * scale) ~/ 2, top = (height - matrix.height * scale) ~/ 2;
+  for (var y = 0; y < matrix.height * scale; y++) {
+    for (var x = 0; x < matrix.width * scale; x++) {
+      if (matrix.get(x ~/ scale, y ~/ scale) == 1) bytes[(top + y) * width + left + x] = 20;
+    }
+  }
+  return CameraImageData(
+    format: const CameraImageFormat(ImageFormatGroup.yuv420, raw: 35),
+    width: width,
+    height: height,
+    planes: [CameraImagePlane(bytes: bytes, bytesPerRow: width)],
+  );
+}
+
+class _AndroidCamera extends CameraPlatform {
+  final frames = StreamController<CameraImageData>();
+  bool released = false;
+
+  @override
+  Future<List<CameraDescription>> availableCameras() async =>
+      const [CameraDescription(name: '0', lensDirection: CameraLensDirection.back, sensorOrientation: 90)];
+  @override
+  Future<int> createCameraWithSettings(CameraDescription description, MediaSettings settings) async => 1;
+  @override
+  Future<void> initializeCamera(int cameraId, {ImageFormatGroup imageFormatGroup = ImageFormatGroup.unknown}) async {}
+  @override
+  Stream<CameraInitializedEvent> onCameraInitialized(int cameraId) =>
+      Stream.value(const CameraInitializedEvent(1, 480, 360, ExposureMode.auto, false, FocusMode.auto, false));
+  @override
+  Stream<DeviceOrientationChangedEvent> onDeviceOrientationChanged() => StreamController<DeviceOrientationChangedEvent>().stream;
+  @override
+  Stream<CameraErrorEvent> onCameraError(int cameraId) => StreamController<CameraErrorEvent>().stream;
+  @override
+  Stream<CameraClosingEvent> onCameraClosing(int cameraId) => StreamController<CameraClosingEvent>().stream;
+  @override
+  bool supportsImageStreaming() => true;
+  @override
+  Stream<CameraImageData> onStreamedFrameAvailable(int cameraId, {CameraImageStreamOptions? options}) => frames.stream;
+  @override
+  Widget buildPreview(int cameraId) => const SizedBox();
+  @override
+  Future<void> dispose(int cameraId) async => released = true;
+}
+
 class _JamCamera extends MobileScannerPlatform {
   final captures = StreamController<BarcodeCapture?>.broadcast();
   bool released = false;
@@ -241,7 +291,7 @@ void main() {
   });
 
   testWidgets('scanning a Jam QR fills the code and still requires Join', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final platform = MobileScannerPlatform.instance;
     final camera = _JamCamera();
     MobileScannerPlatform.instance = camera;
@@ -287,6 +337,42 @@ void main() {
     await tester.tap(find.text('Join'));
     await tester.pumpAndSettle();
     expect(jam.joinedWith, (code, 'Sam'));
+  });
+
+  testWidgets('on Android, a code in the camera’s picture fills the form', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final platform = CameraPlatform.instance;
+    final camera = _AndroidCamera();
+    CameraPlatform.instance = camera;
+    final jam = _JamForm();
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      CameraPlatform.instance = platform;
+      jam.dispose();
+    });
+    await _showJam(tester, jam);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(1), 'Sam');
+    await tester.ensureVisible(find.text('Scan QR code'));
+    await tester.pump();
+    await tester.tap(find.text('Scan QR code'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(camera.frames.hasListener, isTrue);
+
+    final code = encodeJamCode([192, 168, 43, 1], 51234, 0xBEEF);
+    camera.frames.add(_frameShowing(code));
+    // It is read on another isolate, which needs real time.
+    for (var i = 0; i < 50 && find.text('Point your camera at the host’s Jam QR code.').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, code);
+    expect(camera.released, isTrue);
+    expect(jam.joinedWith, isNull);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('codes round-trip and forgive typing slips', () {

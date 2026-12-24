@@ -104,6 +104,12 @@ jobs:
           flutter build apk --release --split-per-abi $BUILD_ARGS
           unzip -p build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libmpv.so > libmpv.so
           python3 tool/check_audio_filters.py --names libmpv.so
+          # Google's closed ML Kit must not slip back in through a package.
+          if unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -iE 'libbarhopper|mlkit' ||
+             unzip -p build/app/outputs/flutter-apk/app-release.apk 'classes*.dex' | grep -a -c 'com/google/mlkit'; then
+            echo 'ML Kit is in the APK' >&2
+            exit 1
+          fi
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/Arion-android-universal.apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
