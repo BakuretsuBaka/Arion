@@ -830,7 +830,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final heard = {for (final t in queue) t.id};
     final fresh = [for (final t in songs) if (!heard.contains(t.id) && canPlay(t)) t];
     if (fresh.isNotEmpty) {
-      return playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
+      // The radio carrying on by itself isn't you picking something.
+      final picked = playRequests;
+      final playing = playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
+      playRequests = picked;
+      return playing;
     }
     if (_order.length == 1) return _rest();
     notifyListeners();
@@ -1072,6 +1076,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     Duration? startAt,
   }) async {
     if (tracks.isEmpty) return;
+    // Music you didn't pick (the recap's, a Jam you listen along to) doesn't
+    // count.
+    if (!_startingPreview && !(followingJam?.call() ?? false)) playRequests++;
     // In someone's Jam, playing a song puts that song into the Jam.
     if (!_startingPreview && jamPlay != null) {
       final tapped = start != null ? tracks[start.clamp(0, tracks.length - 1)] : (shuffled ?? _shuffleWanted) ? tracks[Random().nextInt(tracks.length)] : tracks.first;
@@ -1127,6 +1134,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   Future<void> playOne(Track t) => playQueue([t]);
+
+  /// Goes up each time you pick something to play, so that a link still being
+  /// looked up can tell you have moved on.
+  int playRequests = 0;
+
+  /// Whether what is playing now follows someone else's Jam.
+  bool Function()? followingJam;
 
   /// Adds songs to the queue like Spotify: after anything already added to
   /// the queue but before the rest of the album/playlist. [next] puts them
@@ -1189,6 +1203,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   Future<void> jumpTo(int i) {
+    playRequests++;
     if (i < 0 || i >= _order.length || !canPlay(_order[i])) return _playAt(i);
     final at = _queue.keepQueuedAfter(i);
     if (at != i) _savedQueue = null;

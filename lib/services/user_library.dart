@@ -1049,7 +1049,33 @@ class UserLibrary extends ChangeNotifier {
         }
       }
     }
+    // Pictures you chose: of songs and albums above, artists and genres.
+    final pictures = <String, String>{};
+    Future<Map<String, String>> chosen(Map<String, String> from) async {
+      final out = <String, String>{};
+      for (final MapEntry(:key, value: name) in from.entries) {
+        final id = key.startsWith('artist:') || key.startsWith('genre:')
+            ? key
+            : (ids.contains(key) ? _portableId(key) : null);
+        if (id == null) continue;
+        if (!pictures.containsKey(name)) {
+          try {
+            pictures[name] = base64Encode(await File(p.join(_coverFolder.path, name)).readAsBytes());
+          } on FileSystemException {
+            continue;
+          }
+        }
+        out[id] = name;
+      }
+      return out;
+    }
+
+    final songCovers = await chosen(Map.of(_covers));
+    final albumCovers = await chosen(Map.of(_albumCovers));
     return {
+      if (pictures.isNotEmpty) 'pictures': pictures,
+      if (songCovers.isNotEmpty) 'songCovers': songCovers,
+      if (albumCovers.isNotEmpty) 'albumCovers': albumCovers,
       'tracks': {
         for (final id in ids)
           ?_portableId(id): ?(_ownCopies[id] ?? _tracks[id])?.toPortableJson(),
@@ -1208,9 +1234,45 @@ class UserLibrary extends ChangeNotifier {
         ),
       );
     }
+    await _importPictures(j, here);
     _changed();
     if (newlyLiked.isNotEmpty) onLiked?.call(newlyLiked);
     return (newlyLiked.length, added);
+  }
+
+  /// The chosen pictures of a backup, where none is chosen here yet.
+  Future<void> _importPictures(Map<String, dynamic> j, String Function(String) here) async {
+    final pictures = j['pictures'];
+    if (pictures is! Map) return;
+    Uint8List? picture(Object? name) {
+      try {
+        return switch (pictures[name]) { final String data => base64Decode(data), _ => null };
+      } on FormatException {
+        return null;
+      }
+    }
+
+    Iterable<(String, Object?)> entries(Object? map) sync* {
+      if (map is! Map) return;
+      for (final MapEntry(:key, :value) in map.entries) {
+        if (key is! String) continue;
+        final named = key.startsWith('artist:') || key.startsWith('genre:');
+        final id = named ? key : here(key);
+        if (named || _tracks.containsKey(id)) yield (id, value);
+      }
+    }
+
+    for (final (id, name) in entries(j['songCovers'])) {
+      if (_covers.containsKey(id)) continue;
+      if (picture(name) case final bytes?) await setCover(id, bytes);
+    }
+    final albums = <Object?, List<String>>{};
+    for (final (id, name) in entries(j['albumCovers'])) {
+      if (!_albumCovers.containsKey(id)) (albums[name] ??= []).add(id);
+    }
+    for (final MapEntry(key: name, value: ids) in albums.entries) {
+      if (picture(name) case final bytes?) await setAlbumCover(ids, bytes);
+    }
   }
 
   /// Adds a playlist someone shared (see sharing.dart).

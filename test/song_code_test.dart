@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -25,10 +27,13 @@ class _User extends ChangeNotifier implements UserLibrary {
 class _Player extends ChangeNotifier implements PlayerService {
   List<Track>? queued;
   @override
+  int playRequests = 0;
+  @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #playQueue) {
       queued = invocation.positionalArguments.first as List<Track>;
       // Stops before the player page, which this test has no use for.
+      playRequests++;
       return Future<void>.error(StateError('enough'));
     }
     return super.noSuchMethod(invocation);
@@ -37,11 +42,17 @@ class _Player extends ChangeNotifier implements PlayerService {
 
 class _Source implements OnlineSource {
   final asked = <String>[];
+
+  /// Holds the answers back until false.
+  bool slow = false;
   @override
   String get id => 'saavn';
   @override
   Future<List<OnlineResult>> search(String query) async {
     asked.add(query);
+    while (slow) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     return [
       OnlineResult(
         title: 'Paper Lanterns',
@@ -85,8 +96,11 @@ void main() {
   test('a code stays short enough to scan, and takes nothing but a web address', () {
     final long = SongCode(title: 'Песня ' * 40, artist: 'Ансамбль ' * 30, link: 'https://example.com/${'a' * 400}').encode();
     final read = SongCode.decode(long)!;
-    expect(read.title.runes.length, lessThanOrEqualTo(60));
+    expect(long.length, lessThanOrEqualTo(750));
+    expect(read.title.runes.length, lessThanOrEqualTo(100));
     expect(read.link, isNull, reason: 'left out when the code would get too fine');
+    const symphony = 'Symphony No. 9 in D minor, Op. 125 Choral: IV. Presto - Allegro assai vivace';
+    expect(SongCode.decode(const SongCode(title: symphony, artist: 'Orchestra').encode())!.title, symphony);
     for (final bad in ['file:///etc/passwd', 'arion:song/t=x', 'javascript:alert(1)']) {
       expect(SongCode.decode(SongCode(title: 't', artist: 'a', link: bad).encode())!.link, isNull, reason: bad);
     }
@@ -95,12 +109,51 @@ void main() {
     }
   });
 
+  test('a code in a sentence, or through song.link, reads right', () {
+    for (final artist in ['The Night Ferries', 'Dinosaur Jr.', 'Who?', 'Sunn O)))']) {
+      final link = SongCode(title: 'A', artist: artist).encode();
+      for (final text in ['see ($link).', '"$link"!', link]) {
+        expect(SongCode.decode(text)!.artist, artist, reason: text);
+      }
+    }
+    const page = 'https://music.youtube.com/watch?v=abc';
+    final code = const SongCode(title: 't', artist: 'a', link: 'https://song.link/$page').encode();
+    expect(SongCode.decode(code)!.link, page);
+  });
+
+  test('chosen pictures and the Discord switch are in a backup', () async {
+    final from = await Directory.systemTemp.createTemp('arion_from'), to = await Directory.systemTemp.createTemp('arion_to');
+    final old = await UserLibrary.load(directory: from), fresh = await UserLibrary.load(directory: to);
+    addTearDown(() async {
+      old.dispose();
+      fresh.dispose();
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await from.delete(recursive: true);
+      await to.delete(recursive: true);
+    });
+    final song = Track(id: 'saavn:1', title: 't', artist: 'a', album: 'al', origin: TrackOrigin.saavn, uri: 'https://a.invalid/1');
+    old.toggleLike(song);
+    await old.setCover(song.id, Uint8List.fromList([1, 2, 3]));
+    await old.setAlbumCover([song.id], Uint8List.fromList([4, 5, 6]));
+    await old.setCover(genreCoverKey('Rock'), Uint8List.fromList([7]));
+    await fresh.importData(jsonDecode(jsonEncode(await old.exportData())) as Map<String, dynamic>);
+    expect(File(fresh.coverPath(song.id)!).readAsBytesSync(), [1, 2, 3]);
+    expect(File(fresh.albumCoverPath(song.id)!).readAsBytesSync(), [4, 5, 6]);
+    expect(File(fresh.coverPath(genreCoverKey('Rock'))!).readAsBytesSync(), [7]);
+
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance())..discordPresence = false;
+    expect(settings.exportPortable()['discordPresence'], false);
+  });
+
   testWidgets('the card scans in every accent colour, with long names too', (tester) async {
     await tester.runAsync(() async {
       final logo = await SongCodeLogo.load();
       final codes = [
         const SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries', duration: Duration(seconds: 214), link: 'https://music.youtube.com/watch?v=abc123XYZ00').encode(),
         SongCode(title: 'Песня о далёких огнях ' * 3, artist: 'Ансамбль ночных паромов', link: 'https://example.com/${'a' * 300}').encode(),
+        // The longest a code gets.
+        SongCode(title: 'Песня ' * 40, artist: 'Ансамбль ' * 30).encode(),
       ];
       for (final accent in [...SettingsService.accents, Colors.white, Colors.black]) {
         for (final code in codes) {
@@ -169,5 +222,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a slow link does not replace what you picked meanwhile', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final player = _Player(), source = _Source()..slow = true;
+    late BuildContext context;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        Provider<List<OnlineSource>>.value(value: [source]),
+      ],
+      child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+        context = c;
+        return const SizedBox();
+      }))),
+    ));
+    final mine = Track(id: 'mine', title: 'Mine', artist: 'x', origin: TrackOrigin.saavn);
+    await tester.runAsync(() async {
+      final opening = openMusicLink(context, const SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries').encode());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(source.asked, isNotEmpty);
+      player.playQueue([mine]).ignore();
+      source.slow = false;
+      await opening;
+    });
+    expect(player.queued, [mine]);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing, reason: '“Opening link…” is taken down');
   });
 }

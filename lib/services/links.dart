@@ -204,7 +204,7 @@ class MusicLink {
 
 /// Opens a music link: songs start playing, albums and playlists open
 /// their page. Returns false if Arion can't open it.
-Future<bool> _playMatchedSong(BuildContext context, String text, {ImportedSong? known}) async {
+Future<bool> _playMatchedSong(BuildContext context, String text, _Request request, {ImportedSong? known}) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
   final player = context.read<PlayerService>();
@@ -220,6 +220,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, {ImportedSong? 
         await findReplacement(wanted, enabled) ??
         await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25));
     if (found == null) throw Exception('Not found');
+    if (request.dropped) return true;
     await player.playQueue([found], from: found.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     NowPlayingPage.open(navigator);
@@ -281,7 +282,7 @@ Future<bool> _openArtistLink(BuildContext context, String text) async {
   return true;
 }
 
-Future<bool> _openShortLink(BuildContext context, String text) async {
+Future<bool> _openShortLink(BuildContext context, String text, _Request request) async {
   openingToast(context);
   String? full;
   try {
@@ -295,13 +296,13 @@ Future<bool> _openShortLink(BuildContext context, String text) async {
     return true;
   }
   ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  return openMusicLink(context, full);
+  return openMusicLink(context, full, request: request);
 }
 
 /// A link from a service Arion can't read (Amazon Music, Napster, Pandora,
 /// Yandex Music, song.link): song.link says which song or album it is, and
 /// that is looked for in the user's own sources.
-Future<bool> _openViaSongLink(BuildContext context, String text) async {
+Future<bool> _openViaSongLink(BuildContext context, String text, _Request request) async {
   openingToast(context);
   try {
     final info = await SongLink.lookup(text);
@@ -321,7 +322,7 @@ Future<bool> _openViaSongLink(BuildContext context, String text) async {
       }
     }
     if (!context.mounted) return true;
-    return await _playMatchedSong(context, text, known: song ?? ImportedSong(info.title, info.artist));
+    return await _playMatchedSong(context, text, request, known: song ?? ImportedSong(info.title, info.artist));
   } catch (e) {
     logError('Could not open a link through song.link', e);
     if (context.mounted) toast(context, tr('Couldn’t find that song in your sources.'));
@@ -371,33 +372,60 @@ bool offlineLink(BuildContext context) {
   return true;
 }
 
+/// How many links have been opened, so only the latest one's message is taken
+/// down when it is dropped.
+var _opened = 0;
+
+/// A link being opened. Looking it up can take long: once something else has
+/// been picked, it no longer takes over.
+class _Request {
+  _Request(BuildContext context)
+      : player = context.read<PlayerService>(),
+        messenger = ScaffoldMessenger.maybeOf(context),
+        _link = ++_opened {
+    _mine = ++player.playRequests;
+  }
+
+  final PlayerService player;
+  final ScaffoldMessengerState? messenger;
+  final int _link;
+  late final int _mine;
+
+  bool get dropped {
+    if (player.playRequests == _mine) return false;
+    if (_link == _opened && (messenger?.mounted ?? false)) messenger!.hideCurrentSnackBar();
+    return true;
+  }
+}
+
 /// Plays the song of an Arion code: by the link it carries when that works
 /// here, else looked for by name in your sources.
-Future<bool> _openSongCode(BuildContext context, SongCode code, String text) async {
+Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
   final song = ImportedSong(code.title, code.artist, duration: code.duration);
   final link = code.link;
-  if (link != null && MusicLink.parse(link)?.kind == LinkKind.song) return openMusicLink(context, link, otherwise: song);
-  if (link != null && DirectLink.isAudio(link)) return _playAudioLink(context, link, otherwise: song);
-  return _playMatchedSong(context, text, known: song);
+  if (link != null && MusicLink.parse(link)?.kind == LinkKind.song) return openMusicLink(context, link, otherwise: song, request: request);
+  if (link != null && DirectLink.isAudio(link)) return _playAudioLink(context, link, request, otherwise: song);
+  return _playMatchedSong(context, text, request, known: song);
 }
 
 /// [otherwise]: the song to look for by name when a song's link fails.
-Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise}) async {
-  if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text);
+Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
+  final wanted = request is _Request ? request : _Request(context);
+  if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text, wanted);
   final link = MusicLink.parse(text);
   if (link == null) {
-    if (SongLink.handles(text)) return _openViaSongLink(context, text.trim());
+    if (SongLink.handles(text)) return _openViaSongLink(context, text.trim(), wanted);
     // Spotify, Deezer and Apple Music: their audio can't be played, so a
     // playlist is imported and a song is looked for in your sources.
-    if (PlaylistImport.isShortLink(text)) return _openShortLink(context, text.trim());
+    if (PlaylistImport.isShortLink(text)) return _openShortLink(context, text.trim(), wanted);
     if (PlaylistImport.isArtistLink(text)) return _openArtistLink(context, text.trim());
     if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim());
     if (PlaylistImport.isImportLink(text)) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
       return true;
     }
-    if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim());
-    return DirectLink.isAudio(text) && await _playAudioLink(context, text);
+    if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim(), wanted);
+    return DirectLink.isAudio(text) && await _playAudioLink(context, text, wanted);
   }
   final songList = link.kind == LinkKind.artist && const {'soundcloud', 'mailru'}.contains(link.source);
   if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link);
@@ -440,6 +468,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         _ => null,
       };
       final t = known?.isPlayable == true ? known! : await songOrFallback(fromSource, ytdlp, text);
+      if (wanted.dropped) return true;
       await player.playQueue([t], from: t.artist);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       NowPlayingPage.open(navigator);
@@ -505,6 +534,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     if (tracks.isEmpty) throw Exception('Nothing playable there');
     // An item that is one video is one song, not an album.
     if (link.source == 'archive' && tracks.length == 1 && ArchiveSource.isVideoFile(tracks.first.uri!)) {
+      if (wanted.dropped) return true;
       await player.playQueue(tracks, from: tracks.first.artist);
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       NowPlayingPage.open(navigator);
@@ -524,7 +554,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     };
     navigator.push(MaterialPageRoute(
       builder: (_) => CollectionPage(
-        title: album ? first.album : name ?? (songList ? first.artist : 'Playlist'),
+        title: album ? first.album : name ?? (songList ? first.artist : tr('Playlist')),
         subtitle: album ? first.artist : songCountText(tracks.length),
         tracks: tracks,
         loader: others,
@@ -537,7 +567,9 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     ));
     return true;
   } catch (e) {
-    if (otherwise != null && context.mounted) return _playMatchedSong(context, text.trim(), known: otherwise);
+    if (otherwise != null && context.mounted) {
+      return wanted.dropped ? true : _playMatchedSong(context, text.trim(), wanted, known: otherwise);
+    }
     if (context.mounted) {
       toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
     }
@@ -565,7 +597,7 @@ Future<Track> songOrFallback(Future<Track?> Function() fromSource, YtDlp? ytdlp,
 }
 
 /// Plays a link straight to an audio file on any website.
-Future<bool> _playAudioLink(BuildContext context, String text, {ImportedSong? otherwise}) async {
+Future<bool> _playAudioLink(BuildContext context, String text, _Request request, {ImportedSong? otherwise}) async {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final navigator = Navigator.of(context);
@@ -575,11 +607,14 @@ Future<bool> _playAudioLink(BuildContext context, String text, {ImportedSong? ot
     if (song.cover != null && user.coverPath(song.track.id) == null) await user.setCover(song.track.id, song.cover!);
     final cover = user.coverPath(song.track.id);
     final t = cover == null ? song.track : song.track.copyWith(artPath: cover);
+    if (request.dropped) return true;
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     NowPlayingPage.open(navigator);
   } catch (e) {
-    if (otherwise != null && context.mounted) return _playMatchedSong(context, text, known: otherwise);
+    if (otherwise != null && context.mounted) {
+      return request.dropped ? true : _playMatchedSong(context, text, request, known: otherwise);
+    }
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }
   return true;
@@ -594,6 +629,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
   final library = context.read<LibraryService?>();
   final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
+  final request = _Request(context);
   openingToast(context);
   try {
     // A page with its own player: its songs, on a page like an album's.
@@ -602,6 +638,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
       final songs = PageSongs(list, user, ownFiles: library?.ownFiles ?? const []);
       // A single song is read first, then played; a slow site isn't waited for.
       if (list.tracks.length == 1) await PageListPage.fill(songs, player).timeout(const Duration(seconds: 3), onTimeout: () {});
+      if (list.tracks.length == 1 && request.dropped) return;
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       if (list.tracks.length == 1) {
         await player.playQueue(List.of(songs.tracks), from: songs.tracks.first.artist);
@@ -612,6 +649,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
       return;
     }
     final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
+    if (request.dropped) return;
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     NowPlayingPage.open(navigator);

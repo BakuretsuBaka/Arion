@@ -13,20 +13,39 @@ class SongCode {
 
   static const prefix = 'https://bakuretsubaka.github.io/Arion/s/#';
 
-  /// Longer codes are too fine to scan off a screen.
-  static const _longest = 500;
-  static const _longestName = 60;
+  /// Longer codes get fine to scan off a screen: past the first length the
+  /// link is left out, and only past the second are names cut.
+  static const _longest = 500, _longestNames = 750;
+
+  /// Punctuation a sentence may put right after a link.
+  static final _after = RegExp(r'[)\]}>.,;:!?"\x27»”’]+$');
 
   String encode() {
-    String short(String s) => String.fromCharCodes(s.trim().runes.take(_longestName));
-    String build(String? link) => '$prefix${Uri(queryParameters: {
-          't': short(title),
-          if (artist.trim().isNotEmpty) 'a': short(artist),
-          if (duration case final d? when d > Duration.zero) 'd': '${d.inSeconds}',
-          'u': ?link,
-        }).query}';
-    final whole = build(link);
-    return whole.length <= _longest ? whole : build(null);
+    // song.link's address for it is no use here: the song's own page is.
+    final page = link?.replaceFirst(RegExp(r'^https://song\.link/(?=https?://)'), '');
+    String build(String? link, [int? names]) {
+      String short(String s) => names == null ? s.trim() : String.fromCharCodes(s.trim().runes.take(names));
+      final query = Uri(queryParameters: {
+        't': short(title),
+        if (artist.trim().isNotEmpty) 'a': short(artist),
+        if (duration case final d? when d > Duration.zero) 'd': '${d.inSeconds}',
+        'u': ?link,
+      }).query;
+      // Written out, so reading can drop what follows a link in a sentence.
+      return prefix + query.replaceFirstMapped(_after, (m) => [for (final c in m[0]!.codeUnits) '%${c.toRadixString(16).toUpperCase().padLeft(2, '0')}'].join());
+    }
+
+    final whole = build(page);
+    if (whole.length <= _longest) return whole;
+    final unlinked = build(null);
+    if (unlinked.length <= _longestNames) return unlinked;
+    for (final names in const [100, 60]) {
+      for (final link in [page, null]) {
+        final cut = build(link, names);
+        if (cut.length <= _longest) return cut;
+      }
+    }
+    return build(null, 40);
   }
 
   static final _code = RegExp(r'(?:arion:(?://)?song/|github\.io/Arion/s/?#)(\S+)', caseSensitive: false);
@@ -36,7 +55,7 @@ class SongCode {
     final m = _code.firstMatch(text);
     if (m == null) return null;
     try {
-      final q = Uri.splitQueryString(m[1]!);
+      final q = Uri.splitQueryString(m[1]!.replaceFirst(_after, ''));
       final title = (q['t'] ?? '').trim(), artist = (q['a'] ?? '').trim();
       if (title.isEmpty || title.length > 300 || artist.length > 300) return null;
       final seconds = int.tryParse(q['d'] ?? '');
