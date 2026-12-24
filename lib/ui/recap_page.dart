@@ -361,7 +361,12 @@ class _Big extends StatelessWidget {
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     alignment: Alignment.centerLeft,
-    child: Text(text, style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w900, height: 1.05)),
+    // Large letters carry blank space on their left that small ones hardly do:
+    // taken back, so this starts where the covers and the small text do.
+    child: Transform.translate(
+      offset: Offset(-size * 0.04, 0),
+      child: Text(text, style: TextStyle(color: Colors.white, fontSize: size, fontWeight: FontWeight.w900, height: 1.05)),
+    ),
   );
 }
 
