@@ -60,6 +60,12 @@ android {
         }
     }
 
+    // Android's lint crashes on the camera plugin's Java (an error in lint
+    // itself), which would stop the release build.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             // Without key.properties (e.g. `flutter run --release` on a dev
