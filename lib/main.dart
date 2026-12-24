@@ -589,6 +589,7 @@ Future<void> main(List<String> args) async {
     unawaited(jam.playFromAnywhere(tapped));
     return true;
   };
+  player.inJam = () => jam.active;
   player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;
   player.findMoreMusic = (last) async {
     final songs = await buildSongRadio(last, [

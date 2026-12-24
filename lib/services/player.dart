@@ -1061,6 +1061,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     String? from,
     PlayContext? context,
     bool alone = false,
+    Duration? startAt,
   }) async {
     if (tracks.isEmpty) return;
     // In someone's Jam, playing a song puts that song into the Jam.
@@ -1114,7 +1115,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _queue.replace(order, playable, waiting: _startingPreview || alone ? const [] : _queue.waiting, after: ready);
     _failuresInARow = 0; // a new queue gets its own chances
     _savedQueue = null;
-    await _playAt(ready);
+    await _playAt(ready, resumeAt: startAt);
   }
 
   Future<void> playOne(Track t) => playQueue([t]);
@@ -1748,28 +1749,36 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool previewing = false;
   bool _startingPreview = false;
   Map<String, dynamic>? _beforePreview;
+  bool _playAfterPreview = false;
 
-  /// Plays [t] behind the recap, unless you are listening to something.
-  Future<void> preview(Track t) async {
-    if (!previewing) {
-      if (playing || _loading) return;
+  /// Whether a Jam is on: its music is everyone's, so the recap leaves it be.
+  bool Function()? inJam;
+
+  /// Plays [t] behind the recap from [at], in place of what you are listening
+  /// to, which comes back afterwards.
+  Future<void> preview(Track t, {Duration? at}) async {
+    final entering = !previewing;
+    if (entering) {
+      if (inJam?.call() ?? false) return;
+      _playAfterPreview = playing || (_loading && _playWhenLoaded);
       _beforePreview = sessionSnapshot();
       previewing = true;
     }
-    if (current?.id == t.id && playing) return;
+    if (!entering && current?.id == t.id && playing) return;
     _startingPreview = true;
     try {
-      await playQueue([t]);
+      await playQueue([t], startAt: at);
     } finally {
       _startingPreview = false;
     }
   }
 
-  /// Stops that music and puts back what was queued before it.
+  /// Stops that music and puts back what was queued before it, playing again
+  /// if it was.
   Future<void> endPreview() async {
     if (!previewing) return;
     previewing = false;
-    ++_generation;
+    final gen = ++_generation;
     _cancelStreamRequests();
     await _stopPlayer();
     final before = _beforePreview;
@@ -1786,6 +1795,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _savedQueue = null;
     _lastSavedKey = null;
     notifyListeners();
+    // Unless you have started something else in the meantime.
+    if (before != null && _playAfterPreview && gen == _generation) await play();
   }
 
   // ---- sync between your devices ----

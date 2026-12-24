@@ -47,6 +47,62 @@ class WaveformService extends ChangeNotifier {
   /// [count] bar heights (0 to 255), or null while unknown.
   Uint8List? of(String id) => _known[id];
 
+  final _reads = <String, Future<Uint8List?>>{};
+
+  /// Where to start a short listen to a song [total] long: a little before its
+  /// loudest ten seconds. Without [bars], a third of the way in.
+  static Duration highlight(Uint8List? bars, Duration total) {
+    var at = total * 0.3;
+    if (bars != null && total > Duration.zero) {
+      final window = (10000 / total.inMilliseconds * bars.length).round().clamp(1, bars.length);
+      var sum = 0;
+      for (var i = 0; i < window; i++) {
+        sum += bars[i];
+      }
+      var best = sum, first = 0;
+      for (var i = window; i < bars.length; i++) {
+        sum += bars[i] - bars[i - window];
+        if (sum > best) {
+          best = sum;
+          first = i - window + 1;
+        }
+      }
+      at = total * (first / bars.length) - const Duration(seconds: 5);
+    }
+    // Not so late that it is over at once.
+    final latest = total - const Duration(seconds: 30);
+    if (at > latest) at = latest;
+    return at > Duration.zero ? at : Duration.zero;
+  }
+
+  /// The bars of the song at [path], read now if need be.
+  Future<Uint8List?> read(String id, String path, Duration total) {
+    if (_known[id] case final known?) return Future.value(known);
+    if (total <= Duration.zero) return Future.value(null);
+    return _reads[id] ??= () async {
+      try {
+        final found = bars(await _meter(path), total);
+        if (found != null && !_disposed) _keep(id, found);
+        return found;
+      } catch (e) {
+        debugPrint('Could not read a waveform: ${e.runtimeType}');
+        return null;
+      } finally {
+        _reads.remove(id);
+      }
+    }();
+  }
+
+  void _keep(String id, Uint8List found) {
+    _failed.remove(id);
+    _known[id] = found;
+    while (_known.length > _kept) {
+      _known.remove(_known.keys.first);
+    }
+    _save ??= Timer(const Duration(seconds: 5), save);
+    notifyListeners();
+  }
+
   /// Reads the song at [path] soon. Only the latest request waits, so skipping
   /// through songs doesn't queue them all up.
   void request(String id, String path, Duration total) {
@@ -73,13 +129,7 @@ class WaveformService extends ChangeNotifier {
         _failed[id] = (path, DateTime.now());
         continue;
       }
-      _failed.remove(id);
-      _known[id] = found;
-      while (_known.length > _kept) {
-        _known.remove(_known.keys.first);
-      }
-      _save ??= Timer(const Duration(seconds: 5), save);
-      notifyListeners();
+      _keep(id, found);
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+import 'package:arion/services/waveform.dart';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -202,6 +204,36 @@ void main() {
     expect(player.previewing, isFalse);
     expect(player.current, isNull);
     expect(player.playing, isFalse);
+  });
+
+  test('the recap takes over from your music and gives it back', () async {
+    final (user, _, _) = await open();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    addTearDown(player.dispose);
+    await player.playQueue([song(1), song(2)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(player.playing, isTrue);
+    await player.preview(song(9), at: const Duration(seconds: 40));
+    await Future<void>.delayed(Duration.zero);
+    expect(player.current?.id, 'saavn:9');
+    await player.endPreview();
+    await Future<void>.delayed(Duration.zero);
+    expect(player.current?.id, 'saavn:1');
+    expect(player.playing, isTrue);
+
+    // A Jam is left alone.
+    player.inJam = () => true;
+    await player.preview(song(9));
+    expect(player.previewing, isFalse);
+  });
+
+  test('a highlight starts just before the loudest part', () {
+    final bars = Uint8List(200)..fillRange(0, 200, 100);
+    bars.fillRange(100, 110, 255);
+    const total = Duration(seconds: 200);
+    expect(WaveformService.highlight(bars, total), const Duration(seconds: 95));
+    expect(WaveformService.highlight(null, total), const Duration(seconds: 60));
+    expect(WaveformService.highlight(null, const Duration(seconds: 20)), Duration.zero);
   });
 
   test('which song goes with which slide', () async {

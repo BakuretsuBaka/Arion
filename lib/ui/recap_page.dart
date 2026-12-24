@@ -11,6 +11,7 @@ import '../services/player.dart';
 import '../services/recap_playlist.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
+import '../services/waveform.dart';
 import '../services/year_recap.dart';
 import 'playlist_page.dart';
 import 'widgets/artwork.dart';
@@ -42,10 +43,16 @@ class _RecapPageState extends State<RecapPage> {
   int? _year;
   int _page = 0;
 
-  /// Music behind the slides: on unless you turn it off here. Not while you
-  /// are listening to something yourself.
+  /// Music behind the slides, in place of yours until you leave: on unless you
+  /// turn it off here.
   bool _music = true;
   String? _musicKey;
+
+  /// The recap's music has played. When it then isn't any more, you started
+  /// something from here, which the next slide leaves alone.
+  bool _took = false;
+  int? _readYear;
+  late final WaveformService? _waveforms = context.read<WaveformService?>();
   late final PlayerService _player = context.read<PlayerService>();
 
   void _syncMusic(YearRecap? recap, int year) {
@@ -54,13 +61,49 @@ class _RecapPageState extends State<RecapPage> {
     _musicKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final song = recap == null || !_music ? null : RecapPage.musicFor(recap, _page);
+      final song = recap == null ? null : RecapPage.musicFor(recap, _page);
       if (song == null) {
+        _took = false;
         _player.endPreview().ignore();
-      } else {
-        _player.preview(song).ignore();
+      } else if (!_music) {
+        // Silence; your own music comes back when you leave.
+        if (_player.previewing) _player.pause().ignore();
+      } else if (!_took || _player.previewing) {
+        _readAhead(recap!).ignore();
+        _play(song, key).ignore();
       }
     });
+  }
+
+  /// Plays [song] from its highlight.
+  Future<void> _play(Track song, String key) async {
+    final total = song.duration;
+    Duration? at;
+    if (total != null) {
+      final file = _player.user.playableFile(song);
+      // Only songs that are files here can be listened through beforehand.
+      final bars = file == null
+          ? null
+          : await _waveforms?.read(song.id, file, total).timeout(const Duration(seconds: 3), onTimeout: () => null);
+      at = WaveformService.highlight(bars, total);
+    }
+    // You may have moved on while it was read.
+    if (!mounted || key != _musicKey) return;
+    await _player.preview(song, at: at);
+    _took = _player.previewing;
+  }
+
+  /// Reads the other slides' songs, so each starts without a wait.
+  Future<void> _readAhead(YearRecap recap) async {
+    if (_waveforms == null || _readYear == recap.year) return;
+    _readYear = recap.year;
+    for (var slide = 0; slide < 9 && mounted; slide++) {
+      final song = RecapPage.musicFor(recap, slide);
+      if (song == null) continue;
+      final total = song.duration;
+      final file = _player.user.playableFile(song);
+      if (file != null && total != null) await _waveforms.read(song.id, file, total);
+    }
   }
 
   @override
@@ -104,7 +147,10 @@ class _RecapPageState extends State<RecapPage> {
             if (shown != null)
               IconButton(
                 tooltip: _music ? tr('Turn the music off') : tr('Turn the music on'),
-                onPressed: () => setState(() => _music = !_music),
+                onPressed: () => setState(() {
+                  _music = !_music;
+                  _took = false;
+                }),
                 icon: Icon(_music ? Icons.volume_up_rounded : Icons.volume_off_rounded),
               ),
             if (years.length > 1)
