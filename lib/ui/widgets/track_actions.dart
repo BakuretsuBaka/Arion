@@ -27,6 +27,8 @@ import '../edit_track_dialog.dart';
 import '../../core/errors.dart';
 import '../../services/local_upload.dart';
 import '../../services/sharing.dart';
+import '../../services/song_credits.dart';
+import '../../sources/youtube_music.dart';
 import '../../services/song_radio.dart';
 import '../../services/user_library.dart';
 import '../../sources/source.dart';
@@ -34,6 +36,7 @@ import '../artist_page.dart';
 import '../collection_page.dart';
 import 'artist_fix_dialog.dart';
 import 'artwork.dart';
+import 'credits_dialog.dart';
 import 'save_track_file.dart';
 import '../../l10n/tr.dart';
 import 'sleep_timer.dart';
@@ -429,6 +432,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   final downloaded = user.downloadedPath(track) != null;
   final file = user.playableFile(track);
   final offline = context.read<SettingsService>().offlineMode;
+  final settings = context.read<SettingsService>();
+  final youtube = settings.sourceEnabled('youtube') ? context.read<List<OnlineSource>?>()?.whereType<YouTubeMusicSource>().firstOrNull : null;
   // So "Go to artist" knows which names belong together.
   ArtistNames.shared?.check(track.artist);
   return [
@@ -505,6 +510,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
       if (track.album != 'Unknown album' && !track.isPodcast)
         _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
+      if (!offline && CreditsLookup.canAsk(track, youtube: youtube != null))
+        _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
     ],
     [
       if (songLink(track, context.read<UserLibrary>()) != null)

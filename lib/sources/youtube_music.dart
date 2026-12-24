@@ -130,6 +130,23 @@ class YouTubeMusicSource extends OnlineSource {
         for (final b in item['badges'] as List? ?? const []) (b as Map)['musicInlineBadgeRenderer']?['icon']?['iconType'],
       ].contains('MUSIC_EXPLICIT_BADGE');
 
+  /// Who performed, wrote and produced a song, as its "View song credits"
+  /// says. Empty when it says nothing.
+  Future<List<({String role, List<String> names})>> credits(String videoId) async =>
+      parseCredits(await _post('browse', {'browseId': 'MPTC$videoId'}));
+
+  static List<({String role, List<String> names})> parseCredits(Map<String, dynamic> json) {
+    final sections = <Map<String, dynamic>>[];
+    _find(json, 'dismissableDialogContentSectionRenderer', sections);
+    String text(Object? o) => o is Map ? [for (final r in o['runs'] as List? ?? const []) (r as Map)['text']].join() : '';
+    return [
+      for (final section in sections)
+        if (text(section['title']).trim() case final role when role.isNotEmpty)
+          if ([for (final name in text(section['subtitle']).split('\n')) if (name.trim().isNotEmpty) name.trim()] case final names when names.isNotEmpty)
+            (role: role, names: names),
+    ];
+  }
+
   @override
   Future<List<OnlineResult>> search(String query) async {
     final json = await _post('search', {'query': query, 'params': _songsFilter});
