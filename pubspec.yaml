@@ -42,6 +42,8 @@ dependencies:
   mobile_scanner: ^7.5.1
   camera: ^0.12.2
   zxing2: ^0.2.4
+  cryptography: ^2.9.0
+  cryptography_flutter: ^2.3.4
 dependency_overrides:
   # Without its Android half, which needs Google's closed ML Kit.
   mobile_scanner:

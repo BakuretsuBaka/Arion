@@ -14,7 +14,9 @@ import '../services/artwork_cache.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../sources/musify.dart';
+import 'devices_sheet.dart';
 import 'lyrics_view.dart';
+import '../services/device_sync.dart';
 import 'queue_page.dart';
 import 'widgets/scrolling_line.dart';
 import 'widgets/sleep_timer.dart';
@@ -300,6 +302,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   tooltip: tr('Devices'),
                   icon: const Icon(Icons.speaker_group_outlined),
                   onPressed: () async {
+                    // With a paired device, one list holds both, like Spotify's.
+                    if (context.read<DeviceSyncService?>()?.devices.isNotEmpty ?? false) return showDevices(context);
                     if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
                   },
                 ),
@@ -384,6 +388,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 color: player.sleepActive ? scheme.primary : null),
             onPressed: () => showSleepTimer(context),
           ),
+          if (!phone) const DevicesButton(),
           if (!phone) IconButton(
             tooltip: tr('Queue'),
             icon: const Icon(Icons.queue_music_rounded),

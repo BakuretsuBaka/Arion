@@ -1841,6 +1841,58 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   Future<void> adoptSession(Map<String, dynamic> session) async {
     if (playing || _loading || previewing) return;
+    await _replaceSession(session);
+  }
+
+  @override
+  Future<bool> takeSession(Map<String, dynamic> session) async {
+    if (previewing) return false;
+    await pause();
+    // Whatever was on its way is dropped with its generation.
+    _loading = false;
+    buffering = false;
+    await _replaceSession(session);
+    playing = false;
+    // Finding the stream can take a while; the other device isn't kept waiting.
+    unawaited(play());
+    return true;
+  }
+
+  @override
+  Map<String, dynamic>? nowPlaying() {
+    final track = current;
+    if (track == null || previewing) return null;
+    final length = duration > Duration.zero ? duration : track.duration ?? Duration.zero;
+    return {
+      'title': track.title,
+      'artist': track.artist,
+      'playing': playingOrStarting,
+      'positionMs': (_resumeAt ?? position).inMilliseconds,
+      'durationMs': length.inMilliseconds,
+      // A phone's volume is the system's, not ours.
+      if (!Platform.isAndroid && !Platform.isIOS) 'volume': volume,
+    };
+  }
+
+  @override
+  Future<void> remote(String action, num? value) async {
+    switch (action) {
+      case 'play':
+        unawaited(play());
+      case 'pause':
+        await pause();
+      case 'next':
+        unawaited(next());
+      case 'previous':
+        unawaited(previous());
+      case 'seek' when value != null && value >= 0:
+        await seek(Duration(milliseconds: value.round()));
+      case 'volume' when value != null:
+        await setVolume(value.toDouble());
+    }
+  }
+
+  Future<void> _replaceSession(Map<String, dynamic> session) async {
     ++_generation;
     _stopFallbacks();
     _cancelStreamRequests();

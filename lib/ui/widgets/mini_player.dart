@@ -7,6 +7,7 @@ import '../../services/jam.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../jam_page.dart';
+import '../devices_sheet.dart';
 import '../lyrics_view.dart';
 import '../now_playing.dart';
 import '../queue_page.dart';
@@ -311,6 +312,7 @@ class _PlayerBar extends StatelessWidget {
       if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
         IconButton(tooltip: tr('Lyrics'), iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
       IconButton(tooltip: tr('Queue'), iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
+      const DevicesButton(iconSize: 20),
       IconButton(
         tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
         iconSize: 20,

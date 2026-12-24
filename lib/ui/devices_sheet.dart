@@ -1,0 +1,199 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/track.dart' show formatDuration;
+import '../l10n/tr.dart';
+import '../services/audio_output.dart';
+import '../services/device_sync.dart';
+import '../services/player.dart';
+import 'widgets/track_actions.dart' show toast, toastAnywhere;
+
+/// Your paired devices, like Spotify's device list: what each is playing,
+/// buttons to control it, and moving playback from one to another.
+Future<void> showDevices(BuildContext context) => showModalBottomSheet(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (_) => const _DevicesSheet(),
+);
+
+/// Opens [showDevices]; not there until a device is paired.
+class DevicesButton extends StatelessWidget {
+  const DevicesButton({super.key, this.iconSize});
+
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.select((DeviceSyncService? s) => s?.devices.isNotEmpty ?? false)) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: tr('Devices'),
+      iconSize: iconSize,
+      icon: const Icon(Icons.devices_rounded),
+      onPressed: () => showDevices(context),
+    );
+  }
+}
+
+class _DevicesSheet extends StatefulWidget {
+  const _DevicesSheet();
+
+  @override
+  State<_DevicesSheet> createState() => _DevicesSheetState();
+}
+
+class _DevicesSheetState extends State<_DevicesSheet> {
+  /// By device; present once it was asked, null when it didn't answer.
+  final _states = <String, RemoteState?>{};
+  final _asking = <String>{};
+  Timer? _timer;
+  bool _moving = false;
+
+  /// The device whose slider is held, and where.
+  (String, double)? _seek, _volume;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _askAll());
+    _askAll();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _askAll() {
+    for (final device in context.read<DeviceSyncService>().devices) {
+      unawaited(_ask(device));
+    }
+  }
+
+  Future<void> _ask(PairedDevice device) async {
+    if (!_asking.add(device.id)) return;
+    try {
+      final state = await context.read<DeviceSyncService>().remoteState(device);
+      if (mounted) setState(() => _states[device.id] = state);
+    } finally {
+      _asking.remove(device.id);
+    }
+  }
+
+  Future<void> _press(PairedDevice device, String action, [num? value]) async {
+    await context.read<DeviceSyncService>().control(device, action, value);
+    if (mounted) await _ask(device);
+  }
+
+  Future<void> _move(Future<String?> Function() move) async {
+    setState(() => _moving = true);
+    final error = await move();
+    if (!mounted) return;
+    setState(() => _moving = false);
+    if (error != null) {
+      toast(context, error);
+    } else {
+      _askAll();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<DeviceSyncService>();
+    final playingHere = context.select((PlayerService p) => p.current != null);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr('Devices'), style: Theme.of(context).textTheme.titleLarge),
+        for (final device in sync.devices) _device(context, sync, device, playingHere),
+        if (defaultTargetPlatform == TargetPlatform.android)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.speaker_group_outlined),
+            title: Text(tr('Speakers and headphones')),
+            onTap: () async {
+              if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+            },
+          ),
+      ]),
+    );
+  }
+
+  Widget _device(BuildContext context, DeviceSyncService sync, PairedDevice device, bool playingHere) {
+    final state = _states[device.id];
+    final title = state?.title;
+    final length = state?.duration.inMilliseconds.toDouble() ?? 0;
+    final held = _seek?.$1 == device.id ? _seek!.$2 : null;
+    final at = held ?? (state?.position.inMilliseconds.toDouble() ?? 0).clamp(0.0, length);
+    final status = device.outdated
+        ? tr('Update Arion on that device to connect.')
+        : state == null
+        ? (_states.containsKey(device.id) ? tr('Couldn’t reach that device. Arion has to be open on it.') : tr('Looking…'))
+        : title == null
+        ? tr('Nothing is playing there.')
+        : [title, if (state.artist.isNotEmpty) state.artist].join(' · ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.devices_rounded),
+        title: Text(device.name),
+        subtitle: Text(status, maxLines: 2, overflow: TextOverflow.ellipsis),
+      ),
+      if (title != null) ...[
+        if (length > 0)
+          Row(children: [
+            Text(formatDuration(Duration(milliseconds: at.round()))),
+            Expanded(
+              child: Slider(
+                value: at,
+                max: length,
+                onChanged: (v) => setState(() => _seek = (device.id, v)),
+                onChangeEnd: (v) async {
+                  await _press(device, 'seek', v.round());
+                  if (mounted) setState(() => _seek = null);
+                },
+              ),
+            ),
+            Text(formatDuration(state!.duration)),
+          ]),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(tooltip: tr('Previous'), icon: const Icon(Icons.skip_previous_rounded), onPressed: () => _press(device, 'previous')),
+          IconButton.filled(
+            tooltip: state!.playing ? tr('Pause') : tr('Play'),
+            icon: Icon(state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            onPressed: () => _press(device, state.playing ? 'pause' : 'play'),
+          ),
+          IconButton(tooltip: tr('Next'), icon: const Icon(Icons.skip_next_rounded), onPressed: () => _press(device, 'next')),
+        ]),
+        if (state.volume != null)
+          Row(children: [
+            const Icon(Icons.volume_up_rounded, size: 20),
+            Expanded(
+              child: Slider(
+                value: (_volume?.$1 == device.id ? _volume!.$2 : state.volume!).clamp(0.0, 100.0),
+                max: 100,
+                onChanged: (v) => setState(() => _volume = (device.id, v)),
+                onChangeEnd: (v) async {
+                  await _press(device, 'volume', v);
+                  if (mounted) setState(() => _volume = null);
+                },
+              ),
+            ),
+          ]),
+      ],
+      if (state != null && (title != null || playingHere))
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+          if (title != null)
+            OutlinedButton(onPressed: _moving ? null : () => _move(() => sync.playHere(device)), child: Text(tr('Play here'))),
+          if (playingHere)
+            OutlinedButton(onPressed: _moving ? null : () => _move(() => sync.playThere(device)), child: Text(tr('Play there'))),
+        ]),
+      const Divider(height: 24),
+    ]);
+  }
+}

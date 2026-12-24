@@ -237,10 +237,13 @@ class SyncException implements Exception {
 
 /// The receiving side.
 class FileSyncClient {
-  FileSyncClient(this.host, this.port, this.token, {this.sign});
+  FileSyncClient(this.host, this.port, this.token, {this.sign, this.open});
 
   /// Proves who is asking, for paired devices (see device_sync.dart).
   final void Function(HttpClientRequest request)? sign;
+
+  /// Decrypts what a paired device sends.
+  final Stream<List<int>> Function(HttpClientRequest request, HttpClientResponse response)? open;
 
   /// From the code the other device shows; null if it isn't a valid code.
   static FileSyncClient? fromCode(String code) {
@@ -376,7 +379,8 @@ class FileSyncClient {
       final output = await part.open(mode: append ? FileMode.append : FileMode.write);
       try {
         var received = have;
-        await for (final chunk in res.timeout(const Duration(seconds: 30))) {
+        final Stream<List<int>> arriving = open?.call(req, res) ?? res;
+        await for (final chunk in arriving.timeout(const Duration(seconds: 30))) {
           if (cancelled?.call() ?? false) throw const SyncException('cancelled');
           received += chunk.length;
           if (received > e.size) throw const SyncException('File exceeded its advertised size');

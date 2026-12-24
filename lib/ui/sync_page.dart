@@ -10,6 +10,7 @@ import '../services/device_sync.dart';
 import '../services/file_sync.dart';
 import '../services/library.dart';
 import '../services/settings.dart';
+import 'devices_sheet.dart';
 import 'widgets/track_actions.dart' show toast;
 import 'widgets/mini_player.dart';
 
@@ -76,6 +77,7 @@ class _DevicesState extends State<_Devices> {
   }
 
   String _status(DeviceSyncService sync, PairedDevice device) {
+    if (device.outdated) return tr('Update Arion on that device to connect.');
     if (sync.busy && device.reachable) return tr('Syncing…');
     final at = device.syncedAt;
     if (at == null) return device.reachable ? tr('Syncing…') : tr('Not found on this network');
@@ -102,12 +104,18 @@ class _DevicesState extends State<_Devices> {
             tr('Paired devices update each other while Arion is open on both and they’re on the same Wi-Fi: liked songs, playlists, albums, podcasts, recently played, where you left off, and your music files.'),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
+          const SizedBox(height: 6),
+          Text(
+            tr('What they send each other is encrypted. Tap a paired device to control what it plays.'),
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
           for (final device in sync.devices)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.devices_rounded),
               title: Text(device.name),
               subtitle: Text(_status(sync, device)),
+              onTap: () => showDevices(context),
               trailing: IconButton(
                 tooltip: tr('Stop syncing with this device'),
                 icon: const Icon(Icons.link_off_rounded),

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/device_sync.dart';
@@ -12,6 +14,7 @@ import 'package:arion/services/library.dart';
 import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/sync_merge.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -29,6 +32,19 @@ class _Player implements SyncPlayer {
 
   /// Holds up the answer to another device's sync.
   Future<void> Function()? adopting;
+
+  Map<String, dynamic>? now, taken;
+  final pressed = <(String, num?)>[];
+  bool takes = true;
+  @override
+  Map<String, dynamic>? nowPlaying() => now;
+  @override
+  Future<void> remote(String action, num? value) async => pressed.add((action, value));
+  @override
+  Future<bool> takeSession(Map<String, dynamic> s) async {
+    if (takes) taken = s;
+    return takes;
+  }
 }
 
 class _Device {
@@ -405,6 +421,121 @@ void main() {
       await d.user.flush();
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('what paired devices send each other cannot be read on the way', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    await mac.song('Mine');
+    mac.user.like(online('very-private-song'));
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+
+    // Someone in the middle, passing everything on and keeping a copy.
+    final heard = BytesBuilder();
+    final tap = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final real = phone.sync.devices.single.port;
+    tap.listen((from) async {
+      final to = await Socket.connect(InternetAddress.loopbackIPv4, real);
+      from.listen((b) {
+        heard.add(b);
+        to.add(b);
+      }, onDone: to.destroy, onError: (_) {});
+      to.listen((b) {
+        heard.add(b);
+        from.add(b);
+      }, onDone: from.destroy, onError: (_) {});
+    });
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    phone.sync.devices.single.port = tap.port;
+    await phone.sync.syncNow(force: true);
+
+    expect(phone.liked, contains('very-private-song'));
+    expect(File(p.join(phone.music.path, 'Music', 'Mine.mp3')).existsSync() || phone.library.tracks.any((t) => t.path?.endsWith('Mine.mp3') ?? false), isTrue);
+    final wire = String.fromCharCodes(heard.takeBytes());
+    expect(wire, contains('/sync'));
+    for (final secret in ['very-private-song', 'audio of Mine', 'Mine.mp3']) {
+      expect(wire, isNot(contains(secret)), reason: secret);
+    }
+    await tap.close();
+    await mac.sync.stop();
+    await phone.sync.stop();
+  });
+
+  test('an Arion from before the encryption gets nothing and is named as such', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    final peer = phone.sync.devices.single;
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+
+    // It asks the way the old one did: signed, but in the clear.
+    const nonce = 'abc';
+    final key = utf8.encode(peer.key);
+    final signature = Hmac(sha256, key).convert(utf8.encode('GET\n/ping\n$nonce\n${sha256.convert(const [])}')).toString();
+    final http = HttpClient();
+    final request = await http.getUrl(Uri.parse('http://127.0.0.1:${peer.port}/ping'));
+    request.headers
+      ..set('x-arion-id', phone.sync.id)
+      ..set('x-arion-nonce', nonce)
+      ..set('x-arion-sig', signature);
+    final response = await request.close();
+    expect(response.statusCode, HttpStatus.upgradeRequired);
+    expect(mac.sync.devices.single.outdated, isTrue);
+    http.close(force: true);
+
+    // And answers that way: nothing of it is taken.
+    final old = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    old.listen((r) => r.response
+      ..write('{"stamp":"x"}')
+      ..close());
+    peer.port = old.port;
+    await phone.sync.syncNow(force: true);
+    expect(peer.outdated, isTrue);
+    expect(peer.syncedAt == null || !peer.reachable, isTrue);
+    await old.close(force: true);
+    await mac.sync.stop();
+    await phone.sync.stop();
+  });
+
+  test('a paired device can be used as a remote, and take over playing', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    await mac.song('Mine');
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    final remote = phone.sync.devices.single;
+
+    expect((await phone.sync.remoteState(remote))!.title, isNull);
+    mac.player.now = {'title': 'Song', 'artist': 'Someone', 'playing': true, 'positionMs': 1000, 'durationMs': 60000, 'volume': 40};
+    final state = (await phone.sync.remoteState(remote))!;
+    expect((state.title, state.playing, state.volume), ('Song', true, 40));
+
+    expect(await phone.sync.control(remote, 'pause'), isTrue);
+    expect(await phone.sync.control(remote, 'seek', 5000), isTrue);
+    expect(await phone.sync.control(remote, 'format disk'), isFalse);
+    expect(mac.player.pressed, [('pause', null), ('seek', 5000)]);
+
+    // What plays here goes there, and comes back.
+    phone.player.session = {'at': 1, 'order': [online('two').toJson()], 'index': 0, 'positionMs': 7000};
+    expect(await phone.sync.playThere(remote), isNull);
+    expect(mac.player.taken!['positionMs'], 7000);
+    expect(phone.player.pressed.last, ('pause', null));
+    mac.player.session = {'at': 1, 'order': [online('three').toJson()], 'index': 0, 'positionMs': 9000};
+    expect(await phone.sync.playHere(remote), isNull);
+    expect((phone.player.taken!['order'] as List).single['id'], 'saavn:three');
+    expect(mac.player.pressed.last, ('pause', null));
+
+    // A device that can't take it keeps playing where it was.
+    phone.player.takes = false;
+    final before = mac.player.pressed.length;
+    expect(await phone.sync.playHere(remote), isNotNull);
+    expect(mac.player.pressed.length, before);
+    await mac.sync.stop();
+    await phone.sync.stop();
+    expect(await phone.sync.playHere(remote), isNotNull);
+  });
 
   test('a stranger on the network is refused', () async {
     final mac = await _Device.open('mac');

@@ -16,6 +16,7 @@ import 'file_sync.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
 import 'podcast_library.dart';
+import 'sealed.dart';
 import 'snapshot_writer.dart';
 import 'sync_merge.dart';
 import 'user_library.dart';
@@ -24,8 +25,9 @@ import 'wrong_code_guard.dart';
 /// Keeps your own devices the same while they are on one Wi-Fi: liked songs,
 /// playlists, albums, podcasts, recently played, where you left off, and your
 /// music files. Devices are paired once with a code; every later request is
-/// signed with the key they agreed on then, so nothing else on the network can
-/// join in. No server and no account.
+/// signed and encrypted with the key they agreed on then, so nothing else on
+/// the network can join in or read along. A paired device can also be used as
+/// a remote for another. No server and no account.
 
 /// What sync needs from the player (the real one is [PlayerService]).
 abstract interface class SyncPlayer {
@@ -36,6 +38,40 @@ abstract interface class SyncPlayer {
 
   /// Shows another device's queue, paused where it was left.
   Future<void> adoptSession(Map<String, dynamic> session);
+
+  /// What is on now, for a paired device's remote; null when nothing is.
+  Map<String, dynamic>? nowPlaying();
+
+  /// Carries out what the remote asked for: play, pause, next, previous,
+  /// seek (to [value] milliseconds) or volume (0 to 100).
+  Future<void> remote(String action, num? value);
+
+  /// Stops what is on and plays [session] from another device instead. False
+  /// when this device is in no position to.
+  Future<bool> takeSession(Map<String, dynamic> session);
+}
+
+/// What a paired device is playing.
+class RemoteState {
+  RemoteState(this.stamp, Map<String, dynamic>? now)
+    : title = now?['title'] as String?,
+      artist = now?['artist'] as String? ?? '',
+      playing = now?['playing'] == true,
+      position = Duration(milliseconds: now?['positionMs'] as int? ?? 0),
+      duration = Duration(milliseconds: now?['durationMs'] as int? ?? 0),
+      volume = (now?['volume'] as num?)?.toDouble();
+
+  /// Sent back with a command, so a recording of it is useless later.
+  final String stamp;
+
+  /// Null when nothing is on.
+  final String? title;
+  final String artist;
+  final bool playing;
+  final Duration position, duration;
+
+  /// Null where the system sets the volume (phones).
+  final double? volume;
 }
 
 class PairedDevice {
@@ -49,6 +85,9 @@ class PairedDevice {
   /// When both last agreed; null until then.
   DateTime? syncedAt;
   bool reachable = false;
+
+  /// Its Arion is from before sync was encrypted, so nothing is exchanged.
+  bool outdated = false;
 
   Map<String, dynamic> toJson() => {
     'id': id, 'name': name, 'key': key, 'host': host, 'port': port,
@@ -548,7 +587,7 @@ class DeviceSyncService extends ChangeNotifier {
     }
     var failed = 0;
     final base = await _base(peer.id);
-    final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+    final client = _fileClient(peer);
     var copied = 0;
     try {
       for (final f in (jsonDecode(utf8.decode(listing)) as List).cast<Map>()) {
@@ -634,7 +673,7 @@ class DeviceSyncService extends ChangeNotifier {
       offered.addAll((answer['songs'] as List).cast<Map>());
     }
     if (offered.isEmpty) return;
-    final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+    final client = _fileClient(peer);
     try {
       for (final f in offered) {
         final track = failed[f['id']];
@@ -687,7 +726,7 @@ class DeviceSyncService extends ChangeNotifier {
       if (running == null) {
         final waiting = <bool Function()>[];
         Future<File> fetch() async {
-          final client = FileSyncClient(peer.host, peer.port, 0, sign: (request) => _sign(request, peer, const []));
+          final client = _fileClient(peer);
           try {
             await into.create(recursive: true);
             final entry = SyncEntry(f['i'] as int, '${p.basename(into.path)}/$sha$extension', f['s'] as int, 0, sha);
@@ -884,6 +923,13 @@ class DeviceSyncService extends ChangeNotifier {
     if (raw is! Map || listener == null || listener.playing) return;
     final mine = listener.sessionSnapshot()?['at'] as int? ?? 0;
     if (raw['at'] is! int || raw['at'] as int <= mine) return;
+    final session = _inSession(raw);
+    if (session != null) await listener.adoptSession(session);
+  }
+
+  /// Another device's queue with this device's songs in it; null when the
+  /// song it is on isn't here.
+  Map<String, dynamic>? _inSession(Map raw) {
     final order = <Map<String, dynamic>>[];
     final queued = {for (final k in (raw['queued'] as List? ?? const [])) k as int};
     final keptQueued = <int>[];
@@ -897,29 +943,109 @@ class DeviceSyncService extends ChangeNotifier {
         json = sent.cast();
       }
       if (json == null) {
-        if (i == raw['index']) return;
+        if (i == raw['index']) return null;
         continue;
       }
       if (i == raw['index']) index = order.length;
       if (queued.contains(i)) keptQueued.add(order.length);
       order.add(json);
     }
-    if (order.isEmpty) return;
-    await listener.adoptSession({
+    if (order.isEmpty) return null;
+    return {
       ...raw.cast<String, dynamic>(),
       'order': order,
       'index': index,
       'original': [for (final id in (raw['original'] as List? ?? const [])) ?_in('$id')],
       'queued': keptQueued,
-    });
+    };
+  }
+
+  // ---- remote control ----
+  /// Commands are only taken with a stamp this run of the app gave out in
+  /// the last half minute.
+  final _run = _randomHex(8);
+  final _uptime = Stopwatch()..start();
+  static const _stampLife = Duration(seconds: 30);
+
+  String get _nowStamp => '$_run:${_uptime.elapsedMilliseconds}';
+
+  bool _fresh(Object? stamp) {
+    if (stamp case final String s when s.startsWith('$_run:')) {
+      final at = int.tryParse(s.substring(_run.length + 1));
+      return at != null && _uptime.elapsedMilliseconds - at <= _stampLife.inMilliseconds;
+    }
+    return false;
+  }
+
+  Future<Map<String, dynamic>?> _remote(PairedDevice peer, Map<String, dynamic> body) =>
+      _post(peer, '/remote', {'port': _openPort, ...body}, wait: const Duration(seconds: 15));
+
+  /// What [peer] is playing; null when it doesn't answer.
+  Future<RemoteState?> remoteState(PairedDevice peer) async {
+    if (_server == null) return null;
+    final answer = await _remote(peer, {'do': 'state'});
+    peer.reachable = answer != null;
+    if (answer == null) return null;
+    return RemoteState(answer['stamp'] as String, (answer['now'] as Map?)?.cast());
+  }
+
+  Future<Map<String, dynamic>?> _command(PairedDevice peer, String action, [Map<String, dynamic> extra = const {}]) async {
+    final state = await remoteState(peer);
+    if (state == null) return null;
+    return _remote(peer, {'do': action, 'stamp': state.stamp, ...extra});
+  }
+
+  /// Presses a button on [peer]: play, pause, next, previous, seek or volume.
+  Future<bool> control(PairedDevice peer, String action, [num? value]) async =>
+      await _command(peer, action, {'value': value}) != null;
+
+  String get _noAnswer => tr('Couldn’t reach that device. Arion has to be open on it.');
+  String get _notHere => tr('The song that’s playing isn’t on both devices yet.');
+
+  /// Moves what [peer] is playing to this device. Returns an error, or null.
+  Future<String?> playHere(PairedDevice peer) async {
+    final listener = player;
+    if (listener == null) return null;
+    final answer = await _command(peer, 'session');
+    if (answer == null) return _noAnswer;
+    final raw = answer['session'];
+    if (raw is! Map) return tr('Nothing is playing there.');
+    await _list();
+    final session = _inSession(raw);
+    if (session == null) return _notHere;
+    session['at'] = DateTime.now().millisecondsSinceEpoch;
+    if (!await listener.takeSession(session)) return tr('Couldn’t play it here right now.');
+    // Only once it plays here does the other one go quiet.
+    await control(peer, 'pause');
+    return null;
+  }
+
+  /// Moves what is playing here to [peer]. Returns an error, or null.
+  Future<String?> playThere(PairedDevice peer) async {
+    final listener = player;
+    if (listener == null) return null;
+    await _list();
+    final snapshot = listener.sessionSnapshot();
+    if (snapshot == null) return tr('Nothing is playing here.');
+    final session = _outSession(snapshot);
+    if (session == null) return _notHere;
+    final answer = await _command(peer, 'take', {'session': session});
+    if (answer == null) return _noAnswer;
+    if (answer['ok'] != true) return _notHere;
+    await listener.remote('pause', null);
+    return null;
   }
 
   // ---- talking ----
   String _signature(String key, String text) => Hmac(sha256, utf8.encode(key)).convert(utf8.encode(text)).toString();
 
-  void _sign(HttpClientRequest request, PairedDevice peer, List<int> body) {
-    final nonce = _randomHex(16);
+  /// The version of the encrypted protocol.
+  static const _version = '2';
+
+  void _sign(HttpClientRequest request, PairedDevice peer, List<int> body, [String? given]) {
+    final nonce = given ?? _randomHex(16);
     request.headers
+      ..set('x-arion-v', _version)
       ..set('x-arion-id', id)
       ..set('x-arion-nonce', nonce)
       ..set('x-arion-sig', _signature(peer.key, '${request.method}\n${request.uri.path}\n$nonce\n${_sha(body)}'));
@@ -930,18 +1056,27 @@ class DeviceSyncService extends ChangeNotifier {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 4);
     try {
       final request = await http.openUrl(method, Uri(scheme: 'http', host: peer.host, port: peer.port, path: path));
-      _sign(request, peer, body);
-      request.contentLength = body.length;
-      request.add(body);
-      final nonce = request.headers.value('x-arion-nonce');
+      final nonce = _randomHex(16);
+      final sent = body.isEmpty
+          ? body
+          : await sealBytes(sealKey(peer.key, 'request\n$method\n$path\n$nonce'), body);
+      _sign(request, peer, sent, nonce);
+      request.contentLength = sent.length;
+      request.add(sent);
       final response = await request.close().timeout(wait);
       final bytes = await response.fold(BytesBuilder(copy: false), (b, chunk) => b..add(chunk)).timeout(wait);
-      final answer = bytes.takeBytes();
-      if (response.statusCode != HttpStatus.ok ||
-          response.headers.value('x-arion-sig') != _signature(peer.key, 'answer\n$nonce\n${_sha(answer)}')) {
+      if (response.statusCode != HttpStatus.ok) return null;
+      final salt = response.headers.value('x-arion-salt');
+      if (salt == null) {
+        // Answered in the clear: an older Arion. It is not listened to.
+        peer.outdated = true;
         return null;
       }
+      final answer = await unsealBytes(sealKey(peer.key, 'answer\n$nonce\n$salt'), bytes.takeBytes());
+      peer.outdated = false;
       return answer;
+    } on SealedException {
+      return null;
     } on SocketException {
       return null;
     } on HttpException {
@@ -960,6 +1095,20 @@ class DeviceSyncService extends ChangeNotifier {
     final answer = await _send(peer, 'POST', path, utf8.encode(jsonEncode(body)), wait);
     return answer == null ? null : jsonDecode(utf8.decode(answer)) as Map<String, dynamic>;
   }
+
+  /// Fetches files from [peer], opening them as they arrive.
+  FileSyncClient _fileClient(PairedDevice peer) => FileSyncClient(
+    peer.host,
+    peer.port,
+    0,
+    sign: (request) => _sign(request, peer, const []),
+    open: (request, response) {
+      final salt = response.headers.value('x-arion-salt');
+      if (salt == null) throw const SyncException('Not encrypted');
+      final nonce = request.headers.value('x-arion-nonce');
+      return unseal(sealKey(peer.key, 'answer\n$nonce\n$salt'), response);
+    },
+  );
 
   // ---- answering ----
   final _nonces = <String>{};
@@ -1001,28 +1150,40 @@ class DeviceSyncService extends ChangeNotifier {
       peer
         ..host = from
         ..reachable = true;
-      final j = body.isEmpty ? const <String, dynamic>{} : jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+      if (request.headers.value('x-arion-v') != _version) {
+        // An older Arion would send and read everything in the clear.
+        peer.outdated = true;
+        response.statusCode = HttpStatus.upgradeRequired;
+        _notify();
+        return;
+      }
+      peer.outdated = false;
+      final clear = body.isEmpty
+          ? body
+          : await unsealBytes(sealKey(peer.key, 'request\n${request.method}\n${request.uri.path}\n$nonce'), body);
+      final salt = _randomHex(16);
+      final answerKey = sealKey(peer.key, 'answer\n$nonce\n$salt');
+      final j = clear.isEmpty ? const <String, dynamic>{} : jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
       if (j['port'] case final int port) peer.port = port;
 
-      void answer(List<int> bytes) {
-        response.headers.set('x-arion-sig', _signature(peer.key, 'answer\n$nonce\n${_sha(bytes)}'));
-        response.add(bytes);
+      Future<void> answer(List<int> bytes) async {
+        response.headers.set('x-arion-salt', salt);
+        response.add(await sealBytes(answerKey, bytes));
       }
 
-      void json(Object value) => answer(utf8.encode(jsonEncode(value)));
+      Future<void> json(Object value) => answer(utf8.encode(jsonEncode(value)));
 
       switch (path) {
         case 'ping':
           final (state, _, _) = await _snapshot(peer.id);
-          json({'stamp': await _stamp(state), 'name': name});
+          await json({'stamp': await _stamp(state), 'name': name});
         case 'files':
           await _list();
-          json([
+          await json([
             for (final (i, f) in _files.indexed)
               {'i': i, 'p': f.rel, 's': f.size, 'm': f.modifiedMs, 'sha': f.digest, 'id': _ids![f.abs]},
           ]);
         case 'file':
-          // Verified by its digest on arrival, so not signed.
           final i = int.tryParse(request.uri.pathSegments.last);
           final source = i != null && i >= _offerBase
               ? _offered.pathOf(i - _offerBase)
@@ -1042,8 +1203,8 @@ class DeviceSyncService extends ChangeNotifier {
             response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-${length - 1}/$length');
           }
           final skip = start < length ? start : 0;
-          response.contentLength = length - skip;
-          await response.addStream(file.openRead(skip));
+          response.headers.set('x-arion-salt', salt);
+          await response.addStream(seal(answerKey, file.openRead(skip)));
         case 'picture':
           final sha = request.uri.pathSegments.last;
           final found = _pictures.entries.where((e) => e.value == sha).firstOrNull;
@@ -1051,17 +1212,48 @@ class DeviceSyncService extends ChangeNotifier {
             response.statusCode = HttpStatus.notFound;
             return;
           }
-          answer(await File(found.key).readAsBytes());
+          await answer(await File(found.key).readAsBytes());
         case 'have':
-          json({
+          await json({
             'songs': await _offer(
               (j['ids'] as List).whereType<String>().take(200).toList(),
               j['recordings'] is Map ? j['recordings'] as Map : const {},
             ),
           });
+        case 'remote':
+          final listener = player;
+          final action = j['do'];
+          if (listener == null) {
+            response.statusCode = HttpStatus.notFound;
+            return;
+          }
+          if (action == 'state') {
+            // Asked every second while a remote is open: nothing here to redraw.
+            await json({'stamp': _nowStamp, 'now': listener.nowPlaying()});
+            return;
+          }
+          if (!_fresh(j['stamp'])) {
+            response.statusCode = HttpStatus.conflict;
+            return;
+          }
+          switch (action) {
+            case 'session':
+              await _list();
+              await json({'session': _outSession(listener.sessionSnapshot())});
+            case 'take':
+              await _list();
+              final session = j['session'] is Map ? _inSession(j['session'] as Map) : null;
+              session?['at'] = DateTime.now().millisecondsSinceEpoch;
+              await json({'ok': session != null && await listener.takeSession(session)});
+            case 'play' || 'pause' || 'next' || 'previous' || 'seek' || 'volume':
+              await listener.remote(action as String, j['value'] is num ? j['value'] as num : null);
+              await json({});
+            default:
+              response.statusCode = HttpStatus.notFound;
+          }
         case 'pull':
           await _pull(peer);
-          json({});
+          await json({});
         case 'sync':
           // Both starting at once: the device with the lower id goes first.
           if (!_ready || busy && id.compareTo(peer.id) < 0) {
@@ -1076,7 +1268,7 @@ class DeviceSyncService extends ChangeNotifier {
             await _apply(own, merged, peer);
             await _adopt(j['session']);
             _unacknowledged[peer.id] = (merged, _have);
-            json({'state': merged, 'session': session});
+            await json({'state': merged, 'session': session});
           } finally {
             _answering--;
           }
@@ -1092,7 +1284,7 @@ class DeviceSyncService extends ChangeNotifier {
             await _save();
           }
           final (state, _, _) = await _snapshot(peer.id);
-          json({'stamp': await _stamp(state)});
+          await json({'stamp': await _stamp(state)});
         default:
           response.statusCode = HttpStatus.notFound;
       }
