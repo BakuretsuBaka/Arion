@@ -54,6 +54,28 @@ void main() {
     service.dispose();
   });
 
+  test('the next song is read after the one on now, and the latest one wins', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_waveform');
+    addTearDown(() => dir.delete(recursive: true));
+    final read = <String>[];
+    final s = WaveformService(dir, meter: (path) async {
+      read.add(path);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      return [for (var i = 0; i < 200; i++) (i / 10, -20.0 + i % 5)];
+    });
+    const long = Duration(seconds: 20);
+    s.request('now', '/now', long);
+    s.prepare('old next', '/old', long);
+    s.prepare('next', '/next', long);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(read, ['/now', '/next']);
+    expect(s.of('next'), isNotNull);
+    s.prepare('next', '/next', long);
+    expect(read, hasLength(2));
+    s.save();
+    s.dispose();
+  });
+
   testWidgets('the waveform track seeks like the slider it replaces', (tester) async {
     double? sought;
     await tester.pumpWidget(MaterialApp(

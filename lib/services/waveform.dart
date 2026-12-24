@@ -39,7 +39,7 @@ class WaveformService extends ChangeNotifier {
   /// at once for another file.
   final _failed = <String, (String, DateTime)>{};
   final Duration retryAfter;
-  (String, String, Duration)? _next;
+  (String, String, Duration)? _next, _ahead;
   String? _reading;
   Timer? _save;
   bool _disposed = false;
@@ -138,10 +138,22 @@ class WaveformService extends ChangeNotifier {
     if (_reading == null) unawaited(_run());
   }
 
+  /// Reads the song that comes after this one, once nothing else waits.
+  void prepare(String id, String path, Duration total) {
+    if (total <= Duration.zero || _known.containsKey(id) || _reading == id) return;
+    if (_failedLately(id, path)) return;
+    _ahead = (id, path, total);
+    if (_reading == null) unawaited(_run());
+  }
+
   Future<void> _run() async {
-    while (_next != null && !_disposed) {
-      final (id, path, total) = _next!;
-      _next = null;
+    while ((_next ?? _ahead) != null && !_disposed) {
+      final (id, path, total) = (_next ?? _ahead)!;
+      if (_next != null) {
+        _next = null;
+      } else {
+        _ahead = null;
+      }
       _reading = id;
       await read(id, path, total);
       _reading = null;

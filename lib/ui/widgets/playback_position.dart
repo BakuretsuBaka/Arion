@@ -115,12 +115,18 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
     final bottomBar = widget.bottomBar;
     final on = context.select((SettingsService? s) => s != null && s.waveformSeekBar && !(bottomBar && s.waveformPlayerOnly));
     final track = context.select((PlayerService p) => p.current);
+    final next = context.select((PlayerService p) => p.firstUpNext);
     if (!on || track == null || track.isRadio) return null;
     final levels = context.select((WaveformService? w) => w?.of(track.id));
-    if (levels != null) return levels;
-    final file = player.user.playableFile(track);
-    if (file != null) context.read<WaveformService?>()?.request(track.id, file, duration);
-    return null;
+    if (levels == null) {
+      final file = player.user.playableFile(track);
+      if (file != null) context.read<WaveformService?>()?.request(track.id, file, duration);
+    }
+    // The next song's too, so its bars are there when you skip to it.
+    final nextFile = next == null || next.isRadio ? null : player.user.playableFile(next);
+    final nextLength = next?.duration;
+    if (nextFile != null && nextLength != null) context.read<WaveformService?>()?.prepare(next!.id, nextFile, nextLength);
+    return levels;
   }
 
   @override
