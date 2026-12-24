@@ -88,8 +88,18 @@ void main() {
   });
   tearDown(() async {
     player.dispose();
+    // Writes still on their way would leave the folder "not empty" (Linux).
+    await user.flush();
     user.dispose();
-    await dir.delete(recursive: true);
+    for (var tries = 0; ; tries++) {
+      try {
+        await dir.delete(recursive: true);
+        break;
+      } on FileSystemException {
+        if (tries == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
   });
 
   const early = SkipSegment(Duration.zero, Duration(seconds: 10));
