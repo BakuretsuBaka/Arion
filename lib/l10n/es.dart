@@ -907,4 +907,5 @@ const Map<String, String> es = {
   'Everywhere': 'En todas partes',
   'Turn on a source with single songs in Settings to find these songs.': 'Activa en los ajustes una fuente con canciones sueltas para encontrar estas canciones.',
   'Couldn’t load the whole list': 'No se pudo cargar la lista completa',
+  'Buy me a coffee': 'Invítame a un café',
 };

@@ -903,4 +903,5 @@ const Map<String, String> fr = {
   'Everywhere': 'Partout',
   'Turn on a source with single songs in Settings to find these songs.': 'Activez dans les réglages une source proposant des morceaux à l’unité pour trouver ceux-ci.',
   'Couldn’t load the whole list': 'Impossible de charger la liste entière',
+  'Buy me a coffee': 'Offrez-moi un café',
 };

@@ -908,4 +908,5 @@ const Map<String, String> ru = {
   'Everywhere': 'Везде',
   'Turn on a source with single songs in Settings to find these songs.': 'Включите в настройках источник с отдельными песнями, чтобы найти эти песни.',
   'Couldn’t load the whole list': 'Не удалось загрузить весь список',
+  'Buy me a coffee': 'Угостить кофе',
 };

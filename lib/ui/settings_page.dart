@@ -995,7 +995,7 @@ class _SettingsPageState extends State<SettingsPage> {
           leading: const Icon(Icons.coffee_rounded),
           title: Text(tr('Support the creator')),
           subtitle: const Text('buymeacoffee.com/bakubaka'),
-          onTap: () => launchUrl(Uri.parse('https://buymeacoffee.com/bakubaka'), mode: LaunchMode.externalApplication),
+          onTap: () => launchUrl(Uri.parse(supportPage), mode: LaunchMode.externalApplication),
         ),
         ListTile(
           leading: const Icon(Icons.description_outlined),

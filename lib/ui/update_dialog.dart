@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/updater.dart';
 import '../l10n/tr.dart';
+
+/// Where donations go.
+const supportPage = 'https://buymeacoffee.com/bakubaka';
 
 Future<void> showUpdateDialog(BuildContext context) => showDialog(
       context: context,
@@ -40,9 +44,20 @@ class _UpdateDialog extends StatelessWidget {
           ],
         ]),
       ),
+      // Apart from the update's own buttons; above them where there's no room.
+      actionsAlignment: MainAxisAlignment.spaceBetween,
       actions: [
-        TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(tr('Later'))),
-        FilledButton(onPressed: busy ? null : u.install, child: Text(tr('Update now'))),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFDD00), foregroundColor: Colors.black),
+          onPressed: () => launchUrl(Uri.parse(supportPage), mode: LaunchMode.externalApplication),
+          icon: const Icon(Icons.coffee_rounded, size: 18),
+          label: Text(tr('Buy me a coffee'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(tr('Later'))),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: busy ? null : u.install, child: Text(tr('Update now'))),
+        ]),
       ],
     );
   }
