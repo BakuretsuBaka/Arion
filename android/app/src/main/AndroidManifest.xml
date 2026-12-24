@@ -62,13 +62,8 @@
                 <data android:host="spotify.link" />
                 <data android:host="link.deezer.com" />
             </intent-filter>
-            <!-- Only album pages of these two (one filter each so the path applies to that site). -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="archive.org" android:pathPrefix="/details/" />
-            </intent-filter>
+            <!-- Only album pages here. Not archive.org: its pages can as well be
+                 books or films, so those links are pasted into Arion. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
