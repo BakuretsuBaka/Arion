@@ -752,7 +752,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.share_outlined),
           title: Text(tr('Share song.link links')),
-          subtitle: Text(tr('“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.')),
+          subtitle: Text(tr('“Copy link” and Discord’s listen button give a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are. Replaces Arion links.')),
           value: s.shareSongLinks,
           onChanged: (v) => s.shareSongLinks = v,
         ),

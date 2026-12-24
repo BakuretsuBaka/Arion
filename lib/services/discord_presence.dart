@@ -76,7 +76,8 @@ class DiscordPresence {
   /// hold a key to something private.
   static String? _listenLink(Track track, String? ownLink, {bool arion = false}) {
     final url = _pageLink(track, ownLink);
-    if (!arion || !hasSongCode(track)) return url;
+    // The song.link page where that setting covers the song.
+    if (!arion || !hasSongCode(track)) return SongLink.share(url);
     // Only an address that may be shown goes into the code.
     final code = songCode(track, url);
     return code.length <= 512 ? code : url;

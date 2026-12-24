@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:arion/services/songlink.dart';
 import 'package:arion/services/song_code.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/discord_presence.dart';
@@ -144,6 +145,18 @@ void main() {
     // An address that may hold a key stays out of the code as well.
     final keyed = Track(id: 'link:x', title: 'T', artist: 'A', origin: TrackOrigin.link, pageUrl: 'https://example.com/a.mp3?key=secret');
     expect(SongCode.decode(url(keyed)!)!.link, isNull);
+  });
+
+  test('with song.link links on, the listen button gives that page', () {
+    SongLink.shareAsSongLink = true;
+    addTearDown(() => SongLink.shareAsSongLink = false);
+    String? url(Track track) => ((DiscordPresence.activityFor(track,
+            playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026))!['buttons'] as List)
+        .first as Map)['url'] as String?;
+    expect(url(Track(id: 'yt:a', title: 'T', artist: 'A', origin: TrackOrigin.youtube, pageUrl: 'https://music.youtube.com/watch?v=a')),
+        'https://song.link/https://music.youtube.com/watch?v=a');
+    // A site song.link doesn't know keeps its own page.
+    expect(url(Track(id: 'link:b', title: 'T', artist: 'A', origin: TrackOrigin.link, pageUrl: 'https://example.com/b')), 'https://example.com/b');
   });
 
   test('Arion links and song.link links are one or the other', () async {

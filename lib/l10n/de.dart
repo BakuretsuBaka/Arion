@@ -81,7 +81,7 @@ const Map<String, String> de = {
   'Buttons on Discord': 'Schaltflächen auf Discord',
   '“Listen to this song” and “Get Arion” under your status': '„Listen to this song“ und „Get Arion“ unter deinem Status',
   'Share song.link links': 'song.link-Links teilen',
-  '“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.': '„Link kopieren“ gibt eine song.link-Seite für Songs und Alben von YouTube Music, SoundCloud und Tidal. Sie lässt sich bei jedem Streamingdienst öffnen. Andere Links bleiben unverändert.',
+  '“Copy link” and Discord’s listen button give a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are. Replaces Arion links.': '„Link kopieren“ und Discords Anhören-Knopf liefern eine song.link-Seite für Songs und Alben von YouTube Music, SoundCloud und Tidal. Sie öffnet sich auf jedem Streamingdienst. Andere Links bleiben unverändert. Ersetzt Arion-Links.',
   'Open links from more services': 'Links von weiteren Diensten öffnen',
   'Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.': 'Links von Amazon Music, Napster, Pandora, Yandex Music und song.link werden über song.link nachgeschlagen. song.link erhält den Link, den du öffnest.',
   'Support the creator': 'Den Entwickler unterstützen',
