@@ -20,6 +20,10 @@ class YearRecap {
     required this.topArtists,
     required this.topAlbums,
     required this.topGenres,
+    required this.artistSongs,
+    required this.albumSongs,
+    required this.genreSongs,
+    required this.monthSongs,
     required this.genrePlays,
     required this.needGenres,
     required this.days,
@@ -48,6 +52,12 @@ class YearRecap {
 
   /// Most played first, with ties going to the one played last.
   final List<Counted> topSongs, topArtists, topAlbums;
+
+  /// Songs that belong to what a slide shows, the most played first: each of
+  /// [topArtists]' own, then those of the top album, the top genre and the
+  /// busiest month.
+  final List<List<Track>> artistSongs;
+  final List<Track> albumSongs, genreSongs, monthSongs;
 
   /// The genres played most, by the first genre of each song, the biggest
   /// first. Only songs whose genre is known count.
@@ -164,6 +174,20 @@ class YearRecap {
       if (byMonth[m] > byMonth[month]) month = m;
     }
 
+    final songIds = bySong.keys.toList()
+      ..sort((a, b) {
+        final byPlays = bySong[b]!.$1.compareTo(bySong[a]!.$1);
+        return byPlays != 0 ? byPlays : bySong[b]!.$2.compareTo(bySong[a]!.$2);
+      });
+    List<Track> songsWhere(bool Function(Track) test) => [for (final id in songIds) if (test(tracks[id]!)) tracks[id]!].take(20).toList();
+    final artists = ranked<(int, int, Track)>(byArtist, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: Track.primaryArtist(v.$3.artist), plays: v.$1), 5);
+    final albums = ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.album, plays: v.$1), 5);
+    final inMonth = <String, int>{};
+    for (final (id, _, time) in inYear) {
+      if (time.month == month) inMonth[id] = (inMonth[id] ?? 0) + 1;
+    }
+    final monthSongs = inMonth.keys.toList()..sort((a, b) => inMonth[b]!.compareTo(inMonth[a]!));
+
     return YearRecap._(
       year: year,
       plays: inYear.length,
@@ -173,8 +197,12 @@ class YearRecap {
       artists: byArtist.length,
       albums: byAlbum.length,
       topSongs: ranked<(int, int)>(bySong, (v) => v.$1, (v) => v.$2, (id, v) => (track: tracks[id]!, name: tracks[id]!.title, plays: v.$1), playlistSize),
-      topArtists: ranked<(int, int, Track)>(byArtist, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: Track.primaryArtist(v.$3.artist), plays: v.$1), 5),
-      topAlbums: ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.album, plays: v.$1), 5),
+      topArtists: artists,
+      topAlbums: albums,
+      artistSongs: [for (final a in artists) songsWhere((t) => Track.primaryArtist(t.artist).toLowerCase() == a.name.toLowerCase())],
+      albumSongs: albums.isEmpty ? const [] : songsWhere((t) => t.album != 'Unknown album' && t.albumKey == albums.first.track.albumKey),
+      genreSongs: genres.isEmpty ? const [] : songsWhere((t) => (genreOf?.call(t) ?? t.genres).firstOrNull == genres.first.key),
+      monthSongs: [for (final id in monthSongs.take(20)) tracks[id]!],
       topGenres: [for (final e in genres.take(5)) (name: e.key, plays: e.value)],
       genrePlays: genrePlays,
       needGenres: [for (final e in unknown.take(300)) tracks[e.key]!],

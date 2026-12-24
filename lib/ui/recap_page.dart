@@ -23,18 +23,44 @@ class RecapPage extends StatefulWidget {
   /// The slides in the order they are shown: some years lack albums or genres.
   static List<int> slideIds(YearRecap r) => [0, 1, 2, 3, 4, if (r.topAlbums.isNotEmpty) 5, if (r.topGenres.isNotEmpty) 8, 6, 7];
 
-  /// The song for a slide: your favourites, and each artist or album's own.
-  static Track? musicFor(YearRecap r, int slide) {
-    Track? at(List<Counted> list, int i) => list.isEmpty ? null : list[i < list.length ? i : 0].track;
-    return switch (slide) {
-      1 => at(r.topSongs, 1),
-      2 => r.topArtists.firstOrNull?.track,
-      4 => at(r.topArtists, 1),
-      5 => r.topAlbums.firstOrNull?.track,
-      6 => at(r.topSongs, 2),
-      _ => at(r.topSongs, 0),
-    };
+  /// A song for each slide that fits what it shows, no song twice while there
+  /// are others. Those [can] turns down are left out.
+  static Map<int, Track> soundtrack(YearRecap r, {bool Function(Track)? can}) {
+    List<Track> fit(List<Track> songs) => can == null ? songs : [for (final t in songs) if (can(t)) t];
+    final top = fit([for (final s in r.topSongs) s.track]);
+    final slides = slideIds(r);
+    // The slides about one thing, with the songs that belong to it.
+    final own = <int, List<Track>>{
+      2: fit(r.artistSongs.firstOrNull ?? const []),
+      5: fit(r.albumSongs),
+      8: fit(r.genreSongs),
+      // The other artists on the list, the second one first.
+      4: fit(r.artistSongs.length > 1 ? [for (final songs in r.artistSongs.skip(1)) ...songs] : r.artistSongs.firstOrNull ?? const []),
+      6: fit(r.monthSongs),
+    }..removeWhere((slide, songs) => songs.isEmpty || !slides.contains(slide));
+    final used = <String>{};
+    final chosen = <int, Track>{};
+    void choose(int slide, List<Track> songs) {
+      final song = songs.where((t) => !used.contains(t.id)).firstOrNull ?? songs.firstOrNull;
+      if (song == null) return;
+      used.add(song.id);
+      chosen[slide] = song;
+    }
+
+    // It opens with your most played song, unless a slide has no other.
+    final first = top.firstOrNull;
+    if (first != null && !own.values.any((songs) => songs.every((t) => t.id == first.id))) choose(0, [first]);
+    // Those with the fewest to choose from go first.
+    for (final slide in own.keys.toList()..sort((a, b) => own[a]!.length.compareTo(own[b]!.length))) {
+      choose(slide, own[slide]!);
+    }
+    for (final slide in [0, 3, 1, 7, ...slides]) {
+      if (slides.contains(slide) && !chosen.containsKey(slide)) choose(slide, top);
+    }
+    return chosen;
   }
+
+  static Track? musicFor(YearRecap r, int slide) => soundtrack(r)[slide];
 
   @override
   State<RecapPage> createState() => _RecapPageState();
@@ -55,8 +81,30 @@ class _RecapPageState extends State<RecapPage> {
   /// something from here, which the next slide leaves alone.
   bool _took = false;
   int? _readYear;
+
+  /// The song last asked for, and those that wouldn't play.
+  String? _asked;
+  final _failed = <String>{};
   late final WaveformService? _waveforms = context.read<WaveformService?>();
   late final PlayerService _player = context.read<PlayerService>();
+
+  @override
+  void initState() {
+    super.initState();
+    _player.addListener(_onPlayer);
+  }
+
+  /// A song that won't play makes way for another that fits the slide.
+  void _onPlayer() {
+    if (!mounted || !_player.previewing || _player.lastError == null) return;
+    if (_asked == null || _player.current?.id != _asked || _failed.length >= 8 || !_failed.add(_asked!)) return;
+    setState(() => _musicKey = null);
+  }
+
+  Map<int, Track> _songs(YearRecap recap) => RecapPage.soundtrack(recap, can: (t) {
+    final song = _player.user.resolveForDisplay(t);
+    return !_failed.contains(t.id) && song.isPlayable && _player.canPlay(song);
+  });
 
   void _syncMusic(YearRecap? recap, int year) {
     final key = '$year|$_page|$_music|${recap == null}';
@@ -65,7 +113,7 @@ class _RecapPageState extends State<RecapPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final ids = recap == null ? const <int>[] : RecapPage.slideIds(recap);
-      final song = recap == null ? null : RecapPage.musicFor(recap, ids[_page.clamp(0, ids.length - 1)]);
+      final song = recap == null ? null : _songs(recap)[ids[_page.clamp(0, ids.length - 1)]];
       if (song == null) {
         _took = false;
         _player.endPreview().ignore();
@@ -93,6 +141,7 @@ class _RecapPageState extends State<RecapPage> {
     }
     // You may have moved on while it was read.
     if (!mounted || key != _musicKey) return;
+    _asked = song.id;
     await _player.preview(song, at: at);
     _took = _player.previewing;
   }
@@ -101,10 +150,8 @@ class _RecapPageState extends State<RecapPage> {
   Future<void> _readAhead(YearRecap recap) async {
     if (_waveforms == null || _readYear == recap.year) return;
     _readYear = recap.year;
-    for (final slide in RecapPage.slideIds(recap)) {
+    for (final song in _songs(recap).values) {
       if (!mounted) return;
-      final song = RecapPage.musicFor(recap, slide);
-      if (song == null) continue;
       final total = song.duration;
       final file = _player.user.playableFile(song);
       if (file != null && total != null) await _waveforms.read(song.id, file, total);
@@ -113,6 +160,7 @@ class _RecapPageState extends State<RecapPage> {
 
   @override
   void dispose() {
+    _player.removeListener(_onPlayer);
     _player.endPreview().ignore();
     _pages.dispose();
     _focus.dispose();

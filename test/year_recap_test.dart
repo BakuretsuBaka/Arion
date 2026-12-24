@@ -6,6 +6,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/artist_images.dart';
 import 'package:arion/ui/widgets/artwork.dart';
 import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/year_recap.dart';
 import 'package:arion/services/recap_playlist.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
@@ -30,6 +31,8 @@ class _Quiet extends PlatformPlayer {
   Future<void> pause() async => playingController.add(false);
   @override
   Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+  @override
+  Future<void> seek(Duration duration) async {}
 }
 
 Track song(int n, {String artist = 'Band', String album = 'Record'}) => Track(
@@ -227,6 +230,19 @@ void main() {
     expect(player.previewing, isFalse);
   });
 
+  test('the top genre’s page plays a song of that genre', () async {
+    final (_, history, _) = await open();
+    for (var n = 0; n < 12; n++) {
+      for (var k = 0; k <= n; k++) {
+        history.record(song(n), DateTime(2026, 4, 1 + k));
+      }
+    }
+    final recap = YearRecap.of(2026, [for (var n = 0; n < 12; n++) for (var k = 0; k <= (n < 3 ? 9 : 0); k++) ('saavn:$n', DateTime(2026, 4, 1 + k).millisecondsSinceEpoch)],
+        {for (var n = 0; n < 12; n++) 'saavn:$n': song(n)}, genreOf: (t) => [int.parse(t.id.split(':').last) < 3 ? 'Jazz' : 'Pop'])!;
+    expect(recap.topGenres.first.name, 'Jazz');
+    expect(['saavn:0', 'saavn:1', 'saavn:2'], contains(RecapPage.musicFor(recap, 8)!.id));
+  });
+
   test('a highlight starts just before the loudest part', () {
     final bars = Uint8List(200)..fillRange(0, 200, 100);
     bars.fillRange(100, 110, 255);
@@ -245,7 +261,17 @@ void main() {
     }
     final recap = history.recap(2026)!;
     String? id(int slide) => RecapPage.musicFor(recap, slide)?.id;
-    expect([id(0), id(1), id(3), id(6), id(7)], ['saavn:11', 'saavn:10', 'saavn:11', 'saavn:9', 'saavn:11']);
+    // No song twice, and the top songs' page has the top song.
+    final all = RecapPage.soundtrack(recap);
+    expect(all.keys.toSet(), RecapPage.slideIds(recap).toSet());
+    expect({for (final t in all.values) t.id}, hasLength(all.length));
+    // The top songs' page has one of the five it lists or close to it.
+    expect([for (final s in recap.topSongs.take(8)) s.track.id], contains(id(3)));
+    expect(recap.monthSongs, contains(RecapPage.musicFor(recap, 6)));
+    // One that can't play is passed over for another that fits.
+    final without = RecapPage.soundtrack(recap, can: (t) => t.id != all[2]!.id);
+    expect(without[2]!.id, isNot(all[2]!.id));
+    expect(Track.primaryArtist(without[2]!.artist), 'Odd');
     // The top artist's own song, the second artist's, an album's.
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 2)!.artist), 'Odd');
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 4)!.artist), 'Even');

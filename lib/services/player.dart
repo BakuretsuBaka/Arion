@@ -764,7 +764,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       notifyListeners();
       return;
     }
-    if (repeat == LoopMode.one) {
+    // The recap's song starts over for as long as its page is open.
+    if (previewing) {
+      unawaited(_playAt(index, resumeAt: _previewFrom));
+    } else if (repeat == LoopMode.one) {
       _playAt(index);
     } else if (_canCarryOn) {
       unawaited(_carryOn(current!));
@@ -1773,6 +1776,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool previewing = false;
   bool _startingPreview = false;
   int _previewTurn = 0;
+  Duration? _previewFrom;
   Map<String, dynamic>? _beforePreview;
   bool _playAfterPreview = false;
 
@@ -1797,6 +1801,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       previewing = true;
     }
     if (!entering && current?.id == t.id && playing) return;
+    _previewFrom = at;
     _startingPreview = true;
     try {
       await playQueue([t], startAt: at);
