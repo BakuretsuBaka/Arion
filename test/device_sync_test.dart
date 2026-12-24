@@ -39,7 +39,13 @@ class _Player implements SyncPlayer {
   @override
   Map<String, dynamic>? nowPlaying() => now;
   @override
-  Future<void> remote(String action, num? value) async => pressed.add((action, value));
+  Future<bool> remote(String action, num? value, {String? only}) async {
+    pressed.add((action, value));
+    return true;
+  }
+
+  @override
+  bool jamOn = false;
   @override
   Future<bool> takeSession(Map<String, dynamic> s) async {
     if (takes) taken = s;

@@ -669,7 +669,7 @@ class _SearchTabState extends State<SearchTab>
             ),
             trailing: [
               // Like the camera in Spotify's search.
-              if (_controller.text.isEmpty && !offline && JamQrScanner.supported)
+              if (_controller.text.isEmpty && JamQrScanner.supported)
                 IconButton(
                   tooltip: tr('Scan an Arion code'),
                   icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -687,7 +687,7 @@ class _SearchTabState extends State<SearchTab>
             ],
             onChanged: _onChanged,
             onSubmitted: (v) async {
-              if (offline) {
+              if (offline && SongCode.decode(v) == null) {
                 await _run(v, remember: true);
                 return;
               }

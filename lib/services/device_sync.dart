@@ -33,6 +33,9 @@ import 'wrong_code_guard.dart';
 abstract interface class SyncPlayer {
   bool get playing;
 
+  /// Whether a Jam is on, which a handoff would pull apart.
+  bool get jamOn;
+
   /// The queue and position, with when you last listened; null when empty.
   Map<String, dynamic>? sessionSnapshot();
 
@@ -43,12 +46,21 @@ abstract interface class SyncPlayer {
   Map<String, dynamic>? nowPlaying();
 
   /// Carries out what the remote asked for: play, pause, next, previous,
-  /// seek (to [value] milliseconds) or volume (0 to 100).
-  Future<void> remote(String action, num? value);
+  /// seek (to [value] milliseconds) or volume (0 to 100). With [only], the
+  /// song's [songKey], nothing happens once another song is on; false then.
+  Future<bool> remote(String action, num? value, {String? only});
 
   /// Stops what is on and plays [session] from another device instead. False
   /// when this device is in no position to.
   Future<bool> takeSession(Map<String, dynamic> session);
+}
+
+/// Tells the song of a queue snapshot apart without naming it (a file's id
+/// can hold its path).
+String? songKey(Map<String, dynamic>? session) {
+  if (session == null) return null;
+  final id = ((session['order'] as List)[session['index'] as int] as Map)['id'];
+  return sha256.convert(utf8.encode('$id')).toString();
 }
 
 /// What a paired device is playing.
@@ -1006,8 +1018,10 @@ class DeviceSyncService extends ChangeNotifier {
   Future<String?> playHere(PairedDevice peer) async {
     final listener = player;
     if (listener == null) return null;
+    if (listener.jamOn) return _inJam;
     final answer = await _command(peer, 'session');
     if (answer == null) return _noAnswer;
+    if (answer['jam'] == true) return _inJam;
     final raw = answer['session'];
     if (raw is! Map) return tr('Nothing is playing there.');
     await _list();
@@ -1016,7 +1030,9 @@ class DeviceSyncService extends ChangeNotifier {
     session['at'] = DateTime.now().millisecondsSinceEpoch;
     if (!await listener.takeSession(session)) return tr('Couldn’t play it here right now.');
     // Only once it plays here does the other one go quiet.
-    await control(peer, 'pause');
+    final paused = await _command(peer, 'pause', {'only': ?answer['current']});
+    if (paused == null) return tr('Playing here, but the other device couldn’t be paused.');
+    if (paused['done'] == false) return tr('Playing here. The other device had moved on, so it was left playing.');
     return null;
   }
 
@@ -1024,6 +1040,7 @@ class DeviceSyncService extends ChangeNotifier {
   Future<String?> playThere(PairedDevice peer) async {
     final listener = player;
     if (listener == null) return null;
+    if (listener.jamOn) return _inJam;
     await _list();
     final snapshot = listener.sessionSnapshot();
     if (snapshot == null) return tr('Nothing is playing here.');
@@ -1031,10 +1048,16 @@ class DeviceSyncService extends ChangeNotifier {
     if (session == null) return _notHere;
     final answer = await _command(peer, 'take', {'session': session});
     if (answer == null) return _noAnswer;
-    if (answer['ok'] != true) return _notHere;
-    await listener.remote('pause', null);
+    if (answer['jam'] == true) return _inJam;
+    if (answer['missing'] == true) return _notHere;
+    if (answer['ok'] != true) return tr('Couldn’t play it there right now.');
+    if (!await listener.remote('pause', null, only: songKey(snapshot))) {
+      return tr('Playing there. This device had moved on, so it was left playing.');
+    }
     return null;
   }
+
+  String get _inJam => tr('Not while in a Jam.');
 
   // ---- talking ----
   String _signature(String key, String text) => Hmac(sha256, utf8.encode(key)).convert(utf8.encode(text)).toString();
@@ -1238,16 +1261,26 @@ class DeviceSyncService extends ChangeNotifier {
           }
           switch (action) {
             case 'session':
+              if (listener.jamOn) {
+                await json({'jam': true});
+                return;
+              }
               await _list();
-              await json({'session': _outSession(listener.sessionSnapshot())});
+              final snapshot = listener.sessionSnapshot();
+              await json({'session': _outSession(snapshot), 'current': songKey(snapshot)});
             case 'take':
               await _list();
               final session = j['session'] is Map ? _inSession(j['session'] as Map) : null;
               session?['at'] = DateTime.now().millisecondsSinceEpoch;
-              await json({'ok': session != null && await listener.takeSession(session)});
+              await json({
+                'ok': session != null && await listener.takeSession(session),
+                'missing': session == null,
+                'jam': listener.jamOn,
+              });
             case 'play' || 'pause' || 'next' || 'previous' || 'seek' || 'volume':
-              await listener.remote(action as String, j['value'] is num ? j['value'] as num : null);
-              await json({});
+              final done = await listener.remote(action as String, j['value'] is num ? j['value'] as num : null,
+                  only: j['only'] is String ? j['only'] as String : null);
+              await json({'done': done});
             default:
               response.statusCode = HttpStatus.notFound;
           }

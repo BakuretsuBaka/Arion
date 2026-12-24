@@ -366,8 +366,9 @@ String? pastedLink(String? clipboard) {
 }
 
 /// True, after saying so, when Offline mode rules out opening a link.
-bool offlineLink(BuildContext context) {
-  if (!context.read<SettingsService>().offlineMode) return false;
+bool offlineLink(BuildContext context, [String? link]) {
+  // A code names its song, so a downloaded copy is found without the network.
+  if (!context.read<SettingsService>().offlineMode || (link != null && SongCode.decode(link) != null)) return false;
   toast(context, tr('Turn off Offline mode to open links'));
   return true;
 }
@@ -398,14 +399,54 @@ class _Request {
   }
 }
 
-/// Plays the song of an Arion code: by the link it carries when that works
-/// here, else looked for by name in your sources.
+/// Plays the song of an Arion code: your own copy of it, else by the link it
+/// carries where your settings allow that, else looked for by name in your
+/// sources. Offline, only your own copy.
 Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
   final song = ImportedSong(code.title, code.artist, duration: code.duration);
+  final settings = context.read<SettingsService>();
+  final own = context.read<LibraryService?>()?.songLookup()(code.title, code.artist, code.duration);
+  if (own != null && context.read<UserLibrary>().playableFile(own) != null) {
+    final navigator = Navigator.of(context);
+    await context.read<PlayerService>().playQueue([own], from: own.artist);
+    NowPlayingPage.open(navigator);
+    return true;
+  }
+  if (settings.offlineMode) {
+    toast(context, tr('That song isn’t downloaded.'));
+    return true;
+  }
   final link = code.link;
-  if (link != null && MusicLink.parse(link)?.kind == LinkKind.song) return openMusicLink(context, link, otherwise: song, request: request);
-  if (link != null && DirectLink.isAudio(link)) return _playAudioLink(context, link, request, otherwise: song);
+  if (link != null) {
+    final known = MusicLink.parse(link);
+    if (known?.kind == LinkKind.song && settings.sourceEnabled(known!.source)) return openMusicLink(context, link, otherwise: song, request: request);
+    if (known == null && DirectLink.isAudio(link)) return _playAudioLink(context, link, request, otherwise: song);
+    // Anyone can write a code: another site's page only if you open those.
+    if (known == null && settings.genericLinks && await _playPage(context, link, request)) return true;
+    if (!context.mounted) return true;
+  }
   return _playMatchedSong(context, text, request, known: song);
+}
+
+/// The song on a page of a site yt-dlp knows; false when there is none.
+Future<bool> _playPage(BuildContext context, String link, _Request request) async {
+  final ytdlp = context.read<YtDlp?>();
+  if (ytdlp == null) return false;
+  final player = context.read<PlayerService>();
+  final settings = context.read<SettingsService>();
+  final navigator = Navigator.of(context);
+  openingToast(context);
+  try {
+    final t = await SiteLink.load(ytdlp, link, openedAny: settings.trustPage);
+    if (request.dropped) return true;
+    await player.playQueue([t], from: t.artist);
+    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    NowPlayingPage.open(navigator);
+    return true;
+  } catch (e) {
+    debugPrint('The code’s own page didn’t play: $e');
+    return false;
+  }
 }
 
 /// [otherwise]: the song to look for by name when a song's link fails.

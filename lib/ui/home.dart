@@ -88,7 +88,7 @@ class _HomePageState extends State<HomePage> {
         if (WindowState.supported) unawaited(DesktopWindow.show());
         () async {
           final link = uri.toString();
-          if (await _openFile(link) || !mounted || offlineLink(context)) return;
+          if (await _openFile(link) || !mounted || offlineLink(context, link)) return;
           if (await openPlaylistCode(context, link) || !mounted) return;
           if (!await openMusicLink(context, link) && mounted) {
             toast(context, tr('Arion can’t open this kind of link'));
@@ -199,7 +199,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openPasted() async {
     final link = pastedLink((await Clipboard.getData(Clipboard.kTextPlain))?.text);
-    if (link == null || !mounted || offlineLink(context)) return;
+    if (link == null || !mounted || offlineLink(context, link)) return;
     if (await openPlaylistCode(context, link) || !mounted) return;
     if (await openMusicLink(context, link) || !mounted) return;
     // Any other link: tried on the sites yt-dlp knows.

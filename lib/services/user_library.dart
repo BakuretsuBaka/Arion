@@ -1049,14 +1049,15 @@ class UserLibrary extends ChangeNotifier {
         }
       }
     }
-    // Pictures you chose: of songs and albums above, artists and genres.
+    // Pictures you chose, also for songs you haven't saved. A file of yours
+    // only goes as the online song it left here as.
     final pictures = <String, String>{};
     Future<Map<String, String>> chosen(Map<String, String> from) async {
       final out = <String, String>{};
       for (final MapEntry(:key, value: name) in from.entries) {
         final id = key.startsWith('artist:') || key.startsWith('genre:')
             ? key
-            : (ids.contains(key) ? _portableId(key) : null);
+            : (_portableId(key) ?? (key.startsWith('local:') ? null : key));
         if (id == null) continue;
         if (!pictures.containsKey(name)) {
           try {
@@ -1258,7 +1259,8 @@ class UserLibrary extends ChangeNotifier {
         if (key is! String) continue;
         final named = key.startsWith('artist:') || key.startsWith('genre:');
         final id = named ? key : here(key);
-        if (named || _tracks.containsKey(id)) yield (id, value);
+        // The song may only turn up later, with its picture waiting.
+        if (named || _tracks.containsKey(id) || !id.startsWith('local:')) yield (id, value);
       }
     }
 

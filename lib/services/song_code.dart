@@ -20,11 +20,17 @@ class SongCode {
   /// Punctuation a sentence may put right after a link.
   static final _after = RegExp(r'[)\]}>.,;:!?"\x27»”’]+$');
 
+  static const _longestName = 300;
+
   String encode() {
     // song.link's address for it is no use here: the song's own page is.
     final page = link?.replaceFirst(RegExp(r'^https://song\.link/(?=https?://)'), '');
     String build(String? link, [int? names]) {
-      String short(String s) => names == null ? s.trim() : String.fromCharCodes(s.trim().runes.take(names));
+      // Never longer than [decode] takes, whatever room the link leaves.
+      String short(String s) {
+        final cut = String.fromCharCodes(s.trim().runes.take(names ?? _longestName));
+        return cut.length <= _longestName ? cut : String.fromCharCodes(cut.runes.take(_longestName ~/ 2));
+      }
       final query = Uri(queryParameters: {
         't': short(title),
         if (artist.trim().isNotEmpty) 'a': short(artist),
@@ -57,7 +63,7 @@ class SongCode {
     try {
       final q = Uri.splitQueryString(m[1]!.replaceFirst(_after, ''));
       final title = (q['t'] ?? '').trim(), artist = (q['a'] ?? '').trim();
-      if (title.isEmpty || title.length > 300 || artist.length > 300) return null;
+      if (title.isEmpty || title.length > _longestName || artist.length > _longestName) return null;
       final seconds = int.tryParse(q['d'] ?? '');
       // Anyone can write a code: only a web address is taken from it.
       final link = Uri.tryParse(q['u'] ?? '');

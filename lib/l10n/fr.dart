@@ -925,4 +925,10 @@ const Map<String, String> fr = {
   'Couldn’t save the picture': 'Impossible d’enregistrer l’image',
   'Copy Arion links': 'Copier des liens Arion',
   '“Copy song link” and Discord’s listen button give the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it. Replaces song.link links.': '« Copier le lien du titre » et le bouton d’écoute de Discord donnent le lien du code Arion du titre. Arion le lit depuis les sources de l’autre personne, et un navigateur en affiche une page. Remplace les liens song.link.',
+  'Not while in a Jam.': 'Pas pendant une Jam.',
+  'Playing here, but the other device couldn’t be paused.': 'Lecture ici, mais l’autre appareil n’a pas pu être mis en pause.',
+  'Playing here. The other device had moved on, so it was left playing.': 'Lecture ici. L’autre appareil était passé à autre chose et continue.',
+  'Playing there. This device had moved on, so it was left playing.': 'Lecture là-bas. Cet appareil était passé à autre chose et continue.',
+  'Couldn’t play it there right now.': 'Impossible de le lire là-bas pour le moment.',
+  'That song isn’t downloaded.': 'Ce titre n’est pas téléchargé.',
 };

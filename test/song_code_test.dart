@@ -193,6 +193,33 @@ void main() {
     }
   });
 
+  testWidgets('offline, a code that isn’t downloaded asks nothing of the network', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance())..offlineMode = true;
+    final player = _Player(), source = _Source();
+    late BuildContext context;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        Provider<List<OnlineSource>>.value(value: [source]),
+      ],
+      child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+        context = c;
+        return const SizedBox();
+      }))),
+    ));
+    final code = const SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries', link: 'https://music.youtube.com/watch?v=abc').encode();
+    expect(offlineLink(context, code), isFalse);
+    await openMusicLink(context, code);
+    await tester.pump();
+    expect(find.text('That song isn’t downloaded.'), findsOneWidget);
+    expect(source.asked, isEmpty);
+    expect(player.queued, isNull);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('copying a song link gives the code’s link only when asked to', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
