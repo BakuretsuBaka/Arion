@@ -61,17 +61,32 @@ class PlayQueue {
     return null;
   }
 
+  /// Moves on to the song at [to] and returns where it is now. The song left
+  /// behind, if it was added with "Add to queue", has had its turn and is taken
+  /// out, like Spotify: repeating doesn't bring it back. [keep] leaves it, for
+  /// one that never played.
+  int goTo(int to, {bool keep = false}) {
+    if (!keep && to != index && isQueued(index)) {
+      _order.removeAt(index);
+      _queued.removeAt(index);
+      if (to > index) to--;
+    }
+    return index = to;
+  }
+
   /// Songs added with "Add to queue" that haven't been played yet.
   List<Track> get waiting => index < 0 ? const [] : [for (var k = index + 1; k < _order.length; k++) if (_queued[k]) _order[k]];
 
   /// A new queue: [order] as it will play, [original] as the album or
   /// playlist lists it. [waiting] songs stay in it, to play right after the
-  /// song at [after]. [index] is left for the caller to set when the song
+  /// song at [after]. [index] is -1 until the caller sets it, when the song
   /// actually starts.
   void replace(List<Track> order, List<Track> original, {List<Track> waiting = const [], int after = 0}) {
     _original = original;
     _order = order;
     _queued = List.filled(order.length, false, growable: true);
+    // The old place means nothing in the new queue.
+    index = -1;
     if (waiting.isEmpty) return;
     final at = min(after + 1, order.length);
     _order.insertAll(at, waiting);

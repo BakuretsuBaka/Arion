@@ -276,6 +276,26 @@ void main() {
       expect(ids(player.queue), ['d', 'y']);
     });
 
+    test('a song added to the queue plays once, also on repeat', () async {
+      await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
+      player.addToQueue(song('x'));
+      player.repeat = LoopMode.all;
+      await player.next();
+      expect(player.current!.title, 'x');
+      await player.next();
+      expect(player.current!.title, 'b');
+      expect(ids(player.queue), ['a', 'b']);
+      await player.next();
+      await player.next();
+      expect(player.current!.title, 'b');
+      // Going back from one drops it too.
+      player.addToQueue(song('y'));
+      await player.next();
+      await player.previous();
+      expect(player.current!.title, 'b');
+      expect(ids(player.queue), ['a', 'b']);
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');
