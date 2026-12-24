@@ -24,6 +24,9 @@ class KhinsiderSource extends OnlineSource {
   final Future<String> Function(Uri) _fetch;
 
   @override
+  bool get findsSongs => false;
+
+  @override
   String get id => 'khinsider';
   @override
   String get name => 'KHInsider';
@@ -97,6 +100,26 @@ class KhinsiderSource extends OnlineSource {
       secs = secs * 60 + int.parse(part);
     }
     return Duration(seconds: secs);
+  }
+
+  /// The song whose own page is [page], from its album.
+  Future<Track?> song(String page) async {
+    // File names are sometimes escaped twice over.
+    String plain(String url) {
+      var text = url;
+      for (var i = 0; i < 3 && text.contains('%'); i++) {
+        try {
+          text = Uri.decodeComponent(text);
+        } on ArgumentError {
+          break;
+        }
+      }
+      return text;
+    }
+
+    final wanted = plain(page);
+    final songs = await album(page.substring(0, page.lastIndexOf('/')));
+    return songs.where((t) => t.pageUrl != null && plain(t.pageUrl!) == wanted).firstOrNull;
   }
 
   /// All songs of an album (its downloads.khinsider.com URL).

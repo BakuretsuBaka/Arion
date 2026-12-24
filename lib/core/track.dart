@@ -51,6 +51,7 @@ class Track {
     this.addedAt,
     this.downloadExtension,
     this.albumId,
+    this.albumUrl,
     this.gameRipPlatform,
     this.explicit = false,
   }) : rawTitle = title,
@@ -159,6 +160,9 @@ class Track {
   /// Source-specific album id (e.g. Saavn album token) for "Go to album".
   final String? albumId;
 
+  /// The album's own web page, where [albumId] alone doesn't give it.
+  final String? albumUrl;
+
   /// Canonical console name for an original game rip, when known.
   final String? gameRipPlatform;
 
@@ -257,7 +261,7 @@ class Track {
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
     String? album, int? year, List<String>? genres, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
     String? openedFile, List<String>? alternateUris,
-    String? id, TrackOrigin? origin, String? albumId,
+    String? id, TrackOrigin? origin, String? albumId, String? albumUrl, String? gameRipPlatform, bool? explicit,
   }) => Track(
         id: id ?? this.id,
         title: title ?? rawTitle,
@@ -280,8 +284,9 @@ class Track {
         addedAt: addedAt ?? this.addedAt,
         downloadExtension: downloadExtension,
         albumId: albumId ?? this.albumId,
-        gameRipPlatform: gameRipPlatform,
-        explicit: explicit,
+        albumUrl: albumUrl ?? this.albumUrl,
+        gameRipPlatform: gameRipPlatform ?? this.gameRipPlatform,
+        explicit: explicit ?? this.explicit,
       );
 
   Track withAddedAt(DateTime? at) => at == null ? this : copyWith(addedAt: at);
@@ -328,6 +333,7 @@ class Track {
         if (discNumber != null) 'discNumber': discNumber,
         if (downloadExtension != null) 'ext': downloadExtension,
         if (albumId != null) 'albumId': albumId,
+        if (albumUrl != null) 'albumUrl': albumUrl,
         if (gameRipPlatform != null) 'gameRipPlatform': gameRipPlatform,
         if (explicit) 'explicit': true,
       };
@@ -353,6 +359,7 @@ class Track {
         discNumber: j['discNumber'] as int?,
         downloadExtension: j['ext'] as String?,
         albumId: j['albumId'] as String?,
+        albumUrl: j['albumUrl'] as String?,
         gameRipPlatform: j['gameRipPlatform'] as String?,
         explicit: j['explicit'] == true,
       );

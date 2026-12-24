@@ -24,30 +24,40 @@ Future<MatchedAlbum?> findAlbumResult(ImportedList wanted, List<OnlineSource> so
   final title = albumTitle(wanted.name, artist);
   final name = normalizeName(title);
 
-  Future<MatchedAlbum?> ask(OnlineSource source) async {
+  // A song's name without what editions add to it.
+  String song(String title) => normalizeName(title.replaceAll(RegExp(r'[(\[][^)\]]*[)\]]|\s-\s.*$'), ''));
+  final songs = {for (final s in wanted.songs) song(s.title)}..remove('');
+
+  Future<List<MatchedAlbum>> ask(OnlineSource source) async {
     try {
       final hits = await source.searchAlbums('$artist $title').timeout(const Duration(seconds: 12));
-      final album = hits
+      // A few editions can share the name: each is looked at.
+      final albums = hits
           .where((r) =>
               r.kind == ResultKind.collection &&
               r.collectionType == 'album' &&
               normalizeName(r.title) == name &&
               sameArtist(r.subtitle.split(' • ').first, artist))
-          .firstOrNull;
-      if (album == null) return null;
-      final tracks = await source.expand(album).timeout(const Duration(seconds: 15));
-      if (tracks.isEmpty || tracks.length * 2 < wanted.songs.length) return null;
-      return MatchedAlbum(source, album, tracks);
+          .take(3);
+      final found = await Future.wait([
+        for (final album in albums)
+          source.expand(album).timeout(const Duration(seconds: 15)).then<MatchedAlbum?>(
+              (tracks) => tracks.isEmpty || tracks.length * 2 < wanted.songs.length ? null : MatchedAlbum(source, album, tracks),
+              onError: (_) => null),
+      ]);
+      return found.nonNulls.toList();
     } catch (_) {
-      return null; // That source is down or slow.
+      return const []; // That source is down or slow.
     }
   }
 
   final found = await Future.wait([for (final source in sources) ask(source)]);
   MatchedAlbum? best;
+  // The edition with the most of the wanted songs, then the closest count.
+  int shared(MatchedAlbum album) => songs.intersection({for (final t in album.tracks) song(t.title)}).length;
   int off(MatchedAlbum album) => (album.tracks.length - wanted.songs.length).abs();
-  for (final album in found.nonNulls) {
-    if (best == null || off(album) < off(best)) best = album;
+  for (final album in found.expand((albums) => albums)) {
+    if (best == null || shared(album) > shared(best) || (shared(album) == shared(best) && off(album) < off(best))) best = album;
   }
   return best;
 }

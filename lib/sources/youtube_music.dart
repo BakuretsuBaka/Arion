@@ -14,6 +14,9 @@ class YouTubeMusicSource extends OnlineSource {
   static const _songsFilter = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
   static const _artistsFilter = 'EgWKAQIgAWoKEAkQAxAEEAkQBQ%3D%3D';
   static const _albumsFilter = 'EgWKAQIYAWoKEAkQAxAEEAkQBQ%3D%3D';
+  // YouTube Music's own playlists, and those its users made.
+  static const _featuredFilter = 'EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D';
+  static const _communityFilter = 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D';
 
   @override
   String get id => 'youtube';
@@ -206,6 +209,29 @@ class YouTubeMusicSource extends OnlineSource {
     ];
   }
 
+  @override
+  Future<List<OnlineResult>> searchPlaylists(String query) async {
+    final found = await Future.wait([
+      for (final params in [_featuredFilter, _communityFilter]) _post('search', {'query': query, 'params': params}),
+    ]);
+    return [...playlistsIn(found[0]).take(6), ...playlistsIn(found[1]).take(14)];
+  }
+
+  /// The playlists among a search's rows.
+  static List<OnlineResult> playlistsIn(Map<String, dynamic> json) => [
+        for (final item in _items(json))
+          if (item['navigationEndpoint']?['browseEndpoint']?['browseId'] case final String browseId when browseId.startsWith('VL'))
+            OnlineResult(
+              title: _runs(item, 0).map((r) => r['text']).join(),
+              subtitle: _runs(item, 1).map((r) => r['text']).join(),
+              kind: ResultKind.collection,
+              collectionType: 'playlist',
+              artUrl: _thumb(item['thumbnail']),
+              collectionId: browseId,
+              pageUrl: browseUrl(browseId),
+            ),
+      ];
+
   /// Photo of the artist called exactly [name] (ignoring case/punctuation), if YouTube Music has one.
   Future<String?> artistImage(String name) async {
     String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
@@ -317,6 +343,13 @@ class YouTubeMusicSource extends OnlineSource {
 
   /// The tracks of an album (browse id `MPREb_…`).
   Future<List<Track>> album(String browseId) async {
+    // An album's share link names it as a list, whose songs name the album.
+    if (browseId.startsWith('VL')) {
+      final listed = await playlist(browseId);
+      final albums = listed.map((t) => t.albumId).toSet();
+      final one = albums.length == 1 ? albums.single : null;
+      return one != null && one.startsWith('MPRE') ? album(one) : listed;
+    }
     final json = await _post('browse', {'browseId': browseId});
     final headers = <Map<String, dynamic>>[];
     _find(json, 'musicResponsiveHeaderRenderer', headers);

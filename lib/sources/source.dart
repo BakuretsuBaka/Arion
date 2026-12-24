@@ -58,6 +58,14 @@ abstract class OnlineSource {
 
   Future<List<OnlineResult>> search(String query);
 
+  /// Whether [search] finds single songs; false for a source that only has
+  /// whole albums.
+  bool get findsSongs => true;
+
+  /// The settings its results depend on: results kept from before a change
+  /// are asked for again.
+  Object? get configKey => null;
+
   /// Album / collection search. Defaults to none.
   Future<List<OnlineResult>> searchAlbums(String query) async => const [];
 
@@ -258,7 +266,7 @@ Future<List<Track>> Function()? fullAlbumLoader(
     ),
     TrackOrigin.audius => sources.whereType<AudiusSource>().firstOrNull.let(
       (s) =>
-          () => s.album(id, t.album),
+          () => s.album(id, t.album, pageUrl: t.albumUrl),
     ),
     TrackOrigin.khinsider =>
       sources.whereType<KhinsiderSource>().firstOrNull.let(
@@ -281,6 +289,7 @@ String? albumLink(List<Track> tracks) {
   final id = first.albumId ?? (first.origin == TrackOrigin.archive ? ArchiveSource.itemOf(first) : null);
   if (id == null || id.isEmpty || tracks.any((t) => t.origin != first.origin || t.albumId != first.albumId)) return null;
   String? web(String url) => url.startsWith('https://') ? url : null;
+  if (first.albumUrl != null) return web(first.albumUrl!);
   return switch (first.origin) {
     TrackOrigin.youtube => id.startsWith('MPRE') ? YouTubeMusicSource.browseUrl(id) : null,
     // A number is JioSaavn's internal id, which has no page.
@@ -289,6 +298,7 @@ String? albumLink(List<Track> tracks) {
     TrackOrigin.hifi => HifiSource.trackId(id) ? HifiSource.page('album', id) : null,
     TrackOrigin.bandcamp || TrackOrigin.khinsider || TrackOrigin.zophar => web(id),
     TrackOrigin.musify => web(id.startsWith('/') ? '${MusifySource.base}$id' : id),
+    TrackOrigin.listenfree => 'https://listenfree.in/album/${Uri.encodeComponent(id)}',
     _ => null,
   };
 }

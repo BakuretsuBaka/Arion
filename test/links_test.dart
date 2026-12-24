@@ -6,7 +6,7 @@ void main() {
   test('YouTube Music', () {
     expect(p('https://music.youtube.com/watch?v=abc123&si=x'), const MusicLink('youtube', LinkKind.song, 'abc123'));
     expect(p('https://music.youtube.com/browse/MPREb_xyz'), const MusicLink('youtube', LinkKind.album, 'MPREb_xyz'));
-    expect(p('https://music.youtube.com/playlist?list=OLAK5uy_q'), const MusicLink('youtube', LinkKind.playlist, 'VLOLAK5uy_q'));
+    expect(p('https://music.youtube.com/playlist?list=OLAK5uy_q'), const MusicLink('youtube', LinkKind.album, 'VLOLAK5uy_q'));
     expect(p('https://youtu.be/abc123'), const MusicLink('youtube', LinkKind.song, 'abc123'));
   });
   test('SoundCloud', () {

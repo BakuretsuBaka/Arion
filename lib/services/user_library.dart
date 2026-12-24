@@ -986,7 +986,31 @@ class UserLibrary extends ChangeNotifier {
         previous.path == null) {
       return;
     }
+    if (previous != null && !t.isLocal) t = _keepingWhatWasKnown(t, previous);
     _tracks[t.id] = _withEditedTags(t);
+  }
+
+  /// [t], filled in from [old] where its source says less: the same song found
+  /// by a search often lacks the album, year or explicit mark saved earlier.
+  static Track _keepingWhatWasKnown(Track t, Track old) {
+    // Without its album's id, the name is often just the song's own.
+    final albumKnown = old.albumId != null &&
+        (t.albumId == null || (t.origin == TrackOrigin.saavn && RegExp(r'^\d+$').hasMatch(t.albumId!) && !RegExp(r'^\d+$').hasMatch(old.albumId!)));
+    return t.copyWith(
+      artist: t.rawArtist == 'Unknown artist' ? old.rawArtist : null,
+      album: albumKnown || t.album == 'Unknown album' ? old.album : null,
+      albumId: albumKnown ? old.albumId : t.albumId ?? old.albumId,
+      albumUrl: t.albumUrl ?? old.albumUrl,
+      artUrl: t.artUrl ?? old.artUrl,
+      duration: t.duration ?? old.duration,
+      pageUrl: t.pageUrl ?? old.pageUrl,
+      year: t.year ?? old.year,
+      genres: t.genres.isEmpty ? old.genres : null,
+      trackNumber: t.trackNumber ?? old.trackNumber,
+      discNumber: t.discNumber ?? old.discNumber,
+      gameRipPlatform: t.gameRipPlatform ?? old.gameRipPlatform,
+      explicit: t.explicit || old.explicit,
+    );
   }
 
   /// A playlist's songs and the dates they were added, without local files:
@@ -1635,7 +1659,13 @@ class UserLibrary extends ChangeNotifier {
   void applyDetails(Track full) {
     final stored = _tracks[full.id];
     if (stored == null) return;
-    if (stored.album == full.album && stored.albumId == full.albumId && stored.artUrl == full.artUrl) return;
+    if (stored.album == full.album &&
+        stored.albumId == full.albumId &&
+        stored.artUrl == full.artUrl &&
+        (full.year == null || stored.year == full.year) &&
+        (full.trackNumber == null || stored.trackNumber == full.trackNumber)) {
+      return;
+    }
     _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
     _changed();
   }

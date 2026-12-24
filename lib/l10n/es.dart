@@ -131,7 +131,6 @@ const Map<String, String> es = {
   'Turn the music on': 'Poner la música',
   'Show on Discord': 'Mostrar en Discord',
   'Shows the song you’re playing on your Discord profile, while the Discord app is open. Not for radio or podcasts.': 'Muestra la canción que estás escuchando en tu perfil de Discord, mientras la aplicación de Discord esté abierta. No para radio ni podcasts.',
-  'Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.': 'Activa YouTube Music, Saavn, Musify o SoundCloud en los ajustes para encontrar estas canciones.',
   'Some audio is in use and was kept': 'Parte del audio está en uso y se conservó',
   'This playlist is too long for a link, so it is shared as a file': 'Esta lista es demasiado larga para un enlace, así que se comparte como archivo',
   'Yearly Recap': 'Resumen del año',
@@ -906,4 +905,6 @@ const Map<String, String> es = {
   'From {0}: {1}': 'De {0}: {1}',
   'Full player': 'Reproductor',
   'Everywhere': 'En todas partes',
+  'Turn on a source with single songs in Settings to find these songs.': 'Activa en los ajustes una fuente con canciones sueltas para encontrar estas canciones.',
+  'Couldn’t load the whole list': 'No se pudo cargar la lista completa',
 };

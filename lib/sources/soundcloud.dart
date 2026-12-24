@@ -93,13 +93,29 @@ class SoundCloudSource extends OnlineSource {
     );
   }
 
-  /// The first songs of a set or an artist, with the list's name. Each song
-  /// is read on its own, as the quick listing has no titles.
-  Future<(String?, List<Track>)> list(String url, {required bool artist}) async {
-    final out = await ytdlp.run(['-q', '--no-warnings', '--ignore-errors', '--playlist-end', '30', '-J', '--', artist ? '$url/tracks' : url]);
+  /// How many songs of a list are read before it is shown.
+  static const firstSongs = 30;
+
+  /// The first songs of a set or an artist, with the list's name, and whether
+  /// there are more (see [rest]). Each song is read on its own, as the quick
+  /// listing has no titles.
+  Future<(String?, List<Track>, bool)> list(String url, {required bool artist}) async {
+    final json = await _read(['--playlist-end', '$firstSongs'], artist ? '$url/tracks' : url);
+    final (name, tracks) = listOf(json, artist: artist);
+    final total = json['playlist_count'];
+    final more = !artist && (total is int ? total > firstSongs : (json['entries'] as List? ?? const []).length >= firstSongs);
+    return (name, tracks, more);
+  }
+
+  /// The songs of a set after its first ones. Slow for a long set.
+  Future<List<Track>> rest(String url) async =>
+      listOf(await _read(['--playlist-start', '${firstSongs + 1}'], url), artist: false).$2;
+
+  Future<Map<String, dynamic>> _read(List<String> range, String url) async {
+    final out = await ytdlp.run(['-q', '--no-warnings', '--ignore-errors', ...range, '-J', '--', url]);
     final json = jsonDecode(out) as Map<String, dynamic>;
     await _check(json['entries'] as List? ?? const []);
-    return listOf(json, artist: artist);
+    return json;
   }
 
   (String?, List<Track>) listOf(Map<String, dynamic> json, {required bool artist}) {

@@ -59,6 +59,9 @@ class SaavnSource extends OnlineSource {
   static final _des = Des(utf8.encode('38346591'));
 
   @override
+  Object? get configKey => (host, quality, fallbackEnabled);
+
+  @override
   String get id => 'saavn';
   @override
   String get name => 'Saavn';
@@ -301,6 +304,16 @@ class SaavnSource extends OnlineSource {
           pageUrl: r['perma_url'] as String?,
         ),
     ];
+  }
+
+  /// The artist behind a jiosaavn.com artist link: searched by the name in
+  /// the address, and taken only when its address ends the same.
+  Future<OnlineResult?> artistAt(String link) async {
+    final segments = Uri.parse(link).pathSegments;
+    if (segments.length < 3) return null;
+    final name = segments[1].replaceFirst(RegExp(r'-(songs|albums|biography)$'), '').replaceAll('-', ' ');
+    final hits = await searchArtists(name);
+    return hits.where((hit) => ListenFreeSource.sameSaavnPage(hit.pageUrl, link)).firstOrNull;
   }
 
   @override

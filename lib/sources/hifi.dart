@@ -52,6 +52,9 @@ class HifiSource extends OnlineSource {
   HlsFlattener? _flattener;
 
   @override
+  Object? get configKey => _server();
+
+  @override
   String get id => sourceId;
   @override
   String get name => 'HiFi';

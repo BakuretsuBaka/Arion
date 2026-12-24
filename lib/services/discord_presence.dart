@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 
 import '../core/track.dart';
 import '../sources/direct_link.dart';
-import '../sources/zophar.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'song_details.dart';
@@ -76,7 +75,7 @@ class DiscordPresence {
   /// hold a key to something private.
   static String? _listenLink(Track track, String? ownLink) {
     // The song itself where its site has no page per song.
-    final url = track.isLocal ? ownLink : ZopharSource.shareLink(track) ?? SongLink.share(track.pageUrl);
+    final url = track.isLocal ? ownLink : publicSongLink(track);
     if (url == null || url.length > 512) return null;
     final uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') || uri.userInfo.isNotEmpty) return null;

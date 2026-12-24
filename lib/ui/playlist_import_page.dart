@@ -114,7 +114,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       // In the order you arranged your sources.
       final use = settings.inSourceOrder([
         for (final s in sources)
-          if (!settings.offlineMode && const {'youtube', 'saavn', 'musify', 'soundcloud'}.contains(s.id) && settings.sourceEnabled(s.id)) s,
+          if (!settings.offlineMode && s.findsSongs && settings.sourceEnabled(s.id)) s,
       ], (s) => s.id);
       setState(() {
         _stage = tr('Finding songs…');
@@ -159,7 +159,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         _stage = 'done';
         if (pl == null && likedAdded == null) {
           _error = use.isEmpty && !settings.offlineMode
-              ? tr('Turn on YouTube Music, Saavn, Musify or SoundCloud in Settings to find these songs.')
+              ? tr('Turn on a source with single songs in Settings to find these songs.')
               : tr('None of the songs could be found.');
         }
       });

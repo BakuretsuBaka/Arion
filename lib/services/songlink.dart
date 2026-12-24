@@ -2,6 +2,15 @@ import 'dart:convert';
 
 import '../sources/source.dart';
 import 'playlist_import.dart' show ImportException;
+import '../core/track.dart';
+import '../sources/archive.dart';
+import '../sources/mailru.dart';
+import '../sources/zophar.dart';
+
+/// The link to copy or show for a song from the web: its own page where its
+/// source has one, not its album's.
+String? publicSongLink(Track t) =>
+    ZopharSource.shareLink(t) ?? ArchiveSource.shareLink(t) ?? MailRuSource.shareLink(t) ?? SongLink.share(t.pageUrl);
 
 /// What song.link (Odesli) knows about a link from a service Arion can't read
 /// itself: the song or album, and the same thing on services Arion can.

@@ -12,7 +12,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/external_track.dart';
 import '../core/track.dart';
-import '../sources/zophar.dart';
 import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'playlist_file.dart';
@@ -39,7 +38,7 @@ Future<void> shareText(BuildContext context, String text, {required String copie
 /// The song's page on its site (its file, where a site has no page per song),
 /// or for a local file the link remembered for it, else null.
 String? songLink(Track t, [UserLibrary? user]) =>
-    t.isLocal ? user?.ownLink(t.id) : ZopharSource.shareLink(t) ?? SongLink.share(t.pageUrl);
+    t.isLocal ? user?.ownLink(t.id) : publicSongLink(t);
 
 Future<void> shareSong(BuildContext context, Track t) async {
   final link = songLink(t, context.read<UserLibrary>());

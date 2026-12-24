@@ -74,6 +74,8 @@ class MusicLink {
         if (seg.firstOrNull == 'watch' && v != null && v.isNotEmpty) return MusicLink('youtube', LinkKind.song, v);
         final list = uri.queryParameters['list'];
         if (seg.firstOrNull == 'playlist' && list != null && list.isNotEmpty) {
+          // An album's "Share" link is a list too, told apart by its id.
+          if (list.startsWith('OLAK5uy_')) return MusicLink('youtube', LinkKind.album, 'VL$list');
           return MusicLink('youtube', LinkKind.playlist, 'VL$list');
         }
         if (seg.length == 2 && seg[0] == 'browse') {
@@ -127,6 +129,7 @@ class MusicLink {
         return switch (seg.first) {
           'song' => MusicLink('saavn', LinkKind.song, token),
           'album' => MusicLink('saavn', LinkKind.album, token),
+          'artist' when seg.length >= 3 => MusicLink('saavn', LinkKind.artist, Uri(scheme: 'https', host: 'www.jiosaavn.com', pathSegments: ['artist', seg[1], token]).toString()),
           'featured' || 's' => MusicLink('saavn', LinkKind.playlist, token),
           _ => null,
         };
@@ -137,12 +140,18 @@ class MusicLink {
         if (seg.length >= 3 && seg[0] == 'download' && ArchiveSource.isVideoFile(seg.last)) {
           return MusicLink('archive', LinkKind.song, seg.sublist(1).join('/'));
         }
+        // A file's page within an item is that one song.
+        if (seg.length >= 3 && seg[0] == 'details' && ArchiveSource.isRecording(seg.last)) {
+          return MusicLink('archive', LinkKind.song, seg.sublist(1).join('/'));
+        }
         return seg.length >= 2 && seg[0] == 'details' ? MusicLink('archive', LinkKind.album, seg[1]) : null;
 
       case 'downloads.khinsider.com':
-        return seg.length >= 3 && seg[0] == 'game-soundtracks' && seg[1] == 'album'
-            ? MusicLink('khinsider', LinkKind.album, 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}')
-            : null;
+        if (seg.length < 3 || seg[0] != 'game-soundtracks' || seg[1] != 'album') return null;
+        final game = 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}';
+        return seg.length == 3
+            ? MusicLink('khinsider', LinkKind.album, game)
+            : MusicLink('khinsider', LinkKind.song, '$game/${Uri.encodeComponent(seg[3])}');
       case 'musify.club':
         if (seg.length != 2) return null;
         return switch (seg[0]) {
@@ -331,6 +340,7 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
       HifiSource.sourceId => (src<HifiSource>(), await src<HifiSource>()?.artistById(link.id)),
       'listenfree' => (src<ListenFreeSource>(), await src<ListenFreeSource>()?.artistById(link.id)),
       'audius' => (src<AudiusSource>(), await src<AudiusSource>()?.artistAt(link.id)),
+      'saavn' => (src<SaavnSource>(), await src<SaavnSource>()?.artistAt(link.id)),
       'bandcamp' => (src<BandcampSource>(), await src<BandcampSource>()?.artistAt(link.id)),
       'musify' => (src<MusifySource>(), await src<MusifySource>()?.artistAt(link.id)),
       _ => (null, null),
@@ -395,6 +405,9 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'saavn' || 'soundcloud' => library?.tracks.where(
           (track) => track.pageUrl != null && MusicLink.parse(track.pageUrl!) == link,
         ).firstOrNull,
+        'khinsider' || 'archive' || 'mailru' => library?.tracks.where(
+          (track) => publicSongLink(track) != null && MusicLink.parse(publicSongLink(track)!) == link,
+        ).firstOrNull,
         _ => null,
       };
       final ytdlp = context.read<YtDlp?>();
@@ -406,6 +419,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         'musify' => await src<MusifySource>()?.song(link.id),
         'listenfree' => await src<ListenFreeSource>()?.songById(link.id),
         'zophar' => await src<ZopharSource>()?.song(link.id),
+        'khinsider' => await src<KhinsiderSource>()?.song(link.id),
         'audius' => await src<AudiusSource>()?.songAt(link.id),
         'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
         'mailru' => await src<MailRuSource>()?.song(link.id),
@@ -420,6 +434,8 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     }
 
     String? name;
+    // Reads the songs a long list has beyond those shown at once.
+    Future<List<Track>> Function()? others;
     final List<Track> tracks = switch (link.source) {
       'youtube' => await (link.kind == LinkKind.album
               ? src<YouTubeMusicSource>()?.album(link.id)
@@ -444,6 +460,13 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
       'bandcamp' => await src<BandcampSource>()?.album(link.id) ?? const [],
       'soundcloud' => await src<SoundCloudSource>()?.list(link.id, artist: songList).then((found) {
             name = found.$1;
+            final soundcloud = src<SoundCloudSource>()!;
+            if (found.$3) {
+              others = () async {
+                final seen = {for (final t in found.$2) t.id};
+                return [...found.$2, for (final t in await soundcloud.rest(link.id)) if (seen.add(t.id)) t];
+              };
+            }
             return found.$2;
           }) ??
           const [],
@@ -476,11 +499,12 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     }
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final first = tracks.first;
-    final album = link.kind == LinkKind.album;
+    // A list's album link whose songs aren't from one album stays a list.
+    final album = link.kind == LinkKind.album && !(link.id.startsWith('VL') && tracks.map((t) => t.albumId).toSet().length > 1);
     // The same link the source's own cards use, so ♡, share and Recently
     // played match the playlist whichever way it was opened.
     final page = switch (link.source) {
-      'youtube' => YouTubeMusicSource.browseUrl(link.id),
+      'youtube' => YouTubeMusicSource.browseUrl(album ? tracks.first.albumId ?? link.id : link.id),
       'zophar' => link.id,
       HifiSource.sourceId => HifiSource.page(album ? 'album' : 'playlist', link.id),
       _ => text.trim(),
@@ -490,6 +514,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
         title: album ? first.album : name ?? (songList ? first.artist : 'Playlist'),
         subtitle: album ? first.artist : songCountText(tracks.length),
         tracks: tracks,
+        loader: others,
         artUrl: first.artUrl,
         isAlbum: album,
         pageUrl: page,

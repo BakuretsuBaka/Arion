@@ -136,7 +136,7 @@ class AudiusSource extends OnlineSource {
     await _check(songs);
     return [
       for (final j in songs)
-        ?track(j, album: isAlbum ? result.title : null, albumId: isAlbum ? id : null),
+        ?track(j, album: isAlbum ? result.title : null, albumId: isAlbum ? id : null)?.copyWith(albumUrl: isAlbum ? result.pageUrl : null),
     ];
   }
 
@@ -168,5 +168,5 @@ class AudiusSource extends OnlineSource {
     return (found.title, await expand(found));
   }
 
-  Future<List<Track>> album(String id, String title) => expand(OnlineResult(title: title, subtitle: '', kind: ResultKind.collection, collectionId: id));
+  Future<List<Track>> album(String id, String title, {String? pageUrl}) => expand(OnlineResult(title: title, subtitle: '', kind: ResultKind.collection, collectionType: 'album', collectionId: id, pageUrl: pageUrl));
 }

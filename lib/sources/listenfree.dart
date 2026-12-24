@@ -36,6 +36,9 @@ class ListenFreeSource extends OnlineSource {
   static final requestTimeout = _hostTimeout * defaultHosts.length + const Duration(seconds: 1);
 
   @override
+  Object? get configKey => quality;
+
+  @override
   String get id => 'listenfree';
   @override
   String get name => 'ListenFree';

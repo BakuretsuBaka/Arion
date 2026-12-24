@@ -89,6 +89,12 @@ class MailRuSource extends OnlineSource {
       .replaceAll('&amp;', '&')
       .trim();
 
+  /// The song's own page, as its links name it.
+  static String? shareLink(Track t) {
+    final file = t.origin == TrackOrigin.mailru ? RegExp(r'^mailru:([a-f0-9]{32})$').firstMatch(t.id)?.group(1) : null;
+    return file == null ? null : 'https://my.mail.ru/music/songs/$file';
+  }
+
   static List<Track> tracksOf(Object? response) {
     final data = response is List ? response.whereType<Map>().firstOrNull : null;
     final out = <Track>[];

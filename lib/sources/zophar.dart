@@ -20,6 +20,9 @@ class ZopharSource extends OnlineSource {
   final Future<String> Function(Uri) _fetch;
 
   @override
+  bool get findsSongs => false;
+
+  @override
   String get id => 'zophar';
   @override
   String get name => "Zophar's Domain";

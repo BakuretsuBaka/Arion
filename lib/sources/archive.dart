@@ -8,6 +8,9 @@ import 'source.dart';
 /// Internet Archive audio collection (archive.org/details/audio).
 class ArchiveSource extends OnlineSource {
   @override
+  bool get findsSongs => false;
+
+  @override
   String get id => 'archive';
   @override
   String get name => 'Archive';
@@ -101,6 +104,20 @@ class ArchiveSource extends OnlineSource {
   static String _extension(Map<String, dynamic> f) => p.extension(_str(f['name'])).toLowerCase();
 
   static bool isVideoFile(String name) => _otherKinds[1].contains(p.extension(name).toLowerCase());
+
+  /// A name ending like a file this source can play.
+  static bool isRecording(String name) {
+    final extension = p.extension(name).toLowerCase();
+    return extension == '.mp3' || _otherKinds.any((kind) => kind.contains(extension));
+  }
+
+  /// The link to copy for one of an item's songs: the item's page names them
+  /// all, so this one names the file too.
+  static String? shareLink(Track t) {
+    if (t.origin != TrackOrigin.archive || !t.id.startsWith('archive:')) return null;
+    final parts = t.id.substring('archive:'.length).split('/');
+    return parts.length < 2 ? null : 'https://archive.org/details/${parts.map(Uri.encodeComponent).join('/')}';
+  }
 
   static List<Map<String, dynamic>> _recordings(List<Map<String, dynamic>> files) {
     bool mp3(Map<String, dynamic> f) => _playable.contains(_str(f['format'])) || _extension(f) == '.mp3';

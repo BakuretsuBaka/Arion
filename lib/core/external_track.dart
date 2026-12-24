@@ -1,4 +1,5 @@
 import 'game_soundtrack.dart';
+import 'genres.dart';
 import 'track.dart';
 
 /// Songs that come from outside this device — shared playlist links and
@@ -38,6 +39,12 @@ Track? trackFromExternalJson(Object? raw) {
       _ => null,
     },
     uri: uri as String?,
+    // A radio station's other addresses, checked like the first one.
+    alternateUris: [
+      for (final other in _list(j['alternateUris']))
+        if (other is String && _uriAllowed(origin, other)) other,
+    ].take(2).toList(),
+    genres: cleanGenres(_list(j['genres']).whereType<String>()),
     pageUrl: _webUrl(j['pageUrl']),
     year: _int(j['year']),
     trackNumber: _int(j['trackNumber']),
@@ -47,6 +54,7 @@ Track? trackFromExternalJson(Object? raw) {
         ? ext
         : null,
     albumId: _string(j['albumId']),
+    albumUrl: _webUrl(j['albumUrl']),
     gameRipPlatform: gamePlatform(_string(j['gameRipPlatform']) ?? ''),
     explicit: j['explicit'] == true,
   );
@@ -81,7 +89,8 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
         _https(uri.substring(10), const ['khinsider.com']),
   TrackOrigin.zophar => _https(uri, const ['fi.zophar.net']) &&
       Uri.parse(uri).path.startsWith('/soundfiles/') &&
-      Uri.parse(uri).path.toLowerCase().endsWith('.mp3'),
+      // The FLAC is what "Prefer FLAC" plays; the MP3 names the song.
+      (Uri.parse(uri).path.toLowerCase().endsWith('.mp3') || Uri.parse(uri).path.toLowerCase().endsWith('.flac')),
   TrackOrigin.youtube =>
     uri.startsWith('ytdlp:') &&
         _https(uri.substring(6), const ['youtube.com', 'youtu.be']),
@@ -119,5 +128,6 @@ String? _webUrl(Object? v) {
       : null;
 }
 
+List<Object?> _list(Object? v) => v is List ? v : const [];
 String? _string(Object? v) => v is String ? v : null;
 int? _int(Object? v) => v is int ? v : null;

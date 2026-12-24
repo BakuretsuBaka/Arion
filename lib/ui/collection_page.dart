@@ -623,7 +623,7 @@ class _CollectionPageState extends State<CollectionPage> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Text(tr('Couldn’t load the full album')),
+              child: Text(widget.isAlbum ? tr('Couldn’t load the full album') : tr('Couldn’t load the whole list')),
             ),
           ),
         // Spotify's action row: actions on the left, shuffle + big round play on the right.
@@ -655,7 +655,8 @@ class _CollectionPageState extends State<CollectionPage> {
                                 : Icons.favorite_border_rounded,
                             color: saved != null ? scheme.primary : null,
                           ),
-                          onPressed: () => _toggleSaved(saveKey, sourceTracks),
+                          // Not while songs are still arriving: only those would be saved.
+                          onPressed: loading ? null : () => _toggleSaved(saveKey, sourceTracks),
                         )
                       else if (widget.artistName case final artist? when !widget.generated)
                         // An artist is followed, not saved: their songs are
