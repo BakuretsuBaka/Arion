@@ -398,7 +398,7 @@ class _SearchTabState extends State<SearchTab>
 
   /// A link or playlist code: opened with Enter, never worth searching for.
   @visibleForTesting
-  static bool isLinkText(String v) => SiteLink.parse(v) != null || PlaylistCode.decode(v) != null;
+  static bool isLinkText(String v) => SiteLink.parse(v) != null || PlaylistCode.decode(v) != null || SongCode.decode(v) != null;
 
   void _onChanged(String v) {
     setState(() {});
@@ -412,7 +412,8 @@ class _SearchTabState extends State<SearchTab>
     bool remember = false,
     bool force = false,
   }) async {
-    final q = raw.trim();
+    // A code is opened, never sent to a source: it can hold a private address.
+    final q = SongCode.decode(raw) != null ? '' : raw.trim();
     if (!force && q == _query && (!remember || _loading)) {
       if (remember &&
           q.isNotEmpty &&

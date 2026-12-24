@@ -80,6 +80,12 @@ class _RecapPageState extends State<RecapPage> {
   /// The recap's music has played. When it then isn't any more, you started
   /// something from here, which the next slide leaves alone.
   bool _took = false;
+
+  /// What you had picked when the music last became the recap's to choose.
+  late int _since;
+
+  /// You have picked something of your own since, which stays.
+  bool get _picked => _player.playRequests != _since && !_player.previewing;
   int? _readYear;
 
   /// The song last asked for, and those that wouldn't play.
@@ -91,6 +97,7 @@ class _RecapPageState extends State<RecapPage> {
   @override
   void initState() {
     super.initState();
+    _since = _player.playRequests;
     _player.addListener(_onPlayer);
   }
 
@@ -116,11 +123,12 @@ class _RecapPageState extends State<RecapPage> {
       final song = recap == null ? null : _songs(recap)[ids[_page.clamp(0, ids.length - 1)]];
       if (song == null) {
         _took = false;
+        _since = _player.playRequests;
         _player.endPreview().ignore();
       } else if (!_music) {
         // Silence; your own music comes back when you leave.
         if (_player.previewing) _player.pause().ignore();
-      } else if (!_took || _player.previewing) {
+      } else if (_player.previewing || (!_took && !_picked)) {
         _readAhead(recap!).ignore();
         _play(song, key).ignore();
       }
@@ -140,7 +148,7 @@ class _RecapPageState extends State<RecapPage> {
       at = WaveformService.highlight(bars, total);
     }
     // You may have moved on while it was read.
-    if (!mounted || key != _musicKey) return;
+    if (!mounted || key != _musicKey || _picked) return;
     _asked = song.id;
     await _player.preview(song, at: at);
     _took = _player.previewing;
@@ -203,6 +211,7 @@ class _RecapPageState extends State<RecapPage> {
                 onPressed: () => setState(() {
                   _music = !_music;
                   _took = false;
+                  _since = _player.playRequests;
                 }),
                 icon: Icon(_music ? Icons.volume_up_rounded : Icons.volume_off_rounded),
               ),

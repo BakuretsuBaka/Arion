@@ -17,10 +17,15 @@ import 'package:media_kit/media_kit.dart' hide Track;
 
 class _Engine extends PlatformPlayer {
   _Engine() : super(configuration: const PlayerConfiguration());
-  Completer<void>? hold;
+  Completer<void>? hold, holdStop;
   bool broken = false;
   @override
-  Future<void> stop() async => playingController.add(false);
+  Future<void> stop() async {
+    final wait = holdStop;
+    holdStop = null;
+    if (wait != null) await wait.future;
+    playingController.add(false);
+  }
   @override
   Future<void> pause() async => playingController.add(false);
   @override
@@ -32,7 +37,10 @@ class _Engine extends PlatformPlayer {
     final wait = hold;
     hold = null;
     if (wait != null) await wait.future;
-    if (broken && (playable as Media).uri.contains('/7')) throw StateError('no such stream');
+    if (broken && (playable as Media).uri.contains('/7')) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      throw StateError('no such stream');
+    }
     playingController.add(play);
   }
 }
@@ -83,6 +91,41 @@ void main() {
 
     player.inJam = () => true;
     expect(await player.takeSession(good), isFalse);
+  });
+
+  test('a song picked while a handoff is being set up stays', () async {
+    final incoming = await sessionOf(1);
+    await player.playQueue([song(2)]);
+    final wait = engine.holdStop = Completer<void>();
+    final take = player.takeSession(incoming);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    final pick = player.playQueue([song(3)]);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    wait.complete();
+    await pick;
+    expect(await take, isFalse);
+    expect(player.current?.id, 'saavn:3');
+  });
+
+  test('a failed handoff onto an empty player is not there after a restart', () async {
+    final incoming = await sessionOf(7);
+    final file = File('${dir.path}/session.json');
+    final empty = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Engine()..broken = true))
+      ..setSessionFile(file);
+    addTearDown(empty.dispose);
+    expect(await empty.takeSession(incoming), isFalse);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(empty.current, isNull);
+    expect(file.existsSync() && file.readAsStringSync().contains('saavn:7'), isFalse);
+  });
+
+  test('a song started over is a new playing of it', () async {
+    final first = songKey(await sessionOf(1));
+    await player.playQueue([song(1)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(await player.remote('pause', null, only: first), isFalse);
+    expect(await player.remote('seek', 1000, only: first), isFalse);
+    expect(await player.remote('seek', 1000, only: player.nowPlaying()!['song'] as String), isTrue);
   });
 
   test('a remote pause meant for one song leaves another alone', () async {

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:arion/services/ytdlp.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/links.dart';
 import 'package:arion/services/player.dart';
@@ -61,6 +62,20 @@ class _Source implements OnlineSource {
         track: Track(id: 'saavn:1', title: 'Paper Lanterns', artist: 'The Night Ferries', origin: TrackOrigin.saavn, uri: 'https://example.com/a'),
       ),
     ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// yt-dlp knowing one made-up site.
+class _YtDlp implements YtDlp {
+  final asked = <(String, bool)>[];
+  @override
+  Future<Map<String, dynamic>> info(String url, {bool onlyKnownSites = false, bool anyPage = false}) async {
+    asked.add((url, anyPage));
+    if (!url.startsWith('https://known.example/')) throw YtDlpException('ERROR: Unsupported URL: $url');
+    return {'id': 'k1', 'title': 'Paper Lanterns', 'uploader': 'The Night Ferries', 'webpage_url': url, 'extractor_key': 'Known'};
   }
 
   @override
@@ -218,6 +233,39 @@ void main() {
     expect(player.queued, isNull);
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a code opens a known site’s page, and never adds to the pages you trust', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    for (final generic in [false, true]) {
+      settings.genericLinks = generic;
+      for (final host in ['known.example', 'other.example']) {
+        final player = _Player(), source = _Source(), ytdlp = _YtDlp();
+        late BuildContext context;
+        await tester.pumpWidget(MultiProvider(
+          key: UniqueKey(),
+          providers: [
+            ChangeNotifierProvider<PlayerService>.value(value: player),
+            ChangeNotifierProvider<SettingsService>.value(value: settings),
+            Provider<List<OnlineSource>>.value(value: [source]),
+            InheritedProvider<YtDlp?>.value(value: ytdlp),
+          ],
+          child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+            context = c;
+            return const SizedBox();
+          }))),
+        ));
+        final code = SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries', link: 'https://$host/v/1').encode();
+        await tester.runAsync(() => openMusicLink(context, code));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+        expect(ytdlp.asked, [('https://$host/v/1', false)]);
+        expect(player.queued?.single.id == 'saavn:1', host == 'other.example');
+        expect(settings.genericPages, isEmpty);
+      }
+    }
   });
 
   testWidgets('copying a song link gives the code’s link only when asked to', (tester) async {

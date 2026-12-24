@@ -60,13 +60,17 @@ abstract interface class SyncPlayer {
 String? songKey(Map<String, dynamic>? session) {
   if (session == null) return null;
   final id = ((session['order'] as List)[session['index'] as int] as Map)['id'];
-  return sha256.convert(utf8.encode('$id')).toString();
+  return playKey('$id', session['play'] as int? ?? 0);
 }
+
+/// One playing of a song: its [id] and which [turn] it is.
+String playKey(String id, int turn) => sha256.convert(utf8.encode('$id#$turn')).toString();
 
 /// What a paired device is playing.
 class RemoteState {
   RemoteState(this.stamp, Map<String, dynamic>? now)
     : title = now?['title'] as String?,
+      song = now?['song'] as String?,
       artist = now?['artist'] as String? ?? '',
       playing = now?['playing'] == true,
       position = Duration(milliseconds: now?['positionMs'] as int? ?? 0),
@@ -78,6 +82,9 @@ class RemoteState {
 
   /// Null when nothing is on.
   final String? title;
+
+  /// Which playing of it this is, to send back with a seek.
+  final String? song;
   final String artist;
   final bool playing;
   final Duration position, duration;
@@ -1008,8 +1015,10 @@ class DeviceSyncService extends ChangeNotifier {
   }
 
   /// Presses a button on [peer]: play, pause, next, previous, seek or volume.
-  Future<bool> control(PairedDevice peer, String action, [num? value]) async =>
-      await _command(peer, action, {'value': value}) != null;
+  Future<bool> control(PairedDevice peer, String action, [num? value, String? only]) async {
+    final answer = await _command(peer, action, {'value': value, 'only': ?only});
+    return answer != null && answer['done'] != false;
+  }
 
   String get _noAnswer => tr('Couldn’t reach that device. Arion has to be open on it.');
   String get _notHere => tr('The song that’s playing isn’t on both devices yet.');

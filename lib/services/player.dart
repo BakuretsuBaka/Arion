@@ -266,6 +266,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Bumped on every song change so a slow link lookup can't start a song
   /// the user has already skipped past.
   int _generation = 0;
+
+  /// Goes up each time a song starts over or gives way to another, so that
+  /// another device can tell this playing of it from the next.
+  int _turn = 0;
   bool _loading = false;
   bool _retried = false;
   bool _openingMedia = false;
@@ -385,6 +389,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     ++_generation;
+    _turn++;
     final track = _order[_goTo(i)];
     // The song before's parts to skip are not this one's.
     unawaited(_loadSkips(track, _generation));
@@ -591,6 +596,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _stopFallbacks();
     }
     final gen = ++_generation;
+    if (!fresh) _turn++;
     _playWhenLoaded = play;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     // A song that failed hasn't had its turn yet.
@@ -1569,6 +1575,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (position > const Duration(seconds: 3) || index <= 0) {
       // seek, not _player.seek: a restored session that isn't open yet
       // must also forget where it would have resumed.
+      _turn++;
       await seek(Duration.zero);
     } else {
       for (var i = index - 1; i >= 0; i--) {
@@ -1623,7 +1630,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Saves the queue and position (called on changes and every few seconds).
   void _saveSession() {
-    if (previewing || sessionFile == null || current == null) return;
+    if (previewing || _takingOver || sessionFile == null || current == null) return;
     _sessionSave ??= Timer(const Duration(milliseconds: 100), _writeSession);
   }
 
@@ -1633,7 +1640,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _sessionSave = null;
     final file = sessionFile;
     // The recap's music is not where you were.
-    if (file == null || current == null || previewing) return;
+    if (file == null || current == null || previewing || _takingOver) return;
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
@@ -1863,6 +1870,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       'shuffle': shuffle,
       'shuffleWanted': _shuffleWanted,
       'repeat': repeat.name,
+      'play': _turn,
     };
   }
 
@@ -1878,9 +1886,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   bool get jamOn => inJam?.call() ?? false;
 
+  /// A handoff is on its way: nothing is saved until it has worked.
+  bool _takingOver = false;
+
   @override
   Future<bool> takeSession(Map<String, dynamic> session) async {
-    if (previewing || jamOn) return false;
+    if (previewing || jamOn || _takingOver) return false;
     // Nothing here is touched for a song this device can't play now.
     try {
       final song = (session['order'] as List)[session['index'] as int? ?? 0] as Map;
@@ -1888,39 +1899,65 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     } catch (_) {
       return false;
     }
+    _takingOver = true;
+    try {
+      return await _takeOver(session);
+    } finally {
+      _takingOver = false;
+      // Whatever is on now, ours or what you picked meanwhile.
+      _savedQueue = null;
+      _lastSavedKey = null;
+      _saveSession();
+    }
+  }
+
+  Future<bool> _takeOver(Map<String, dynamic> session) async {
     final before = sessionSnapshot();
     final wasPlaying = playingOrStarting;
     final claimed = ++playRequests;
+    // You picked something else meanwhile: that stays, whatever was under way.
+    bool ours() => playRequests == claimed;
     await pause();
+    if (!ours()) return false;
     // Whatever was on its way is dropped with its generation.
     _loading = false;
     buffering = false;
-    await _replaceSession(session);
+    await _replaceSession(session, still: ours);
+    if (!ours()) return false;
     playing = false;
     lastError = null;
     var opened = false;
     unawaited(play().then((_) => opened = true, onError: (Object _) => opened = true));
     final waited = Stopwatch()..start();
-    while (lastError == null && waited.elapsed < handoffTimeout) {
-      // You picked something else meanwhile: that stays.
-      if (playRequests != claimed) return false;
+    while (ours() && lastError == null && waited.elapsed < handoffTimeout) {
       // Playing, or paused by you while it opened.
       if (opened && !_loading && !buffering && (playing || !_playWhenLoaded)) return true;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
+    if (!ours()) return false;
     // It didn't start: back to what was here.
     ++_generation;
+    _stopFallbacks();
+    _cancelStreamRequests();
     _loading = false;
     buffering = false;
     playing = false;
+    lastError = null;
     if (before != null) {
-      await _replaceSession(before);
+      await _replaceSession(before, still: ours);
     } else {
       await _stopPlayer();
+      if (!ours()) return false;
       _queue.replace([], []);
       _queue.index = -1;
+      _needsOpen = true;
+      _resumeAt = null;
+      position = Duration.zero;
+      duration = Duration.zero;
+      playingFrom = null;
+      playingContext = null;
     }
-    lastError = null;
+    if (!ours()) return false;
     notifyListeners();
     if (before != null && wasPlaying) unawaited(play());
     return false;
@@ -1930,9 +1967,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Map<String, dynamic>? nowPlaying() {
     final track = current;
     if (track == null || previewing) return null;
+    final song = playKey(track.id, _turn);
     final length = duration > Duration.zero ? duration : track.duration ?? Duration.zero;
     return {
       'title': track.title,
+      'song': song,
       'artist': track.artist,
       'playing': playingOrStarting,
       'positionMs': (_resumeAt ?? position).inMilliseconds,
@@ -1963,13 +2002,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return true;
   }
 
-  Future<void> _replaceSession(Map<String, dynamic> session) async {
+  /// [still]: whether the replacement is wanted once the engine has stopped.
+  Future<void> _replaceSession(Map<String, dynamic> session, {bool Function()? still}) async {
     ++_generation;
     _stopFallbacks();
     _cancelStreamRequests();
     // Whatever was loaded is let go; pressing play opens the new song.
     _needsOpen = true;
     await _stopPlayer();
+    if (still != null && !still()) return;
     _showSession(session);
     _listenedAt = session['at'] as int? ?? _listenedAt;
     _savedQueue = null;

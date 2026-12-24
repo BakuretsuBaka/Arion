@@ -14,7 +14,7 @@ class _Sync extends ChangeNotifier implements DeviceSyncService {
       ? null
       : RemoteState('s', {'title': 'A made-up song', 'artist': 'Nobody', 'playing': true, 'positionMs': 61000, 'durationMs': 200000, 'volume': 60});
   @override
-  Future<bool> control(PairedDevice peer, String action, [num? value]) async {
+  Future<bool> control(PairedDevice peer, String action, [num? value, String? only]) async {
     pressed.add('${peer.id} $action');
     return true;
   }

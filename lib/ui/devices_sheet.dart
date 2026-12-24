@@ -86,8 +86,8 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     }
   }
 
-  Future<void> _press(PairedDevice device, String action, [num? value]) async {
-    await context.read<DeviceSyncService>().control(device, action, value);
+  Future<void> _press(PairedDevice device, String action, [num? value, String? only]) async {
+    await context.read<DeviceSyncService>().control(device, action, value, only);
     if (mounted) await _ask(device);
   }
 
@@ -130,7 +130,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     final title = state?.title;
     final length = state?.duration.inMilliseconds.toDouble() ?? 0;
     // A hold is for the song it began on.
-    final song = '$title|${state?.artist}|$length';
+    final song = state?.song ?? '$title|${state?.artist}|$length';
     final held = _seek?.$1 == device.id && _seek!.$3 == song ? _seek!.$2 : null;
     final at = (held ?? state?.position.inMilliseconds.toDouble() ?? 0).clamp(0.0, length);
     final status = device.outdated
@@ -158,7 +158,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                 onChangeStart: (v) => setState(() => _seek = (device.id, v, song)),
                 onChanged: (v) => setState(() => _seek = (device.id, v, _seek?.$3 ?? song)),
                 onChangeEnd: (v) async {
-                  if (_seek?.$3 == song) await _press(device, 'seek', v.round());
+                  if (_seek?.$3 == song) await _press(device, 'seek', v.round(), state?.song);
                   if (mounted) setState(() => _seek = null);
                 },
               ),

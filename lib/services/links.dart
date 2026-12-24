@@ -209,6 +209,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
   final settings = context.read<SettingsService>();
   final player = context.read<PlayerService>();
   final library = context.read<LibraryService?>();
+  final user = library != null && known != null ? context.read<UserLibrary>() : null;
   final navigator = Navigator.of(context);
   openingToast(context);
   try {
@@ -216,7 +217,9 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
     final enabled = [for (final s in sources) if (!settings.offlineMode && settings.sourceEnabled(s.id)) s];
     final wanted = Track(id: 'link:$text', title: song.title, artist: song.artist, duration: song.duration, origin: TrackOrigin.link, uri: text);
     // The strict, quick match first; then the looser one playlist import uses.
-    final found = library?.songLookup()(song.title, song.artist, song.duration) ??
+    // For a code, a song saved from a turned-off source doesn't count.
+    final mine = user == null ? library?.songLookup() : _lookup(library!, user, (t) => settings.sourceEnabled(t.origin.name));
+    final found = mine?.call(song.title, song.artist, song.duration) ??
         await findReplacement(wanted, enabled) ??
         await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25));
     if (found == null) throw Exception('Not found');
@@ -399,14 +402,21 @@ class _Request {
   }
 }
 
+/// The library's songs that are files here, or that [online] lets through.
+LibrarySongLookup _lookup(LibraryService library, UserLibrary user, bool Function(Track) online) {
+  bool hasFile(Track t) => user.playableFile(t) != null;
+  return librarySongLookup([for (final t in library.tracks) if (hasFile(t) || online(t)) t], hasFile: hasFile, isLiked: user.isLiked);
+}
+
 /// Plays the song of an Arion code: your own copy of it, else by the link it
 /// carries where your settings allow that, else looked for by name in your
 /// sources. Offline, only your own copy.
 Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
   final song = ImportedSong(code.title, code.artist, duration: code.duration);
   final settings = context.read<SettingsService>();
-  final own = context.read<LibraryService?>()?.songLookup()(code.title, code.artist, code.duration);
-  if (own != null && context.read<UserLibrary>().playableFile(own) != null) {
+  final library = context.read<LibraryService?>();
+  final own = library == null ? null : _lookup(library, context.read<UserLibrary>(), (_) => false)(code.title, code.artist, code.duration);
+  if (own != null) {
     final navigator = Navigator.of(context);
     await context.read<PlayerService>().playQueue([own], from: own.artist);
     NowPlayingPage.open(navigator);
@@ -421,8 +431,9 @@ Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Re
     final known = MusicLink.parse(link);
     if (known?.kind == LinkKind.song && settings.sourceEnabled(known!.source)) return openMusicLink(context, link, otherwise: song, request: request);
     if (known == null && DirectLink.isAudio(link)) return _playAudioLink(context, link, request, otherwise: song);
-    // Anyone can write a code: another site's page only if you open those.
-    if (known == null && settings.genericLinks && await _playPage(context, link, request)) return true;
+    // Anyone can write a code: only sites yt-dlp knows, and nothing is
+    // added to the pages you trust.
+    if (known == null && await _playPage(context, link, request)) return true;
     if (!context.mounted) return true;
   }
   return _playMatchedSong(context, text, request, known: song);
@@ -433,11 +444,10 @@ Future<bool> _playPage(BuildContext context, String link, _Request request) asyn
   final ytdlp = context.read<YtDlp?>();
   if (ytdlp == null) return false;
   final player = context.read<PlayerService>();
-  final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
   openingToast(context);
   try {
-    final t = await SiteLink.load(ytdlp, link, openedAny: settings.trustPage);
+    final t = await SiteLink.load(ytdlp, link);
     if (request.dropped) return true;
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();

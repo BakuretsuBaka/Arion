@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:arion/services/waveform.dart';
 import 'dart:io';
@@ -209,6 +210,55 @@ void main() {
     expect(player.playing, isFalse);
   });
 
+  testWidgets('a song you pick while the recap’s is being read stays', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late SettingsService settings;
+    late UserLibrary user;
+    late ListeningHistory history;
+    late Directory dir;
+    late PlayerService player;
+    await tester.runAsync(() async {
+      settings = SettingsService(await SharedPreferences.getInstance());
+      (user, history, dir) = await open();
+      player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    });
+    addTearDown(player.dispose);
+    // Files here, so each is listened through before it plays.
+    Track file(int n) {
+      final f = File(p.join(dir.path, '$n.mp3'))..writeAsBytesSync([0]);
+      return Track(id: 'local:$n', title: 'File $n', artist: 'Band', origin: TrackOrigin.local, uri: f.path, path: f.path, duration: const Duration(minutes: 3));
+    }
+
+    for (var n = 0; n < 12; n++) {
+      history.record(file(n), DateTime(2026, 4, 1 + n));
+    }
+    final waveforms = _SlowWaveforms();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<ListeningHistory>.value(value: history),
+        ChangeNotifierProvider<UserLibrary>.value(value: user),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<ArtistImageService>(create: (_) => _NoPhotos()),
+        ChangeNotifierProvider<WaveformService?>.value(value: waveforms),
+      ],
+      child: const MaterialApp(home: RecapPage()),
+    ));
+    await tester.pump();
+    expect(waveforms.waiting.isCompleted, isFalse);
+    await tester.runAsync(() => player.playQueue([song(50)]));
+    waveforms.waiting.complete();
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(player.previewing, isFalse);
+    expect(player.current?.id, 'saavn:50');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('the recap takes over from your music and gives it back', () async {
     final (user, _, _) = await open();
     final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
@@ -279,6 +329,14 @@ void main() {
     // The page's position is not the slide: albums and genres may be missing.
     expect(RecapPage.slideIds(recap), [0, 1, 2, 3, 4, 5, 6, 7]);
   });
+}
+
+class _SlowWaveforms extends ChangeNotifier implements WaveformService {
+  final waiting = Completer<void>();
+  @override
+  Future<Uint8List?> read(String id, String path, Duration duration) => waiting.future.then((_) => null);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _NoPhotos extends ChangeNotifier implements ArtistImageService {
