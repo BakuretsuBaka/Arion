@@ -385,7 +385,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     ++_generation;
-    final track = _order[_queue.goTo(i)];
+    final track = _order[_goTo(i)];
     // The song before's parts to skip are not this one's.
     unawaited(_loadSkips(track, _generation));
     _openHeaders = appended.$2.httpHeaders;
@@ -465,6 +465,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   int get queueLength => _order.length;
   @override
   Track? get current => _queue.current;
+
+  /// [PlayQueue.goTo]; a song that left the queue must leave the saved one too.
+  int _goTo(int i, {bool keep = false}) {
+    final before = _order.length;
+    final at = _queue.goTo(i, keep: keep);
+    if (_order.length != before) _savedQueue = null;
+    return at;
+  }
 
   int? _nextPlayable() =>
       _queue.nextPlayable(canPlay, wrap: repeat == LoopMode.all);
@@ -586,7 +594,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _playWhenLoaded = play;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     // A song that failed hasn't had its turn yet.
-    i = _queue.goTo(i, keep: lastError != null);
+    i = _goTo(i, keep: lastError != null);
     lastError = null;
     liveTitle = null;
     unawaited(_loadSkips(_order[i], gen));

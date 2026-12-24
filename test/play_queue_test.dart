@@ -296,6 +296,25 @@ void main() {
       expect(ids(player.queue), ['a', 'b']);
     });
 
+    test('a played addition stays gone after a restart', () async {
+      final session = File('${dir.path}/queue.json');
+      player.sessionFile = session;
+      await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
+      player.addToQueue(song('x'));
+      await player.next();
+      await player.flushSession(); // saved with x playing
+      await player.next();
+      await player.flushSession();
+      player.sessionFile = null;
+      final again = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _QuietPlayer()));
+      addTearDown(again.dispose);
+      again.sessionFile = session;
+      await again.restoreSession();
+      again.sessionFile = null;
+      expect(ids(again.queue), ['a', 'b']);
+      expect(again.current!.title, 'b');
+    });
+
     test('queue buttons', () async {
       await player.playQueue([for (final n in ['a', 'b', 'c', 'd']) song(n)], shuffled: false);
       expect(player.current!.title, 'a');
