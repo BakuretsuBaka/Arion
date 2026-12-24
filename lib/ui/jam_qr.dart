@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import '../services/song_code.dart';
 import 'qr_camera.dart';
 
 /// Encodes the same invite shown to guests who type or paste their code.
@@ -26,8 +27,11 @@ class JamQrCode extends StatelessWidget {
 }
 
 /// Returns a code to the join form. The guest still chooses when to join.
+/// With [songs], reads Arion codes instead.
 class JamQrScanner extends StatefulWidget {
-  const JamQrScanner({super.key});
+  const JamQrScanner({super.key, this.songs = false});
+
+  final bool songs;
 
   static bool get supported =>
       !kIsWeb &&
@@ -47,7 +51,7 @@ class _JamQrScannerState extends State<JamQrScanner> {
       return false;
     }
     final code = raw?.trim();
-    if (code == null || decodeJamCode(code) == null) return false;
+    if (code == null || (widget.songs ? SongCode.decode(code) == null : decodeJamCode(code) == null)) return false;
     _returned = true;
     Navigator.of(context).pop(code);
     return true;
@@ -59,13 +63,15 @@ class _JamQrScannerState extends State<JamQrScanner> {
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Text(
-          tr('Camera unavailable. You can still enter the Jam code.'),
+          widget.songs
+              ? tr('Camera unavailable. You can paste the code’s link into Search instead.')
+              : tr('Camera unavailable. You can still enter the Jam code.'),
           textAlign: TextAlign.center,
         ),
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Scan QR code'))),
+      appBar: AppBar(title: Text(widget.songs ? tr('Scan an Arion code') : tr('Scan QR code'))),
       body: Column(
         children: [
           Expanded(
@@ -77,7 +83,9 @@ class _JamQrScannerState extends State<JamQrScanner> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(tr('Point your camera at the host’s Jam QR code.')),
+              child: Text(widget.songs
+                  ? tr('Point your camera at an Arion code.')
+                  : tr('Point your camera at the host’s Jam QR code.')),
             ),
           ),
         ],

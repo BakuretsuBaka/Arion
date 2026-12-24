@@ -126,6 +126,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="bakuretsubaka.github.io" android:pathPrefix="/Arion/p" />
             </intent-filter>
+            <!-- Arion codes (the song is in the link after "#"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="bakuretsubaka.github.io" android:pathPrefix="/Arion/s/" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -10,6 +10,7 @@ import 'replacement.dart';
 import 'album_match.dart';
 import 'playlist_import.dart';
 import 'songlink.dart';
+import 'song_code.dart';
 import 'sharing.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -360,7 +361,7 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
 String? pastedLink(String? clipboard) {
   final text = clipboard?.trim() ?? '';
   if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
-  return SiteLink.parse(text) != null || PlaylistCode.decode(text) != null ? text : null;
+  return SiteLink.parse(text) != null || PlaylistCode.decode(text) != null || SongCode.decode(text) != null ? text : null;
 }
 
 /// True, after saying so, when Offline mode rules out opening a link.
@@ -370,7 +371,19 @@ bool offlineLink(BuildContext context) {
   return true;
 }
 
-Future<bool> openMusicLink(BuildContext context, String text) async {
+/// Plays the song of an Arion code: by the link it carries when that works
+/// here, else looked for by name in your sources.
+Future<bool> _openSongCode(BuildContext context, SongCode code, String text) async {
+  final song = ImportedSong(code.title, code.artist, duration: code.duration);
+  final link = code.link;
+  if (link != null && MusicLink.parse(link)?.kind == LinkKind.song) return openMusicLink(context, link, otherwise: song);
+  if (link != null && DirectLink.isAudio(link)) return _playAudioLink(context, link, otherwise: song);
+  return _playMatchedSong(context, text, known: song);
+}
+
+/// [otherwise]: the song to look for by name when a song's link fails.
+Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise}) async {
+  if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text);
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim());
@@ -524,6 +537,7 @@ Future<bool> openMusicLink(BuildContext context, String text) async {
     ));
     return true;
   } catch (e) {
+    if (otherwise != null && context.mounted) return _playMatchedSong(context, text.trim(), known: otherwise);
     if (context.mounted) {
       toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
     }
@@ -551,7 +565,7 @@ Future<Track> songOrFallback(Future<Track?> Function() fromSource, YtDlp? ytdlp,
 }
 
 /// Plays a link straight to an audio file on any website.
-Future<bool> _playAudioLink(BuildContext context, String text) async {
+Future<bool> _playAudioLink(BuildContext context, String text, {ImportedSong? otherwise}) async {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final navigator = Navigator.of(context);
@@ -565,6 +579,7 @@ Future<bool> _playAudioLink(BuildContext context, String text) async {
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     NowPlayingPage.open(navigator);
   } catch (e) {
+    if (otherwise != null && context.mounted) return _playMatchedSong(context, text, known: otherwise);
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }
   return true;

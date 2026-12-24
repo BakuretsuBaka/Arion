@@ -17,6 +17,7 @@ import '../ui/widgets/track_actions.dart' show toast;
 import 'playlist_file.dart';
 import 'listening_history.dart';
 import 'settings.dart';
+import 'song_code.dart';
 import 'songlink.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
@@ -40,8 +41,19 @@ Future<void> shareText(BuildContext context, String text, {required String copie
 String? songLink(Track t, [UserLibrary? user]) =>
     t.isLocal ? user?.ownLink(t.id) : publicSongLink(t);
 
+/// Whether [t] can be named by an Arion code.
+bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.artist != 'Unknown artist';
+
+/// The link [t]'s Arion code holds. [link] is where it can be played.
+String songCode(Track t, String? link) =>
+    SongCode(title: t.title, artist: t.artist, duration: t.duration, link: link).encode();
+
+/// Whether links copied for [t] are to be its Arion code's.
+bool copiesSongCode(Track t, SettingsService settings) => settings.shareArionLinks && hasSongCode(t);
+
 Future<void> shareSong(BuildContext context, Track t) async {
-  final link = songLink(t, context.read<UserLibrary>());
+  final found = songLink(t, context.read<UserLibrary>());
+  final link = copiesSongCode(t, context.read<SettingsService>()) ? songCode(t, found) : found;
   if (link == null) return;
   await shareText(context, link, copied: tr('Song link copied'));
 }

@@ -37,6 +37,8 @@ import '../../services/search_ranking.dart';
 import '../../services/song_match.dart';
 import '../../core/track_query.dart';
 import '../../services/year_lookup.dart';
+import '../jam_qr.dart';
+import '../../services/song_code.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -622,6 +624,13 @@ class _SearchTabState extends State<SearchTab>
   static final _cache = <(String, String), _CachedSearch>{};
   static const _cacheTtl = Duration(minutes: 10);
 
+  Future<void> _scan() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const JamQrScanner(songs: true)),
+    );
+    if (code != null && mounted) await openMusicLink(context, code);
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -659,6 +668,13 @@ class _SearchTabState extends State<SearchTab>
               child: Icon(Icons.search_rounded),
             ),
             trailing: [
+              // Like the camera in Spotify's search.
+              if (_controller.text.isEmpty && !offline && JamQrScanner.supported)
+                IconButton(
+                  tooltip: tr('Scan an Arion code'),
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  onPressed: _scan,
+                ),
               if (_controller.text.isNotEmpty)
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
@@ -680,7 +696,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v)) {
+              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v)) {
                 await openMusicLink(context, v);
                 return;
               }

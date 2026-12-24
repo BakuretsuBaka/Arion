@@ -40,6 +40,7 @@ import 'credits_dialog.dart';
 import 'save_track_file.dart';
 import '../../l10n/tr.dart';
 import 'sleep_timer.dart';
+import '../song_code_dialog.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -514,7 +515,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
     ],
     [
-      if (songLink(track, context.read<UserLibrary>()) != null)
+      if (hasSongCode(track))
+        _TrackAction(Icons.qr_code_rounded, tr('Arion code'), () => showSongCode(context, track)),
+      if (songLink(track, context.read<UserLibrary>()) != null ||
+          copiesSongCode(track, context.read<SettingsService>()) &&
+              (!canUpload(context.read<SettingsService>(), track) || context.read<UserLibrary>().downloadedPaths.contains(track.path)))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track))
       // Only a file with no link otherwise, and only when turned on.
@@ -730,10 +735,11 @@ VoidCallback? shareAction(BuildContext context, Track t) {
   final user = context.read<UserLibrary>();
   if (t.isRadio) return null;
   if (songLink(t, user) != null) return () => shareSong(context, t);
-  if (canUpload(context.read<SettingsService>(), t) && !user.downloadedPaths.contains(t.path)) {
+  final settings = context.read<SettingsService>();
+  if (canUpload(settings, t) && !user.downloadedPaths.contains(t.path)) {
     return () => shareUpload(context, t);
   }
-  return null;
+  return copiesSongCode(t, settings) ? () => shareSong(context, t) : null;
 }
 
 bool canUpload(SettingsService settings, Track t) =>
@@ -770,7 +776,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
   }
   final known = user.uploadLink(t.id, size: size, forGood: hours < 0);
   if (known != null && !again) {
-    await _handOut(known);
+    await _handOut(known, t, settings);
     return;
   }
   if (settings.offlineMode) {
@@ -794,7 +800,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
       final link = songLink(online)!;
       user.noteOwnLink(t.id, link);
       user.noteOwnCopy(t.id, online);
-      await _handOut(link);
+      await _handOut(link, t, settings);
       return;
     }
   }
@@ -838,7 +844,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
     final link = await LocalUpload.upload(file, hours);
     user.noteUpload(t.id, link, expires: expires, size: size);
     messenger?.hideCurrentSnackBar();
-    await _handOut(link);
+    await _handOut(link, t, settings);
   } catch (e) {
     logError('Could not upload a song', e);
     toastAnywhere(tr('Upload failed: {0}', [friendlyError(e)]));
@@ -847,7 +853,8 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
   }
 }
 
-Future<void> _handOut(String link) async {
+Future<void> _handOut(String link, Track t, SettingsService settings) async {
+  if (copiesSongCode(t, settings)) link = songCode(t, link);
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(ShareParams(text: link));
     return;

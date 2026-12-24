@@ -743,6 +743,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onTap: () => _editShareName(context, s),
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.qr_code_rounded),
+          title: Text(tr('Copy Arion links')),
+          subtitle: Text(tr('“Copy song link” gives the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it.')),
+          value: s.shareArionLinks,
+          onChanged: (v) => s.shareArionLinks = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.share_outlined),
           title: Text(tr('Share song.link links')),
           subtitle: Text(tr('“Copy link” gives a song.link page for songs and albums from YouTube Music, SoundCloud and Tidal. It opens on any streaming service. Other links stay as they are.')),
