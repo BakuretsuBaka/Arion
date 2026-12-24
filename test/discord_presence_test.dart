@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:arion/services/song_code.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/discord_presence.dart';
 import 'package:arion/services/player.dart';
@@ -132,6 +133,28 @@ void main() {
     // Switched off, the status is as it was before there were buttons.
     final plain = DiscordPresence.activityFor(song(), playing: true, position: Duration.zero, duration: Duration.zero, now: now, buttons: false)!;
     expect(plain.containsKey('buttons'), isFalse);
+  });
+
+  test('with Arion links on, the listen button gives the code’s link', () {
+    String? url(Track track, {String? own}) => ((DiscordPresence.activityFor(track,
+            playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026), ownLink: own, arionLink: true)!['buttons'] as List)
+        .first as Map)['url'] as String?;
+    final online = Track(id: 'yt:a', title: 'T', artist: 'A', origin: TrackOrigin.youtube, pageUrl: 'https://music.youtube.com/watch?v=a');
+    expect(SongCode.decode(url(online)!)!.link, 'https://music.youtube.com/watch?v=a');
+    // An address that may hold a key stays out of the code as well.
+    final keyed = Track(id: 'link:x', title: 'T', artist: 'A', origin: TrackOrigin.link, pageUrl: 'https://example.com/a.mp3?key=secret');
+    expect(SongCode.decode(url(keyed)!)!.link, isNull);
+  });
+
+  test('Arion links and song.link links are one or the other', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance())..shareSongLinks = true;
+    settings.shareArionLinks = true;
+    expect((settings.shareArionLinks, settings.shareSongLinks), (true, false));
+    settings.shareSongLinks = true;
+    expect((settings.shareArionLinks, settings.shareSongLinks), (false, true));
+    settings.importPortable({'shareArionLinks': true, 'shareSongLinks': true});
+    expect((settings.shareArionLinks, settings.shareSongLinks), (true, false));
   });
 
   test('messages and where Discord listens', () {

@@ -330,12 +330,19 @@ class SettingsService extends ChangeNotifier {
   set songLinkLookup(bool v) => _set(() => _prefs.setBool('songLinkLookup', v));
 
   /// "Copy link" gives song.link pages for the sources song.link knows.
-  /// "Copy song link" gives the link of the song's Arion code instead.
+  /// "Copy song link" and Discord give the link of the song's Arion code
+  /// instead. It and [shareSongLinks] are one or the other.
   bool get shareArionLinks => _prefs.getBool('shareArionLinks') ?? false;
-  set shareArionLinks(bool v) => _set(() => _prefs.setBool('shareArionLinks', v));
+  set shareArionLinks(bool v) => _set(() {
+        if (v) _prefs.setBool('shareSongLinks', false);
+        return _prefs.setBool('shareArionLinks', v);
+      });
 
   bool get shareSongLinks => _prefs.getBool('shareSongLinks') ?? false;
-  set shareSongLinks(bool v) => _set(() => _prefs.setBool('shareSongLinks', v));
+  set shareSongLinks(bool v) => _set(() {
+        if (v) _prefs.setBool('shareArionLinks', false);
+        return _prefs.setBool('shareSongLinks', v);
+      });
 
   /// "Listen to this song" and "Get Arion" under the Discord status.
   bool get discordButtons => _prefs.getBool('discordButtons') ?? true;
@@ -488,6 +495,8 @@ class SettingsService extends ChangeNotifier {
           _prefs.setStringList(e.key, l);
       }
     }
+    // A backup can't turn on both kinds of link.
+    if (shareArionLinks && shareSongLinks) _prefs.setBool('shareSongLinks', false);
     notifyListeners();
   }
 

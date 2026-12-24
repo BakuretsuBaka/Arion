@@ -11,6 +11,7 @@ import 'player.dart';
 import 'settings.dart';
 import 'song_details.dart';
 import 'songlink.dart';
+import 'sharing.dart' show hasSongCode, songCode;
 
 /// A way to talk to the Discord app on this computer.
 abstract class DiscordConnection {
@@ -73,7 +74,15 @@ class DiscordPresence {
   /// The page others can listen to [track] on, or null: for your own files
   /// only the [ownLink] remembered for them, and never an address that may
   /// hold a key to something private.
-  static String? _listenLink(Track track, String? ownLink) {
+  static String? _listenLink(Track track, String? ownLink, {bool arion = false}) {
+    final url = _pageLink(track, ownLink);
+    if (!arion || !hasSongCode(track)) return url;
+    // Only an address that may be shown goes into the code.
+    final code = songCode(track, url);
+    return code.length <= 512 ? code : url;
+  }
+
+  static String? _pageLink(Track track, String? ownLink) {
     // The song itself where its site has no page per song.
     final url = track.isLocal ? ownLink : publicSongLink(track);
     if (url == null || url.length > 512) return null;
@@ -86,7 +95,7 @@ class DiscordPresence {
 
   /// What to show for [track], or null for nothing: only a song that is
   /// playing, and not a station or a podcast.
-  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true, String? ownLink}) {
+  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true, String? ownLink, bool arionLink = false}) {
     if (track == null || !playing || track.isRadio || track.isPodcast) return null;
     String clip(String s) {
       final t = s.trim();
@@ -96,7 +105,7 @@ class DiscordPresence {
     }
 
     final art = track.artUrl;
-    final listen = _listenLink(track, ownLink);
+    final listen = _listenLink(track, ownLink, arion: arionLink);
     final start = now.subtract(position).millisecondsSinceEpoch;
     return {
       'type': 2, // Listening
@@ -194,7 +203,7 @@ class DiscordPresence {
   Future<void> _update({bool force = false}) async {
     final current = player.current;
     final activity = settings.discordPresence
-        ? activityFor(_asShown(current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons,
+        ? activityFor(_asShown(current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons, arionLink: settings.shareArionLinks,
             ownLink: current == null ? null : _ownLink(current))
         : null;
     if (activity == null && _shown == null && _connection == null) return;

@@ -924,5 +924,5 @@ const Map<String, String> fr = {
   'Picture saved': 'Image enregistrée',
   'Couldn’t save the picture': 'Impossible d’enregistrer l’image',
   'Copy Arion links': 'Copier des liens Arion',
-  '“Copy song link” gives the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it.': '« Copier le lien du titre » donne le lien du code Arion du titre. Arion le lit depuis les sources de l’autre personne, et un navigateur en affiche une page.',
+  '“Copy song link” and Discord’s listen button give the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it. Replaces song.link links.': '« Copier le lien du titre » et le bouton d’écoute de Discord donnent le lien du code Arion du titre. Arion le lit depuis les sources de l’autre personne, et un navigateur en affiche une page. Remplace les liens song.link.',
 };

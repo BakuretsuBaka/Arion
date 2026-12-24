@@ -745,7 +745,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.qr_code_rounded),
           title: Text(tr('Copy Arion links')),
-          subtitle: Text(tr('“Copy song link” gives the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it.')),
+          subtitle: Text(tr('“Copy song link” and Discord’s listen button give the link of the song’s Arion code. Arion plays it from the other person’s sources, and a browser shows a page for it. Replaces song.link links.')),
           value: s.shareArionLinks,
           onChanged: (v) => s.shareArionLinks = v,
         ),
