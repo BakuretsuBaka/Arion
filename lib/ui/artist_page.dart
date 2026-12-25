@@ -4,6 +4,9 @@ import 'package:provider/provider.dart';
 
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
+import '../services/page_share.dart';
+import '../services/song_code.dart';
+import 'song_code_dialog.dart';
 import '../services/user_library.dart';
 import '../services/artist_images.dart';
 import '../services/artist_names.dart';
@@ -15,7 +18,7 @@ import '../sources/source.dart';
 import 'collection_page.dart';
 import 'widgets/artist_links.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show PlayRow;
+import 'widgets/track_actions.dart' show PlayRow, isPhone;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
@@ -46,7 +49,20 @@ class _ArtistPageState extends State<ArtistPage> {
       _future = widget.source.artist(widget.artist);
       _followers = ArtistNames.shared?.followers(widget.artist.title);
     }), child: Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(actions: [
+        if (artistLink(widget.artist, widget.source.id) case final link?)
+          IconButton(
+            tooltip: isPhone ? tr('Share') : tr('Copy link'),
+            icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
+            onPressed: () => sharePage(context, CodeKind.artist, title: widget.artist.title, subtitle: tr('Artist'), link: link),
+          ),
+        IconButton(
+          tooltip: tr('Arion code'),
+          icon: const Icon(Icons.qr_code_rounded),
+          onPressed: () => showPageCode(context, title: widget.artist.title, subtitle: tr('Artist'),
+              code: pageCode(CodeKind.artist, title: widget.artist.title, subtitle: tr('Artist'), link: artistLink(widget.artist, widget.source.id))),
+        ),
+      ]),
       bottomNavigationBar: const MiniPlayer(),
       body: FutureBuilder<ArtistPageData>(
         future: _future,

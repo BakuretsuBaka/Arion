@@ -136,6 +136,9 @@ class _StandIn extends _Source {
 
 class _Source extends OnlineSource {
   @override
+  String get id => 'test';
+
+  @override
   String get name => 'Saavn';
   @override
   Future<ArtistPageData> artist(OnlineResult r) async => ArtistPageData(const [], const []);

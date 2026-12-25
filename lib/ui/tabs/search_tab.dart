@@ -1,4 +1,5 @@
 import '../widgets/findable.dart';
+import '../../services/playlist_upload.dart';
 import '../widgets/reload.dart';
 import 'dart:async';
 
@@ -701,7 +702,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v) || PodcastLink.parse(v) != null) {
+              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v) || PodcastLink.parse(v) != null || PlaylistUpload.isLink(v)) {
                 await openMusicLink(context, v);
                 return;
               }

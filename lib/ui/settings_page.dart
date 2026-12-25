@@ -766,6 +766,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.shareSongLinks = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.backup_table_rounded),
+          title: Text(tr('Upload your playlists for links')),
+          subtitle: Text(tr('“Copy playlist link” uploads the playlist to catbox.moe, after asking, and gives that link. Playlists then have an Arion code too.')),
+          value: s.playlistUploads,
+          onChanged: (v) => s.playlistUploads = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.cloud_upload_outlined),
           title: Text(tr('Links for your own files')),
           subtitle: Text(tr('“Copy song link” on a file with no link of its own uploads it to catbox.moe, after asking')),

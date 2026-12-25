@@ -58,11 +58,11 @@ void toast(BuildContext context, String msg) {
 
 /// "Opening link…", which stays until whatever follows takes it away: the
 /// thing opened, or what went wrong.
-void openingToast(BuildContext context) {
+void openingToast(BuildContext context, [String? message]) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(tr('Opening link…')),
+      content: Text(message ?? tr('Opening link…')),
       behavior: SnackBarBehavior.floating,
       duration: const Duration(minutes: 3),
       showCloseIcon: true,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'page_share.dart';
 import '../core/errors.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
@@ -117,6 +118,9 @@ PodcastShare _shareFor(BuildContext context) {
   );
 }
 
+/// A show's link, as its Copy link gives it.
+Future<String?> showLink(BuildContext context, String feedUrl, String title) => _shareFor(context).show(feedUrl, title);
+
 /// The Arion code of a podcast episode, or null when there is no link for it
 /// to carry: unlike a song, an episode can't be looked for by its name.
 Future<String?> podcastCode(BuildContext context, Track t) async {
@@ -135,6 +139,9 @@ Future<void> sharePodcast(BuildContext context, {Track? episode, String? feedUrl
   // With "copied links are Arion links" on, as for songs.
   var link = episode != null && context.read<SettingsService>().shareArionLinks ? await podcastCode(context, episode) : null;
   link ??= episode != null ? await share.episode(episode) : await share.show(feedUrl!, title);
+  if (episode == null && link != null && context.mounted && context.read<SettingsService>().shareArionLinks) {
+    link = pageCode(CodeKind.show, title: title, subtitle: tr('Podcast'), link: link) ?? link;
+  }
   if (!context.mounted) return;
   if (link == null) return toast(context, tr('This podcast has no link that is safe to share'));
   await shareText(context, link, copied: tr('Link copied'));

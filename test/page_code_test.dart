@@ -1,0 +1,51 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:arion/services/page_share.dart';
+import 'package:arion/services/playlist_upload.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/song_code.dart';
+import 'package:arion/sources/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('a page’s code says what it is and keeps its link', () {
+    const album = 'https://music.youtube.com/browse/MPREb_abc';
+    final read = SongCode.decode(pageCode(CodeKind.album, title: 'Lanterns', subtitle: 'Ferries', link: album)!)!;
+    expect((read.kind, read.title, read.artist, read.link), (CodeKind.album, 'Lanterns', 'Ferries', album));
+    expect(SongCode.decode(const SongCode(title: 't', artist: 'a').encode())!.kind, isNull);
+    // What can't be opened gets no code; an artist is found by name.
+    expect(pageCode(CodeKind.album, title: 'x', link: 'https://example.com/a'), isNull);
+    expect(pageCode(CodeKind.playlist, title: 'x'), isNull);
+    final artist = SongCode.decode(pageCode(CodeKind.artist, title: 'Ferries')!)!;
+    expect((artist.kind, artist.link), (CodeKind.artist, null));
+    expect(SongCode.decode(pageCode(CodeKind.playlist, title: 'Mine', link: 'https://files.catbox.moe/abc123.json')!)!.link, isNotNull);
+  });
+
+  test('an artist’s page address comes from their source', () {
+    final artist = OnlineResult(title: 'F', subtitle: '', kind: ResultKind.artist, collectionId: 'UCabc');
+    expect(artistLink(artist, 'youtube'), 'https://music.youtube.com/channel/UCabc');
+    expect(artistLink(artist, 'somewhere'), isNull);
+  });
+
+  test('an uploaded playlist is remembered and read back', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final folder = await Directory.systemTemp.createTemp('arion_upload');
+    addTearDown(() => folder.delete(recursive: true));
+    final bytes = utf8.encode(jsonEncode({'arion': 'playlist', 'version': 1, 'name': 'Mine', 'tracks': <Object>[]}));
+    expect(PlaylistUpload.known(settings, bytes), isNull);
+    final site = MockClient((request) async => request.method == 'POST'
+        ? http.Response('https://files.catbox.moe/abc123.json', 200)
+        : http.Response.bytes(bytes, 200));
+    final link = await PlaylistUpload.upload(settings, bytes, client: site, folder: folder);
+    expect(PlaylistUpload.known(settings, bytes), link);
+    expect((await PlaylistUpload.read(link, client: site))!.name, 'Mine');
+    expect(PlaylistUpload.isLink('https://files.catbox.moe/abc123.mp3'), isFalse);
+    expect(await PlaylistUpload.read('https://example.com/a.json', client: site), isNull);
+    expect(folder.listSync(), isEmpty);
+  });
+}

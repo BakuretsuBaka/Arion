@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/page_share.dart';
+import '../services/song_code.dart';
+import 'song_code_dialog.dart';
 import '../services/podcast_share.dart';
 import '../services/user_library.dart';
 import '../services/downloads.dart';
@@ -76,6 +79,16 @@ class _PodcastPageState extends State<PodcastPage> {
           tooltip: isPhone ? tr('Share') : tr('Copy link'),
           icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
           onPressed: () => sharePodcast(context, feedUrl: widget.show.feedUrl, title: widget.show.title),
+        ),
+        IconButton(
+          tooltip: tr('Arion code'),
+          icon: const Icon(Icons.qr_code_rounded),
+          onPressed: () async {
+            final link = await showLink(context, widget.show.feedUrl, widget.show.title);
+            if (!context.mounted) return;
+            await showPageCode(context, title: widget.show.title, subtitle: tr('Podcast'),
+                code: pageCode(CodeKind.show, title: widget.show.title, subtitle: tr('Podcast'), link: link));
+          },
         ),
       ]),
       body: FutureBuilder<PodcastFeed>(

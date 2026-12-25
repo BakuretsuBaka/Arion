@@ -11,6 +11,9 @@ import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
 import '../services/artwork_cache.dart';
 import '../core/errors.dart';
+import '../services/page_share.dart';
+import '../services/song_code.dart';
+import 'song_code_dialog.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
@@ -479,7 +482,15 @@ class _CollectionPageState extends State<CollectionPage> {
         .split(' • ')
         .where((part) => loading || !_songCount.hasMatch(part.trim()))
         .join(' • ');
-    final link = SongLink.share(widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null));
+    final page = widget.pageUrl ?? (widget.isAlbum && !loading ? albumLink(list) : null);
+    final link = SongLink.share(page);
+    // What an Arion code of this page would be.
+    final codeKind = widget.artistName != null ? CodeKind.artist : widget.isAlbum ? CodeKind.album : CodeKind.playlist;
+    final codeTitle = widget.artistName ?? widget.title;
+    final codeSubtitle = widget.artistName != null ? tr('Artist') : widget.isAlbum ? (albumArtists(list) ?? tr('Album')) : tr('Playlist');
+    final code = loading || widget.isLikedSongs || widget.generated && widget.artistName == null
+        ? null
+        : pageCode(codeKind, title: codeTitle, subtitle: codeSubtitle, link: page);
     // An album's artists are links on their own line: when the page already
     // names them, and when it was opened with only a year (or nothing).
     final lead = widget.isAlbum && !loading ? albumArtists(list) : null;
@@ -822,13 +833,21 @@ class _CollectionPageState extends State<CollectionPage> {
                           icon: Icon(
                             isPhone ? Icons.share_rounded : Icons.link_rounded,
                           ),
-                          onPressed: () => shareText(
-                            context,
-                            link,
-                            copied: widget.isAlbum
-                                ? tr('Album link copied')
-                                : tr('Link copied'),
-                          ),
+                          onPressed: () => context.read<SettingsService>().shareArionLinks && code != null
+                              ? shareText(context, code, copied: tr('Link copied'))
+                              : shareText(
+                                  context,
+                                  link,
+                                  copied: widget.isAlbum
+                                      ? tr('Album link copied')
+                                      : tr('Link copied'),
+                                ),
+                        ),
+                      if (code != null)
+                        IconButton(
+                          tooltip: tr('Arion code'),
+                          icon: const Icon(Icons.qr_code_rounded),
+                          onPressed: () => showPageCode(context, code: code, title: codeTitle, subtitle: codeSubtitle),
                         ),
                       // Your songs by an artist: their online page is one step on.
                       if (widget.artistName != null && !widget.generated && !offline && list.isNotEmpty)

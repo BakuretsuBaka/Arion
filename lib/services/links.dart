@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'page_share.dart';
+import 'playlist_upload.dart';
 import '../core/link_text.dart';
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
@@ -416,10 +418,54 @@ LibrarySongLookup _lookup(LibraryService library, UserLibrary user, bool Functio
   return librarySongLookup([for (final t in library.tracks) if (hasFile(t) || online(t)) t], hasFile: hasFile, isLiked: user.isLiked);
 }
 
+/// Opens the page an Arion code is for.
+Future<bool> _openPageCode(BuildContext context, SongCode code, CodeKind kind, _Request request) async {
+  if (offlineLink(context)) return true;
+  final link = code.link;
+  switch (kind) {
+    case CodeKind.show when link != null:
+      if (PodcastLink.parse(link) case final podcast?) return _openPodcastLink(context, podcast, request);
+      openPodcastShow(context, PodcastShow(feedUrl: link, title: code.title));
+      return true;
+    case CodeKind.artist:
+      final known = link == null ? null : MusicLink.parse(link);
+      if (known?.kind == LinkKind.artist && context.read<SettingsService>().sourceEnabled(known!.source)) {
+        return openMusicLink(context, link!, request: request);
+      }
+      // By name, from your own sources.
+      final stand = Track(id: 'link:${code.title}', title: code.title, artist: code.title, origin: TrackOrigin.link);
+      await openArtistOf(context, stand, named: code.title, online: true);
+      return true;
+    case CodeKind.album || CodeKind.playlist when link != null && opensCollection(link):
+      return openMusicLink(context, link, request: request);
+    default:
+      toast(context, tr('Arion can’t open this kind of link'));
+      return true;
+  }
+}
+
+/// A playlist someone uploaded: asks to add it.
+Future<bool> _openUploadedPlaylist(BuildContext context, String link) async {
+  openingToast(context);
+  try {
+    final shared = await PlaylistUpload.read(link);
+    if (shared == null || shared.tracks.isEmpty) throw const FormatException('No playlist there');
+    if (!context.mounted) return true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await addSharedList(context, shared.name, shared.tracks,
+        by: shared.by, description: shared.description, cover: shared.cover, coverExt: shared.coverExt);
+  } catch (e) {
+    logError('Could not open an uploaded playlist', e);
+    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+  }
+  return true;
+}
+
 /// Plays the song of an Arion code: your own copy of it, else by the link it
 /// carries where your settings allow that, else looked for by name in your
 /// sources. Offline, only your own copy.
 Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
+  if (code.kind case final kind?) return _openPageCode(context, code, kind, request);
   // A podcast episode's code: its link says which show and episode.
   if (code.link case final link? when PodcastLink.parse(link) != null) {
     if (offlineLink(context)) return true;
@@ -513,6 +559,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
   final wanted = request is _Request ? request : _Request(context);
   if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text, wanted);
   if (PodcastLink.parse(text) case final podcast?) return _openPodcastLink(context, podcast, wanted);
+  if (PlaylistUpload.isLink(text)) return _openUploadedPlaylist(context, text.trim());
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim(), wanted);

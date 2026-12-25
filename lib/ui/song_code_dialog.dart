@@ -30,7 +30,14 @@ Future<void> showSongCode(BuildContext context, Track track) async {
   } else {
     code = songCode(track, songLink(track, context.read<UserLibrary>()));
   }
-  return showDialog(context: context, builder: (_) => _SongCodeDialog(track: track, code: code));
+  return showDialog(context: context, builder: (_) => _SongCodeDialog(title: track.title, artist: track.artist, code: code,
+      copied: track.isPodcast ? tr('Link copied') : tr('Song link copied')));
+}
+
+/// Shows the code of a page (see [pageCode]), or says there is none.
+Future<void> showPageCode(BuildContext context, {required String? code, required String title, String subtitle = ''}) async {
+  if (code == null) return toast(context, tr('This page has no link that fits in a code'));
+  return showDialog(context: context, builder: (_) => _SongCodeDialog(title: title, artist: subtitle, code: code, copied: tr('Link copied')));
 }
 
 /// The size of the card [SongCodePainter] draws for a title of one line.
@@ -194,10 +201,9 @@ class SongCodePainter extends CustomPainter {
 }
 
 class _SongCodeDialog extends StatefulWidget {
-  const _SongCodeDialog({required this.track, required this.code});
+  const _SongCodeDialog({required this.title, required this.artist, required this.code, required this.copied});
 
-  final Track track;
-  final String code;
+  final String title, artist, code, copied;
 
   @override
   State<_SongCodeDialog> createState() => _SongCodeDialogState();
@@ -238,8 +244,8 @@ class _SongCodeDialogState extends State<_SongCodeDialog> {
           if (logo == null) return SizedBox.fromSize(size: songCodeSize);
           final painter = SongCodePainter(
             code: widget.code,
-            title: widget.track.title,
-            artist: widget.track.artist,
+            title: widget.title,
+            artist: widget.artist,
             accent: accent,
             label: tr('Scan with Arion').toUpperCase(),
             logo: logo,
@@ -252,7 +258,7 @@ class _SongCodeDialogState extends State<_SongCodeDialog> {
               const SizedBox(height: 12),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 FilledButton(
-                  onPressed: () => shareText(context, widget.code, copied: widget.track.isPodcast ? tr('Link copied') : tr('Song link copied')),
+                  onPressed: () => shareText(context, widget.code, copied: widget.copied),
                   child: Text(phone ? tr('Share') : tr('Copy link')),
                 ),
                 const SizedBox(width: 8),

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Shared song · Arion</title>
+<title>Shared from Arion</title>
 <!--
   Shows a song from an Arion code. The song is in the part of the link after
   "#", which browsers never send to the server: GitHub doesn't see it. This
@@ -49,8 +49,9 @@
       if (url.protocol === 'https:' || url.protocol === 'http:') page = url.href;
     } catch (_) {}
     document.title = `${title} · Arion`;
+    const what = { album: 'An album', playlist: 'A playlist', artist: 'An artist', show: 'A podcast' }[song.get('k')] || 'A song';
     app.replaceChildren(
-      el('p', { className: 'kind', textContent: 'A song shared from Arion' }),
+      el('p', { className: 'kind', textContent: `${what} shared from Arion` }),
       el('h1', { textContent: title }),
       el('p', { textContent: [artist, seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' • ') }),
       el('a', { className: 'btn primary', href: 'arion:song/' + code, textContent: 'Open in Arion' }),

@@ -1,10 +1,16 @@
+enum CodeKind { album, playlist, artist, show }
+
 /// An Arion code: a song as a link to a small page on GitHub Pages (docs/s/
 /// in the repo), shown as a QR code. Everything is in the part after "#",
 /// which browsers don't send to the server. It names the song, so it works
 /// whatever sources the other person has; the link of the source it came from
 /// is only a shortcut.
 class SongCode {
-  const SongCode({required this.title, required this.artist, this.duration, this.link});
+  const SongCode({required this.title, required this.artist, this.duration, this.link, this.kind});
+
+  /// Null for a song or episode; else the code is for a page, and [title] is
+  /// its name.
+  final CodeKind? kind;
 
   final String title;
   final String artist;
@@ -36,6 +42,7 @@ class SongCode {
         if (artist.trim().isNotEmpty) 'a': short(artist),
         if (duration case final d? when d > Duration.zero) 'd': '${d.inSeconds}',
         'u': ?link,
+        'k': ?kind?.name,
       }).query;
       // Written out, so reading can drop what follows a link in a sentence.
       return prefix + query.replaceFirstMapped(_after, (m) => [for (final c in m[0]!.codeUnits) '%${c.toRadixString(16).toUpperCase().padLeft(2, '0')}'].join());
@@ -68,6 +75,7 @@ class SongCode {
       // Anyone can write a code: only a web address is taken from it.
       final link = Uri.tryParse(q['u'] ?? '');
       return SongCode(
+        kind: CodeKind.values.asNameMap()[q['k']],
         title: title,
         artist: artist,
         duration: seconds != null && seconds > 0 && seconds < 24 * 3600 ? Duration(seconds: seconds) : null,

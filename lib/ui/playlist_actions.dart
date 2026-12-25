@@ -15,6 +15,10 @@ import '../services/square_cover.dart';
 import 'crop_dialog.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart';
+import '../services/page_share.dart';
+import '../services/song_code.dart';
+import '../core/errors.dart';
+import 'song_code_dialog.dart';
 import '../l10n/tr.dart';
 
 /// A playlist's picture, like Spotify: the user's own photo, else a 2×2 grid
@@ -149,6 +153,24 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
               onTap: () {
                 Navigator.pop(sheet);
                 sharePlaylist(context, pl, tracks);
+              },
+            ),
+          // Only with uploading on: the code holds the uploaded file's link.
+          if (tracks.isNotEmpty && context.read<SettingsService>().playlistUploads)
+            ListTile(
+              leading: const Icon(Icons.qr_code_rounded),
+              title: Text(tr('Arion code')),
+              onTap: () async {
+                Navigator.pop(sheet);
+                try {
+                  final link = await playlistUploadLink(context, pl, tracks);
+                  if (link == null || !context.mounted) return;
+                  await showPageCode(context, title: pl.name, subtitle: tr('Playlist'),
+                      code: pageCode(CodeKind.playlist, title: pl.name, subtitle: tr('Playlist'), link: link));
+                } catch (e) {
+                  logError('Could not upload a playlist', e);
+                  if (context.mounted) toast(context, tr('Upload failed: {0}', [friendlyError(e)]));
+                }
               },
             ),
           if (tracks.isNotEmpty)

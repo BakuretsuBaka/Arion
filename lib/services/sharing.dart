@@ -10,10 +10,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'page_share.dart';
+import 'playlist_upload.dart';
 import '../core/external_track.dart';
 import '../core/track.dart';
 import '../ui/playlist_page.dart';
-import '../ui/widgets/track_actions.dart' show toast;
+import '../ui/widgets/track_actions.dart' show openingToast, toast;
 import 'playlist_file.dart';
 import 'listening_history.dart';
 import 'podcast_library.dart';
@@ -156,7 +158,70 @@ class PlaylistCode {
   }
 }
 
+/// The catbox.moe link of your playlist, uploading it after asking; null when
+/// you say no. Throws when the upload fails.
+Future<String?> playlistUploadLink(BuildContext context, Playlist pl, List<Track> tracks) async {
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  final uploads = settings.localLinkHours != 0;
+  final shareable = [for (final t in tracks) ?user.sharedCopy(t, uploads: uploads)];
+  if (shareable.isEmpty) {
+    toast(context, tr('Only songs from online sources can be shared'));
+    return null;
+  }
+  Uint8List? cover;
+  var ext = 'jpg';
+  if (pl.cover case final String path when File(path).existsSync()) {
+    cover = File(path).readAsBytesSync();
+    ext = p.extension(path).replaceFirst('.', '').toLowerCase();
+  }
+  final bytes = PlaylistFile(name: pl.name, description: pl.description, by: settings.shareName, tracks: shareable, cover: cover, coverExt: ext).encode();
+  if (bytes.length > PlaylistFile.maxBytes) {
+    toast(context, tr('This playlist is too large to share as a file'));
+    return null;
+  }
+  if (PlaylistUpload.known(settings, bytes) case final link?) return link;
+  if (settings.offlineMode) {
+    toast(context, tr('Uploading needs the internet; offline mode is on'));
+    return null;
+  }
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Upload this playlist to get a link?')),
+      content: SizedBox(
+        width: 420,
+        child: Text(tr('“{0}” is uploaded to catbox.moe with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.', [pl.name])),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Upload'))),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return null;
+  openingToast(context, tr('Uploading…'));
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    return await PlaylistUpload.upload(settings, bytes);
+  } finally {
+    messenger.hideCurrentSnackBar();
+  }
+}
+
 Future<void> sharePlaylist(BuildContext context, Playlist pl, List<Track> tracks) async {
+  if (context.read<SettingsService>().playlistUploads) {
+    try {
+      final link = await playlistUploadLink(context, pl, tracks);
+      if (link == null || !context.mounted) return;
+      return await sharePage(context, CodeKind.playlist, title: pl.name, subtitle: tr('Playlist'), link: link, copied: tr('Playlist link copied'));
+    } catch (e) {
+      logError('Could not upload a playlist', e);
+      if (!context.mounted) return;
+      toast(context, tr('Upload failed: {0}', [friendlyError(e)]));
+      return;
+    }
+  }
   final user = context.read<UserLibrary>();
   final uploads = context.read<SettingsService>().localLinkHours != 0;
   final shareable = [for (final t in tracks) ?user.sharedCopy(t, uploads: uploads)];
@@ -239,15 +304,22 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
     toast(context, tr('This playlist link is damaged or incomplete. Ask for it again.'));
     return true;
   }
+  await addSharedList(context, shared.name, shared.tracks, by: shared.by, description: shared.description);
+  return true;
+}
+
+/// Asks to add a playlist someone shared; opens it when added.
+Future<void> addSharedList(BuildContext context, String name, List<Track> tracks,
+    {String? by, String? description, Uint8List? cover, String coverExt = 'jpg'}) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(tr('Add “{0}”?', [shared.name])),
+      title: Text(tr('Add “{0}”?', [name])),
       content: Text([
-        shared.by == null
-            ? tr('A shared playlist with {0}.', [songCountText(shared.tracks.length)])
-            : tr('Shared by {0} with {1}.', [shared.by, songCountText(shared.tracks.length)]),
-        if (shared.description != null) shared.description!,
+        by == null
+            ? tr('A shared playlist with {0}.', [songCountText(tracks.length)])
+            : tr('Shared by {0} with {1}.', [by, songCountText(tracks.length)]),
+        ?description,
       ].join('\n\n')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
@@ -255,10 +327,18 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
       ],
     ),
   );
-  if (ok != true || !context.mounted) return true;
-  final pl = context.read<UserLibrary>().addSharedPlaylist(shared.name, shared.tracks, description: shared.description);
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)));
-  return true;
+  if (ok != true || !context.mounted) return;
+  final user = context.read<UserLibrary>();
+  final navigator = Navigator.of(context);
+  final pl = user.addSharedPlaylist(name, tracks, description: description);
+  if (cover != null) {
+    try {
+      await user.setPlaylistCover(pl, cover, ext: coverExt);
+    } catch (e) {
+      logError('Could not use the playlist cover', e);
+    }
+  }
+  navigator.push(MaterialPageRoute<void>(builder: (_) => PlaylistPage(playlist: pl)));
 }
 
 // ---------------------------------------------------------------------------
