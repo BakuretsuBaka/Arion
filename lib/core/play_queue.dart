@@ -232,6 +232,33 @@ class PlayQueue {
     ],
   };
 
+  /// A saved queue ([toJson], with its 'index') without the files of a Jam's
+  /// host: their address is only good during the Jam and holds its key. Null
+  /// when the song it is on is one.
+  Map<String, dynamic>? persistentJson() => current == null ? null : withoutJamFiles({...toJson(), 'index': index});
+
+  static Map<String, dynamic>? withoutJamFiles(Map<String, dynamic> saved) {
+    bool fromHost(Object? song) => switch (song) {
+      final Track t => t.id,
+      {'id': final String id} => id,
+      final String id => id,
+      _ => '',
+    }.startsWith(Track.jamHostPrefix);
+    final order = saved['order'];
+    if (order is! List || !order.any(fromHost)) return saved;
+    final index = saved['index'] as int? ?? 0;
+    if (index < 0 || index >= order.length || fromHost(order[index])) return null;
+    final queued = {...?(saved['queued'] as List?)};
+    final kept = [for (var i = 0; i < order.length; i++) if (!fromHost(order[i])) i];
+    return {
+      ...saved,
+      'order': [for (final i in kept) order[i]],
+      'original': [for (final id in (saved['original'] as List? ?? const [])) if (!fromHost(id)) id],
+      'queued': [for (final (at, i) in kept.indexed) if (queued.contains(i)) at],
+      'index': kept.indexOf(index),
+    };
+  }
+
   /// Puts [next] wherever the song [id] is queued.
   void swap(String id, Track next) {
     for (final list in [_order, _original]) {

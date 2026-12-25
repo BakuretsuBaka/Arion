@@ -49,6 +49,18 @@ class AnySource extends FakeSource {
       ];
 }
 
+class NamedSource extends AnySource {
+  NamedSource(this.id, super.tracks);
+  @override
+  final String id;
+  int calls = 0;
+  @override
+  Future<List<OnlineResult>> search(String query) {
+    calls++;
+    return super.search(query);
+  }
+}
+
 /// Waits to answer until [gate] is completed, as a slow source does.
 class GateSource extends AnySource {
   GateSource(super.tracks, this.gate);
@@ -391,6 +403,28 @@ void main() {
     expect(j.keys.toSet(), {'id', 'title', 'artist', 'art', 'ms'}.intersection({...j.keys}));
     expect(j.containsKey('uri'), isFalse);
     expect(JamTrack.fromJson({'id': 'a', 'title': 'b', 'art': 'file:///etc/passwd'})!.artUrl, isNull);
+  });
+
+  test('Jam uses enabled sources, including other catalogs, and prefers exact IDs', () async {
+    final player = FakePlayer();
+    final disabled = NamedSource('youtube', [song('Wrong')]);
+    final wanted = Track(id: 'bandcamp:17', title: 'Song', artist: 'Band', origin: TrackOrigin.bandcamp, uri: 'bandcamp:https://example.invalid');
+    final bandcamp = NamedSource('bandcamp', [wanted]);
+    final host = JamService(player, [disabled, bandcamp],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
+      ..sourceOn = (id) => id == 'bandcamp';
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    expect((await guest.searchSongs('Song')).single.id, wanted.id);
+    expect(await guest.addFromAnywhere(wanted), isTrue);
+    await until(() => player.current?.id == wanted.id);
+    expect(disabled.calls, 0);
+    expect(bandcamp.calls, greaterThan(0));
   });
 
   test('host and guest over a real socket', () async {

@@ -110,6 +110,47 @@ void main() {
     expect(merged, {'a': 1, 'c': 2, 'd': 1, 'e': 1});
   });
 
+  test('a Jam host’s files stay out of what paired devices get, and are not taken from them', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<void> sync(_Device from) async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await from.sync.syncNow(force: true);
+    }
+
+    final theirs = Track(id: 'jam:file:ab', title: 'Host song', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret').toJson();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    // On the host's song: the phone keeps what it had.
+    mac.player.session = {'at': now, 'order': [theirs], 'original': ['jam:file:ab'], 'index': 0, 'positionMs': 1};
+    await sync(mac);
+    await sync(phone);
+    expect(phone.player.adopted, isNull);
+    // On another song: only that one's queue, still in step.
+    mac.player.session = {
+      'at': now + 1,
+      'order': [theirs, online('one').toJson(), theirs, online('two').toJson()],
+      'original': ['jam:file:ab', 'saavn:one'],
+      'queued': [2, 3],
+      'index': 1,
+      'positionMs': 1,
+    };
+    await sync(mac);
+    final got = phone.player.adopted!;
+    expect(jsonEncode(got), allOf(isNot(contains('secret')), isNot(contains('jam:'))));
+    expect([for (final t in got['order'] as List) (t as Map)['id']], ['saavn:one', 'saavn:two']);
+    expect(got['index'], 0);
+    expect(got['queued'], [1]);
+    expect(got['original'], ['saavn:one']);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('two paired devices keep each other up to date', () async {
     final mac = await _Device.open('mac'), phone = await _Device.open('phone');
     await mac.song('Mine');
@@ -158,6 +199,23 @@ void main() {
     // The phone shows the Mac's song where it was left, with its own file.
     expect(phone.player.adopted!['positionMs'], 42000);
     expect((phone.player.adopted!['order'] as List).single['path'], startsWith(phone.music.path));
+
+    final transient = Track(id: 'jam:file:temporary', title: 'Host file', origin: TrackOrigin.link, uri: 'http://example.invalid/jam/song?key=secret');
+    phone.player.adopted = null;
+    mac.player.session = {'at': 6000, 'order': [transient.toJson()], 'index': 0};
+    await sync();
+    expect(phone.player.adopted, isNull);
+    mac.player.session = {
+      'at': 7000, 'order': [transient.toJson(), online('one').toJson(), transient.toJson(), online('two').toJson()],
+      'index': 1, 'queued': [2, 3], 'original': [transient.id, online('one').id],
+      'context': {'kind': 'online', 'title': 'Mixed', 'tracks': [transient.id, online('one').id, mac.local('Mine').id]},
+    };
+    await sync();
+    expect(phone.player.adopted!['index'], 0);
+    expect(phone.player.adopted!['queued'], [1]);
+    expect(phone.player.adopted!['original'], ['saavn:one']);
+    expect(phone.player.adopted!['context']['tracks'], ['saavn:one', phone.local('Mine').id]);
+    expect(jsonEncode(phone.player.adopted), isNot(contains('secret')));
 
     // New tags in a file don't make it another song.
     File(mac.local('Yours').path!).writeAsStringSync('audio of Yours, retagged');

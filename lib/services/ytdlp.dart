@@ -178,6 +178,7 @@ class YtDlp extends ChangeNotifier {
     }
     final prefs = await SharedPreferences.getInstance();
     version = prefs.getString('ytdlp.version');
+    await _recoverFolder(await _dir());
     if (version != null && File(await _binary()).existsSync()) {
       _set(busy: false, status: version!);
       return;
@@ -244,7 +245,10 @@ class YtDlp extends ChangeNotifier {
       await extractFileToDisk(zip.path, tmp.path);
       final exe = File(p.join(tmp.path, _exe));
       if (!exe.existsSync()) throw YtDlpException('$_exe missing from $_asset');
-      if (!Platform.isWindows) await Process.run('chmod', ['+x', exe.path]);
+      if (!Platform.isWindows) {
+        final chmod = await Process.run('chmod', ['+x', exe.path]);
+        if (chmod.exitCode != 0) throw YtDlpException('Could not make yt-dlp executable');
+      }
       await replaceFolder(dir, tmp);
       version = tag;
       (await SharedPreferences.getInstance()).setString('ytdlp.version', tag);
@@ -255,11 +259,19 @@ class YtDlp extends ChangeNotifier {
     }
   }
 
+  /// An interrupted update may have moved the working install aside but
+  /// not yet published its replacement. Restore it before using/updating it.
+  static Future<void> _recoverFolder(Directory dir) async {
+    final old = Directory('${dir.path}.old');
+    if (!dir.existsSync() && old.existsSync()) await old.rename(dir.path);
+  }
+
   /// Puts [fresh] where [dir] is. The old one is moved aside first: Windows
   /// won't touch a program that is running, and deleting it file by file would
   /// leave half of it.
   @visibleForTesting
   static Future<void> replaceFolder(Directory dir, Directory fresh) async {
+    await _recoverFolder(dir);
     final old = Directory('${dir.path}.old');
     if (old.existsSync()) await old.delete(recursive: true);
     final had = dir.existsSync();

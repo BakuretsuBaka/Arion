@@ -115,9 +115,9 @@ void main() {
     HttpOverrides.global = null;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
-    Map<String, dynamic> row(String id) => {
+    Map<String, dynamic> row(String id, [String? entry]) => {
       'musicResponsiveListItemRenderer': {
-        'playlistItemData': {'videoId': id},
+        'playlistItemData': {'videoId': id, 'playlistSetVideoId': ?entry},
         'flexColumns': [
           for (final (text, watch) in [('Song $id', true), ('Band', false)])
             {
@@ -140,7 +140,7 @@ void main() {
         'continuationEndpoint': {'continuationCommand': {'token': token}},
       },
     };
-    var broken = false;
+    var broken = false, overlap = false;
     server.listen((request) async {
       final asked = jsonDecode(await utf8.decodeStream(request)) as Map;
       final token = asked['continuation'];
@@ -149,6 +149,9 @@ void main() {
         null => {'responseContext': {'visitorData': 'me'}, 'contents': [row('a'), row('b'), more('t1')]},
         // Asked for by someone else, it starts over.
         _ when asked['context']['client']['visitorData'] != 'me' => {'onResponseReceivedActions': [row('a'), row('b'), more('t1')]},
+        't1' when overlap => {'onResponseReceivedActions': [row('a'), row('b'), more('t2')]},
+        't2' when overlap => {'onResponseReceivedActions': [row('c', 'entry1'), row('c', 'entry2'), more('t3')]},
+        't3' when overlap => {'onResponseReceivedActions': [row('c', 'entry2'), row('d')]},
         't1' => {'onResponseReceivedActions': [row('c'), more('t2')]},
         _ => {'onResponseReceivedActions': [row('c'), row('d'), more('t2')]}, // the same again: the end
       }));
@@ -158,6 +161,111 @@ void main() {
     expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c', 'Song d']);
     broken = true;
     expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c']);
+    broken = false;
+    overlap = true;
+    expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c', 'Song c', 'Song d']);
+  });
+
+  test('a YouTube Music page of repeats doesn’t end a playlist, and a song in it twice stays', () async {
+    HttpOverrides.global = null;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    Map<String, dynamic> row(String id, [String? entry]) => {
+      'musicResponsiveListItemRenderer': {
+        'playlistItemData': {'videoId': id, 'playlistSetVideoId': ?entry},
+        'flexColumns': [
+          for (final (text, watch) in [('Song $id', true), ('Band', false)])
+            {
+              'musicResponsiveListItemFlexColumnRenderer': {
+                'text': {
+                  'runs': [
+                    {
+                      'text': text,
+                      if (watch) 'navigationEndpoint': {'watchEndpoint': {'videoId': id}},
+                    },
+                  ],
+                },
+              },
+            },
+        ],
+      },
+    };
+    Map<String, dynamic> more(String token) => {
+      'continuationItemRenderer': {
+        'continuationEndpoint': {'continuationCommand': {'token': token}},
+      },
+    };
+    var pages = <String?, List<Map<String, dynamic>>>{};
+    var asked = 0, failures = 0;
+    server.listen((request) async {
+      final token = (jsonDecode(await utf8.decodeStream(request)) as Map)['continuation'] as String?;
+      asked++;
+      if (token != null && failures > 0) {
+        failures--;
+        request.response.statusCode = 500;
+      }
+      request.response.write(jsonEncode({'rows': pages[token] ?? [row('a'), more('$token+')]}));
+      await request.response.close();
+    });
+    var incomplete = 0;
+    final source = YouTubeMusicSource(api: 'http://127.0.0.1:${server.port}')..onIncomplete = () => incomplete++;
+    Future<String> read() async => [for (final t in await source.playlist('VLx')) t.id.substring(3)].join(' ');
+
+    pages = {null: [row('a'), row('b'), more('1')], '1': [row('a'), row('b'), more('2')], '2': [row('c'), row('d')]};
+    expect(await read(), 'a b c d');
+    pages = {
+      null: [row('a', 'e1'), row('b', 'e2'), more('1')],
+      '1': [row('b', 'e2'), row('a', 'e3'), row('c', 'e4')],
+    };
+    expect(await read(), 'a b a c');
+    // One failed page is asked for again.
+    failures = 1;
+    expect(await read(), 'a b a c');
+    expect(incomplete, 0);
+    failures = 2;
+    expect(await read(), 'a b');
+    expect(incomplete, 1);
+    // One that never ends is given up.
+    pages = {null: [row('a'), more('x')]};
+    asked = 0;
+    expect(await read(), 'a');
+    expect(asked, 4);
+  });
+
+  test('“Undo changes” finds the original however the song was saved or read again', () async {
+    var user = await UserLibrary.load(directory: dir);
+    Track file(String id, {String title = 'Real'}) =>
+        Track(id: id, title: title, artist: 'Band', album: 'Album', origin: TrackOrigin.link, uri: 'https://x.invalid/a.ogg', genres: const ['Rock']);
+    void edit(String id) => user.editInApp(id, title: 'Mine', artist: 'Me', album: 'Own', genres: ['Jazz'], was: user.resolve(file(id)));
+    (String, String, String, String) tags(Track t) => (t.rawTitle, t.rawArtist, t.album, t.genres.join());
+
+    // Edited, and edited again, before it is saved the way it is shown.
+    edit('link:1');
+    edit('link:1');
+    user.like(user.resolve(file('link:1')));
+    // Its file or its details read again after the change.
+    for (final id in ['link:2', 'link:3', 'link:4']) {
+      user.like(file(id));
+      edit(id);
+    }
+    user.applyFileTags(file('link:2', title: 'Retagged'));
+    user.applyDetails(file('link:3').copyWith(album: 'Found', albumId: 'x'));
+    user.applyDetails(user.resolve(file('link:4')).copyWith(year: 1999)); // nothing found but the year
+    for (final id in ['link:1', 'link:2', 'link:3', 'link:4']) {
+      expect(tags(user.resolve(user.stored(id)!)), ('Mine', 'Me', 'Own', 'Jazz'));
+    }
+    await user.flush();
+    user.dispose();
+
+    user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    for (final id in ['link:1', 'link:2', 'link:3', 'link:4']) {
+      user.undoAppEdit(id);
+    }
+    expect(tags(user.resolve(user.stored('link:1')!)), ('Real', 'Band', 'Album', 'Rock'));
+    expect(tags(user.resolve(user.stored('link:2')!)), ('Retagged', 'Band', 'Album', 'Rock'));
+    expect(tags(user.resolve(user.stored('link:3')!)), ('Real', 'Band', 'Found', 'Rock'));
+    expect(tags(user.resolve(user.stored('link:4')!)), ('Real', 'Band', 'Album', 'Rock'));
   });
 
   test('a file’s own tags are saved as written, whatever is shown', () async {
@@ -219,6 +327,7 @@ void main() {
     // Liking the song as it is shown doesn't make the change the file's own.
     user.like(library.byId(id)!);
     expect(library.likedForView.single.title, 'Mine');
+    expect(user.stored(id)!.rawTitle, 'Old name');
     user.undoAppEdit(id);
     expect(library.tracks.single.title, 'Old name');
     expect(library.likedForView.single.title, 'Old name');
@@ -237,6 +346,80 @@ void main() {
     expect(user.resolve(user.stored('saavn:Real')!).title, 'Real');
   });
 
+  test('metadata refresh does not overwrite the base with app-only tags', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final original = song('base');
+    user.like(original);
+    user.editInApp(original.id, title: 'Edited', artist: 'Me', album: 'Own', genres: ['Jazz']);
+    user.applyFileTags(original.copyWith(title: 'New title', artist: 'New artist'));
+    user.applyDetails(original.copyWith(album: 'New album'));
+    expect(user.resolve(user.stored(original.id)!).title, 'Edited');
+    await user.flush();
+    final reloaded = await UserLibrary.load(directory: dir);
+    addTearDown(reloaded.dispose);
+    reloaded.undoAppEdit(original.id);
+    final raw = reloaded.stored(original.id)!;
+    expect((raw.rawTitle, raw.rawArtist, raw.album), ('New title', 'New artist', 'New album'));
+    expect(raw.genres, original.genres);
+    await reloaded.flush();
+  });
+
+  test('persistent queue filters Jam entries and remaps indexes', () {
+    final temporary = Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://example.invalid/jam/song?key=secret');
+    final q = PlayQueue();
+    q.replace([temporary, song('mine'), song('next')], [temporary, song('mine'), song('next')]);
+    q.index = 1;
+    q.addToQueue([temporary, song('extra')]);
+    final saved = q.persistentJson()!;
+    expect(saved['index'], 0);
+    expect(saved['queued'], [1]);
+    expect((saved['order'] as List).cast<Track>().map((t) => t.title), ['mine', 'extra', 'next']);
+    expect(jsonEncode(saved), isNot(contains('secret')));
+    expect(jsonEncode(temporary.toPortableJson()), isNot(contains('secret')));
+    q.index = 0;
+    expect(q.persistentJson(), isNull);
+  });
+
+  test('a Jam saved copy must still be the same file, not just the same path', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final file = File(p.join(dir.path, 'copy.mp3'))..writeAsStringSync('audio');
+    final copy = Track(id: 'local:${file.path}', title: 'Copy', origin: TrackOrigin.local, path: file.path, uri: file.path);
+    final temporary = Track(id: 'jam:7', title: 'Host', origin: TrackOrigin.link);
+    user.noteHostCopy(temporary.id, copy);
+    user.like(copy);
+    expect(user.isLiked(temporary), isTrue);
+    final edited = user.aboutToEdit(file.path);
+    file.writeAsStringSync('audio with tags');
+    edited();
+    expect(user.hostCopy(temporary.id), copy);
+    file.writeAsStringSync('different recording now');
+    expect(user.hostCopy(temporary.id), isNull);
+    expect(user.isLiked(temporary), isFalse);
+    await user.flush();
+  });
+
+  test('mixed playlist saves wait for copies and preserve the requested order', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final a = Track(id: 'jam:a', title: 'A', origin: TrackOrigin.link);
+    final c = Track(id: 'jam:c', title: 'C', origin: TrackOrigin.link);
+    final first = Completer<Track?>(), last = Completer<Track?>();
+    user.keepCopy = (t) => t.id == a.id ? first.future : last.future;
+    final pl = user.createPlaylist('mix');
+    final adding = user.addSongsToPlaylist(pl, [a, song('b'), c]);
+    final later = user.addSongsToPlaylist(pl, [song('later')]);
+    last.complete(song('c'));
+    await pumpEventQueue();
+    expect(pl.trackIds, ['saavn:b', 'saavn:c', 'saavn:later']);
+    first.complete(song('a'));
+    expect(await adding, 3);
+    expect(await later, 1);
+    expect(pl.trackIds, ['saavn:a', 'saavn:b', 'saavn:c', 'saavn:later']);
+    await user.flush();
+  });
+
   test('a song streamed from a Jam’s host is not kept: its address holds the key', () async {
     final user = await UserLibrary.load(directory: dir);
     addTearDown(user.dispose);
@@ -244,15 +427,38 @@ void main() {
     player.sessionFile = File(p.join(dir.path, 'session.json'));
     await player.playQueue([song('mine')]);
     await player.flushSession();
-    await player.playQueue([
-      Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret'),
-    ], alone: true);
+    final transient = Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret');
+    player.addToQueue(transient);
+    await player.flushSession();
+    expect(player.sessionFile!.readAsStringSync(), isNot(contains('secret')));
+    await player.playQueue([transient], alone: true);
     await player.flushSession();
     await user.flush();
     expect([for (final r in user.recent) r.track?.title], ['mine']);
     for (final f in dir.listSync(recursive: true).whereType<File>()) {
       expect(f.readAsStringSync(), isNot(contains('secret')), reason: f.path);
     }
+  });
+
+  test('a queue with a Jam host’s song further on is saved without it, at the right song', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final file = File(p.join(dir.path, 'session.json'));
+    final (player, _) = playerFor(user);
+    player.sessionFile = file;
+    final theirs = Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret');
+    await player.playQueue([theirs, song('a'), song('b')], start: 2);
+    await player.flushSession();
+    // Again, for the position alone.
+    await player.flushSession();
+    for (final f in dir.listSync(recursive: true).whereType<File>()) {
+      expect(f.readAsStringSync(), isNot(contains('secret')), reason: f.path);
+    }
+    final (next, _) = playerFor(user);
+    next.sessionFile = file;
+    await next.restoreSession();
+    expect([for (final t in next.queue) t.title], ['a', 'b']);
+    expect(next.current?.title, 'b');
   });
 
   test('the recap’s song on repeat is not queued behind itself', () async {
@@ -328,6 +534,10 @@ void main() {
     final now = Directory(p.join(dir.path, 'ytdlp'))..createSync();
     File(p.join(now.path, 'v')).writeAsStringSync('old');
     await expectLater(YtDlp.replaceFolder(now, Directory(p.join(dir.path, 'missing'))), throwsA(isA<FileSystemException>()));
+    // A prior interrupted update may have left only the old installation.
+    await now.rename('${now.path}.old');
+    await expectLater(YtDlp.replaceFolder(now, Directory(p.join(dir.path, 'missing'))), throwsA(isA<FileSystemException>()));
+
     expect(File(p.join(now.path, 'v')).readAsStringSync(), 'old');
     final fresh = Directory(p.join(dir.path, 'fresh'))..createSync();
     File(p.join(fresh.path, 'v')).writeAsStringSync('new');

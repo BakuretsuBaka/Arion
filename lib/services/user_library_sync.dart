@@ -81,7 +81,7 @@ extension UserLibrarySync on UserLibrary {
       if (sent != null && sha != null) state['albumcover:$sent'] = sha;
     }
     for (final MapEntry(key: id, value: edit) in _appEdits.entries) {
-      if (out(id) case final sent?) state['appedit:$sent'] = Map.of(edit);
+      if (out(id) case final sent?) state['appedit:$sent'] = UserLibrary._withoutWas(edit);
     }
     // The links known for your files, so your other devices have them too.
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -344,7 +344,7 @@ extension UserLibrarySync on UserLibrary {
         _appEdits.remove(id);
         _savedEdits.remove(UserLibrary._fingerprint(id));
       } else if (UserLibrary._readEdit(data) case final edit?) {
-        _appEdits[id] = edit;
+        _appEdits[id] = {...edit, 'was': ?(_appEdits[id]?['was'])};
       }
     }
 

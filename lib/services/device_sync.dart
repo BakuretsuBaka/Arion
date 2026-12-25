@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/play_queue.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'downloads.dart';
@@ -536,6 +537,7 @@ class DeviceSyncService extends ChangeNotifier {
   };
 
   String? _out(String trackId) {
+    if (trackId.startsWith(Track.jamHostPrefix)) return null;
     if (!trackId.startsWith('local:')) return trackId;
     // Also for a file that has since gone: deleting it doesn't unlike it.
     final file = _ids?[trackId.substring(6)];
@@ -543,6 +545,7 @@ class DeviceSyncService extends ChangeNotifier {
   }
 
   String? _in(String sent) {
+    if (sent.startsWith(Track.jamHostPrefix)) return null;
     if (!sent.startsWith('file:')) return sent.startsWith('local:') ? null : sent;
     final path = _paths[sent.substring(5)];
     return path == null ? null : 'local:$path';
@@ -909,10 +912,20 @@ class DeviceSyncService extends ChangeNotifier {
   }
 
   // ---- where you left off ----
+  Object? _sessionContext(Object? raw, String? Function(String) convert) {
+    if (raw is! Map || raw['tracks'] is! List) return raw;
+    return {
+      ...raw,
+      'tracks': [for (final id in (raw['tracks'] as List).whereType<String>()) ?convert(id)],
+    };
+  }
+
   Map<String, dynamic>? _outSession(Map<String, dynamic>? session) {
+    session = session == null ? null : PlayQueue.withoutJamFiles(session);
     if (session == null) return null;
     Object? song(Map json) {
       final id = json['id'] as String;
+      if (id.startsWith(Track.jamHostPrefix)) return null;
       if (id.startsWith('local:')) return _out(id);
       // The online song itself, not this device's downloaded copy.
       return (user.stored(id) ?? Track.fromJson(json.cast<String, dynamic>())).toPortableJson();
@@ -938,12 +951,13 @@ class DeviceSyncService extends ChangeNotifier {
       'index': index,
       'original': [for (final id in (session['original'] as List? ?? const [])) ?_out('$id')],
       'queued': sentQueued,
+      'context': _sessionContext(session['context'], _out),
     };
   }
 
   Future<void> _adopt(Object? raw) async {
     final listener = player;
-    if (raw is! Map || listener == null || listener.playing) return;
+    if (raw is! Map || listener == null || listener.playing || listener.jamOn) return;
     final mine = listener.sessionSnapshot()?['at'] as int? ?? 0;
     if (raw['at'] is! int || raw['at'] as int <= mine) return;
     final session = _inSession(raw);
@@ -952,7 +966,10 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// Another device's queue with this device's songs in it; null when the
   /// song it is on isn't here.
-  Map<String, dynamic>? _inSession(Map raw) {
+  Map<String, dynamic>? _inSession(Map sent) {
+    // Older versions still send them.
+    final raw = PlayQueue.withoutJamFiles(sent.cast());
+    if (raw == null) return null;
     final order = <Map<String, dynamic>>[];
     final queued = {for (final k in (raw['queued'] as List? ?? const [])) k as int};
     final keptQueued = <int>[];
@@ -962,7 +979,8 @@ class DeviceSyncService extends ChangeNotifier {
       if (sent is String) {
         final id = _in(sent);
         json = id == null ? null : library.byId(id)?.toJson();
-      } else if (sent is Map && sent['origin'] != TrackOrigin.local.name) {
+      } else if (sent is Map && sent['origin'] != TrackOrigin.local.name &&
+          sent['id'] is String && !(sent['id'] as String).startsWith(Track.jamHostPrefix)) {
         json = sent.cast();
       }
       if (json == null) {
@@ -980,6 +998,7 @@ class DeviceSyncService extends ChangeNotifier {
       'index': index,
       'original': [for (final id in (raw['original'] as List? ?? const [])) ?_in('$id')],
       'queued': keptQueued,
+      'context': _sessionContext(raw['context'], _in),
     };
   }
 

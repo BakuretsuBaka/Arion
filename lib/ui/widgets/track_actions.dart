@@ -160,10 +160,10 @@ void removeSongs(BuildContext context, Playlist pl, List<String> ids) {
 }
 
 /// Adds [tracks] to [pl] and says how that went.
-String addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) {
-  var added = 0;
-  for (final t in tracks) {
-    if (user.addToPlaylist(pl, t)) added++;
+Future<String> addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) async {
+  final added = await user.addSongsToPlaylist(pl, tracks);
+  if (added == 0 && tracks.any((t) => t.fromJamHost && user.hostCopy(t.id) == null)) {
+    return tr('Couldn’t get that song');
   }
   return added == 0 ? tr('Already in “{0}”', [pl.name]) : tr('Added to “{0}”', [pl.name]);
 }
@@ -239,7 +239,8 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
             onTap: () {
               user.likeAll(tracks);
               Navigator.pop(ctx);
-              messenger.showSnackBar(SnackBar(content: Text(tr('Added to Liked Songs')), behavior: SnackBarBehavior.floating));
+              final copying = tracks.every((t) => t.fromJamHost && !user.isLiked(t)) ? tracks.firstOrNull : null;
+              messenger.showSnackBar(SnackBar(content: Text(copying == null ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [copying.title])), behavior: SnackBarBehavior.floating));
             },
           ),
           for (final pl in user.orderedPlaylists)
@@ -247,9 +248,10 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
               leading: const CircleAvatar(child: Icon(Icons.queue_music_rounded)),
               title: Text(pl.name),
               subtitle: Text(songCountText(pl.trackIds.length)),
-              onTap: () {
-                final message = addSongsTo(user, pl, tracks);
+              onTap: () async {
                 Navigator.pop(ctx);
+                final message = await addSongsTo(user, pl, tracks);
+                if (!messenger.mounted) return;
                 messenger.showSnackBar(SnackBar(
                   content: Text(message),
                   behavior: SnackBarBehavior.floating,

@@ -297,6 +297,9 @@ class Track {
   /// instead, or none when it can't be told from the song's page.
   Map<String, dynamic> toPortableJson() {
     final j = toJson()..remove('path');
+    if (fromJamHost) {
+      return j..remove('uri')..remove('alternateUris')..remove('pageUrl')..remove('albumUrl');
+    }
     final address = uri;
     if (address == null || !_filePath.hasMatch(address)) return j;
     final page = pageUrl;

@@ -569,7 +569,9 @@ Future<void> main(List<String> args) async {
   };
   // What an earlier Jam left behind.
   unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
+  youtube.onIncomplete = () => toastAnywhere(tr('Couldn’t load the whole list'));
   final jam = JamService(player, onlineSources, files: jamFiles)
+    ..sourceOn = ((id) => !settings.offlineMode && settings.sourceEnabled(id))
     ..onNotice = toastAnywhere
     ..onlineCopy = user.onlineCopy
     ..useLinks = (() => settings.jamLinks)
@@ -583,6 +585,7 @@ Future<void> main(List<String> args) async {
     };
   user
     ..keepCopy = jam.keepCopy
+    ..onCopyAdded = ((pl) => toastAnywhere(tr('Added to “{0}”', [pl.name])))
     ..onCopyFailed = (_) => toastAnywhere(tr('Couldn’t get that song'));
   // In someone's Jam, "Add to queue" and "Play next" are for that Jam.
   player.jamTakeover = (tracks, {bool next = false}) {

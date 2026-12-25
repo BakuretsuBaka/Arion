@@ -122,7 +122,7 @@ class PlaylistCode {
       'n': name,
       if (by != null && by.trim().isNotEmpty) 'b': by.trim(),
       if (description != null && description.isNotEmpty) 'd': description,
-      't': [for (final t in tracks) if (!t.isLocal) t.toPortableJson()],
+      't': [for (final t in tracks) if (!t.isLocal && !t.fromJamHost) t.toPortableJson()],
     };
     final raw = utf8.encode(jsonEncode(j));
     if (raw.length > playlistCodeLimit) return null;
