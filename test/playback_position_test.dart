@@ -1,6 +1,11 @@
 import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/waveform.dart';
 import 'package:arion/ui/widgets/playback_position.dart';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -76,6 +81,28 @@ void main() {
     },
   );
 
+  testWidgets('a waveform that arrives after the bar is shown can be clicked anywhere on it', (tester) async {
+    final player = _Seeking();
+    final waves = _LateWaves();
+    final settings = _WaveSettings();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<WaveformService>.value(value: waves),
+      ],
+      child: const MaterialApp(home: Scaffold(body: Column(children: [PlaybackSeekBar()]))),
+    ));
+    waves.arrive();
+    await tester.pump();
+    final box = tester.getRect(find.byType(Slider));
+    expect(box.height, 48);
+    await tester.tapAt(Offset(box.center.dx, box.bottom - 3));
+    await tester.pump();
+    expect(player.asked, isNotNull);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('the seek bar stays where you let go until the player gets there', (tester) async {
     final player = _Seeking();
     await tester.pumpWidget(ChangeNotifierProvider<PlayerService>.value(
@@ -118,7 +145,40 @@ void main() {
   });
 }
 
+class _LateWaves extends ChangeNotifier implements WaveformService {
+  Uint8List? _bars;
+  void arrive() {
+    _bars = Uint8List.fromList(List.generate(200, (i) => i));
+    notifyListeners();
+  }
+
+  @override
+  Uint8List? of(String id) => _bars;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _WaveSettings extends ChangeNotifier implements SettingsService {
+  @override
+  bool get waveformSeekBar => true;
+  @override
+  bool get waveformPlayerOnly => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoFiles extends ChangeNotifier implements UserLibrary {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class _Seeking extends _Playhead {
+  @override
+  UserLibrary get user => _files;
+  final _files = _NoFiles();
+  Track? song;
   Duration? asked;
   @override
   int turn = 0;
@@ -127,7 +187,7 @@ class _Seeking extends _Playhead {
   @override
   Duration get duration => const Duration(minutes: 3);
   @override
-  Track? get current => null;
+  Track? get current => song ??= Track(id: 'a', title: 'A', artist: 'B', album: 'C', origin: TrackOrigin.local);
   @override
   Track? get firstUpNext => null;
   @override

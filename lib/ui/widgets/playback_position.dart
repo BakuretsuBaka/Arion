@@ -197,9 +197,12 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
         final elapsed = formatDuration(Duration(milliseconds: value.round()));
         final total = formatDuration(duration);
         final theme = SliderTheme.of(context);
-        final slider = SliderTheme(
+        // The slider only takes a new size when the room it's given changes: a
+        // waveform that arrives late would be drawn tall and clicked thin.
+        final barsHeight = levels == null ? null : (compact ? 28.0 : 48.0);
+        final track = SliderTheme(
           data: theme.copyWith(
-            trackHeight: levels != null ? (compact ? 28 : 48) : (compact ? 4 : 6),
+            trackHeight: barsHeight ?? (compact ? 4 : 6),
             trackShape: levels == null ? null : WaveformTrackShape(levels),
             activeTrackColor: levels == null ? null : Theme.of(context).colorScheme.onSurface,
             thumbShape: levels != null
@@ -216,6 +219,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
             onChangeEnd: (v) => _seek(player, v),
           ),
         );
+        final slider = SizedBox(height: barsHeight, child: track);
         // "3:16:06" needs more room than "3:16", or it wraps onto two lines.
         final timeWidth = duration.inHours > 0 ? 56.0 : 40.0;
         // Beside a waveform the times sit on the line its bars stand on, not
