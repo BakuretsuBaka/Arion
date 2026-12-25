@@ -211,7 +211,9 @@ class _CollectionPageState extends State<CollectionPage> {
   /// has it, else the one on a song's page.
   Future<String?>? _largeCover(List<Track> tracks, bool offline) {
     final first = tracks.firstOrNull;
-    final wanted = !offline && widget.isAlbum && first != null && first.origin == TrackOrigin.musify && first.artBytes == null && first.artPath == null;
+    // With the picture in its file, if it has one.
+    final own = first == null ? null : context.read<LibraryService?>()?.resolveForDisplay(first) ?? first;
+    final wanted = !offline && widget.isAlbum && first != null && first.origin == TrackOrigin.musify && own?.artBytes == null && own?.artPath == null;
     final key = wanted ? '${first.artist}|${first.album}' : null;
     if (key != _largeKey) {
       _largeKey = key;

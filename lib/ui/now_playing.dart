@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../core/track.dart';
 import '../services/artwork_cache.dart';
+import '../services/library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../sources/musify.dart';
@@ -85,10 +86,16 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final t = player.current;
     final scheme = Theme.of(context).colorScheme;
+    // The picture in the song's file, which the player's copy of it may not
+    // carry: that one is there at once.
+    final (ownPath, ownBytes) = context.select<LibraryService?, (String?, Uint8List?)>((library) {
+      final song = t == null ? null : library?.resolveForDisplay(t);
+      return (song?.artPath, song?.artBytes);
+    });
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
     }
-    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null
+    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null && ownPath == null && ownBytes == null
         ? (t.artist, t.title)
         : null;
     if (coverKey != _coverKey) {
@@ -123,7 +130,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ? const Artwork(radius: 28)
                   : Artwork(
                   track: t,
-                  bytes: t.artBytes,
+                  bytes: t.artBytes ?? ownBytes,
                   url: offline ? t.artUrl : sharp.data ?? t.artUrl,
                   radius: 28,
                   icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,

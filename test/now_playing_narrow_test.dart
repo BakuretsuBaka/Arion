@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/downloads.dart';
+import 'package:arion/services/library.dart';
 import 'package:arion/services/lyrics.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/podcast_library.dart';
@@ -12,6 +13,7 @@ import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/ui/now_playing.dart';
+import 'package:arion/ui/widgets/artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
@@ -42,7 +44,42 @@ class _NoLyrics extends ChangeNotifier implements LyricsService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A library that knows the picture inside every song's file.
+class _WithPictures extends LibraryService {
+  _WithPictures(super.user, this.picture);
+  final String picture;
+  @override
+  Track resolveForDisplay(Track track) => super.resolveForDisplay(track).copyWith(artPath: picture);
+}
+
 void main() {
+  testWidgets('a Musify song whose file has a picture doesn’t wait for a large one', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-own-cover');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    await tester.runAsync(() => player.playQueue([Track(id: 'musify:1', title: 'Made Up Song', artist: 'Made Up Band', origin: TrackOrigin.musify, uri: 'https://a.invalid/a.mp3')]));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider<LibraryService>.value(value: _WithPictures(user, '${dir.path}/cover.jpg')),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+        ChangeNotifierProvider.value(value: DownloadService(resolver)),
+      ],
+      child: const MaterialApp(home: NowPlayingPage()),
+    ));
+    // The very first frame.
+    expect(find.byWidgetPredicate((w) => w is Artwork && w.radius == 28 && w.track != null), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('the player’s controls fit a narrow phone, for songs and podcasts', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-narrow-player');
     addTearDown(() => dir.deleteSync(recursive: true));
