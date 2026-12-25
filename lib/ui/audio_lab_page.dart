@@ -16,7 +16,7 @@ import '../services/user_library.dart';
 import 'playlist_actions.dart' show pickPhoto;
 import 'widgets/artwork.dart';
 import 'widgets/playback_position.dart';
-import 'widgets/track_actions.dart' show toast;
+import 'widgets/track_actions.dart' show LikeButton, showAddToPlaylist, toast;
 import 'widgets/track_tile.dart';
 
 /// Whether [t] is a song Audio Lab can work from.
@@ -91,7 +91,7 @@ class AudioLabPage extends StatelessWidget {
             TrackTile(
               track: t,
               onTap: () => context.read<PlayerService>().playQueue(remixes, start: i),
-              trailing: IconButton(
+              action: IconButton(
                 tooltip: tr('Edit in Audio Lab'),
                 icon: const Icon(Icons.tune_rounded),
                 onPressed: () => openInAudioLab(context, t),
@@ -354,7 +354,16 @@ class _RemixEditorState extends State<RemixEditor> {
     }
     _saved = track;
     if (!mounted) return;
-    toast(context, tr('Saved “{0}”', [track.title]));
+    // A new remix closes the editor: offer the playlists from the message.
+    final above = Navigator.of(context).context;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Saved “{0}”', [track.title])),
+        behavior: SnackBarBehavior.floating,
+        persist: false,
+        action: SnackBarAction(label: tr('Add to playlist'), onPressed: () => showAddToPlaylist(above, [track])),
+      ));
     await _player.endPreview();
     // What is queued gets the changes too.
     _player.refreshTrack(library.resolve(track));
@@ -390,15 +399,26 @@ class _RemixEditorState extends State<RemixEditor> {
             children: [
               ListTile(
                 leading: Artwork(track: widget.remix ?? original, bytes: _draft.artBytes, file: _draft.artPath, url: _draft.artUrl, size: 56, radius: 8),
-                title: Text(_draft.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(_draft.title, maxLines: 3, overflow: TextOverflow.ellipsis),
                 subtitle: Text(_draft.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: IconButton.filled(
-                  tooltip: current && playing ? tr('Pause') : tr('Play'),
-                  icon: Icon(current && playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                  onPressed: _play,
-                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  // Once saved it is a song like any other.
+                  if (_saved ?? widget.remix case final saved?) ...[
+                    LikeButton(track: saved),
+                    IconButton(
+                      tooltip: tr('Add to playlist'),
+                      icon: const Icon(Icons.playlist_add_rounded),
+                      onPressed: () => showAddToPlaylist(context, [saved]),
+                    ),
+                  ],
+                  IconButton.filled(
+                    tooltip: current && playing ? tr('Pause') : tr('Play'),
+                    icon: Icon(current && playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                    onPressed: _play,
+                  ),
+                ]),
               ),
-              if (current) const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: PlaybackSeekBar()),
+              if (current) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: PlaybackSeekBar()),
               if (bypassed)
                 ListTile(title: Text(tr('Audio effects couldn’t start. Playback continued without them.'), style: TextStyle(color: scheme.error))),
               Padding(
@@ -558,6 +578,9 @@ class _SaveDialogState extends State<_SaveDialog> {
   Widget build(BuildContext context) {
     final shown = context.read<LibraryService>().resolveForDisplay(widget.shown);
     return AlertDialog(
+      // Room for three buttons side by side on a phone.
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       title: Text(tr('Save remix')),
       content: SizedBox(
         width: 420,

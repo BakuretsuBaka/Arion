@@ -23,7 +23,7 @@ import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart' show CardRow, CollectionCard, openCollection;
-import 'widgets/track_actions.dart' show isPhone, showTrackActions, toast, toggleEpisode;
+import 'widgets/track_actions.dart' show isPhone, showTrackActions, showTrackMenuAt, toast, toggleEpisode;
 import 'widgets/when_settled.dart';
 import 'widgets/mini_player.dart';
 
@@ -602,11 +602,14 @@ class PodcastShelves extends StatelessWidget {
         itemBuilder: (_, i) => card(i),
       ),
     );
-    Widget card({required Widget art, required String title, required String subtitle, required VoidCallback onTap}) => SizedBox(
+    Widget card({required Widget art, required String title, required String subtitle, required VoidCallback onTap, Track? episode}) => SizedBox(
       width: 140,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
+        // An episode has its menu here too, to mark it as played and so on.
+        onSecondaryTapUp: episode == null ? null : (d) => showTrackMenuAt(context, episode, d.globalPosition),
+        onLongPress: episode == null ? null : () => showTrackActions(context, episode),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           art,
           const SizedBox(height: 8),
@@ -627,6 +630,7 @@ class PodcastShelves extends StatelessWidget {
               art: Artwork(url: t.artUrl, size: 140, radius: 16, icon: Icons.podcasts_rounded),
               title: t.title,
               subtitle: left == null ? t.artist : tr('{0} left', [_length(left)]),
+              episode: t,
               onTap: () => context.read<PlayerService>().playQueue([t], start: 0, shuffled: false, from: t.artist),
             );
           }),

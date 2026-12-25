@@ -94,115 +94,72 @@ class TracksCover extends StatelessWidget {
 
 /// Spotify's "⋯" menu for a playlist. [onDeleted] runs after the playlist is
 /// deleted (e.g. to close its page).
-Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? onDeleted}) {
+/// A right-click passes where it was, [at], for a small menu there instead of
+/// the sheet.
+Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? onDeleted, Offset? at}) {
   final user = context.read<UserLibrary>();
   final lib = context.read<LibraryService>();
   final player = context.read<PlayerService>();
+  final offline = user.isOffline(pl);
+  final tracks = [for (final id in pl.trackIds) ?lib.byId(id)];
+  // Only with uploading on: the code holds the uploaded file's link.
+  final code = tracks.isNotEmpty && context.read<SettingsService>().playlistUploads;
+  final actions = <(IconData, String, VoidCallback)>[
+    (Icons.edit_outlined, tr('Edit details'), () => editPlaylistDetails(context, pl)),
+    (pl.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, tr(pl.pinned ? 'Unpin playlist' : 'Pin playlist'), () => user.setPlaylistPinned(pl, !pl.pinned)),
+    (Icons.drive_file_move_outlined, tr('Move to folder'), () => movePlaylistToFolder(context, pl)),
+    if (tracks.isNotEmpty)
+      (Icons.queue_music_rounded, tr('Add to queue'), () {
+        player.addAllToQueue(tracks);
+        toast(context, tr('Added {0} to the queue', [songCountText(tracks.length)]));
+      }),
+    if (tracks.isNotEmpty)
+      (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy playlist link'), () => sharePlaylist(context, pl, tracks)),
+    if (code)
+      (Icons.qr_code_rounded, tr('Arion code'), () async {
+        try {
+          final link = await playlistUploadLink(context, pl, tracks);
+          if (link == null || !context.mounted) return;
+          await showPageCode(context, title: pl.name, subtitle: tr('Playlist'),
+              code: pageCode(CodeKind.playlist, title: pl.name, subtitle: tr('Playlist'), link: link));
+        } catch (e) {
+          logError('Could not upload a playlist', e);
+          if (context.mounted) toast(context, tr('Upload failed: {0}', [friendlyError(e)]));
+        }
+      }),
+    if (tracks.isNotEmpty)
+      (Icons.attach_file_rounded, isPhone ? tr('Share as file') : tr('Save as file…'), () => sharePlaylistFile(context, pl, tracks)),
+    (offline ? Icons.download_done_rounded : Icons.download_for_offline_outlined, offline ? tr('Remove download') : tr('Download'), () => setPlaylistOffline(context, pl, !offline)),
+    (Icons.delete_outline_rounded, tr('Delete playlist'), () async {
+      if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
+    }),
+  ];
+  if (at != null) return showPointerMenu(context, at, actions);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (sheet) {
-      final offline = user.isOffline(pl);
-      final tracks = [for (final id in pl.trackIds) ?lib.byId(id)];
-      return SafeArea(
-        child: ListView(shrinkWrap: true, children: [
+    builder: (sheet) => SafeArea(
+      child: ListView(shrinkWrap: true, children: [
+        ListTile(
+          leading: PlaylistCover(playlist: pl, size: 48),
+          title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(tr('Playlist • {0}', [songCountText(pl.trackIds.length)])),
+        ),
+        const Divider(height: 8),
+        for (final (icon, label, run) in actions)
           ListTile(
-            leading: PlaylistCover(playlist: pl, size: 48),
-            title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(tr('Playlist • {0}', [songCountText(pl.trackIds.length)])),
-          ),
-          const Divider(height: 8),
-          ListTile(
-            leading: const Icon(Icons.edit_outlined),
-            title: Text(tr('Edit details')),
+            leading: Icon(icon),
+            title: Text(label),
             onTap: () {
               Navigator.pop(sheet);
-              editPlaylistDetails(context, pl);
+              run();
             },
           ),
-          ListTile(
-            leading: Icon(pl.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded),
-            title: Text(tr(pl.pinned ? 'Unpin playlist' : 'Pin playlist')),
-            onTap: () {
-              Navigator.pop(sheet);
-              user.setPlaylistPinned(pl, !pl.pinned);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.drive_file_move_outlined),
-            title: Text(tr('Move to folder')),
-            onTap: () {
-              Navigator.pop(sheet);
-              movePlaylistToFolder(context, pl);
-            },
-          ),
-          if (tracks.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.queue_music_rounded),
-              title: Text(tr('Add to queue')),
-              onTap: () {
-                Navigator.pop(sheet);
-                player.addAllToQueue(tracks);
-                toast(context, tr('Added {0} to the queue', [songCountText(tracks.length)]));
-              },
-            ),
-          if (tracks.isNotEmpty)
-            ListTile(
-              leading: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
-              title: Text(isPhone ? tr('Share') : tr('Copy playlist link')),
-              onTap: () {
-                Navigator.pop(sheet);
-                sharePlaylist(context, pl, tracks);
-              },
-            ),
-          // Only with uploading on: the code holds the uploaded file's link.
-          if (tracks.isNotEmpty && context.read<SettingsService>().playlistUploads)
-            ListTile(
-              leading: const Icon(Icons.qr_code_rounded),
-              title: Text(tr('Arion code')),
-              onTap: () async {
-                Navigator.pop(sheet);
-                try {
-                  final link = await playlistUploadLink(context, pl, tracks);
-                  if (link == null || !context.mounted) return;
-                  await showPageCode(context, title: pl.name, subtitle: tr('Playlist'),
-                      code: pageCode(CodeKind.playlist, title: pl.name, subtitle: tr('Playlist'), link: link));
-                } catch (e) {
-                  logError('Could not upload a playlist', e);
-                  if (context.mounted) toast(context, tr('Upload failed: {0}', [friendlyError(e)]));
-                }
-              },
-            ),
-          if (tracks.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.attach_file_rounded),
-              title: Text(isPhone ? tr('Share as file') : tr('Save as file…')),
-              onTap: () {
-                Navigator.pop(sheet);
-                sharePlaylistFile(context, pl, tracks);
-              },
-            ),
-          ListTile(
-            leading: Icon(offline ? Icons.download_done_rounded : Icons.download_for_offline_outlined),
-            title: Text(offline ? tr('Remove download') : tr('Download')),
-            onTap: () {
-              Navigator.pop(sheet);
-              setPlaylistOffline(context, pl, !offline);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline_rounded),
-            title: Text(tr('Delete playlist')),
-            onTap: () async {
-              Navigator.pop(sheet);
-              if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
-            },
-          ),
-        ]),
-      );
-    },
+      ]),
+    ),
   );
 }
+
 
 /// "New folder": asks for a name. Null if cancelled.
 Future<PlaylistFolder?> newPlaylistFolder(BuildContext context) async {
@@ -235,9 +192,21 @@ Future<void> movePlaylistToFolder(BuildContext context, Playlist pl) async {
   }
 }
 
-/// Rename or delete a folder. Deleting keeps its playlists.
-Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder) {
+/// Rename or delete a folder. Deleting keeps its playlists. A right-click
+/// passes where it was, [at].
+Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset? at}) {
   final user = context.read<UserLibrary>();
+  Future<void> rename() async {
+    final name = await askName(context, title: 'Rename folder', hint: 'Folder name', initial: folder.name);
+    if (name != null) user.renameFolder(folder, name);
+  }
+
+  if (at != null) {
+    return showPointerMenu(context, at, [
+      (Icons.edit_outlined, tr('Rename folder'), rename),
+      (Icons.delete_outline_rounded, tr('Delete folder'), () => user.deleteFolder(folder)),
+    ]);
+  }
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -246,10 +215,9 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder) {
         ListTile(
           leading: const Icon(Icons.edit_outlined),
           title: Text(tr('Rename folder')),
-          onTap: () async {
+          onTap: () {
             Navigator.pop(sheet);
-            final name = await askName(context, title: 'Rename folder', hint: 'Folder name', initial: folder.name);
-            if (name != null) user.renameFolder(folder, name);
+            rename();
           },
         ),
         ListTile(

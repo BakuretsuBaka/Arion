@@ -27,6 +27,7 @@ class TrackTile extends StatelessWidget {
     required this.track,
     this.onTap,
     this.trailing,
+    this.action,
     this.playlist,
     this.showLike = true,
     this.swipeToQueue = true,
@@ -38,6 +39,9 @@ class TrackTile extends StatelessWidget {
   final Track track;
   final VoidCallback? onTap;
   final Widget? trailing;
+
+  /// A button of the list's own, before the heart and the menu.
+  final Widget? action;
   final Playlist? playlist;
   final bool showLike;
 
@@ -341,6 +345,7 @@ class TrackTile extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                ?action,
                 if (columns != null)
                   SizedBox(
                     width: TrackColumns.buttonWidth + 16,

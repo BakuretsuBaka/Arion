@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
+import 'add_to_playlist_sheet.dart';
 import '../audio_lab_page.dart' show canRemix, openInAudioLab;
 import '../../services/artist_names.dart';
 import '../../services/artwork_cache.dart';
@@ -214,58 +215,38 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
 Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
   final user = context.read<UserLibrary>();
   final messenger = ScaffoldMessenger.of(context);
-  await showModalBottomSheet(
+  final choice = await showModalBottomSheet<PlaylistChoice>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
-        child: ListView(shrinkWrap: true, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(tr('Add to playlist'), style: Theme.of(ctx).textTheme.titleLarge),
-          ),
-          ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.add_rounded)),
-            title: Text(tr('New playlist')),
-            onTap: () async {
-              final name = await askName(ctx);
-              if (name == null || name.trim().isEmpty) return;
-              user.createPlaylist(name, tracks: tracks);
-              if (ctx.mounted) Navigator.pop(ctx);
-              messenger.showSnackBar(SnackBar(content: Text(tr('Created “{0}”', [name.trim()])), behavior: SnackBarBehavior.floating));
-            },
-          ),
-          ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.favorite_rounded)),
-            title: Text(tr('Liked Songs')),
-            onTap: () {
-              user.likeAll(tracks);
-              Navigator.pop(ctx);
-              final copying = tracks.every((t) => t.fromJamHost && !user.isLiked(t)) ? tracks.firstOrNull : null;
-              messenger.showSnackBar(SnackBar(content: Text(copying == null ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [copying.title])), behavior: SnackBarBehavior.floating));
-            },
-          ),
-          for (final pl in user.orderedPlaylists)
-            ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.queue_music_rounded)),
-              title: Text(pl.name),
-              subtitle: Text(songCountText(pl.trackIds.length)),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final message = await addSongsTo(user, pl, tracks);
-                if (!messenger.mounted) return;
-                messenger.showSnackBar(SnackBar(
-                  content: Text(message),
-                  behavior: SnackBarBehavior.floating,
-                ));
-              },
-            ),
-        ]),
-      ),
-    ),
+    builder: (_) => AddToPlaylistSheet(tracks: tracks),
   );
+  if (choice == null) return;
+  final (:add, :remove, :created) = choice;
+  // Before adding, so "Undo" is for what was taken out here.
+  for (final pl in remove) {
+    user.removeFromPlaylistUndoably(pl, [for (final t in tracks) user.hostCopy(t.id)?.id ?? t.id]);
+  }
+  final added = [for (final pl in add) await addSongsTo(user, pl, tracks)];
+  final changes = add.length + remove.length;
+  final message = changes > 1
+      ? tr('Playlists updated')
+      : added.isNotEmpty
+      ? added.single
+      : remove.isNotEmpty
+      ? tr('Removed from “{0}”', [remove.single.name])
+      : created != null
+      ? tr('Created “{0}”', [created])
+      : null;
+  if (message == null || !messenger.mounted) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: SnackBarBehavior.floating,
+      persist: false,
+      action: remove.length == 1 && add.isEmpty ? SnackBarAction(label: tr('Undo'), onPressed: user.undoRemoval) : null,
+    ));
 }
 
 /// An episode's "artist" and "album" are its show: open the show's page.
@@ -669,6 +650,10 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
 /// Spotify's desktop context menu.
 Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist}) =>
     _popUp(context, position, _trackActions(context, track, playlist));
+
+/// The same small pop-up for other things' menus (playlists, folders).
+Future<void> showPointerMenu(BuildContext context, Offset position, List<(IconData, String, VoidCallback)> actions) =>
+    _popUp(context, position, [[for (final (icon, label, run) in actions) _TrackAction(icon, label, run)]]);
 
 Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackAction>> groups) async {
   if (groups.every((g) => g.isEmpty)) return;

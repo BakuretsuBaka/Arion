@@ -458,7 +458,7 @@ class _PlaylistRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final pl = playlist;
     return GestureDetector(
-      onSecondaryTap: () => showPlaylistMenu(context, pl),
+      onSecondaryTapUp: (d) => showPlaylistMenu(context, pl, at: d.globalPosition),
       child: ListTile(
         contentPadding: EdgeInsets.fromLTRB(inFolder ? 40 : 16, 4, 16, 4),
         leading: PlaylistCover(playlist: pl, size: 48),
@@ -494,7 +494,7 @@ class _FolderTileState extends State<_FolderTile> {
       mainAxisSize: MainAxisSize.min,
       children: [
         GestureDetector(
-          onSecondaryTap: () => showFolderMenu(context, widget.folder),
+          onSecondaryTapUp: (d) => showFolderMenu(context, widget.folder, at: d.globalPosition),
           child: ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             leading: Container(

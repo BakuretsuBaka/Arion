@@ -10,6 +10,8 @@ import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/sharing.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
@@ -330,11 +332,14 @@ void main() {
     });
     final songs = LibraryService(user);
     final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Engine()));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<UserLibrary>.value(value: user),
         ChangeNotifierProvider<LibraryService>.value(value: songs),
         ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
       ],
       child: MaterialApp(
         home: Builder(
@@ -365,6 +370,11 @@ void main() {
 
     await open();
     expect(find.text('1.25×'), findsOneWidget);
+    // A saved remix can be liked and added to playlists from here.
+    expect(find.byTooltip('Add to playlist'), findsOneWidget);
+    await tester.tap(find.byTooltip('Save to Liked Songs'));
+    await settle(tester);
+    expect(user.isLiked(saved), isTrue);
     await tester.tap(find.text('Reset all'));
     await tester.pumpAndSettle();
     expect(find.text('1.00×'), findsOneWidget);

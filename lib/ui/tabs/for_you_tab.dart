@@ -15,7 +15,7 @@ import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart'
-    show showTrackActions, showTrackMenuAt, toast;
+    show showSelectionMenu, showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
 import '../widgets/open_once.dart';
 import 'discover_shelves.dart';
@@ -126,6 +126,8 @@ class _ForYouTabState extends State<ForYouTab> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
                         onTap: () => openPlayContext(context, c),
+                        onSecondaryTapUp: (d) => showPlayContextMenu(context, c, d.globalPosition),
+                        onLongPress: () => showPlayContextMenu(context, c, null),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -389,6 +391,7 @@ class _QuickTiles extends StatelessWidget {
             MaterialPageRoute(builder: (_) => PlaylistPage(playlist: pl)),
           ),
           onMenu: () => showPlaylistMenu(context, pl),
+          onMenuAt: (p) => showPlaylistMenu(context, pl, at: p),
         ),
     ];
     final shown = {
@@ -404,6 +407,8 @@ class _QuickTiles extends StatelessWidget {
             title: c.title,
             art: PlayContextArt(c, size: 56, radius: 0),
             onTap: () => openPlayContext(context, c),
+            onMenuAt: (p) => showPlayContextMenu(context, c, p),
+            onMenu: () => showPlayContextMenu(context, c, null),
           ),
         );
         continue;
@@ -503,6 +508,26 @@ class _QuickTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The menu of an album or playlist picked from Recently played: a playlist's
+/// own, else what can be done with its songs. [position] is where it was
+/// right-clicked; a long press gives none.
+void showPlayContextMenu(BuildContext context, PlayContext c, Offset? position) {
+  final user = context.read<UserLibrary>();
+  if (c.kind == 'playlist') {
+    final pl = user.playlists.where((p) => p.id == c.playlistId).firstOrNull;
+    pl == null ? toast(context, tr('This playlist was deleted')) : showPlaylistMenu(context, pl, at: position);
+    return;
+  }
+  final library = context.read<LibraryService>();
+  final ids = c.kind == 'liked' ? user.likedIds : c.trackIds;
+  final tracks = [for (final id in ids) ?(library.byId(id) ?? user.stored(id))];
+  if (tracks.isEmpty) {
+    toast(context, tr('No songs found'));
+    return;
+  }
+  showSelectionMenu(context, tracks, position ?? MediaQuery.sizeOf(context).center(Offset.zero));
 }
 
 /// "Playlist", "Album • Artist", like Spotify's Recently played.
