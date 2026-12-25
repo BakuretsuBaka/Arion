@@ -656,8 +656,8 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
 
 /// The song menu as a small pop-up at the pointer (right-click), like
 /// Spotify's desktop context menu.
-Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist}) =>
-    _popUp(context, position, _trackActions(context, track, playlist));
+Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position, {Playlist? playlist, bool nowPlaying = false}) =>
+    _popUp(context, position, _trackActions(context, track, playlist, nowPlaying: nowPlaying));
 
 /// The same small pop-up for other things' menus (playlists, folders).
 Future<void> showPointerMenu(BuildContext context, Offset position, List<(IconData, String, VoidCallback)> actions) =>

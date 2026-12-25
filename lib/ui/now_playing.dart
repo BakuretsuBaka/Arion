@@ -113,7 +113,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: t.isRadio ? null : () => _leave(context, () => openAlbumOf(context, t)),
-            onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
+            onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition, nowPlaying: true),
             child: FutureBuilder<String?>(
               key: ValueKey(t.id),
               future: _sharpCover,
@@ -150,7 +150,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               // Right-click the title for the ⋮ menu.
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition),
+                onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition, nowPlaying: true),
                 child: _TitleRoom(
                   on: steadyTitle,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
