@@ -13,6 +13,8 @@ import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
 import '../sources/source.dart';
+import '../sources/soundcloud.dart';
+import '../services/settings.dart';
 import '../sources/youtube_music.dart';
 import 'collection_page.dart';
 import 'widgets/artist_links.dart';
@@ -40,17 +42,25 @@ class _ArtistPageState extends State<ArtistPage> {
   late Future<ArtistPageData> _future = widget.source.artist(widget.artist);
 
   /// Deezer's, whatever the source: each counts something else, or nothing.
-  late Future<int?>? _followers = ArtistNames.shared?.followers(widget.artist.title);
+  late Future<int?> _followers = _countFollowers();
   bool _allSongs = false;
 
   /// What has loaded, for the menu.
   ArtistPageData? _data;
 
+  /// Deezer's count, else the one of their verified SoundCloud account.
+  Future<int?> _countFollowers() async {
+    final name = widget.artist.title;
+    final soundcloud = context.read<List<OnlineSource>?>()?.whereType<SoundCloudSource>().firstOrNull;
+    final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
+    return await ArtistNames.shared?.followers(name) ?? (ask ? await soundcloud?.followers(name) : null);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Reloadable(onReload: () => setState(() {
       _future = widget.source.artist(widget.artist);
-      _followers = ArtistNames.shared?.followers(widget.artist.title);
+      _followers = _countFollowers();
     }), child: Scaffold(
       appBar: AppBar(actions: [
         ArtistMenu(

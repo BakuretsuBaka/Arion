@@ -5,14 +5,17 @@ import 'package:flutter/material.dart';
 import '../core/genres.dart';
 import '../core/track.dart';
 import '../core/upload_title.dart';
+import '../services/song_match.dart';
 import '../services/ytdlp.dart';
+import 'soundcloud_web.dart';
 import 'source.dart';
 
 /// SoundCloud — search and audio both go through yt-dlp, which knows how to
 /// talk to SoundCloud's API.
 class SoundCloudSource extends OnlineSource {
-  SoundCloudSource(this.ytdlp);
+  SoundCloudSource(this.ytdlp, {SoundCloudWeb? web}) : web = web ?? SoundCloudWeb();
   final YtDlp ytdlp;
+  final SoundCloudWeb web;
 
   @override
   String get id => 'soundcloud';
@@ -135,5 +138,179 @@ class SoundCloudSource extends OnlineSource {
     final e = await ytdlp.info(url);
     await _check([e]);
     return _track(e, (e['webpage_url'] as String?) ?? url);
+  }
+
+  // ---- artists ----
+
+  static String? _big(Object? url) => url is String ? url.replaceFirst('-large.', '-t500x500.') : null;
+
+  static List<Map<String, dynamic>> _maps(Object? list) => [
+    for (final e in list is List ? list : const [])
+      if (e is Map) e.cast<String, dynamic>(),
+  ];
+
+  Future<List<Map<String, dynamic>>> _collectionOf(String path, [int limit = 20]) async =>
+      _maps(((await web.get(path, {'limit': '$limit'})) as Map)['collection']);
+
+  /// A song as the web API describes it; null for one that only plays as a
+  /// preview or not at all.
+  Track? webTrack(Map<String, dynamic> j) {
+    final page = j['permalink_url'];
+    if (page is! String || j['title'] is! String || j['policy'] == 'SNIP' || j['policy'] == 'BLOCK') return null;
+    final user = j['user'] as Map?;
+    final length = (j['full_duration'] ?? j['duration']) as num?;
+    return _track({
+      'id': '${j['id']}',
+      'title': j['title'],
+      'uploader': user?['username'],
+      'artist': (j['publisher_metadata'] as Map?)?['artist'],
+      'duration': length == null ? null : length / 1000,
+      'genre': j['genre'],
+      'thumbnails': [{'url': ?_big(j['artwork_url'] ?? user?['avatar_url'])}],
+    }, page);
+  }
+
+  /// The songs of [list], with their details filled in, in its order. A set
+  /// or station names most of its songs by number only.
+  Future<List<Track>> _filled(Object? list) async {
+    final songs = _maps(list);
+    final missing = [for (final s in songs) if (s['title'] == null) '${s['id']}'];
+    final found = <String, Map<String, dynamic>>{};
+    for (var i = 0; i < missing.length; i += 50) {
+      final part = missing.sublist(i, i + 50 > missing.length ? missing.length : i + 50);
+      for (final t in _maps(await web.get('/tracks', {'ids': part.join(',')}))) {
+        found['${t['id']}'] = t;
+      }
+    }
+    final full = [for (final s in songs) ?(s['title'] != null ? s : found['${s['id']}'])];
+    await _check(full);
+    return [for (final s in full) ?webTrack(s)];
+  }
+
+  static OnlineResult? _person(Map<String, dynamic> u) {
+    final page = u['permalink_url'], name = u['username'];
+    if (page is! String || name is! String) return null;
+    return OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _big(u['avatar_url']), collectionId: '${u['id']}', pageUrl: page);
+  }
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async {
+    final users = _maps(((await web.get('/search/users', {'q': query, 'limit': '10'})) as Map)['collection'])
+        .where((u) => (u['track_count'] as num? ?? 0) > 0)
+        .toList();
+    // Anyone can take a name: the verified account goes first.
+    return [
+      for (final verified in [true, false])
+        for (final u in users)
+          if ((u['verified'] == true) == verified) ?_person(u),
+    ];
+  }
+
+  /// How many follow the verified account of this very name; null without one.
+  Future<int?> followers(String name) async {
+    String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    try {
+      final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
+      for (final u in users) {
+        if (u['verified'] == true && plain(u['username']) == plain(name)) return (u['followers_count'] as num?)?.toInt();
+      }
+    } catch (_) {
+      // No count, then.
+    }
+    return null;
+  }
+
+  Future<OnlineResult?> artistAt(String url) async {
+    final u = await web.get('/resolve', {'url': url});
+    return u is Map && u['kind'] == 'user' ? _person(u.cast<String, dynamic>()) : null;
+  }
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final id = int.tryParse(artist.collectionId ?? '');
+    if (id == null) return ArtistPageData(const [], const []);
+    Future<List<Map<String, dynamic>>> extra(String path) => _collectionOf(path, 50).catchError((Object _) => <Map<String, dynamic>>[]);
+    final top = await _collectionOf('/users/$id/toptracks');
+    final albums = await extra('/users/$id/albums');
+    final sets = await extra('/users/$id/playlists_without_albums');
+    // The page does without the profiles if they can't be had.
+    final profiles = await web.get('/users/soundcloud:users:$id/web-profiles').catchError((Object _) => null);
+    final (merch, links) = profilesOf(_maps(profiles));
+    await _check(top);
+    OnlineResult? set(Map<String, dynamic> j, String type) {
+      final page = j['permalink_url'];
+      if (page is! String) return null;
+      return OnlineResult(
+        title: '${j['title']}',
+        subtitle: artist.title,
+        kind: ResultKind.collection,
+        collectionType: type,
+        artUrl: _big(j['artwork_url']),
+        collectionId: page,
+        pageUrl: page,
+      );
+    }
+
+    return ArtistPageData(
+      [for (final j in top) ?webTrack(j)],
+      [for (final j in albums) ?set(j, 'album'), for (final j in sets) ?set(j, 'playlist')],
+      image: artist.artUrl,
+      merch: merch,
+      links: links,
+    );
+  }
+
+  /// The shop and the other links of a profile.
+  static (String?, List<({String label, String url})>) profilesOf(List<Map<String, dynamic>> profiles) {
+    String? merch;
+    final links = <({String label, String url})>[];
+    for (final p in profiles) {
+      final url = '${p['url']}';
+      final uri = Uri.tryParse(url);
+      if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')) || !uri.host.contains('.') || uri.userInfo.isNotEmpty) continue;
+      final title = '${p['title'] ?? ''}'.trim(), network = '${p['network'] ?? ''}';
+      if (merch == null &&
+          (RegExp(r'\b(merch|store|shop)\b', caseSensitive: false).hasMatch(title) || RegExp(r'^(store|shop|merch)\.').hasMatch(uri.host))) {
+        merch = url;
+        continue;
+      }
+      final named = network.isEmpty || network == 'personal' ? 'Website' : '${network[0].toUpperCase()}${network.substring(1)}';
+      if (links.length < 8) links.add((label: title.isEmpty || title.length > 30 ? named : title, url: url));
+    }
+    return (merch, links);
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) async {
+    final set = await web.get('/resolve', {'url': result.collectionId ?? ''});
+    return set is Map ? _filled(set['tracks']) : const [];
+  }
+
+  // ---- stations ----
+
+  Future<List<Track>> _station(String kind, Object? id) async {
+    final station = await web.get('/resolve', {'url': 'https://soundcloud.com/discover/sets/$kind-stations:$id'});
+    return station is Map ? _filled(station['tracks']) : const [];
+  }
+
+  /// SoundCloud's station for the artist called [name]; empty when no account
+  /// of that name is verified.
+  Future<List<Track>> artistStation(String name) async {
+    String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
+    final u = users.where((u) => u['verified'] == true && plain(u['username']) == plain(name)).firstOrNull;
+    return u == null ? const [] : _station('artist', u['id']);
+  }
+
+  /// SoundCloud's station for [seed]; empty when the song isn't there.
+  Future<List<Track>> songStation(Track seed) async {
+    var id = seed.id.startsWith('sc:') ? seed.id.substring(3) : null;
+    if (id == null) {
+      if (seed.artist == 'Unknown artist') return const [];
+      final found = await web.get('/search/tracks', {'q': '${seed.rawArtist} ${seed.rawTitle}', 'limit': '10'});
+      final match = bestMatch('${seed.rawArtist} - ${seed.rawTitle}', [for (final j in _maps((found as Map)['collection'])) ?webTrack(j)]);
+      id = match?.id.substring(3);
+    }
+    return id == null ? const [] : _station('track', id);
   }
 }

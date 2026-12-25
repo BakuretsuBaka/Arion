@@ -575,7 +575,18 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim(), wanted);
     return DirectLink.isAudio(text) && await _playAudioLink(context, text, wanted);
   }
-  final songList = link.kind == LinkKind.artist && const {'soundcloud', 'mailru'}.contains(link.source);
+  var songList = link.kind == LinkKind.artist && link.source == 'mailru';
+  if (link.kind == LinkKind.artist && link.source == 'soundcloud') {
+    final source = context.read<List<OnlineSource>>().whereType<SoundCloudSource>().firstOrNull;
+    final artist = await source?.artistAt(link.id).catchError((Object _) => null);
+    if (!context.mounted) return true;
+    if (source != null && artist != null) {
+      openOnce(Navigator.of(context), artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source));
+      return true;
+    }
+    // Without a page to show, their songs as a list.
+    songList = true;
+  }
   if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link);
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;

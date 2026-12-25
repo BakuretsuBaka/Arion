@@ -31,7 +31,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. Where YouTube Music has none, a SoundCloud station is used.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
 
@@ -74,7 +74,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
 | **HiFi** | TIDAL music through third-party servers, also lossless |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
-| **SoundCloud** (via yt-dlp) | Tracks. Some are only offered as 30-second previews |
+| **SoundCloud** (via yt-dlp) | Tracks, sets and artists. Some are only offered as 30-second previews |
 | **Bandcamp** | Songs and albums |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |

@@ -556,7 +556,7 @@ Future<void> startSongRadio(BuildContext context, Track track, {String? label}) 
   final user = context.read<UserLibrary>();
   toast(context, tr('Starting radio…'));
   final asked = player.playRequests;
-  final songs = await buildSongRadio(track, sources);
+  final songs = await buildSongRadio(track, sources, artist: label);
   // You picked something else to play meanwhile: that stays.
   if (player.playRequests != asked) return;
   if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));

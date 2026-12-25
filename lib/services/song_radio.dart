@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../core/track.dart';
+import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import 'song_match.dart';
@@ -11,8 +12,10 @@ import '../core/names.dart';
 /// 1. A YouTube Music song uses YouTube Music's own radio.
 /// 2. Any other song is first found on YouTube Music (title and artist have
 ///    to match), then its radio is used.
-/// 3. Not found there: songs by the same artist from your sources.
-Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async {
+/// 3. Not found there: SoundCloud's station, for the artist when this is an
+///    [artist]'s radio, else for the song.
+/// 4. Nothing there either: songs by the same artist from your sources.
+Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources, {String? artist}) async {
   final yt = sources.whereType<YouTubeMusicSource>().firstOrNull;
   try {
     if (yt != null) {
@@ -33,7 +36,21 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
   } catch (e) {
     debugPrint('Could not build song radio: $e');
   }
-  // The artist isn't on YouTube Music (or it's unreachable): same artist elsewhere.
+  final sc = sources.whereType<SoundCloudSource>().firstOrNull;
+  if (sc != null) {
+    for (final station in [
+      if (artist != null) () => sc.artistStation(artist),
+      () => sc.songStation(seed),
+    ]) {
+      try {
+        final rest = _without(await station().timeout(const Duration(seconds: 15)), seed);
+        if (rest.length >= 3) return [seed, ...rest];
+      } catch (e) {
+        debugPrint('Could not read a SoundCloud station: $e');
+      }
+    }
+  }
+  // Neither has it (or they're unreachable): same artist elsewhere.
   if (seed.artist != 'Unknown artist') {
     final lists = await Future.wait([
       for (final s in sources)
