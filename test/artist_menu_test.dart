@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -43,5 +44,16 @@ void main() {
     expect(YouTubeMusicSource.officialChannel(found, 'Someone Else'), isNull);
     expect(YouTubeMusicSource.storePage('{"url":"/@paperferries/store"}'), 'https://www.youtube.com/@paperferries/store');
     expect(YouTubeMusicSource.storePage('{"url":"/@paperferries/videos"}'), isNull);
+  });
+
+  test('Merch opens the shop the products are sold on', () {
+    String tab(List<String> links) => '<script>var ytInitialData = ${jsonEncode({
+          'items': [for (final link in links) {'verticalProductCardRenderer': {'thumbnail': {'url': 'https://encrypted-tbn1.gstatic.com/x'}, 'go': {'url': link}}}],
+        })};</script>';
+    expect(YouTubeMusicSource.ownShop(tab(['https://store.ferries.example/products/hat', 'https://www.youtube.com/redirect?q=https%3A%2F%2Fstore.ferries.example%2Fa'])), 'https://store.ferries.example/');
+    // A marketplace's front page isn't theirs, nor is one seller of many.
+    expect(YouTubeMusicSource.ownShop(tab(['https://www.amazon.de/dp/1'])), isNull);
+    expect(YouTubeMusicSource.ownShop(tab(['https://a.example/1', 'https://b.example/2'])), isNull);
+    expect(YouTubeMusicSource.ownShop('<html></html>'), isNull);
   });
 }

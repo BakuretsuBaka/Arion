@@ -64,7 +64,62 @@ class YouTubeMusicSource extends OnlineSource {
         // Without the cookie, Europe gets a consent page instead.
         headers: {'User-Agent': userAgent, 'Accept-Language': 'en', 'Cookie': 'SOCS=CAI'});
     if (page.statusCode != 200) throw Exception('YouTube returned HTTP ${page.statusCode}');
-    return storePage(utf8.decode(page.bodyBytes, allowMalformed: true));
+    final store = storePage(utf8.decode(page.bodyBytes, allowMalformed: true));
+    if (store == null) return null;
+    // Their own shop, which the products there link; else YouTube's list.
+    try {
+      final listed = await httpClient.bufferedRequest('GET', Uri.parse(store),
+          headers: {'User-Agent': userAgent, 'Accept-Language': 'en', 'Cookie': 'SOCS=CAI'});
+      if (listed.statusCode != 200) return store;
+      return ownShop(utf8.decode(listed.bodyBytes, allowMalformed: true)) ?? store;
+    } catch (_) {
+      return store;
+    }
+  }
+
+  /// Sites that sell for many: their front page isn't the artist's shop.
+  static final _marketplaces = RegExp(r'(^|\.)(amazon\.[a-z.]+|etsy\.com|ebay\.[a-z.]+|redbubble\.com|spreadshirt\.[a-z.]+|teespring\.com|bonfire\.com|lnk\.to|linktr\.ee)$');
+
+  /// The front page of the site most products of a Store tab are sold on.
+  static String? ownShop(String body) {
+    final start = body.indexOf('var ytInitialData = ');
+    final end = start < 0 ? -1 : body.indexOf(';</script>', start);
+    if (end < 0) return null;
+    final Object? data;
+    try {
+      data = jsonDecode(body.substring(start + 'var ytInitialData = '.length, end));
+    } on FormatException {
+      return null;
+    }
+    final cards = <Map<String, dynamic>>[];
+    _find(data, 'verticalProductCardRenderer', cards);
+    final counts = <String, int>{};
+    for (final card in cards) {
+      final host = _sellerIn(card);
+      if (host != null) counts[host] = (counts[host] ?? 0) + 1;
+    }
+    if (counts.isEmpty) return null;
+    final best = counts.entries.reduce((a, b) => b.value > a.value ? b : a);
+    // Most of them, or it isn't clear whose shop it is.
+    if (best.value * 2 <= cards.length || _marketplaces.hasMatch(best.key)) return null;
+    return 'https://${best.key}/';
+  }
+
+  static String? _sellerIn(Object? o) {
+    if (o is Map || o is List) {
+      for (final value in o is Map ? o.values : o as List) {
+        if (_sellerIn(value) case final host?) return host;
+      }
+    } else if (o is String && o.startsWith('http')) {
+      var uri = Uri.tryParse(o);
+      // YouTube sends some links through its own "you're leaving" address.
+      if (uri != null && uri.path == '/redirect') uri = Uri.tryParse(uri.queryParameters['q'] ?? '');
+      final host = uri?.host.toLowerCase() ?? '';
+      if (host.isNotEmpty && !RegExp(r'(^|\.)(youtube\.com|youtu\.be|ytimg\.com|ggpht\.com|gstatic\.com|google\.[a-z.]+|googleusercontent\.com|googleadservices\.com|doubleclick\.net)$').hasMatch(host)) {
+        return host;
+      }
+    }
+    return null;
   }
 
   static String? officialChannel(Map<String, dynamic> json, String artist) {
