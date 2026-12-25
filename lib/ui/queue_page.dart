@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/queue_summary.dart';
+import '../core/track.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import 'widgets/playback_position.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
@@ -63,12 +65,15 @@ class QueuePage extends StatelessWidget {
           );
 
     // What repeats never runs out: a sign for that where its time would be.
-    Widget heading(String s, {String? details, bool forever = false, Widget? trailing}) => Padding(
+    Widget heading(String s, {String? details, bool forever = false, Widget? beside, Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(child: Text(s, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+                  if (beside != null) ...[const SizedBox(width: 8), beside],
+                ]),
                 if (details != null)
                   Text.rich(
                     TextSpan(text: details, children: [
@@ -89,11 +94,25 @@ class QueuePage extends StatelessWidget {
           ]),
         );
 
+    // What's left of the song playing, counting down. A live station has no end.
+    Widget? timeLeft() {
+      if (!totals || current == null || current.isRadio) return null;
+      final length = player.duration > Duration.zero ? player.duration : current.duration;
+      if (length == null || length <= Duration.zero) return null;
+      return PlaybackPosition<int>(
+        project: (position) => (length - position).inSeconds.clamp(0, length.inSeconds),
+        builder: (_, seconds) => Text(
+          formatDuration(Duration(seconds: seconds)),
+          style: text.bodyMedium?.copyWith(color: text.bodySmall?.color, fontFeatures: const [FontFeature.tabularFigures()]),
+        ),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: Text(tr('Queue')), centerTitle: true),
       body: CustomScrollView(slivers: [
         if (current != null) ...[
-          SliverToBoxAdapter(child: heading(tr('Now playing'))),
+          SliverToBoxAdapter(child: heading(tr('Now playing'), beside: timeLeft())),
           SliverToBoxAdapter(
             child: TrackTile(
               track: current,

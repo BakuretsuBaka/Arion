@@ -98,7 +98,7 @@ void main() {
     });
     await tester.pumpWidget(app(settings, player, user, const QueuePage()));
     expect(find.textContaining('1 song'), findsOneWidget);
-    expect(find.textContaining('3:30'), findsOneWidget);
+    expect(find.textContaining('1 song · 03:30'), findsOneWidget);
     expect(find.textContaining('2 songs'), findsOneWidget);
     // One sign, on the list that repeats; none without the times.
     expect(find.byIcon(Icons.all_inclusive_rounded), findsOneWidget);
@@ -110,6 +110,20 @@ void main() {
     // The current song has play or pause where other rows have their heart.
     expect(find.byIcon(Icons.favorite_border_rounded), findsNothing);
     expect(find.byIcon(Icons.pause_rounded).evaluate().length + find.byIcon(Icons.play_arrow_rounded).evaluate().length, greaterThan(0));
+  });
+
+  testWidgets('the song playing counts down beside “Now playing”', (tester) async {
+    final (settings, player, user) = await setUpApp(tester);
+    final song = Track(id: 'saavn:a', title: 'a', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a', duration: const Duration(minutes: 3, seconds: 30));
+    await tester.runAsync(() => player.playQueue([song]));
+    await tester.pumpWidget(app(settings, player, user, const QueuePage()));
+    expect(find.text('03:30'), findsOneWidget);
+    player.position = const Duration(seconds: 61);
+    await tester.pump();
+    expect(find.text('02:29'), findsOneWidget);
+    settings.queueTotals = false;
+    await tester.pump();
+    expect(find.text('02:29'), findsNothing);
   });
 
   testWidgets('Remove EQ boosts can be undone', (tester) async {
