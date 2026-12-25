@@ -275,6 +275,28 @@ void main() {
     }
   });
 
+  test('a file of yours that you uploaded has that link in its code', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = Directory.systemTemp.createTempSync('arion-code-upload');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final user = await UserLibrary.load(directory: dir);
+    final file = File('${dir.path}/song.mp3')..writeAsBytesSync([1, 2, 3]);
+    final song = Track(id: 'local:${file.path}', title: 'Paper Lanterns', artist: 'The Night Ferries', origin: TrackOrigin.local, path: file.path, uri: file.path);
+    const upload = 'https://files.catbox.moe/abc123.mp3';
+    user.noteUpload(song.id, upload, expires: null, size: 3);
+    settings.localLinkHours = 0;
+    expect(codeLink(song, user, settings), isNull, reason: 'uploads are off');
+    settings.localLinkHours = -1;
+    expect(codeLink(song, user, settings), upload);
+    expect(SongCode.decode(songCode(song, codeLink(song, user, settings)))!.link, upload);
+    // A link found online is the better one.
+    user.noteOwnLink(song.id, 'https://music.youtube.com/watch?v=abc');
+    expect(codeLink(song, user, settings), 'https://music.youtube.com/watch?v=abc');
+    await user.flush();
+  });
+
   testWidgets('copying a song link gives the code’s link only when asked to', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());

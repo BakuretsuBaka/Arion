@@ -44,6 +44,11 @@ Future<void> shareText(BuildContext context, String text, {required String copie
 String? songLink(Track t, [UserLibrary? user]) =>
     t.isLocal ? user?.ownLink(t.id) : publicSongLink(t);
 
+/// The link [t]'s Arion code holds. A file of yours not found online has the
+/// one you uploaded it for, while uploads are on and it hasn't expired.
+String? codeLink(Track t, UserLibrary user, SettingsService? settings) =>
+    songLink(t, user) ?? (t.isLocal && (settings?.localLinks ?? false) ? user.uploadLink(t.id) : null);
+
 /// Whether [t] can be named by an Arion code.
 // A remix has none: a link or code could only lead to the original.
 bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.remix == null && t.artist != 'Unknown artist';
@@ -57,8 +62,9 @@ String songCode(Track t, String? link) =>
 bool copiesSongCode(Track t, SettingsService settings) => settings.shareArionLinks && hasSongCode(t);
 
 Future<void> shareSong(BuildContext context, Track t) async {
-  final found = songLink(t, context.read<UserLibrary>());
-  final link = copiesSongCode(t, context.read<SettingsService>()) ? songCode(t, found) : found;
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  final link = copiesSongCode(t, settings) ? songCode(t, codeLink(t, user, settings)) : songLink(t, user);
   if (link == null) return;
   await shareText(context, link, copied: tr('Song link copied'));
 }

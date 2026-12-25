@@ -28,7 +28,7 @@ Future<void> showSongCode(BuildContext context, Track track) async {
     if (found == null) return toast(context, tr('There’s no link for this episode that fits in a code'));
     code = found;
   } else {
-    code = songCode(track, songLink(track, context.read<UserLibrary>()));
+    code = songCode(track, codeLink(track, context.read<UserLibrary>(), context.read<SettingsService?>()));
   }
   return showDialog(context: context, builder: (_) => _SongCodeDialog(title: track.title, artist: track.artist, code: code,
       copied: track.isPodcast ? tr('Link copied') : tr('Song link copied')));
