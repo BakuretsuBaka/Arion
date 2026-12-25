@@ -18,7 +18,7 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.offline = false});
 
   final String name;
 
@@ -32,6 +32,9 @@ class ArtistMenu extends StatelessWidget {
   /// How to find their shop page, when the menu opens; null where the source
   /// has no shops. The finding itself waits for a click.
   final Future<String?> Function()? Function()? merch;
+
+  /// Their site and profiles, when the menu opens.
+  final List<({String label, String url})> Function()? links;
 
   Future<void> _shop(BuildContext context, Future<String?> Function() find) async {
     try {
@@ -95,6 +98,9 @@ class ArtistMenu extends StatelessWidget {
         item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
             code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
         if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
+        for (final l in links?.call() ?? const <({String label, String url})>[])
+          item(l.label == 'Website' ? Icons.language_rounded : Icons.open_in_new_rounded, l.label == 'Website' ? tr('Website') : l.label,
+              () => launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication)),
       ],
     );
   }

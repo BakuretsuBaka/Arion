@@ -127,6 +127,7 @@ const Map<String, String> es = {
   'You chose not to play this artist': 'Elegiste no reproducir este artista',
   'Merch': 'Productos',
   'No shop found for {0}': 'No se encontró ninguna tienda de {0}',
+  'Website': 'Sitio web',
   'Prefer explicit versions': 'Preferir versiones explícitas',
   'When a song isn’t marked explicit, Arion looks for its explicit version in your sources and plays and downloads that. Songs can take a moment longer to start.': 'Si una canción no está marcada como explícita, Arion busca su versión explícita en tus fuentes y reproduce y descarga esa. Las canciones pueden tardar un poco más en empezar.',
   'Prefer FLAC when available': 'Preferir FLAC si está disponible',

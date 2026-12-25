@@ -120,11 +120,34 @@ class AudiusSource extends OnlineSource {
     final songs = await _get('/users/$id/tracks', {'sort': 'plays', 'limit': '20'});
     final albums = await _get('/users/$id/albums');
     await _check(songs);
+    // The page does without the links if they can't be had.
+    final profile = await _data('/users/$id', const {}).catchError((Object _) => null);
     return ArtistPageData(
+      links: profile is Map ? linksOf(profile.cast<String, dynamic>()) : const [],
       songs.map(track).nonNulls.toList(),
       [for (final j in albums) _collection({...j, 'is_album': true})],
       image: artist.artUrl,
     );
+  }
+
+  /// The website and profiles a user filled in. Anyone can type anything
+  /// there, so only web addresses and plain account names are taken.
+  static List<({String label, String url})> linksOf(Map<String, dynamic> user) {
+    String? handle(String key) {
+      final name = '${user[key] ?? ''}'.trim().replaceFirst(RegExp('^@'), '');
+      return RegExp(r'^[A-Za-z0-9._]+$').hasMatch(name) ? name : null;
+    }
+
+    var site = '${user['website'] ?? ''}'.trim();
+    if (site.isNotEmpty && !site.contains('://')) site = 'https://$site';
+    final uri = Uri.tryParse(site);
+    final web = uri != null && (uri.isScheme('http') || uri.isScheme('https')) && uri.host.contains('.') && uri.userInfo.isEmpty && !site.contains(' ');
+    return [
+      if (web) (label: 'Website', url: site),
+      if (handle('instagram_handle') case final name?) (label: 'Instagram', url: 'https://www.instagram.com/$name'),
+      if (handle('tiktok_handle') case final name?) (label: 'TikTok', url: 'https://www.tiktok.com/@$name'),
+      if (handle('twitter_handle') case final name?) (label: 'X', url: 'https://x.com/$name'),
+    ];
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/sources/audius.dart';
 import 'package:arion/sources/bandcamp.dart';
 import 'package:arion/sources/youtube_music.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,5 +56,12 @@ void main() {
     expect(YouTubeMusicSource.ownShop(tab(['https://www.amazon.de/dp/1'])), isNull);
     expect(YouTubeMusicSource.ownShop(tab(['https://a.example/1', 'https://b.example/2'])), isNull);
     expect(YouTubeMusicSource.ownShop('<html></html>'), isNull);
+  });
+
+  test('an Audius profile’s links are only web addresses and account names', () {
+    final links = AudiusSource.linksOf({'website': 'www.ferries.example', 'instagram_handle': '@ferries', 'twitter_handle': 'a/b?c', 'tiktok_handle': ''});
+    expect(links.map((l) => l.url), ['https://www.ferries.example', 'https://www.instagram.com/ferries']);
+    expect(AudiusSource.linksOf({'website': 'javascript:alert(1)'}), isEmpty);
+    expect(AudiusSource.linksOf({'website': 'file:///etc/hosts'}), isEmpty);
   });
 }
