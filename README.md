@@ -32,7 +32,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
 - **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio.
-- **Don’t play this artist.** The same menu skips an artist’s songs until you allow them again.
+- **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
 
 **Listening**

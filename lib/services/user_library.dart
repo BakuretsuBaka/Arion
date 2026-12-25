@@ -9,7 +9,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/credits.dart';
 import '../core/external_track.dart';
+import '../core/featured.dart';
 import 'local_upload.dart';
 import '../core/names.dart';
 import '../core/play_context.dart';
@@ -2383,9 +2385,13 @@ class UserLibrary extends ChangeNotifier {
 
   bool isBlocked(String artist) => _blocked.containsKey(followKey(artist));
 
-  /// Whether [t] is by an artist you chose not to hear. As on Spotify, a song
-  /// they only feature on still plays.
-  bool blocks(Track t) => _blocked.isNotEmpty && !t.isRadio && !t.isPodcast && (isBlocked(t.artist) || isBlocked(Track.primaryArtist(t.artist)));
+  /// Whether an artist you chose not to hear is on [t]: in any place of the
+  /// artist line, or named as a guest in the title.
+  bool blocks(Track t) {
+    if (_blocked.isEmpty || t.isRadio || t.isPodcast) return false;
+    bool on(String artists) => isBlocked(artists) || creditParts(artists).any((part) => part.isName && isBlocked(part.text));
+    return on(t.artist) || on(t.rawArtist) || featuredIn(t.rawTitle, t.rawArtist).guests.any(on);
+  }
 
   void setBlocked(String artist, bool blocked) {
     if (artist.trim().isEmpty || isBlocked(artist) == blocked) return;

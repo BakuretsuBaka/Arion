@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 Track song(String artist) => Track(id: 'yt:$artist', title: 'x', artist: artist, origin: TrackOrigin.youtube);
 
 void main() {
-  test('a blocked artist’s own songs are blocked, not ones they feature on, and it is kept', () async {
+  test('a song a blocked artist is on in any way is blocked, and it is kept', () async {
     final folder = await Directory.systemTemp.createTemp('arion_block');
     addTearDown(() => folder.delete(recursive: true));
     final user = await UserLibrary.load(directory: folder);
@@ -16,7 +16,10 @@ void main() {
     expect(user.isBlocked('paper ferries '), isTrue);
     expect(user.blocks(song('Paper Ferries')), isTrue);
     expect(user.blocks(song('Paper Ferries, Lamp Post')), isTrue);
-    expect(user.blocks(song('Lamp Post, Paper Ferries')), isFalse);
+    expect(user.blocks(song('Lamp Post, Paper Ferries')), isTrue);
+    expect(user.blocks(Track(id: 'yt:f', title: 'Tide (feat. Paper Ferries)', artist: 'Lamp Post', origin: TrackOrigin.youtube)), isTrue);
+    expect(user.blocks(song('Lamp Post')), isFalse);
+    expect(user.blocks(song('Paper Ferries Club')), isFalse);
     await user.flush();
     final again = await UserLibrary.load(directory: folder);
     expect(again.isBlocked('Paper Ferries'), isTrue);
