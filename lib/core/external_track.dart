@@ -57,6 +57,7 @@ Track? trackFromExternalJson(Object? raw) {
     albumUrl: _webUrl(j['albumUrl']),
     gameRipPlatform: gamePlatform(_string(j['gameRipPlatform']) ?? ''),
     explicit: j['explicit'] == true,
+    podcast: j['podcast'] == true,
   );
 }
 

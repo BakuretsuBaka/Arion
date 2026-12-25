@@ -203,10 +203,9 @@ class EpisodeTile extends StatelessWidget {
         withShow = false;
 
   /// A saved episode, outside its show's page: with the show's name and cover.
-  EpisodeTile.saved({super.key, required this.track, required this.onPlay})
+  EpisodeTile.saved({super.key, required this.track, required this.onPlay, this.withShow = true})
       : published = track.addedAt,
-        description = '',
-        withShow = true;
+        description = '';
 
   final Track track;
   final DateTime? published;

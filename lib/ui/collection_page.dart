@@ -32,6 +32,7 @@ import 'widgets/track_actions.dart';
 import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import 'widgets/when_settled.dart';
+import 'podcast_pages.dart' show EpisodeTile;
 import '../l10n/tr.dart';
 import '../services/year_lookup.dart';
 import '../services/library.dart';
@@ -471,6 +472,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final totalDuration = _totalDuration;
     // Lists are tables on wide windows, like Spotify.
     final table = TrackColumns.fits(context);
+    final episodes = visible.isNotEmpty && visible.every((t) => t.isPodcast);
     final albumColumn = !widget.isAlbum, dateColumn = widget.isLikedSongs;
     // Some sources say how many songs there are, which is added here anyway.
     final about = widget.subtitle
@@ -866,7 +868,7 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
             ),
           ),
-        if (table && visible.isNotEmpty)
+        if (table && !episodes && visible.isNotEmpty)
           SliverToBoxAdapter(
             child: TrackTableHeader(
               view: _view,
@@ -880,6 +882,17 @@ class _CollectionPageState extends State<CollectionPage> {
             itemCount: settled ? visible.length : 0,
             itemBuilder: (context, i) {
               final track = visible[i];
+              void play() => player.playQueue(
+                    visible,
+                    start: i,
+                    shuffled: widget.isAlbum ? albumShuffle : null,
+                    from: title,
+                    context: _playContext(playable),
+                  );
+              // A podcast is listed as one: what's left, played, save.
+              if (episodes) {
+                return EpisodeTile.saved(track: track, withShow: false, onPlay: !offline && !track.isPlayable ? null : play);
+              }
               return TrackTile(
                 track: track,
                 showAlbum: !widget.isAlbum,
@@ -891,15 +904,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         dates: dateColumn,
                       )
                     : null,
-                onTap: !offline && !track.isPlayable
-                    ? null
-                    : () => player.playQueue(
-                        visible,
-                        start: i,
-                        shuffled: widget.isAlbum ? albumShuffle : null,
-                        from: title,
-                        context: _playContext(playable),
-                      ),
+                onTap: !offline && !track.isPlayable ? null : play,
               );
             },
           ),

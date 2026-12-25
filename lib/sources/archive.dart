@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/track.dart';
 import '../core/upload_title.dart';
+import '../l10n/tr.dart';
 import 'source.dart';
 
 /// Internet Archive audio collection (archive.org/details/audio).
@@ -20,6 +21,13 @@ class ArchiveSource extends OnlineSource {
   IconData get icon => Icons.account_balance_rounded;
 
   static String _str(Object? v) => v is List ? v.join(', ') : (v?.toString() ?? '');
+
+  /// Whether an item (its metadata or search row) is listed in archive.org's
+  /// Podcasts collection, whose files are episodes rather than songs.
+  static bool isPodcastItem(Map<String, dynamic> meta) => switch (meta['collection']) {
+        final List<dynamic> all => all.contains('podcasts'),
+        final one => one == 'podcasts',
+      };
 
   /// Archive items are collections; songs come from expanding the top items.
   @override
@@ -51,7 +59,7 @@ class ArchiveSource extends OnlineSource {
   Future<List<OnlineResult>> _fetch(String query) async {
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
       'q': '(${_escape(query)}) AND mediatype:(audio)',
-      'fl[]': ['identifier', 'title', 'creator', 'year'],
+      'fl[]': ['identifier', 'title', 'creator', 'year', 'collection'],
       'rows': '50',
       'output': 'json',
       'sort[]': 'downloads desc',
@@ -63,6 +71,7 @@ class ArchiveSource extends OnlineSource {
         OnlineResult(
           title: _str(d['title']).isEmpty ? _str(d['identifier']) : _str(d['title']),
           subtitle: [
+            if (isPodcastItem(d)) tr('Podcast'),
             if (_str(d['creator']).isNotEmpty) _str(d['creator']),
             if (_str(d['year']).isNotEmpty) _str(d['year']),
           ].join(' • '),
@@ -191,7 +200,11 @@ class ArchiveSource extends OnlineSource {
     final recordings = _recordings(files);
     final single = recordings.length == 1;
     final picked = only == null ? recordings : files.where((f) => _str(f['name']) == only).toList();
-    return [for (final f in picked) _trackOf(id, f, itemTitle, creator, single)];
+    final podcast = isPodcastItem(meta);
+    return [
+      for (final f in picked)
+        podcast ? _trackOf(id, f, itemTitle, creator, single).copyWith(podcast: true) : _trackOf(id, f, itemTitle, creator, single),
+    ];
   }
 
   static Track _trackOf(String id, Map<String, dynamic> f, String itemTitle, String creator, bool single) {

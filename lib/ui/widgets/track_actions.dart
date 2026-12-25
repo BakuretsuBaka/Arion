@@ -267,7 +267,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
 /// An episode's "artist" and "album" are its show: open the show's page.
 bool openPodcastOf(BuildContext context, Track t) {
   final feed = t.albumId;
-  if (!t.isPodcast || feed == null) return false;
+  if (!t.hasFeed || feed == null) return false;
   openPodcastShow(context, PodcastShow(feedUrl: feed, title: t.album, artUrl: t.artUrl));
   return true;
 }
@@ -326,6 +326,8 @@ final _openingArtists = <String>{};
 /// button on that last page: only their page will do.
 Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool online = false}) async {
   if (openPodcastOf(context, t)) return;
+  // A podcast without a feed: its episodes' "artist" is the item they are in.
+  if (t.isPodcast) return openAlbumOf(context, t);
   final name = named?.trim() ?? Track.primaryArtist(t.artist);
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
@@ -503,7 +505,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
         _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
-      if (track.isPodcast && track.albumId != null)
+      if (track.hasFeed && track.albumId != null)
         _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: track.albumId!, title: track.album, artUrl: track.artUrl))),
       if (track.isPodcast)
         _TrackAction(
@@ -515,7 +517,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.person_rounded, tr('Go to artist'), () => openArtistOf(context, track)),
       if (track.artist != 'Unknown artist' && !track.isPodcast && !track.isRadio && creditJoins(track.artist).isNotEmpty)
         _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
-      if (track.album != 'Unknown album' && !track.isPodcast)
+      if (track.album != 'Unknown album' && !track.hasFeed)
         _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
       if (!offline && CreditsLookup.canAsk(track, youtube: youtube != null))
         _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
