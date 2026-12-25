@@ -33,6 +33,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
 - **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions. Home has charts, moods and genres from YouTube Music.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
+- **Artist pages** show monthly listeners and followers, each with the service it comes from.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country. Where a feed has them, episodes come with chapters, transcripts, numbers and people, and the show with a support link.
 
 **Listening**
@@ -42,6 +43,8 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own; no audio is rewritten.
 - **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
+- **Playback speed**, with or without the pitch changing along.
+- **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 - **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
 - **Explicit versions.** Turn on **Prefer explicit versions** and, when a song isn’t marked explicit, Arion looks for the explicit one in your sources. It can only find versions a source marks, and a song may take a moment longer to start.
@@ -65,6 +68,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 **The app**
 - Light, dark and pure black themes, plus any accent colour. On Android the app icon comes in twelve colours.
 - English, German, French, Spanish and Russian.
+- On Android, a home screen widget with the current song, previous, play and next.
 - A built-in updater on all four platforms.
 
 ## Sources
@@ -80,7 +84,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
 | **Internet Archive** | Items as albums, and its podcast collection as podcasts. Sign in under Settings → Sources to play members-only items |
-| **Musify** | Songs |
+| **Musify** | Songs. Its pictures are small, so Arion fetches larger ones from Apple; **Settings → Musify covers** picks which |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
 | **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
 
@@ -140,8 +144,6 @@ An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a s
 - Your own playlists get a code only with **Upload your playlists for links** on (see below).
 
 ### Bring your playlists with you
-On Android, a home screen widget shows the current song with previous, play and next.
-
 **Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), an M3U playlist, or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since they only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
@@ -205,10 +207,12 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 
 - **The sources** you have turned on see your searches and what you play or download.
 - **LRCLIB** gets the artist and title of a song to find lyrics.
-- **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years, release details and similar artists. **JioSaavn**, when on, is also asked about artists other sources say little about.
+- **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years, release details, larger Musify covers and similar artists. **JioSaavn**, when on, is also asked about artists other sources say little about.
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp.
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.
+- **ListenBrainz**, if you connect it, receives the artist, title and album of what you play.
+- **SponsorBlock**, if you turn on skipping non-music parts, is sent a short code made from the video's id.
 - **catbox.moe** or its litterbox receives a file or a playlist of yours only if you turn on the setting for it and confirm the upload.
 
 ## Building
