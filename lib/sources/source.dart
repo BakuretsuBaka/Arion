@@ -211,8 +211,14 @@ class DiscoverShelf {
   final OnlineSource source;
 }
 
+/// How many an artist reaches: a month's listeners, and subscribers.
+typedef Audience = ({String? monthly, String? subscribers});
+
 class ArtistPageData {
-  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const []});
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience});
+
+  /// YouTube Music's numbers, as it writes them ("163M").
+  final Audience? audience;
 
   /// The artist's own site and profiles, as their page lists them.
   final List<({String label, String url})> links;

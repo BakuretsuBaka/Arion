@@ -637,7 +637,33 @@ class YouTubeMusicSource extends OnlineSource {
       _tracksOf(json).where((t) => seen.add(t.id)).toList(),
       _cards(json).where((c) => seen.add('c:${c.collectionId}')).toList(),
       image: _thumb(json['header']) ?? artist.artUrl,
+      audience: audienceOf(json),
     );
+  }
+
+  /// The numbers at the top of an artist's page.
+  static Audience audienceOf(Map<String, dynamic> json) {
+    final header = (json['header'] as Map?)?['musicImmersiveHeaderRenderer'] as Map?;
+    // "163M monthly audience": the number is the first word.
+    String? number(Object? text) {
+      final runs = text is Map ? text['runs'] : null;
+      final first = runs is List && runs.isNotEmpty && runs.first is Map ? '${(runs.first as Map)['text']}'.split(' ').first : '';
+      return RegExp(r'^\d[\d.,]*[KMB]?$').hasMatch(first) ? first : null;
+    }
+
+    final button = (header?['subscriptionButton'] as Map?)?['subscribeButtonRenderer'] as Map?;
+    return (monthly: number(header?['monthlyListenerCount']), subscribers: number(button?['subscriberCountText']));
+  }
+
+  /// The numbers of the artist called [name], for a page from another source.
+  Future<Audience?> audience(String name) async {
+    try {
+      String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+      final hit = (await searchArtists(name)).where((a) => plain(a.title) == plain(name)).firstOrNull;
+      return hit == null ? null : audienceOf(await _post('browse', {'browseId': hit.collectionId}));
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

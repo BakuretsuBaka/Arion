@@ -128,6 +128,8 @@ const Map<String, String> ru = {
   'Merch': 'Мерч',
   'No shop found for {0}': 'Магазин {0} не найден',
   'Website': 'Сайт',
+  '{0} subscribers': 'Подписчиков: {0}',
+  '{0} monthly audience': 'Аудитория в месяц: {0}',
   'Prefer explicit versions': 'Предпочитать версии без цензуры',
   'When a song isn’t marked explicit, Arion looks for its explicit version in your sources and plays and downloads that. Songs can take a moment longer to start.': 'Если песня не помечена как нецензурная, Arion ищет такую версию в ваших источниках и воспроизводит и скачивает её. Песни могут запускаться чуть дольше.',
   'Prefer FLAC when available': 'Предпочитать FLAC, если доступно',

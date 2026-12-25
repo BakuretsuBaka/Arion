@@ -43,6 +43,16 @@ class _ArtistPageState extends State<ArtistPage> {
 
   /// Deezer's, whatever the source: each counts something else, or nothing.
   late Future<int?> _followers = _countFollowers();
+
+  /// YouTube Music's numbers: the page's own there, else looked up by name.
+  late Future<Audience?> _audience = _countAudience();
+
+  Future<Audience?> _countAudience() async {
+    if (widget.source is YouTubeMusicSource) return (await _future).audience;
+    final youtube = context.read<List<OnlineSource>?>()?.whereType<YouTubeMusicSource>().firstOrNull;
+    final ask = context.read<SettingsService?>()?.sourceEnabled('youtube') ?? false;
+    return ask ? youtube?.audience(widget.artist.title) : null;
+  }
   bool _allSongs = false;
 
   /// What has loaded, for the menu.
@@ -61,6 +71,7 @@ class _ArtistPageState extends State<ArtistPage> {
     return Reloadable(onReload: () => setState(() {
       _future = widget.source.artist(widget.artist);
       _followers = _countFollowers();
+      _audience = _countAudience();
     }), child: Scaffold(
       appBar: AppBar(actions: [
         ArtistMenu(
@@ -207,16 +218,32 @@ class _ArtistPageState extends State<ArtistPage> {
         padding: const EdgeInsets.only(top: 4),
         child: FutureBuilder<int?>(
           future: _followers,
-          builder: (context, snap) {
-            final n = snap.data;
-            // Without Deezer's count, the source's own line, once that is known.
-            final own = snap.connectionState == ConnectionState.waiting ? '' : data.subtitle ?? '';
-            return Text(
-              n != null ? '${tr('Artist')} • ${followerCountText(n)}' : (own.isNotEmpty ? own : tr('Artist')),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            );
-          },
+          builder: (context, snap) => FutureBuilder<Audience?>(
+            future: _audience,
+            builder: (context, audience) {
+              final n = snap.data;
+              final monthly = audience.data?.monthly;
+              // Followers where known, else YouTube's subscribers, else the
+              // source's own line; none of them before the count has answered.
+              final waiting = snap.connectionState == ConnectionState.waiting;
+              final count = n != null
+                  ? followerCountText(n)
+                  : waiting
+                  ? null
+                  : audience.data?.subscribers != null
+                  ? tr('{0} subscribers', [audience.data!.subscribers])
+                  : data.subtitle;
+              return Text(
+                [
+                  if (count == null || !count.startsWith(tr('Artist'))) tr('Artist'),
+                  if (monthly != null) tr('{0} monthly audience', [monthly]),
+                  if (count != null && count.isNotEmpty) count,
+                ].join(' • '),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              );
+            },
+          ),
         ),
       ),
       if (songs.isNotEmpty || addCover != null) ...[

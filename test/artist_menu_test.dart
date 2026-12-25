@@ -64,4 +64,13 @@ void main() {
     expect(AudiusSource.linksOf({'website': 'javascript:alert(1)'}), isEmpty);
     expect(AudiusSource.linksOf({'website': 'file:///etc/hosts'}), isEmpty);
   });
+
+  test('an artist’s monthly audience and subscribers are read from their page', () {
+    Map<String, dynamic> runs(String text) => {'runs': [{'text': text}]};
+    final found = YouTubeMusicSource.audienceOf({
+      'header': {'musicImmersiveHeaderRenderer': {'monthlyListenerCount': runs('163M monthly audience'), 'subscriptionButton': {'subscribeButtonRenderer': {'subscriberCountText': runs('13.8M')}}}},
+    });
+    expect((found.monthly, found.subscribers), ('163M', '13.8M'));
+    expect(YouTubeMusicSource.audienceOf({}).monthly, isNull);
+  });
 }
