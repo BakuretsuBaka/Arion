@@ -110,6 +110,7 @@
   <h3>Upload titles</h3>
   <p>Uploads named “Artist - Song” on YouTube, SoundCloud, Audius, Bandcamp and other sites are split into the artist and the song. You can turn this off, or have Arion split only when it knows the artist exists.</p>
   <p>Songs marked explicit by their source carry an <b>E</b> badge.</p>
+  <p>Prefer those? Turn on <b>Prefer explicit versions</b> in Settings. When a song isn't marked explicit, Arion looks for the explicit one in your sources and plays and downloads that. It can only find versions a source marks, and a song may take a moment longer to start.</p>
 </section>
 
 <section id="sources">
@@ -146,11 +147,14 @@
   <h2>Opening links</h2>
   <p>Paste a link into Search and Arion does the sensible thing with it. With a keyboard you can also press Ctrl+V (⌘V on a Mac) anywhere outside a text box.</p>
   <table>
-    <tr><th>YouTube, YouTube Music, SoundCloud, Bandcamp, Audius, JioSaavn, ListenFree, Musify, Mail.ru, HiFi (TIDAL), archive.org, KHInsider</th><td>Opens the song, album, playlist or artist</td></tr>
+    <tr><th>YouTube (also <kbd>@name</kbd> channel links), YouTube Music, SoundCloud, Bandcamp, Audius, JioSaavn, ListenFree, Musify, Mail.ru, HiFi (TIDAL), archive.org, KHInsider</th><td>Opens the song, album, playlist or artist</td></tr>
     <tr><th>Spotify, Deezer or Apple Music</th><td>Songs, albums and artists are found in your own sources. Playlists are imported.</td></tr>
     <tr><th>Zophar's Domain game page</th><td>Opens that game's soundtrack</td></tr>
     <tr><th>Shared Arion playlist</th><td>Offers to add it</td></tr>
-    <tr><th>Arion code</th><td>Plays the song</td></tr>
+    <tr><th>Apple Podcasts or fyyd, or an archive.org podcast</th><td>Opens the show, or plays the episode</td></tr>
+    <tr><th>Spotify podcast show or episode</th><td>Finds the show by name. Shows that exist only on Spotify can't be played.</td></tr>
+    <tr><th>Arion code</th><td>Plays the song or episode, or opens the album, playlist, artist or show</td></tr>
+    <tr><th>An Arion playlist on catbox.moe</th><td>Offers to add it</td></tr>
     <tr><th>A web page with its own MP3 player</th><td>Lists its songs and plays them one after another</td></tr>
     <tr><th>A direct audio file</th><td>Plays it</td></tr>
     <tr><th>Video sites such as Vimeo</th><td>Plays the sound</td></tr>
@@ -164,6 +168,7 @@
   <ul>
     <li><b>Queue:</b> songs you add play next, in the order you added them. Open the queue to see what's coming, remove things or clear it. The player also shows what you're playing from.</li>
     <li><b>Add to queue:</b> a song you add plays once and then leaves the queue, also while repeat is on.</li>
+    <li><b>No waiting between songs:</b> the next song in the queue is fetched while the current one plays. With <b>Download on Wi-Fi only</b> on, this waits for Wi-Fi.</li>
     <li><b>Shuffle and repeat:</b> switch them on and off with the buttons beside play.</li>
     <li><b>Lyrics:</b> when timed lyrics exist, they scroll along with the song, in the player or full screen. Tap a line to jump there. You can also allow plain, untimed lyrics from YouTube Music when there are no timed ones.</li>
     <li><b>Carry on with a radio:</b> turn it on and similar songs follow when your last song ends.</li>
@@ -256,6 +261,8 @@
     <li><b>Download new episodes</b> fetches the newest one and removes it once you've heard it.</li>
   </ul>
   <p>Episodes come straight from each show's own feed. A second directory, fyyd, can be switched on for shows the main one doesn't find.</p>
+  <p>Podcasts in the Internet Archive's podcast collection show up here too, and you can follow them like any show.</p>
+  <p>To pass a show or an episode on, use <b>Copy link</b> (<b>Share</b> on a phone) or <b>Arion code</b>. Private feed addresses that look like they hold your key aren't copied.</p>
 </section>
 
 <section id="jam">
@@ -277,6 +284,8 @@
   <p>Open <b>Your Library → Sync</b>. Choose <b>Show a code</b> on one device and <b>Enter a code</b> on the other. From then on, whenever Arion is open on both and they share a Wi-Fi, your liked songs, playlists, albums, podcasts, recently played, your place in what you were hearing, your music files and the links known for them stay in step.</p>
   <h3>Copy your music once</h3>
   <p><b>Share this device's music</b> on one device and <b>Get music from another device</b> on the other copies the songs over, without keeping the two linked.</p>
+  <h3>Control your other device</h3>
+  <p>Once two devices are synced, the <b>Devices</b> button shows the other one while Arion is open on both. You can play, pause, skip and set its volume, take over what it's playing with <b>Play here</b>, or send your music to it with <b>Play there</b>.</p>
   <h3>Backups</h3>
   <p><b>Export library and settings</b> saves one file you can import on any device. Importing only adds, it never deletes, and you choose whether to take the settings too. <b>Automatic backups</b> saves a copy once a day, when something changed, to a folder you pick, and keeps the last seven.</p>
   <p>Nothing here needs an account or a server.</p>
@@ -285,9 +294,11 @@
 <section id="share">
   <h2>Sharing</h2>
   <ul>
-    <li><b>A song:</b> share a link to its page on the site it comes from. Your own files have one once Arion has come across the same song online.</li>
-    <li><b>An Arion code:</b> choose <b>Arion code</b> in a song’s menu for a QR code to scan or send. It names the song, so the other person’s Arion plays it from their own sources. A copy they already have plays first, also in Offline mode. Scan one with the camera button in Search on Android or Mac. To have <b>Copy song link</b> give the code’s link instead of the site’s, turn on <b>Copy Arion links</b> in Settings. Discord’s <b>Listen to this song</b> button then gives it too. It replaces the song.link option, so only one of the two can be on.</li>
+    <li><b>A song, album, artist or podcast:</b> share a link to its page on the site it comes from. Your own files have one once Arion has come across the same song online.</li>
+    <li><b>An Arion code:</b> a QR code to scan or send. Choose <b>Arion code</b> in a song's or episode's menu, or use the QR button on an album, playlist, artist or podcast page. A song's code names the song, so the other person's Arion plays it from their own sources, and a copy they already have plays first, also in Offline mode. A page's code opens that page. Scan one with the camera button in Search on Android or Mac.</li>
+    <li><b>Copy Arion links:</b> turn it on in Settings to copy the code's link instead of the site's. Discord's <b>Listen to this song</b> button then gives it too. It replaces the song.link option, so only one of the two can be on.</li>
     <li><b>A playlist:</b> share a link to a simple web page listing its songs, with a button to open it in Arion. The playlist travels inside the link, so sharing it uploads nothing. Files of yours are included when Arion knows their online song or you have uploaded them. Long playlists can be sent as a file.</li>
+    <li><b>A playlist as a short link:</b> turn on <b>Upload your playlists for links</b> (off by default). <b>Copy playlist link</b> then uploads the playlist to catbox.moe, after asking, and the playlist gets an Arion code too. The upload holds the songs, description, cover and your sharing name. Anyone with the link can get it, and you can't delete it yourself.</li>
     <li><b>Your name:</b> add one in Settings if shared playlists should say who sent them.</li>
     <li><b>song.link:</b> optionally share links that open on any streaming service, for songs from YouTube Music, SoundCloud and TIDAL. Discord’s <b>Listen to this song</b> button then gives them too.</li>
   </ul>
@@ -344,7 +355,7 @@
 
 <section id="privacy">
   <h2>Privacy</h2>
-  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. A file of yours is uploaded only if you turn on links for your own files and confirm it. Skipping non-music parts asks SponsorBlock, and checking that an artist exists asks Deezer; both are choices you make in Settings. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
+  <p>Arion has no account, no ads and no tracking of its own. It does need to talk to other services to work: your sources see what you search and play, and lyrics, cover art, radio and podcast services receive what they need to answer, such as a song's title and artist. A file or playlist of yours is uploaded only if you turn on the setting for it and confirm it. Skipping non-music parts asks SponsorBlock, and checking that an artist exists asks Deezer; both are choices you make in Settings. It contacts GitHub to look for updates. Optional lookups and Discord can be switched in <b>Settings → Privacy &amp; storage</b>, where you can also clear your listening history, recent searches and recently played.</p>
 </section>
 
 <section id="help">

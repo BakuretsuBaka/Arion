@@ -38,9 +38,11 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them. On Android the app icon comes in twelve colours.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
+- **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
+- **Explicit versions.** Turn on **Prefer explicit versions** and, when a song isn’t marked explicit, Arion looks for the explicit one in your sources. It can only find versions a source marks, and a song may take a moment longer to start.
 
 **Your library**
 - **Your own files.** Arion scans your music folders. Online songs you save land in the same Albums and Artists, next to your local files.
@@ -53,12 +55,13 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 
 **Together and across devices**
 - **Sync** two of your devices over Wi-Fi, without an account or a server.
+- **Control the other one.** From the **Devices** button, play, pause, skip and set the volume on a synced device, or move the music to it and back.
 - **Jam.** People nearby join with a code and add songs to the queue.
-- **Sharing** of songs and playlists as links or files.
+- **Sharing** of songs, albums, artists, playlists and podcasts as links, files or Arion codes (QR codes).
 - **Discord.** Shows the song you are playing on your profile (desktop, on by default; turn it off in Settings).
 
 **The app**
-- Light, dark and pure black themes, plus any accent colour.
+- Light, dark and pure black themes, plus any accent colour. On Android the app icon comes in twelve colours.
 - English, German, French, Spanish and Russian.
 - A built-in updater on all four platforms.
 
@@ -68,12 +71,13 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 | --- | --- |
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
+| **HiFi** | TIDAL music through third-party servers, also lossless |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
 | **SoundCloud** (via yt-dlp) | Tracks. Some are only offered as 30-second previews |
 | **Bandcamp** | Songs and albums |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
-| **Internet Archive** | Items as albums. Sign in under Settings → Sources to play members-only items |
+| **Internet Archive** | Items as albums, and its podcast collection as podcasts. Sign in under Settings → Sources to play members-only items |
 | **Musify** | Songs |
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
 | **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
@@ -104,7 +108,11 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 
 | Link | What happens |
 | --- | --- |
-| YouTube Music, SoundCloud, JioSaavn, archive.org, KHInsider | Opens the song, album or playlist |
+| YouTube and YouTube Music (also `@name` channel links), SoundCloud, Bandcamp, Audius, JioSaavn, ListenFree, Musify, Mail.ru, TIDAL, archive.org, KHInsider | Opens the song, album, playlist or artist |
+| An Apple Podcasts or fyyd link, or an archive.org podcast | Opens the show, or plays the episode |
+| A Spotify podcast show or episode | Finds the show by name and opens it. Shows that exist only on Spotify can’t be played |
+| An Arion code’s link | Plays the song or episode, or opens the album, playlist, artist or show |
+| A catbox.moe link to an Arion playlist | Offers to add the playlist |
 | A Zophar's Domain game page | Opens the game's soundtrack |
 | A shared Arion playlist | Opens the playlist |
 | Spotify, Deezer or Apple Music playlist | Imports it (see below) |
@@ -121,6 +129,13 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 On Android, Arion can also open these links when you tap them elsewhere: turn them on under **App info → Open by default → Add link**. archive.org isn't offered there, since its pages can also be books or films: paste those links into Arion.
 
 Age-restricted and members-only videos can't be played from their own source.
+
+### Arion codes
+An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist, artist or podcast page. Scan it with the camera button in Search (Android and macOS), or send its link.
+
+- A song’s code names the song, so it plays from the other person’s own sources.
+- A page’s code holds the page’s link. It is only offered when Arion can open that link. An artist is looked for by name if need be.
+- Your own playlists get a code only with **Upload your playlists for links** on (see below).
 
 ### Bring your playlists with you
 **Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in YouTube Music, JioSaavn, Musify and SoundCloud, so at least one of them has to be on. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
@@ -154,9 +169,11 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 
 ### Listening together and sharing
 - **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing. Guests can add their own files too; if one can't be sent, the host looks up the matching online song.
-- **Share a song** as a link to its page on the source site. Your own files have a link once Arion has come across the same song online.
+- **Share a song, album, artist or podcast** as a link to its page on the source site. With **Copy Arion links** on, Arion copies the Arion code’s link instead. Private podcast feed addresses that look like they hold your key aren’t copied.
+- **Your own files** have a link once Arion has come across the same song online.
 - **Links for your own files** (off by default, Settings → Sharing): for a file with no link, **Copy song link** can upload it to [catbox.moe](https://catbox.moe) to stay, or to its litterbox for 1 hour to 3 days. It asks before every upload, and can search online first so that nothing is uploaded when the song is found. Anyone with the link can get the file, and you can't delete it yourself, so upload only what you may share. **Upload links in a Jam**, a separate switch on both devices, lets such a link stand in for a file that can't be sent.
 - **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so sharing it uploads nothing. Files of yours are included when Arion knows their online song or you have uploaded them. Long playlists can be shared as a file instead.
+- **Upload your playlists for links** (off by default, Settings → Sharing): **Copy playlist link** then uploads the playlist file to [catbox.moe](https://catbox.moe), after asking, and gives that short link, however long the playlist is. It also gives the playlist an Arion code. The file holds the songs, description, cover and your sharing name; anyone with the link can get it and you can’t delete it yourself.
 
 ### History and statistics
 With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. History stays on your devices and in your backups, and you can clear it at any time.
@@ -186,7 +203,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp.
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.
-- **catbox.moe** or its litterbox receives a file of yours only if you turn on links for your own files and confirm the upload.
+- **catbox.moe** or its litterbox receives a file or a playlist of yours only if you turn on the setting for it and confirm the upload.
 
 ## Building
 
