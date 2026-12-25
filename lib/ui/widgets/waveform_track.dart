@@ -13,11 +13,26 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
   /// Loudness from 0 to 255, start to end.
   final List<int> levels;
 
+  static const _pitch = 3.0, _width = 2.0;
+
+  /// How far into a track [track] wide the bright part reaches, for a playhead
+  /// [at] that far from where the song starts. It only travels over the bars:
+  /// crossing the gaps at an even pace, the fill would stop at each one.
+  /// Right to left, a bar's gap comes before it.
+  @visibleForTesting
+  static double filled(double at, double track, {bool rightToLeft = false}) {
+    final step = track / max(1, track ~/ _pitch);
+    final width = min(_width, step);
+    final bar = at ~/ step;
+    final within = (at - bar * step) / step * width;
+    return min(track, bar * step + (rightToLeft ? step - width : 0) + within);
+  }
+
   static (List<int>, Rect, TextDirection, Path, Path)? _drawn;
 
   (Path, Path) _bars(Rect rect, TextDirection textDirection, double gap) {
-    const pitch = 3.0, width = 2.0, least = 1.5;
-    final bars = max(1, rect.width ~/ pitch);
+    const least = 1.5;
+    final bars = max(1, rect.width ~/ _pitch);
     final step = rect.width / bars;
     // Most songs sit near their loudest throughout, a solid block if drawn as
     // read, so the heights are spread over the song's own range.
@@ -35,7 +50,7 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
       final share = ((sum / (to - from) - quiet) / (loud - quiet)).clamp(0.0, 1.0);
       final height = max(least, pow(share, 1.5) * (floor - rect.top));
       final x = rect.left + (textDirection == TextDirection.ltr ? i : bars - 1 - i) * step;
-      final w = min(width, step);
+      final w = min(_width, step);
       shapes.addRect(Rect.fromLTWH(x, floor - height, w, height));
       mirror.addRect(Rect.fromLTWH(x, floor + gap, w, max(least, height * (rect.bottom - floor - gap) / (floor - rect.top))));
     }
@@ -72,11 +87,13 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
     }
 
     draw(0.3);
-    // Cut at the playhead itself, not bar by bar, so it moves evenly.
+    // Cut within a bar, not bar by bar, so it moves evenly.
+    final ltr = textDirection == TextDirection.ltr;
+    final cut = filled(ltr ? thumbCenter.dx - rect.left : rect.right - thumbCenter.dx, rect.width, rightToLeft: !ltr);
     context.canvas.save();
-    context.canvas.clipRect(textDirection == TextDirection.ltr
-        ? Rect.fromLTRB(rect.left, rect.top, thumbCenter.dx, rect.bottom)
-        : Rect.fromLTRB(thumbCenter.dx, rect.top, rect.right, rect.bottom));
+    context.canvas.clipRect(ltr
+        ? Rect.fromLTRB(rect.left, rect.top, rect.left + cut, rect.bottom)
+        : Rect.fromLTRB(rect.right - cut, rect.top, rect.right, rect.bottom));
     draw(1);
     context.canvas.restore();
   }
