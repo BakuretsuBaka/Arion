@@ -933,6 +933,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.moreSimilarArtists = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.sell_outlined),
           title: Text(tr('Tags')),
           subtitle: Text(tr('Tags from Bandcamp, SoundCloud and Audius under albums and in About. Tap one to search for it.')),
           value: s.tagChips,

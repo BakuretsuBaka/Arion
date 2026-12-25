@@ -54,6 +54,8 @@ class _Engine extends PlatformPlayer {
   Future<void> play() async => playingController.add(true);
   @override
   Future<void> pause() async => playingController.add(false);
+  @override
+  Future<void> playOrPause() async => playingController.add(!state.playing);
 }
 
 const song = Duration(minutes: 3);
@@ -229,6 +231,27 @@ void main() {
     final nested = {...song.toJson(), 'original': song.toJson()};
     expect(JamTrack.fromJson(nested)!.original, isNull);
     expect(RemixFx.fromJson(song.toJson()['fx']).speed, 1.25);
+  });
+
+  test('a song paused when its artist was blocked doesn’t come back', () async {
+    final (_, user) = await library();
+    final engine = _Engine();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+    addTearDown(player.dispose);
+    final other = original('b').copyWith(artist: 'Someone Else');
+    await player.playQueue([original('a'), other], shuffled: false);
+    await pumpEventQueue();
+    await player.pause();
+    await pumpEventQueue();
+
+    user.setBlocked('Made Up Band', true);
+    await player.blocksChanged();
+    await pumpEventQueue();
+    expect(player.playing, isFalse, reason: 'blocking alone starts nothing');
+
+    await player.play();
+    await pumpEventQueue();
+    expect([player.current!.id, player.playing], [other.id, true]);
   });
 
   test('effects come on with a remix and go with the next song', () async {

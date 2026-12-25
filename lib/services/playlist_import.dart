@@ -283,8 +283,6 @@ class PlaylistImport {
 
   // ---- files ----
 
-  /// Songs from an exported file: CSV (Exportify, TuneMyMusic, Soundiiz …) or
-  /// Spotify's own data export (JSON).
   /// An M3U playlist: a file or address a line, each after an optional
   /// "#EXTINF:seconds,Artist - Title".
   static ImportedList fromM3u(String text, {String name = 'Imported playlist'}) {
@@ -366,6 +364,8 @@ class PlaylistImport {
     };
   }
 
+  /// Songs from an exported file: CSV (Exportify, TuneMyMusic, Soundiiz …) or
+  /// Spotify's own data export (JSON).
   static ImportedList fromFile(String text, {String name = 'Imported playlist'}) {
     final t = text.trim().replaceFirst('﻿', '');
     final songs = t.startsWith('{') || t.startsWith('[') ? _fromJson(t) : _fromCsv(t);

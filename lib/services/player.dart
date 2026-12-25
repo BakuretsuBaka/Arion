@@ -219,7 +219,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// comes next is chosen again.
   Future<void> blocksChanged() async {
     final song = current;
-    if (song == null || !playing || !user.blocks(song)) return notifyListeners();
+    // Paused, it stays put: [toggle] goes past it.
+    if (song == null || !playingOrStarting || !user.blocks(song)) return notifyListeners();
     if (_nextPlayable() != null) return _advance();
     await pause();
   }
@@ -1381,6 +1382,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> toggle() async {
     if (current == null) return;
+    // Paused when you blocked its artist: play goes on to the next one.
+    if (!playingOrStarting && !previewing && user.blocks(current!)) {
+      if (_nextPlayable() == null) return onBlocked?.call();
+      return _advance();
+    }
     if (_needsOpen) {
       return _playAt(index, resumeAt: _resumeAt);
     }

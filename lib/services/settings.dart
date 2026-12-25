@@ -319,10 +319,11 @@ class SettingsService extends ChangeNotifier {
   bool get moreSimilarArtists => _prefs.getBool('moreSimilarArtists') ?? true;
   set moreSimilarArtists(bool v) => _set(() => _prefs.setBool('moreSimilarArtists', v));
 
-  /// Chapters, transcripts, episode numbers and people, where a feed has them.
+  /// Tags under albums and in About.
   bool get tagChips => _prefs.getBool('tagChips') ?? true;
   set tagChips(bool v) => _set(() => _prefs.setBool('tagChips', v));
 
+  /// Chapters, transcripts, episode numbers and people, where a feed has them.
   bool get podcastExtras => _prefs.getBool('podcastExtras') ?? true;
   set podcastExtras(bool v) => _set(() => _prefs.setBool('podcastExtras', v));
 
