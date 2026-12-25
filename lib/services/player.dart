@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
 
+import 'explicit_first.dart';
 import 'flac_first.dart';
 import 'next_preload.dart';
 import '../core/play_context.dart';
@@ -491,6 +492,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// The songs in [_replacements] that are there for their FLAC.
   final _flacIds = <String>{};
+
+  ExplicitFirst? explicit;
+
+  /// The songs in [_replacements] that are there for being explicit.
+  final _explicitIds = <String>{};
   (String, StreamIterator<Track>)? _fallbacks;
   Track _source(Track t) => _replacements[t.id] ?? t;
 
@@ -571,8 +577,22 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _flacIds.remove(t.id);
       _replacements.remove(t.id);
     }
+    // Switched off since: the song's own version again.
+    if (_explicitIds.contains(t.id) && !(explicit?.wants(t) ?? false)) {
+      _explicitIds.remove(t.id);
+      _flacIds.remove(t.id);
+      _replacements.remove(t.id);
+    }
     if (!_replacements.containsKey(t.id)) {
-      final found = await flac?.find(t, cancellation);
+      final uncensored = await explicit?.find(t, cancellation);
+      if (cancellation.isCancelled) throw const _CancelledPlaybackLookup();
+      if (uncensored != null) {
+        _replacements[t.id] = uncensored;
+        _explicitIds.add(t.id);
+        _links.remove(uncensored.id);
+      }
+      // Its FLAC, then, is the explicit one's.
+      final found = await flac?.find(uncensored ?? t, cancellation);
       if (cancellation.isCancelled) throw const _CancelledPlaybackLookup();
       if (found != null) {
         _replacements[t.id] = found.track;
@@ -775,7 +795,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (track != null && track.id == _backgroundResolution?.$1) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
-    if (_offlineMode || track == null || !(resolver.needsResolve(_source(track)) || (flac?.wants(track) ?? false))) return;
+    if (_offlineMode || track == null || !(resolver.needsResolve(_source(track)) || (flac?.wants(track) ?? false) || (explicit?.wants(track) ?? false))) return;
     final cancellation = RequestCancellation();
     final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();
@@ -1068,6 +1088,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
     }
+    // Nor did the explicit copy.
+    if (_explicitIds.remove(track.id)) {
+      _replacements.remove(track.id);
+      _links.remove(track.id);
+      explicit?.failed(track.id);
+      _retried = false;
+      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      return;
+    }
     if (await _playElsewhere(track, play: play)) return;
     final failedGeneration = ++_generation;
     _openingMedia = false;
@@ -1306,6 +1335,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _links.remove(song.id);
     _replacements.remove(song.id);
     _flacIds.remove(song.id);
+    _explicitIds.remove(song.id);
     _stopFallbacks();
     await _playAt(index, fresh: true, play: playing, resumeAt: song.isRadio ? null : position);
   }

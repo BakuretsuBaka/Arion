@@ -29,6 +29,7 @@ import 'services/album_folders.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/device_sync.dart';
 import 'services/downloads.dart';
+import 'services/explicit_first.dart';
 import 'services/flac_first.dart';
 import 'services/library.dart';
 import 'services/liked_copies.dart';
@@ -485,6 +486,17 @@ Future<void> main(List<String> args) async {
   );
   player.flac = flac;
   downloads.flac = flac;
+  final explicit = ExplicitFirst(
+    enabled: () => settings.preferExplicit && !settings.offlineMode,
+    // The sources that mark explicit songs.
+    searches: () => [
+      for (final s in onlineSources)
+        if ((s is YouTubeMusicSource || s is HifiSource || s is ListenFreeSource || s is SaavnSource) && settings.sourceEnabled(s.id))
+          (query) async => [for (final r in await s.search(query)) ?r.track],
+    ],
+  );
+  player.explicit = explicit;
+  downloads.explicit = explicit;
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;

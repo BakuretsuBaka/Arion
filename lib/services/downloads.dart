@@ -14,6 +14,7 @@ import '../core/task_slots.dart';
 import '../core/track.dart';
 import '../sources/listenfree.dart';
 import '../sources/resolver.dart';
+import 'explicit_first.dart';
 import 'flac_first.dart';
 import 'genre_lookup.dart';
 import 'artwork_cache.dart';
@@ -606,7 +607,18 @@ class DownloadService extends ChangeNotifier {
   }
 
   /// One source's audio, asking again twice after a passing error.
-  Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation) {
+  Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation) async {
+    final uncensored = await explicit?.find(source, cancellation);
+    if (uncensored != null) {
+      try {
+        // Its own folder: a half file of one version isn't finished with the other.
+        return await _fetchWithRetries(uncensored, await Directory(p.join(staging.path, 'explicit')).create(recursive: true), job, cancellation);
+      } catch (_) {
+        if (cancellation.isCancelled) rethrow;
+        explicit?.failed(source.id);
+        job.progress = 0;
+      }
+    }
     final isYtDlp = StreamResolver.usesYtDlp(source);
     final slots = isYtDlp ? _ytdlpSlots : _httpSlots;
     return slots.run(() async {
@@ -734,6 +746,9 @@ class DownloadService extends ChangeNotifier {
 
   /// Downloads the HiFi FLAC of a song instead, when that is wanted and there.
   FlacFirst? flac;
+
+  /// Downloads the explicit copy of a song instead, likewise.
+  ExplicitFirst? explicit;
 
   static final _temporaryYtDlpError = RegExp(
     r'timed? out|connection (reset|refused|aborted)|network is unreachable|temporary failure|http error (408|429|5[0-9][0-9])',

@@ -728,6 +728,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.preferFlac = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.explicit_rounded),
+          title: Text(tr('Prefer explicit versions')),
+          subtitle: Text(tr('When a song isn’t marked explicit, Arion looks for its explicit version in your sources and plays and downloads that. Songs can take a moment longer to start.')),
+          value: s.preferExplicit,
+          onChanged: (v) => s.preferExplicit = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.travel_explore_rounded),
           title: Text(tr('Try links from unsupported sites')),
           subtitle: Text(tr('yt-dlp searches the page for media. Only for links you paste yourself; it often finds nothing.')),

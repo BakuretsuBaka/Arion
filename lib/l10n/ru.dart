@@ -110,6 +110,8 @@ const Map<String, String> ru = {
   'Unfollowed {0}': 'Вы отписались от {0}',
   'Genres per song': 'Жанров на песню',
   'The most genres a song is listed under in Genres and genre: searches.': 'Максимум жанров, под которыми песня указана в «Жанрах» и в поиске genre:.',
+  'Prefer explicit versions': 'Предпочитать версии без цензуры',
+  'When a song isn’t marked explicit, Arion looks for its explicit version in your sources and plays and downloads that. Songs can take a moment longer to start.': 'Если песня не помечена как нецензурная, Arion ищет такую версию в ваших источниках и воспроизводит и скачивает её. Песни могут запускаться чуть дольше.',
   'Prefer FLAC when available': 'Предпочитать FLAC, если доступно',
   'Your top genres': 'Ваши главные жанры',
   'Based on the {0}% of your plays that have a known genre.': 'На основе {0}% ваших прослушиваний с известным жанром.',

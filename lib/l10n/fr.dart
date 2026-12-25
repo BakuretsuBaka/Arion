@@ -104,6 +104,8 @@ const Map<String, String> fr = {
   'Unfollowed {0}': '{0} n’est plus suivi',
   'Genres per song': 'Genres par titre',
   'The most genres a song is listed under in Genres and genre: searches.': 'Le nombre maximal de genres sous lesquels un titre apparaît dans Genres et les recherches genre:.',
+  'Prefer explicit versions': 'Préférer les versions explicites',
+  'When a song isn’t marked explicit, Arion looks for its explicit version in your sources and plays and downloads that. Songs can take a moment longer to start.': 'Quand un morceau n’est pas marqué explicite, Arion cherche sa version explicite dans vos sources, puis la lit et la télécharge. Le démarrage peut être un peu plus long.',
   'Prefer FLAC when available': 'Préférer le FLAC si disponible',
   'Your top genres': 'Vos genres préférés',
   'Based on the {0}% of your plays that have a known genre.': 'D’après les {0} % de vos écoutes dont le genre est connu.',
