@@ -1,0 +1,104 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/errors.dart';
+import '../../core/track.dart';
+import '../../l10n/tr.dart';
+import '../../services/page_share.dart';
+import '../../services/player.dart';
+import '../../services/settings.dart';
+import '../../services/song_code.dart';
+import '../../services/user_library.dart';
+import '../../sources/source.dart';
+import '../song_code_dialog.dart';
+import 'track_actions.dart';
+
+/// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
+class ArtistMenu extends StatelessWidget {
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.offline = false});
+
+  final String name;
+
+  /// The artist's songs, for the radio to start from.
+  final Future<List<Track>> Function() songs;
+
+  /// Their page's address; null where it has to be looked up by name.
+  final String? link;
+  final bool offline;
+
+  /// Their shop page, asked when the menu opens.
+  final String? Function()? merch;
+
+  Future<void> _radio(BuildContext context) async {
+    try {
+      final from = [for (final t in await songs()) if (t.isPlayable) t];
+      if (!context.mounted) return;
+      if (from.isEmpty) return toast(context, tr('No songs to start a radio from'));
+      // One of their first few, so it isn't the same radio each time.
+      await startSongRadio(context, from[Random().nextInt(min(5, from.length))], label: name);
+    } catch (e) {
+      logError('Could not start an artist radio', e);
+      if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+    }
+  }
+
+  Future<void> _copy(BuildContext context) async {
+    var page = link;
+    if (page == null && !offline) page = await findArtistLink(context, name);
+    if (!context.mounted) return;
+    // No page found anywhere: the Arion code's link finds them by name.
+    page ??= pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'));
+    await sharePage(context, CodeKind.artist, title: name, subtitle: tr('Artist'), link: page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final following = context.select((UserLibrary u) => u.isFollowing(name));
+    final blocked = context.select((UserLibrary u) => u.isBlocked(name));
+    PopupMenuItem<VoidCallback> item(IconData icon, String label, VoidCallback run) => PopupMenuItem(
+        value: run, child: Row(children: [Icon(icon), const SizedBox(width: 12), Flexible(child: Text(label))]));
+    return PopupMenuButton<VoidCallback>(
+      icon: const Icon(Icons.more_horiz_rounded),
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        item(following ? Icons.favorite_rounded : Icons.favorite_border_rounded, following ? tr('Unfollow') : tr('Follow'), () {
+          final user = context.read<UserLibrary>();
+          following ? user.unfollow(name) : user.follow(name);
+          toast(context, following ? tr('Unfollowed {0}', [name]) : tr('Following {0}', [name]));
+        }),
+        item(blocked ? Icons.check_circle_outline_rounded : Icons.block_rounded,
+            blocked ? tr('Allow this artist to play') : tr('Don’t play this artist'), () {
+          context.read<UserLibrary>().setBlocked(name, !blocked);
+          context.read<PlayerService>().blocksChanged();
+          toast(context, blocked ? tr('{0} can be played again', [name]) : tr('{0} won’t be played', [name]));
+        }),
+        if (!blocked && !offline) item(Icons.radio_rounded, tr('Start artist radio'), () => _radio(context)),
+        item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copy(context)),
+        item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
+            code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
+        if (merch?.call() case final shop?)
+          item(Icons.shopping_bag_outlined, tr('Merch'), () => launchUrl(Uri.parse(shop), mode: LaunchMode.externalApplication)),
+      ],
+    );
+  }
+}
+
+/// The artist's page on the first of your sources that has one.
+Future<String?> findArtistLink(BuildContext context, String name) async {
+  final settings = context.read<SettingsService>();
+  final sources = [for (final s in context.read<List<OnlineSource>>()) if (settings.sourceEnabled(s.id)) s];
+  for (final s in sources) {
+    try {
+      final hit = bestArtist(await s.searchArtists(name).timeout(const Duration(seconds: 8)), name);
+      if (hit != null) {
+        if (artistLink(hit, s.id) case final link?) return link;
+      }
+    } catch (_) {
+      // The next source.
+    }
+  }
+  return null;
+}

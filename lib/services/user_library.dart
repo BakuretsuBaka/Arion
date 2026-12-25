@@ -137,6 +137,9 @@ class UserLibrary extends ChangeNotifier {
   /// Artists you follow, by [followKey], with their name as you saw it.
   final Map<String, String> _followed = {};
 
+  /// Artists you chose not to hear, kept the same way.
+  final Map<String, String> _blocked = {};
+
   /// Albums saved with their heart, like Spotify: in your library, but only
   /// downloaded when you turn on their download.
   final List<Playlist> savedAlbums = [];
@@ -806,6 +809,7 @@ class UserLibrary extends ChangeNotifier {
           (a) => lib.savedAlbums.add(Playlist.fromJson((a as Map).cast())),
         );
         part(() => lib._followed.addAll(_followedIn(j!['followedArtists'])));
+        part(() => lib._blocked.addAll(_followedIn(j!['blockedArtists'])));
         // archive.org albums were once kept under the artist's name; keep
         // their heart filled.
         for (var i = 0; i < lib.savedAlbums.length; i++) {
@@ -1029,6 +1033,7 @@ class UserLibrary extends ChangeNotifier {
           'playlists': [for (final pl in playlists) _playlistSnapshot(pl)],
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
           if (_followed.isNotEmpty) 'followedArtists': {..._followed},
+          if (_blocked.isNotEmpty) 'blockedArtists': {..._blocked},
           if (_mixes.isNotEmpty) 'mixes': [for (final m in _mixes) _playlistSnapshot(m)],
           if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
@@ -1201,6 +1206,7 @@ class UserLibrary extends ChangeNotifier {
         for (final a in savedAlbums) _portable(a),
       ],
       if (_followed.isNotEmpty) 'followedArtists': {..._followed},
+      if (_blocked.isNotEmpty) 'blockedArtists': {..._blocked},
       'stations': [for (final t in stations) t.toJson()],
       if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
       if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
@@ -1378,6 +1384,9 @@ class UserLibrary extends ChangeNotifier {
     }
     for (final t in importedStations) {
       if (!isStationSaved(t)) stations.add(t);
+    }
+    for (final e in _followedIn(j['blockedArtists']).entries) {
+      _blocked.putIfAbsent(e.key, () => e.value);
     }
     for (final e in importedFollowed.entries) {
       _followed.putIfAbsent(e.key, () => e.value);
@@ -2371,6 +2380,18 @@ class UserLibrary extends ChangeNotifier {
   List<String> get followedArtists => _followed.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   bool isFollowing(String artist) => _followed.containsKey(followKey(artist));
+
+  bool isBlocked(String artist) => _blocked.containsKey(followKey(artist));
+
+  /// Whether [t] is by an artist you chose not to hear. As on Spotify, a song
+  /// they only feature on still plays.
+  bool blocks(Track t) => _blocked.isNotEmpty && !t.isRadio && !t.isPodcast && (isBlocked(t.artist) || isBlocked(Track.primaryArtist(t.artist)));
+
+  void setBlocked(String artist, bool blocked) {
+    if (artist.trim().isEmpty || isBlocked(artist) == blocked) return;
+    blocked ? _blocked[followKey(artist)] = artist.trim() : _blocked.remove(followKey(artist));
+    _changed(tracksChanged: false);
+  }
 
   void follow(String artist) {
     if (artist.trim().isEmpty || isFollowing(artist)) return;

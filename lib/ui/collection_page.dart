@@ -31,6 +31,7 @@ import 'widgets/artwork.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_table.dart';
+import 'widgets/artist_menu.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
@@ -672,27 +673,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           onPressed: loading ? null : () => _toggleSaved(saveKey, sourceTracks),
                         )
                       else if (widget.artistName case final artist? when !widget.generated)
-                        // An artist is followed, not saved: their songs are
-                        // liked one by one.
-                        Builder(builder: (context) {
-                          final following = context.select<UserLibrary, bool>((u) => u.isFollowing(artist));
-                          return IconButton(
-                            tooltip: following ? tr('Following') : tr('Follow'),
-                            icon: Icon(
-                              following ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                              color: following ? scheme.primary : null,
-                            ),
-                            onPressed: () {
-                              if (following) {
-                                user.unfollow(artist);
-                                toast(context, tr('Unfollowed {0}', [artist]));
-                              } else {
-                                user.follow(artist);
-                                toast(context, tr('Following {0}', [artist]));
-                              }
-                            },
-                          );
-                        })
+                        ArtistMenu(name: artist, offline: offline, songs: () async => list)
                       else if (sourceTracks.isNotEmpty && !widget.isLikedSongs && !widget.generated)
                         IconButton(
                           tooltip: allSaved
@@ -843,7 +824,8 @@ class _CollectionPageState extends State<CollectionPage> {
                                       : tr('Link copied'),
                                 ),
                         ),
-                      if (code != null)
+                      // An artist's page has these in its ⋯ menu.
+                      if (code != null && (widget.artistName == null || widget.generated))
                         IconButton(
                           tooltip: tr('Arion code'),
                           icon: const Icon(Icons.qr_code_rounded),

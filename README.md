@@ -31,7 +31,8 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio.
+- **Don’t play this artist.** The same menu skips an artist’s songs until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
 
 **Listening**
@@ -131,7 +132,7 @@ On Android, Arion can also open these links when you tap them elsewhere: turn th
 Age-restricted and members-only videos can't be played from their own source.
 
 ### Arion codes
-An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist, artist or podcast page. Scan it with the camera button in Search (Android and macOS), or send its link.
+An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist or podcast page, or from an artist page’s ⋯ menu. Scan it with the camera button in Search (Android and macOS), or send its link.
 
 - A song’s code names the song, so it plays from the other person’s own sources.
 - A page’s code holds the page’s link. It is only offered when Arion can open that link. An artist is looked for by name if need be.

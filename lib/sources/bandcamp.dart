@@ -183,9 +183,14 @@ class BandcampSource extends OnlineSource {
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final page = artist.collectionId ?? '';
-    final found = isPage(page) ? parseArtistPage(await getText(Uri.parse(page)), page) : null;
-    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl);
+    final body = isPage(page) ? await getText(Uri.parse(page)) : null;
+    final found = body == null ? null : parseArtistPage(body, page);
+    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl, merch: body == null ? null : merchPage(body, page));
   }
+
+  /// The shop page, when [body]'s menu links one.
+  static String? merchPage(String body, String page) =>
+      body.contains('href="/merch"') ? '${Uri.parse(page).resolve('/merch')}' : null;
 
   @override
   Future<List<Track>> expand(OnlineResult result) => album(result.collectionId ?? '');

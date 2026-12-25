@@ -205,7 +205,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// all, offline) doesn't stat every file on the UI thread. Opening a song
   /// still checks its file for real ([_media]).
   bool canPlay(Track track) =>
-      _offlineMode ? user.playableFileForDisplay(track) != null : track.isPlayable;
+      !user.blocks(track) && (_offlineMode ? user.playableFileForDisplay(track) != null : track.isPlayable);
+
+  /// Told when you pick a song of an artist you chose not to hear.
+  void Function()? onBlocked;
+
+  /// After an artist was blocked or allowed again: their song stops, and what
+  /// comes next is chosen again.
+  Future<void> blocksChanged() async {
+    final song = current;
+    if (song == null || !playing || !user.blocks(song)) return notifyListeners();
+    if (_nextPlayable() != null) return _advance();
+    await pause();
+  }
 
   void setOfflineMode(bool value) {
     if (_offlineMode == value) return;
@@ -648,7 +660,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     Duration? resumeAt,
   }) async {
     if (i < 0 || i >= _order.length) return;
-    if (!canPlay(_order[i])) {
+    // (A retry of the song already on isn't a new pick.)
+    if (!fresh && user.blocks(_order[i])) return onBlocked?.call();
+    if (!fresh && !canPlay(_order[i])) {
       lastError = _unavailableOffline;
       notifyListeners();
       return;
@@ -1196,16 +1210,21 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     shuffled ??= _shuffleWanted;
     tracks = tracks.map(user.resolveForDisplay).toList();
     final first = tracks[(start ?? 0).clamp(0, tracks.length - 1)];
+    // A blocked artist's song you tap stays silent, like on Spotify.
+    if (start != null && user.blocks(first)) return onBlocked?.call();
     final tappedCanPlay = !_offlineMode || start == null || canPlay(first);
     final playable = tracks
         .where(
-          (track) => _offlineMode
-              ? (start != null && identical(track, first)
-                    ? tappedCanPlay
-                    : user.playableFileForDisplay(track) != null)
-              : track.isPlayable,
+          (track) =>
+              !user.blocks(track) &&
+              (_offlineMode
+                  ? (start != null && identical(track, first)
+                        ? tappedCanPlay
+                        : user.playableFileForDisplay(track) != null)
+                  : track.isPlayable),
         )
         .toList();
+    if (playable.isEmpty && tracks.any(user.blocks)) return onBlocked?.call();
     final order = [...playable];
     if (shuffled) {
       order.shuffle(Random());

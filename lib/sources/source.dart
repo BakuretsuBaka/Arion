@@ -212,7 +212,10 @@ class DiscoverShelf {
 }
 
 class ArtistPageData {
-  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle});
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch});
+
+  /// The artist's shop page, opened in the browser; null where they have none.
+  final String? merch;
   final List<Track> topSongs;
   final List<OnlineResult> collections;
   final String? image;

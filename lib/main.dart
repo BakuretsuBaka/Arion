@@ -240,6 +240,7 @@ Future<void> main(List<String> args) async {
     })
     ..onDurationKnown = (track, length) => user.learnDuration(track, length);
   offlineMode.bind(player.setOfflineMode);
+  player.onBlocked = () => toastAnywhere(tr('You chose not to play this artist'));
   player.preload = NextPreload(
     downloads.fetchAhead,
     () async => Directory(p.join((await getTemporaryDirectory()).path, 'next_song')),

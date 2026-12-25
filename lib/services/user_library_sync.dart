@@ -58,6 +58,9 @@ extension UserLibrarySync on UserLibrary {
     for (final MapEntry(:key, :value) in _followed.entries) {
       state['follow:$key'] = value;
     }
+    for (final MapEntry(:key, :value) in _blocked.entries) {
+      state['block:$key'] = value;
+    }
     for (final f in folders) {
       state['folder:${f.id}'] = f.name;
     }
@@ -162,6 +165,11 @@ extension UserLibrarySync on UserLibrary {
     for (final (key, name) in entries('follow')) {
       _followed.remove(key);
       _followed.addAll(UserLibrary._followedIn({key: name}));
+    }
+
+    for (final (key, name) in entries('block')) {
+      _blocked.remove(key);
+      _blocked.addAll(UserLibrary._followedIn({key: name}));
     }
 
     for (final (id, name) in entries('folder')) {

@@ -5,8 +5,6 @@ import 'package:provider/provider.dart';
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
 import '../services/page_share.dart';
-import '../services/song_code.dart';
-import 'song_code_dialog.dart';
 import '../services/user_library.dart';
 import '../services/artist_images.dart';
 import '../services/artist_names.dart';
@@ -17,8 +15,9 @@ import '../services/player.dart';
 import '../sources/source.dart';
 import 'collection_page.dart';
 import 'widgets/artist_links.dart';
+import 'widgets/artist_menu.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show PlayRow, isPhone;
+import 'widgets/track_actions.dart' show PlayRow;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
@@ -43,6 +42,9 @@ class _ArtistPageState extends State<ArtistPage> {
   late Future<int?>? _followers = ArtistNames.shared?.followers(widget.artist.title);
   bool _allSongs = false;
 
+  /// What has loaded, for the menu.
+  ArtistPageData? _data;
+
   @override
   Widget build(BuildContext context) {
     return Reloadable(onReload: () => setState(() {
@@ -50,17 +52,11 @@ class _ArtistPageState extends State<ArtistPage> {
       _followers = ArtistNames.shared?.followers(widget.artist.title);
     }), child: Scaffold(
       appBar: AppBar(actions: [
-        if (artistLink(widget.artist, widget.source.id) case final link?)
-          IconButton(
-            tooltip: isPhone ? tr('Share') : tr('Copy link'),
-            icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
-            onPressed: () => sharePage(context, CodeKind.artist, title: widget.artist.title, subtitle: tr('Artist'), link: link),
-          ),
-        IconButton(
-          tooltip: tr('Arion code'),
-          icon: const Icon(Icons.qr_code_rounded),
-          onPressed: () => showPageCode(context, title: widget.artist.title, subtitle: tr('Artist'),
-              code: pageCode(CodeKind.artist, title: widget.artist.title, subtitle: tr('Artist'), link: artistLink(widget.artist, widget.source.id))),
+        ArtistMenu(
+          name: widget.artist.title,
+          link: artistLink(widget.artist, widget.source.id),
+          songs: () async => (await _future).topSongs,
+          merch: () => _data?.merch,
         ),
       ]),
       bottomNavigationBar: const MiniPlayer(),
@@ -69,7 +65,7 @@ class _ArtistPageState extends State<ArtistPage> {
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text(tr('Could not load: {0}', [friendlyError(snap.error!)])));
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          return _body(context, snap.data!);
+          return _body(context, _data = snap.data!);
         },
       ),
     ));

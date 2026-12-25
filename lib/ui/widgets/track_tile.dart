@@ -140,7 +140,10 @@ class TrackTile extends StatelessWidget {
     final musify = track.albumIsPlaceholder
         ? context.read<List<OnlineSource>?>()?.whereType<MusifySource>().firstOrNull
         : null;
-    if (musify == null || context.read<SettingsService?>()?.offlineMode == true) return _row(context, track);
+    // Greyed out: an artist you chose not to hear.
+    final blocked = context.select((UserLibrary? user) => user?.blocks(track) ?? false);
+    Widget dimmed(Widget row) => blocked ? Opacity(opacity: 0.4, child: row) : row;
+    if (musify == null || context.read<SettingsService?>()?.offlineMode == true) return dimmed(_row(context, track));
     return FutureBuilder<Track>(
       future: musify.withRelease(track),
       initialData: musify.named(track),

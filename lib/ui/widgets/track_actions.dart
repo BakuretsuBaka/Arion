@@ -547,7 +547,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
 
 /// Plays the song, then similar songs, once those are found; just the song if
 /// there are none.
-Future<void> startSongRadio(BuildContext context, Track track) async {
+Future<void> startSongRadio(BuildContext context, Track track, {String? label}) async {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
   final sources = context.read<List<OnlineSource>>()
@@ -560,7 +560,7 @@ Future<void> startSongRadio(BuildContext context, Track track) async {
   // You picked something else to play meanwhile: that stays.
   if (player.playRequests != asked) return;
   if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));
-  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Radio • {0}', [track.title]));
+  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Radio • {0}', [label ?? track.title]));
 }
 
 String _speedLabel(double v) => v == 1 ? tr('Normal') : '${v}x';

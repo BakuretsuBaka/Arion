@@ -38,6 +38,8 @@ class _U extends ChangeNotifier implements UserLibrary {
   @override
   bool isLiked(Track t) => false;
   @override
+  bool blocks(Track t) => false;
+  @override
   String? albumCoverPath(String id) => null;
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
