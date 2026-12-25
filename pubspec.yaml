@@ -65,6 +65,7 @@ flutter:
     - assets/icon_foreground.png
     - assets/on_repeat.jpg
     - assets/repeat_rewind.jpg
+    - assets/audio_lab.png
     - assets/icons/
 
 flutter_launcher_icons:

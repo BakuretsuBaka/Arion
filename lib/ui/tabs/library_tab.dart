@@ -27,6 +27,7 @@ import 'genres_tab.dart';
 import 'radio_tab.dart';
 import 'songs_tab.dart';
 import '../../l10n/tr.dart';
+import '../widgets/audio_lab_icon.dart';
 
 enum LibraryView { playlists, albums, artists, genres, songs, stations, podcasts }
 
@@ -396,7 +397,7 @@ class _Playlists extends StatelessWidget {
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.tune_rounded),
+                child: const Center(child: AudioLabIcon()),
               ),
               title: Text(tr('Audio Lab')),
               subtitle: Text(tr('Make your own versions of songs')),

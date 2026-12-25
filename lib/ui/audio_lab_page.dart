@@ -18,6 +18,7 @@ import 'widgets/artwork.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/track_actions.dart' show LikeButton, showAddToPlaylist, toast;
 import 'widgets/track_tile.dart';
+import 'widgets/audio_lab_icon.dart';
 
 /// Whether [t] is a song Audio Lab can work from.
 bool canRemix(Track t) => !t.isRadio && !t.isPodcast && !t.fromJamHost && t.openedFile == null && t.isPlayable;
@@ -93,7 +94,7 @@ class AudioLabPage extends StatelessWidget {
               onTap: () => context.read<PlayerService>().playQueue(remixes, start: i),
               action: IconButton(
                 tooltip: tr('Edit in Audio Lab'),
-                icon: const Icon(Icons.tune_rounded),
+                icon: const AudioLabIcon(),
                 onPressed: () => openInAudioLab(context, t),
               ),
             ),

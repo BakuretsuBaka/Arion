@@ -45,6 +45,7 @@ import 'save_track_file.dart';
 import '../../l10n/tr.dart';
 import 'sleep_timer.dart';
 import '../song_code_dialog.dart';
+import 'audio_lab_icon.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -364,8 +365,12 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
 }
 
 class _TrackAction {
-  const _TrackAction(this.icon, this.label, this.run);
+  const _TrackAction(this.icon, this.label, this.run) : lab = false;
+
+  /// Audio Lab has an icon of its own.
+  const _TrackAction.lab(this.label, this.run) : icon = Icons.science_rounded, lab = true;
   final IconData icon;
+  final bool lab;
   final String label;
   final VoidCallback run;
 }
@@ -486,9 +491,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           }
         }),
       if (track.remix != null)
-        _TrackAction(Icons.tune_rounded, tr('Edit in Audio Lab'), () => openInAudioLab(context, track))
+        _TrackAction.lab(tr('Edit in Audio Lab'), () => openInAudioLab(context, track))
       else if (canRemix(track))
-        _TrackAction(Icons.tune_rounded, tr('Remix in Audio Lab'), () => openInAudioLab(context, track)),
+        _TrackAction.lab(tr('Remix in Audio Lab'), () => openInAudioLab(context, track)),
       if (user.hasRemix(track.id))
         _TrackAction(Icons.delete_outline_rounded, tr('Delete remix'), () => confirmDeleteRemix(context, track)),
       // A remix has its own speed.
@@ -641,7 +646,7 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
           ),
           const Divider(),
           for (final a in groups.expand((g) => g))
-            ListTile(leading: Icon(a.icon), title: Text(a.label), onTap: () => Navigator.pop(ctx, a.run)),
+            ListTile(leading: a.lab ? const AudioLabIcon() : Icon(a.icon), title: Text(a.label), onTap: () => Navigator.pop(ctx, a.run)),
         ]),
       ),
     ),
@@ -680,7 +685,7 @@ Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackActio
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
-              Icon(a.icon, size: 18, color: scheme.onSurfaceVariant),
+              a.lab ? AudioLabIcon(size: 18, color: scheme.onSurfaceVariant) : Icon(a.icon, size: 18, color: scheme.onSurfaceVariant),
               const SizedBox(width: 12),
               Flexible(child: Text(a.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
             ]),
