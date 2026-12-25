@@ -46,7 +46,10 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
   final shown = showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => AlertDialog(
+    // Back stops it, like the button; the dialog closes once it has stopped.
+    builder: (context) => PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) stop = true;
+    }, child: AlertDialog(
       content: ValueListenableBuilder<int>(
         valueListenable: done,
         builder: (context, n, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -56,7 +59,7 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
         ]),
       ),
       actions: [TextButton(onPressed: () => stop = true, child: Text(tr('Stop')))],
-    ),
+    )),
   );
   final result = await working;
   if (context.mounted) Navigator.of(context, rootNavigator: true).pop();

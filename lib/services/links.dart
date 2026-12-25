@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/link_text.dart';
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
 import 'library.dart';
@@ -62,7 +63,7 @@ class MusicLink {
 
   /// Parses links Arion can open; null for anything else.
   static MusicLink? parse(String text) {
-    final uri = Uri.tryParse(text.trim());
+    final uri = readableLink(text.trim());
     if (uri == null || !uri.hasScheme || !uri.scheme.startsWith('http')) return null;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
     final seg = uri.pathSegments.where((s) => s.isNotEmpty).toList();

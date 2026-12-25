@@ -850,7 +850,8 @@ class DeviceSyncService extends ChangeNotifier {
       for (final peer in [...devices]) {
         try {
           await _round(peer, force);
-        } on Exception catch (e) {
+        } catch (e) {
+          // Also an answer that makes no sense: the other devices still get their turn.
           debugPrint('Sync failed: ${e.runtimeType}');
           peer.reachable = false;
         }

@@ -69,6 +69,10 @@ void openingToast(BuildContext context) {
 }
 
 String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
+  // A Jam host's file is liked once its copy is here.
+  if (t.fromJamHost) {
+    return !nowLiked ? tr('Removed from Liked Songs') : context.read<UserLibrary>().isLiked(t) ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [t.title]);
+  }
   final offline = t.isDownloadable && context.read<SettingsService>().downloadLiked;
   if (nowLiked) return offline ? tr('Added to Liked Songs — downloading') : tr('Added to Liked Songs');
   return offline ? tr('Removed from Liked Songs — download deleted') : tr('Removed from Liked Songs');
@@ -534,8 +538,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   ].where((g) => g.isNotEmpty).toList();
 }
 
-/// Plays the song, then similar songs. Starts right away with the song
-/// itself; the rest is added when found (nothing happens if there's none).
+/// Plays the song, then similar songs, once those are found; just the song if
+/// there are none.
 Future<void> startSongRadio(BuildContext context, Track track) async {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
@@ -544,7 +548,10 @@ Future<void> startSongRadio(BuildContext context, Track track) async {
       .toList();
   final user = context.read<UserLibrary>();
   toast(context, tr('Starting radio…'));
+  final asked = player.playRequests;
   final songs = await buildSongRadio(track, sources);
+  // You picked something else to play meanwhile: that stays.
+  if (player.playRequests != asked) return;
   if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));
   await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Radio • {0}', [track.title]));
 }

@@ -168,6 +168,57 @@ void main() {
     await guest.user.flush();
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('liking the host’s own file in the player, or adding it to a playlist, saves a copy of it', () async {
+    final host = await _Device.open('host'), guest = await _Device.open('guest');
+    var failed = 0;
+    guest.user
+      ..keepCopy = guest.jam.keepCopy
+      ..onCopyFailed = (_) => failed++;
+    host.player
+      ..songs.add(host.library.tracks.single)
+      ..playing = true;
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G', listen: true), isNull);
+    await _until(() => guest.player.current?.fromJamHost ?? false);
+    final song = guest.player.current!;
+    expect(guest.user.isLiked(song), isFalse);
+
+    // Liked and put in lists at once: one copy, everywhere the same.
+    guest.user.like(song);
+    final list = guest.user.createPlaylist('new', tracks: [song]);
+    final other = guest.user.createPlaylist('other');
+    expect(guest.user.addToPlaylist(other, song), isTrue);
+    await _until(() => guest.user.isLiked(song) && list.trackIds.isNotEmpty && other.trackIds.isNotEmpty);
+    final id = guest.user.likedIds.single;
+    expect(id, endsWith(p.join('Jam', 'host song.mp3')));
+    expect((list.trackIds.single, other.trackIds.single), (id, id));
+    expect(File(id.substring(6)).readAsStringSync(), 'audio of host');
+    expect(Directory(p.dirname(id.substring(6))).listSync(), hasLength(1));
+    expect(guest.user.addToPlaylist(other, song), isFalse);
+    expect(guest.jam.saved, hasLength(1)); // the Jam page's heart knows too
+
+    // The heart takes it out and back in, without another copy.
+    guest.user.toggleLike(song);
+    expect(guest.user.isLiked(song), isFalse);
+    expect(File(id.substring(6)).existsSync(), isTrue);
+    guest.user.toggleLike(song);
+    await _until(() => guest.user.isLiked(song));
+    expect(Directory(p.dirname(id.substring(6))).listSync(), hasLength(1));
+
+    // Nothing of the Jam's address is saved.
+    await guest.user.flush();
+    for (final f in guest.root.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.json'))) {
+      expect(f.readAsStringSync(), allOf(isNot(contains('jam:')), isNot(contains('/jam/song'))), reason: f.path);
+    }
+
+    // After the Jam a song without a copy can't be had, and nothing broken is saved.
+    await guest.jam.stop();
+    await host.jam.stop();
+    guest.user.like(Track(id: 'jam:file:gone', title: 'Gone', origin: TrackOrigin.link, uri: 'http://127.0.0.1:1/jam/song'));
+    await _until(() => failed == 1);
+    expect(guest.user.likedIds, [id]);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a file that can’t be sent goes as its upload link, when both allow that', () async {
     final host = await _Device.open('linkhost'), guest = await _Device.open('linkguest');
     addTearDown(() async {

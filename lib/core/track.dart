@@ -376,6 +376,13 @@ class Track {
   /// no lyrics; ♡ saves it to Your stations.
   bool get isRadio => origin == TrackOrigin.radio;
 
+  static const jamHostPrefix = 'jam:';
+
+  /// One of a Jam host's own files, played straight from their device. Its
+  /// address is only good during the Jam and holds the Jam's key, so it is
+  /// never saved: a copy of the file is (see UserLibrary.keepCopy).
+  bool get fromJamHost => id.startsWith(jamHostPrefix);
+
   /// A podcast episode (see PodcastSource): remembers where you stopped.
   bool get isPodcast => origin == TrackOrigin.podcast;
 

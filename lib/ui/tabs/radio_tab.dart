@@ -87,6 +87,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   }
 
   void _search(String v) {
+    _debounce?.cancel();
     final q = v.trim();
     if (q == _query) return;
     setState(() {
@@ -140,7 +141,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
               IconButton(
                 icon: const Icon(Icons.close_rounded),
                 onPressed: () {
-                  _controller.clear();
+                  setState(_controller.clear);
                   _search('');
                 },
               ),

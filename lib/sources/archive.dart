@@ -143,7 +143,9 @@ class ArchiveSource extends OnlineSource {
       ..sort((a, b) {
         final ta = int.tryParse(_str(a['track']).split('/').first);
         final tb = int.tryParse(_str(b['track']).split('/').first);
-        if (ta != null && tb != null) return ta.compareTo(tb);
+        // Numbered ones first; a mix of both has no order otherwise.
+        if (ta != null && tb != null && ta != tb) return ta.compareTo(tb);
+        if ((ta == null) != (tb == null)) return ta == null ? 1 : -1;
         return _str(a['name']).compareTo(_str(b['name']));
       });
   }

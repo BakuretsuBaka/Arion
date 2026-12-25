@@ -303,7 +303,8 @@ class _GuestState extends State<_Guest> {
     setState(() => _searching = true);
     _asked = q;
     final r = await jam.searchSongs(q);
-    if (!mounted) return;
+    // Searched for something else meanwhile: that answer counts.
+    if (!mounted || _asked != q) return;
     setState(() {
       _results = r;
       _searching = false;

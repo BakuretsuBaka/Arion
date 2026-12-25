@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/link_text.dart';
 import '../l10n/tr.dart';
 import '../core/des.dart';
 import '../core/request_cancellation.dart';
@@ -228,7 +229,7 @@ class SaavnSource extends OnlineSource {
 
   static OnlineResult _saavnResult(OnlineResult result) {
     final page = result.pageUrl;
-    final token = page == null ? null : Uri.tryParse(page)?.pathSegments.lastOrNull;
+    final token = page == null ? null : readableLink(page)?.pathSegments.lastOrNull;
     final track = result.track;
     return OnlineResult(
       title: result.title,
@@ -309,7 +310,7 @@ class SaavnSource extends OnlineSource {
   /// The artist behind a jiosaavn.com artist link: searched by the name in
   /// the address, and taken only when its address ends the same.
   Future<OnlineResult?> artistAt(String link) async {
-    final segments = Uri.parse(link).pathSegments;
+    final segments = readableLink(link)?.pathSegments ?? const [];
     if (segments.length < 3) return null;
     final name = segments[1].replaceFirst(RegExp(r'-(songs|albums|biography)$'), '').replaceAll('-', ' ');
     final hits = await searchArtists(name);

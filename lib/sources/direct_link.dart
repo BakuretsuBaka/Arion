@@ -7,6 +7,7 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../core/link_text.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'source.dart' show httpClient, userAgent;
@@ -33,7 +34,7 @@ class DirectLink {
     if (u == null || (u.scheme != 'http' && u.scheme != 'https') || u.host.isEmpty || u.userInfo.isNotEmpty) {
       return null;
     }
-    final name = u.pathSegments.isEmpty ? '' : u.pathSegments.last.toLowerCase();
+    final name = lastPart(u).toLowerCase();
     return extensions.contains(p.extension(name)) ? u.removeFragment() : null;
   }
 
@@ -74,7 +75,7 @@ class DirectLink {
       }
     }
     final (head, size) = start ?? await _head(link, client ?? httpClient);
-    final tags = await _tags(head, size, p.extension(link.pathSegments.last).toLowerCase());
+    final tags = await _tags(head, size, p.extension(lastPart(link)).toLowerCase());
     final named = _fromName(link);
     String? pick(String? tag) => tag == null || tag.trim().isEmpty ? null : cleanTag(tag);
     return (
@@ -89,7 +90,7 @@ class DirectLink {
         duration: tags?.duration,
         year: tags?.year,
         trackNumber: tags?.trackNumber,
-        downloadExtension: p.extension(link.pathSegments.last).toLowerCase().substring(1),
+        downloadExtension: p.extension(lastPart(link)).toLowerCase().substring(1),
       ),
       cover: tags?.cover,
     );
@@ -108,12 +109,8 @@ class DirectLink {
 
   /// A title (and artist, for "Artist - Title") from the file name.
   static ({String title, String? artist}) _fromName(Uri link) {
-    var name = link.pathSegments.last;
-    try {
-      name = Uri.decodeComponent(name);
-    } on FormatException {
-      // Keep the name as it is written.
-    }
+    // Names are sometimes escaped twice over.
+    var name = unescaped(lastPart(link));
     name = p.basenameWithoutExtension(name).replaceAll('_', ' ').trim();
     final parts = name.split(' - ');
     if (parts.length >= 2 && parts.first.trim().isNotEmpty) {

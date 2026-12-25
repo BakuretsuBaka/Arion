@@ -540,7 +540,9 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: Text(s.downloadFolder),
           onTap: () async {
             final dir = await FilePicker.getDirectoryPath();
-            if (dir != null) s.downloadFolder = dir;
+            if (dir == null) return;
+            s.downloadFolder = dir;
+            lib.scan([...s.libraryFolders, s.downloadFolder]);
           },
         ),
         if (Platform.isMacOS) ...[
@@ -1168,10 +1170,16 @@ class _CacheTileState extends State<_CacheTile> {
     final lyrics = context.read<LyricsService>();
     await lyrics.clearCache();
     final d = await _hlsDir();
-    if (await d.exists()) await d.delete(recursive: true);
+    var failed = false;
+    try {
+      if (await d.exists()) await d.delete(recursive: true);
+    } on FileSystemException {
+      // A song that is playing right now holds its file.
+      failed = true;
+    }
     if (!mounted) return;
     setState(() => _size = _measure());
-    toast(context, tr('Cache cleared'));
+    toast(context, failed ? tr('Some audio is in use and was kept') : tr('Cache cleared'));
   }
 
 

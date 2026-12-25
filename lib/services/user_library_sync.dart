@@ -366,6 +366,7 @@ extension UserLibrarySync on UserLibrary {
       final id = _isNamedCover(sent) ? sent : local(sent);
       if (id == null) continue;
       if (sha is! String) {
+        _deleteSongCover(id);
         _covers.remove(id);
       } else if (await picture(sha) case final bytes?) {
         await setCover(id, bytes);

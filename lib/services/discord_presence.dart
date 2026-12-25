@@ -242,8 +242,9 @@ class DiscordPresence {
     if (_connection != null) return true;
     if (_connecting || _now().isBefore(_retryAfter)) return false;
     _connecting = true;
+    DiscordConnection? opened;
     try {
-      final connection = await _connect(clientId);
+      final connection = opened = await _connect(clientId);
       if (connection == null) {
         // Discord isn't running: look again later, not on every change.
         _retryAfter = _now().add(const Duration(seconds: 20));
@@ -262,6 +263,7 @@ class DiscordPresence {
       return true;
     } catch (e) {
       debugPrint('Could not reach Discord: ${e.runtimeType}');
+      if (!identical(opened, _connection)) opened?.close();
       _disconnect();
       _retryAfter = _now().add(const Duration(seconds: 20));
       return false;

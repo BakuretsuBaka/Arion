@@ -316,7 +316,7 @@ class _PlayerBar extends StatelessWidget {
       IconButton(
         tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
         iconSize: 20,
-        onPressed: () => player.setVolume(player.volume == 0 ? 100 : 0),
+        onPressed: player.toggleMute,
         icon: Icon(player.volume == 0
             ? Icons.volume_off_rounded
             : player.volume < 50

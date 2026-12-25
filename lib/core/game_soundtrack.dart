@@ -1,3 +1,5 @@
+import 'link_text.dart';
+
 /// Keep qualifiers such as "(Hurry)" and "(Remix)" when comparing game music.
 String soundtrackName(String name) => name
     .toLowerCase()
@@ -54,7 +56,7 @@ String? khinsiderGamePlatform(
   Iterable<String> platforms = const [],
   bool requireGameripSlug = false,
 }) {
-  final page = Uri.tryParse(albumUrl ?? '');
+  final page = readableLink(albumUrl ?? '');
   final parts = page?.pathSegments;
   if (page?.host != 'downloads.khinsider.com' ||
       parts == null ||

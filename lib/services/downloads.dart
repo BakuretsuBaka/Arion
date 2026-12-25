@@ -78,7 +78,19 @@ class DownloadService extends ChangeNotifier {
   final Map<String, DownloadJob> jobs = {};
 
   /// Android: only download over Wi-Fi (or a cable); wait otherwise.
-  bool wifiOnly = false;
+  bool _wifiOnly = false;
+  bool get wifiOnly => _wifiOnly;
+  set wifiOnly(bool value) {
+    if (_wifiOnly == value) return;
+    _wifiOnly = value;
+    if (value) return;
+    // Those waiting for Wi-Fi no longer have to.
+    final waiting = _anyNetwork;
+    _anyNetwork = Completer<void>();
+    waiting.complete();
+  }
+
+  var _anyNetwork = Completer<void>();
   bool _offline = false;
   bool get offline => _offline;
   set offline(bool value) {
@@ -104,6 +116,7 @@ class DownloadService extends ChangeNotifier {
     RequestCancellation cancellation,
   ) async {
     if (!wifiOnly || !Platform.isAndroid) return;
+    final allowed = _anyNetwork.future;
     final connectivity = Connectivity();
     if (_unmetered(await connectivity.checkConnectivity()) ||
         cancellation.isCancelled) {
@@ -121,7 +134,7 @@ class DownloadService extends ChangeNotifier {
       },
     );
     try {
-      await Future.any([ready.future, cancellation.signal]);
+      await Future.any([ready.future, allowed, cancellation.signal]);
     } finally {
       await changes.cancel();
       job.waiting = false;
@@ -828,7 +841,8 @@ class DownloadService extends ChangeNotifier {
     final folder = Directory(p.join(staging.path, 'flac'));
     try {
       await folder.create();
-      return await _fetch(found.track, folder, job, cancellation, found.stream);
+      // Checked here, so that a web page in its place falls back to the song's own source.
+      return await audioOnly(await _fetch(found.track, folder, job, cancellation, found.stream));
     } catch (_) {
       if (cancellation.isCancelled) rethrow;
       flac?.failed();

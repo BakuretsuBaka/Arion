@@ -412,6 +412,9 @@ class _SearchTabState extends State<SearchTab>
     bool remember = false,
     bool force = false,
   }) async {
+    // Whatever was typed before this no longer counts; searching the same again
+    // by itself ([force]) leaves what is being typed alone.
+    if (!force) _debounce?.cancel();
     // A code is opened, never sent to a source: it can hold a private address.
     final q = SongCode.decode(raw) != null ? '' : raw.trim();
     if (!force && q == _query && (!remember || _loading)) {

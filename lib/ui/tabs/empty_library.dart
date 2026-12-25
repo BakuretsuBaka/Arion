@@ -36,7 +36,7 @@ class EmptyLibrary extends StatelessWidget {
           Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
             FilledButton.icon(onPressed: onGoOnline, icon: const Icon(Icons.travel_explore_rounded), label: Text(tr('Search online'))),
             OutlinedButton.icon(
-              onPressed: () => lib.scan(settings.libraryFolders),
+              onPressed: () => lib.scan([...settings.libraryFolders, settings.downloadFolder]),
               icon: const Icon(Icons.refresh_rounded),
               label: Text(tr('Rescan')),
             ),

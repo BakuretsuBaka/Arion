@@ -307,9 +307,9 @@ class LyricsService extends ChangeNotifier {
 
   /// Title without "(feat. …)", "- 2011 Remaster" and similar, for matching.
   static String cleanTitle(String s) => s
-      .replaceAll(RegExp(r'\s*[\(\[](feat|ft|with|prod)\.?[^\)\]]*[\)\]]', caseSensitive: false), '')
-      .replaceAll(RegExp(r'\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$', caseSensitive: false), '')
-      .replaceAll(RegExp(r'\s*[\(\[][^\)\]]*(remaster|version|edit|live|mono|stereo)[^\)\]]*[\)\]]', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s*[\(\[](feat(uring)?|ft|with|prod(uced)?)\b\.?[^\)\]]*[\)\]]', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s+-\s+.*(remaster|mix|\b(version|edit(ed)?|live|mono|stereo)\b).*$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'\s*[\(\[][^\)\]]*(remaster|\b(version|edit(ed)?|live|mono|stereo)\b)[^\)\]]*[\)\]]', caseSensitive: false), '')
       .trim();
 
   /// The artist to look for: the first one credited, but "Simon & Garfunkel" or

@@ -14,6 +14,10 @@ class AppShutdown {
 
   static final _flushes = <Future<void> Function()>[];
 
+  /// Closes the audio engine, once everything is saved. Left running, its
+  /// thread calls into Dart while the app ends and macOS reports a crash.
+  static Future<void> Function()? closeAudio;
+
   static void register(Future<void> Function() flush) => _flushes.add(flush);
 
   /// Runs every registered flush; gives up waiting after [limit] so a stuck
@@ -27,6 +31,11 @@ class AppShutdown {
 
   static Future<Never> quit([int code = 0]) async {
     await flushAll();
+    try {
+      await closeAudio?.call().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('Could not close the player before quitting: $e');
+    }
     exit(code);
   }
 }

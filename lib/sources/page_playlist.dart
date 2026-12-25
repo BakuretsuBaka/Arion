@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../core/link_text.dart';
 import '../core/track.dart';
 import '../core/upload_title.dart';
 import 'direct_link.dart';
@@ -128,7 +129,10 @@ class PagePlaylist {
 
   static String _plain(String s) => s
       .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAllMapped(RegExp(r'&#(\d+);'), (m) => String.fromCharCode(int.parse(m[1]!)))
+      .replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+        final code = int.tryParse(m[1]!);
+        return code == null || code > 0x10FFFF ? m[0]! : String.fromCharCode(code);
+      })
       .replaceAll('&quot;', '"')
       .replaceAll('&apos;', "'")
       .replaceAll('&lt;', '<')
@@ -172,7 +176,7 @@ class PagePlaylist {
       if (file == null || file.path.length < 2) continue;
       final extension = p.extension(file.path).toLowerCase();
       var called = _plain(song['title'] ?? song['name'] ?? '');
-      if (called.isEmpty) called = Uri.decodeFull(p.basenameWithoutExtension(file.path));
+      if (called.isEmpty) called = p.basenameWithoutExtension(lastPart(file));
       final (artist, track) = UploadTitle.of(called, given: _plain(song['artist'] ?? ''));
       final id = DirectLink.idOf(file);
       tracks[id] = Track(

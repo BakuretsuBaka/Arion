@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/link_text.dart';
 import '../sources/source.dart';
 import 'playlist_import.dart' show ImportException;
 import '../core/track.dart';
@@ -39,7 +40,7 @@ class SongLink {
   /// The song.link page that describes [text], or null when it isn't a link
   /// to a song or album on one of those services.
   static Uri? page(String text) {
-    final uri = Uri.tryParse(text.trim());
+    final uri = readableLink(text.trim());
     if (uri == null || !(uri.scheme == 'https' || uri.scheme == 'http')) return null;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
     final seg = [for (final s in uri.pathSegments) if (s.isNotEmpty) s];
@@ -86,7 +87,7 @@ class SongLink {
   /// playlist) is returned as it is, and so is [url] when the setting is off.
   static String? share(String? url) {
     if (url == null || !shareAsSongLink) return url;
-    final uri = Uri.tryParse(url);
+    final uri = readableLink(url);
     if (uri == null || uri.scheme != 'https') return url;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
     final seg = [for (final s in uri.pathSegments) if (s.isNotEmpty) s];
