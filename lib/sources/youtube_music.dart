@@ -497,8 +497,33 @@ class YouTubeMusicSource extends OnlineSource {
     ].take(12).toList();
   }
 
+  /// The channel behind an @name. Asked of YouTube itself: YouTube Music only
+  /// hands the address back.
+  Future<String?> _channelId(String name) async {
+    final res = await httpClient.bufferedRequest(
+      'POST',
+      Uri.parse('https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false'),
+      headers: {'Content-Type': 'application/json', 'User-Agent': userAgent, 'Origin': 'https://www.youtube.com'},
+      body: jsonEncode({
+        'context': {
+          'client': {'clientName': 'WEB', 'clientVersion': '2.20241126.01.00', 'hl': 'en', 'gl': 'US'},
+        },
+        'url': Uri.https('www.youtube.com', '/$name').toString(),
+      }),
+    );
+    if (res.statusCode != 200) return null;
+    final channel = (await parseJsonMap(utf8.decode(res.bodyBytes)))['endpoint']?['browseEndpoint']?['browseId'];
+    return channel is String && channel.startsWith('UC') ? channel : null;
+  }
+
   /// The artist behind a channel link.
   Future<OnlineResult?> artistById(String id) async {
+    // A link may name the channel by its @name: ask which channel that is.
+    if (id.startsWith('@')) {
+      final channel = await _channelId(id);
+      if (channel == null) return null;
+      id = channel;
+    }
     final header = (await _post('browse', {'browseId': id}))['header'];
     if (header is! Map) return null;
     final renderer = header.values.whereType<Map>().firstOrNull;

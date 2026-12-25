@@ -8,6 +8,8 @@ void main() {
     expect(p('https://music.youtube.com/browse/MPREb_xyz'), const MusicLink('youtube', LinkKind.album, 'MPREb_xyz'));
     expect(p('https://music.youtube.com/playlist?list=OLAK5uy_q'), const MusicLink('youtube', LinkKind.album, 'VLOLAK5uy_q'));
     expect(p('https://youtu.be/abc123'), const MusicLink('youtube', LinkKind.song, 'abc123'));
+    expect(p('https://www.youtube.com/@MadeUp'), const MusicLink('youtube', LinkKind.artist, '@MadeUp'));
+    expect(p('https://youtube.com/@MadeUp/videos'), const MusicLink('youtube', LinkKind.artist, '@MadeUp'));
   });
   test('SoundCloud', () {
     expect(p('https://soundcloud.com/zillakami/chewing-gum?si=1'),

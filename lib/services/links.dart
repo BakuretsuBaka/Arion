@@ -87,6 +87,10 @@ class MusicLink {
           if (seg[1].startsWith('MPRE')) return MusicLink('youtube', LinkKind.album, seg[1]);
           if (seg[1].startsWith('VL')) return MusicLink('youtube', LinkKind.playlist, seg[1]);
         }
+        // A channel by its @name, with or without one of its tabs.
+        if (seg.length <= 2 && (seg.firstOrNull?.startsWith('@') ?? false) && seg.first.length > 1) {
+          return MusicLink('youtube', LinkKind.artist, seg.first);
+        }
         if (seg.length == 2 && const {'channel', 'browse'}.contains(seg[0]) && seg[1].startsWith('UC')) {
           return MusicLink('youtube', LinkKind.artist, seg[1]);
         }
