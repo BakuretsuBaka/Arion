@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:path/path.dart' as p;
 
 import 'flac_first.dart';
+import 'next_preload.dart';
 import '../core/play_context.dart';
 import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
@@ -329,6 +330,49 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return next.isRadio || next.isPodcast ? null : next;
   }
 
+  NextPreload? _preload;
+  set preload(NextPreload value) {
+    _preload = value..onReady = _useFile;
+    _syncPreload();
+  }
+
+  /// The longest song fetched ahead: hour-long mixes aren't worth the data.
+  static const _preloadLimit = Duration(minutes: 20);
+
+  /// The next song, when it has to come from the network.
+  Track? get _preloadNext {
+    final song = current;
+    if (song == null || _needsOpen || _ended || _offlineMode) return null;
+    if (previewing || sleepAfterSong || repeat == LoopMode.one) return null;
+    final i = _nextPlayable();
+    if (i == null) return null;
+    final next = _order[i];
+    if (next.isRadio || next.isPodcast || next.openedFile != null || user.playableFile(next) != null) return null;
+    return (next.duration ?? Duration.zero) > _preloadLimit ? null : next;
+  }
+
+  void _syncPreload() {
+    final preload = _preload;
+    // While a song loads the queue is between two states: wait for it.
+    if (preload == null || _loading) return;
+    final next = _preloadNext;
+    preload.want(next == null ? null : _source(next), id: next?.id, current: current?.id);
+  }
+
+  /// The engine may hold the next song's link already: give it the file
+  /// instead, unless the current song is about to end.
+  void _useFile(String id) {
+    _appending = _appending.then((_) async {
+      if (_appended?.$1 != id || duration - position < const Duration(seconds: 10)) return;
+      _appended = null;
+      await _player.remove(1);
+      _wantedNext = null;
+      _syncNext();
+    }).catchError((Object error) {
+      debugPrint('Could not queue the preloaded song: ${error.runtimeType}');
+    });
+  }
+
   /// Keeps the engine's queued song in step with ours.
   void _syncNext() {
     final id = _gaplessNext?.id;
@@ -518,6 +562,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         throw const FileSystemException('The downloaded file is missing.');
       }
       t = original;
+    }
+    // Fetched ahead of time. A retry goes back to the network.
+    if (!fresh && excludeFormat == null) {
+      if (_preload?.fileFor(t.id) case final ready?) return (Media(ready), null);
     }
     if (_flacIds.contains(t.id) && !(flac?.wants(t) ?? false)) {
       _flacIds.remove(t.id);
@@ -1809,6 +1857,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void notifyListeners() {
     super.notifyListeners();
     _syncNext();
+    _syncPreload();
     // Cheap: only writes when the song or queue shape changed.
     final key =
         '$index/${_order.length}/${current?.id}/$playing/$shuffle/$repeat';
@@ -2095,6 +2144,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   @override
   void dispose() {
+    _preload?.dispose();
     ++_generation;
     _stopFallbacks();
     _cancelStreamRequests();

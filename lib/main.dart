@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/track.dart';
 import 'core/track_query.dart';
 import 'core/upload_title.dart';
+import 'services/next_preload.dart';
 import 'services/page_songs.dart';
 import 'services/artist_names.dart';
 import 'services/genre_lookup.dart';
@@ -238,6 +239,11 @@ Future<void> main(List<String> args) async {
     })
     ..onDurationKnown = (track, length) => user.learnDuration(track, length);
   offlineMode.bind(player.setOfflineMode);
+  player.preload = NextPreload(
+    downloads.fetchAhead,
+    () async => Directory(p.join((await getTemporaryDirectory()).path, 'next_song')),
+    allowed: downloads.mayFetchNow,
+  );
   String? lastCover;
   void refreshCurrentCover() {
     final track = player.current;

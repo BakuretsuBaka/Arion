@@ -111,6 +111,15 @@ class DownloadService extends ChangeNotifier {
       results.contains(ConnectivityResult.wifi) ||
       results.contains(ConnectivityResult.ethernet);
 
+  /// False when "Download on Wi-Fi only" says not to use this network.
+  Future<bool> mayFetchNow() async =>
+      !wifiOnly || !Platform.isAndroid || _unmetered(await Connectivity().checkConnectivity());
+
+  /// [track]'s audio as a file in [folder], fetched the way a download is but
+  /// kept out of the library: for the player to have the next song ready.
+  Future<File> fetchAhead(Track track, Directory folder, RequestCancellation cancellation) =>
+      _fetchWithRetries(track, folder, DownloadJob(track), cancellation);
+
   Future<void> _waitForWifi(
     DownloadJob job,
     RequestCancellation cancellation,

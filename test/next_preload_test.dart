@@ -1,0 +1,51 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/next_preload.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Track _song(String id) => Track(id: id, title: id, origin: TrackOrigin.saavn, uri: 'https://example.invalid/$id');
+
+void main() {
+  late Directory temp;
+  setUp(() async => temp = await Directory.systemTemp.createTemp('arion_preload'));
+  tearDown(() => temp.delete(recursive: true));
+
+  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 200));
+
+  test('the next song is fetched, and only it and the current one are kept', () async {
+    final ready = <String>[];
+    final preload = NextPreload(
+      (track, folder, _) => File('${folder.path}/audio.mp3').writeAsString(track.id),
+      () async => Directory('${temp.path}/next'),
+      delay: Duration.zero,
+    )..onReady = ready.add;
+    preload.want(_song('b'), id: 'b', current: 'a');
+    await settle();
+    expect(ready, ['b']);
+    final b = preload.fileFor('b')!;
+    // b plays now, c comes next.
+    preload.want(_song('c'), id: 'c', current: 'b');
+    await settle();
+    expect(File(b).existsSync(), isTrue);
+    expect(preload.fileFor('c'), isNotNull);
+    preload.want(null, current: 'c');
+    await settle();
+    expect(File(b).existsSync(), isFalse);
+    expect(preload.fileFor('c'), isNotNull);
+    preload.dispose();
+  });
+
+  test('nothing is fetched where the network is to be spared, and a failure leaves no file', () async {
+    var asked = 0;
+    final spared = NextPreload((_, _, _) async => throw StateError('${asked++}'), () async => Directory('${temp.path}/a'),
+        allowed: () async => false, delay: Duration.zero);
+    spared.want(_song('b'), id: 'b');
+    await settle();
+    expect(asked, 0);
+    final failing = NextPreload((_, _, _) async => throw StateError('${asked++}'), () async => Directory('${temp.path}/b'), delay: Duration.zero);
+    failing.want(_song('b'), id: 'b');
+    await settle();
+    expect([asked, failing.fileFor('b')], [1, null]);
+  });
+}

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:arion/services/next_preload.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart' show UserLibrary;
@@ -83,5 +84,29 @@ void main() {
     player.gapless = false;
     await pumpEventQueue();
     expect(queued(), ['x']);
+  });
+
+  test('a preloaded file takes the place of the queued link', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_gapless_preload');
+    final user = await UserLibrary.load(directory: dir);
+    final engine = _Engine();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine))
+      ..gapless = true
+      ..preload = NextPreload(
+        (track, folder, _) => File('${folder.path}/${track.id}-ready.mp3').writeAsString('x'),
+        () async => Directory('${dir.path}/next'),
+        delay: Duration.zero,
+      );
+    addTearDown(() async {
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    await player.playQueue([song('a'), song('b')], shuffled: false);
+    player.duration = const Duration(minutes: 3);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await pumpEventQueue();
+    expect(engine.queued.length, 2);
+    expect(engine.queued.last, endsWith('b-ready.mp3'));
   });
 }
