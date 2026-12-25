@@ -374,7 +374,7 @@ void main() {
     final saved = q.persistentJson()!;
     expect(saved['index'], 0);
     expect(saved['queued'], [1]);
-    expect((saved['order'] as List<Track>).map((t) => t.title), ['mine', 'extra', 'next']);
+    expect((saved['order'] as List).cast<Track>().map((t) => t.title), ['mine', 'extra', 'next']);
     expect(jsonEncode(saved), isNot(contains('secret')));
     expect(jsonEncode(temporary.toPortableJson()), isNot(contains('secret')));
     q.index = 0;
