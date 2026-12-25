@@ -28,7 +28,7 @@ class SongDetails {
 
   /// The large copy of a Musify cover, by artist and title: the same one the
   /// Now Playing screen shows.
-  final Future<String?> Function(String artist, String title)? sharpCover;
+  final Future<String?> Function(String artist, String title, String album)? sharpCover;
 
   /// Whether any song with no cover is looked up too (a setting, off by
   /// default: it sends the song's name out).
@@ -130,7 +130,7 @@ class SongDetails {
     if (t.origin != TrackOrigin.musify) return full;
     try {
       // Musify's own are about 250 px; without a match it stays.
-      final url = await sharpCover?.call(t.rawArtist, t.rawTitle) ?? await MusifySource.pageCover(full);
+      final url = await sharpCover?.call(t.rawArtist, t.rawTitle, full.album) ?? await MusifySource.pageCover(full);
       return url == null ? full : full.copyWith(artUrl: url);
     } catch (_) {
       return full;

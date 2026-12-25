@@ -78,7 +78,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   /// More than the controls take, their occasional extra lines included.
   static const _controlsRoom = 440.0;
 
-  (String, String)? _coverKey;
+  (String, String, String, String)? _coverKey;
   Future<String?>? _sharpCover;
   @override
   Widget build(BuildContext context) {
@@ -96,7 +96,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
     }
     final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null && ownPath == null && ownBytes == null
-        ? (t.artist, t.title)
+        ? (t.artist, t.title, t.album, MusifySource.covers)
         : null;
     if (coverKey != _coverKey) {
       _coverKey = coverKey;

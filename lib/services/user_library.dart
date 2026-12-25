@@ -2096,6 +2096,27 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  /// A better picture was found for a song: on every saved copy of it.
+  void setArtUrl(String id, String url) {
+    final saved = _tracks[id];
+    if (saved != null && saved.artUrl != url) {
+      _tracks[id] = saved.copyWith(artUrl: url);
+      _changed();
+    }
+    var recent = false;
+    if (_historyTracks[id] case final old? when old.artUrl != url) {
+      _historyTracks[id] = old.copyWith(artUrl: url);
+      recent = true;
+    }
+    for (final (i, item) in _recent.indexed.toList()) {
+      if (item.track case final song? when song.id == id && song.artUrl != url) {
+        _recent[i] = RecentItem.song(song.copyWith(artUrl: url))..at = item.at;
+        recent = true;
+      }
+    }
+    if (recent) _saveHistory();
+  }
+
   /// A download found the song's real album and cover.
   void applyDetails(Track full) {
     final stored = _tracks[full.id];

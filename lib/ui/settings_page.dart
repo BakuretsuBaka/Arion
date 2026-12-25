@@ -904,6 +904,21 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lookupCovers,
           onChanged: (v) => s.lookupCovers = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.album_outlined),
+          title: Text(tr('Musify covers')),
+          subtitle: Text(tr('Musify’s pictures are small. “Same release” uses Apple’s sharp copy of your release’s cover, or the album’s for a song off a chart collection.')),
+          trailing: DropdownButton<String>(
+            value: s.musifyCovers,
+            underline: const SizedBox.shrink(),
+            items: [
+              DropdownMenuItem(value: 'release', child: Text(tr('Same release'))),
+              DropdownMenuItem(value: 'any', child: Text(tr('Any release'))),
+              DropdownMenuItem(value: 'own', child: Text(tr('Musify’s own'))),
+            ],
+            onChanged: (v) => s.musifyCovers = v ?? 'release',
+          ),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.timeline_rounded),
           title: Text(tr('Listening history')),

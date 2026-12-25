@@ -545,7 +545,36 @@ class MusifySource extends OnlineSource {
     return raw.startsWith('http') ? raw : '$base$raw';
   }
 
+  /// The "Musify covers" setting, see [SettingsService.musifyCovers].
+  static String covers = 'release';
+
   static final _sharp = <String, String?>{};
+
+  /// A release's name; Apple adds "- Single" or "- EP" to some.
+  static String _release(String s) => s.toLowerCase().replaceFirst(RegExp(r'\s+-\s+(single|ep)$'), '').trim();
+
+  /// Chart and various-artists collections, whose picture says nothing about a
+  /// song on them.
+  static final _collection = RegExp(r"\bcharts?\b|\btop[ -]?\d+\b|\bhot \d+\b|bravo hits|now that'?s what i call|various artists|\bcompilation\b", caseSensitive: false);
+
+  static String _songKey(String artist, String title, String album) => '$covers|${_plain(artist)}|${_plain(title)}|${_release(album)}';
+
+  /// The large cover among Apple's [results] for a song: the one of the same
+  /// release, as another may look different. A song off a chart collection gets
+  /// the cover of the release it came from instead.
+  static String? songCoverIn(Object? results, String artist, String title, String album, {bool any = false}) {
+    final firstArtist = _plain(artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first);
+    String? elsewhere;
+    for (final r in results is List ? results : const []) {
+      if (r is! Map) continue;
+      final url = r['artworkUrl100'];
+      if (url is! String || !_same(_plain('${r['artistName']}'), firstArtist) || !_same(_plain('${r['trackName']}'), _plain(title))) continue;
+      final large = url.replaceFirst('100x100bb', '1000x1000bb');
+      if (any || _release('${r['collectionName']}') == _release(album)) return large;
+      if (!_collection.hasMatch('${r['collectionName']}')) elsewhere ??= large;
+    }
+    return _collection.hasMatch(album) ? elsewhere : null;
+  }
 
   static String _plain(String s) => s
       .toLowerCase()
@@ -559,10 +588,11 @@ class MusifySource extends OnlineSource {
       (a == b || a.contains(b) || b.contains(a));
 
   /// Musify's covers are only about 250 px, which looks soft on the Now
-  /// Playing screen. iTunes has the same cover large; used only when its
-  /// artist and title match, so a wrong cover never replaces the right one.
-  static Future<String?> sharperCover(String artist, String title) async {
-    final key = '${_plain(artist)}|${_plain(title)}';
+  /// Playing screen. iTunes has the same cover large; see [songCoverIn].
+  static Future<String?> sharperCover(String artist, String title, String album) async {
+    if (covers == 'own') return null;
+    final any = covers == 'any';
+    final key = _songKey(artist, title, album);
     if (_sharp.containsKey(key)) return _sharp[key];
     try {
       final uri = Uri.https('itunes.apple.com', '/search', {
@@ -579,19 +609,7 @@ class MusifySource extends OnlineSource {
       final results =
           (jsonDecode(res.body) as Map<String, dynamic>)['results'] as List? ??
           const [];
-      final firstArtist = _plain(
-        artist.split(RegExp(r',|&| feat\.? | ft\.? ')).first,
-      );
-      for (final r in results) {
-        if (r is! Map) continue;
-        final url = r['artworkUrl100'];
-        if (url is! String) continue;
-        if (_same(_plain('${r['artistName']}'), firstArtist) &&
-            _same(_plain('${r['trackName']}'), _plain(title))) {
-          return _sharp[key] = url.replaceFirst('100x100bb', '1000x1000bb');
-        }
-      }
-      return _sharp[key] = null;
+      return _sharp[key] = songCoverIn(results, artist, title, album, any: any);
     } catch (_) {
       return null;
     }
@@ -618,18 +636,18 @@ class MusifySource extends OnlineSource {
   static String? coverOn(dom.Document doc) => _art(doc.querySelector('meta[property="og:image"]')?.attributes['content']);
 
   /// The best cover for a large view: Apple's 1000 px one, else the page's.
-  static Future<String?> largeCover(Track t) async => await sharperCover(t.rawArtist, t.rawTitle) ?? await pageCover(t);
+  static Future<String?> largeCover(Track t) async => await sharperCover(t.rawArtist, t.rawTitle, t.album) ?? await pageCover(t);
 
   /// [largeCover] without waiting, when it was already looked up.
   static String? knownLargeCover(Track t) {
-    final key = '${_plain(t.rawArtist)}|${_plain(t.rawTitle)}';
+    final key = _songKey(t.rawArtist, t.rawTitle, t.album);
     return _sharp.containsKey(key) ? _sharp[key] ?? _pageCovers[t.pageUrl] : null;
   }
 
   /// The same for an album: [t] is its first song.
   static String? knownAlbumCover(Track t) {
     final key = '${Track.primaryArtist(t.artist).toLowerCase()}|${t.album.trim().toLowerCase()}';
-    return _sharpAlbums.containsKey(key) ? _sharpAlbums[key] ?? _pageCovers[t.pageUrl] : null;
+    return covers != 'own' && _sharpAlbums.containsKey(key) ? _sharpAlbums[key] ?? _pageCovers[t.pageUrl] : null;
   }
 
   static final _sharpAlbums = <String, String?>{};
@@ -637,6 +655,7 @@ class MusifySource extends OnlineSource {
   /// The large copy of an album's cover from Apple, only for the album with
   /// exactly this artist and name: another edition may look different.
   static Future<String?> sharperAlbumCover(String artist, String album) async {
+    if (covers == 'own') return null;
     final first = Track.primaryArtist(artist).toLowerCase();
     final key = '$first|${album.trim().toLowerCase()}';
     if (_sharpAlbums.containsKey(key)) return _sharpAlbums[key];

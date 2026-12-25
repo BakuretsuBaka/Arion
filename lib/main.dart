@@ -31,6 +31,7 @@ import 'services/device_sync.dart';
 import 'services/downloads.dart';
 import 'services/explicit_first.dart';
 import 'services/flac_first.dart';
+import 'services/large_cover.dart';
 import 'services/library.dart';
 import 'services/liked_copies.dart';
 import 'services/listening_history.dart';
@@ -72,7 +73,6 @@ import 'sources/radio_browser.dart';
 import 'services/song_radio.dart';
 import 'services/lrc_files.dart';
 import 'services/track_metadata.dart';
-import 'ui/widgets/artwork.dart' show fetchedCover;
 import 'sources/archive.dart';
 import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
@@ -453,12 +453,25 @@ Future<void> main(List<String> args) async {
       );
     }
     if (settings.lyricsEnabled) lyrics.get(t);
-    // Musify's large covers are looked up elsewhere: have this one and the
-    // next ready before they are shown.
-    for (final song in [t, ?player.firstUpNext]) {
-      if (offlineMode.value || song.origin != TrackOrigin.musify || song.artBytes != null || song.artPath != null) continue;
-      unawaited(fetchedCover(MusifySource.largeCover(song), artwork));
+  });
+  // Musify's large covers are looked up elsewhere: have this one and the next
+  // ready, and on the song itself.
+  Object? coversFor;
+  player.addListener(() {
+    final songs = [?player.current, ?player.firstUpNext];
+    final key = [for (final s in songs) '${s.id}|${s.album}|${s.artUrl}'].join('\n');
+    if (key == coversFor || offlineMode.value) return;
+    coversFor = key;
+    for (final song in songs) {
+      if (song.origin != TrackOrigin.musify || song.artBytes != null || library.resolveForDisplay(song).artPath != null) continue;
+      unawaited(useLargeCover(song, user: user, player: player, cache: artwork));
     }
+  });
+  MusifySource.covers = settings.musifyCovers;
+  watch(() => settings.musifyCovers, (v) {
+    MusifySource.covers = v;
+    coversFor = null;
+    player.refreshArtwork();
   });
 
   final archive = ArchiveSource()..podcasts = settings.podcasts;

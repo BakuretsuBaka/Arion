@@ -45,9 +45,9 @@ void main() {
   test('a Musify download gets the large cover, or keeps its own', () async {
     const own = 'https://musify.club/small.jpg';
     final track = Track(id: 'm', title: 'Get Lucky', artist: 'Daft Punk', album: 'Random Access Memories', origin: TrackOrigin.musify, artUrl: own);
-    final sharp = SongDetails(sharpCover: (artist, title) async => 'https://example.com/$title/1000x1000bb.jpg');
+    final sharp = SongDetails(sharpCover: (artist, title, album) async => 'https://example.com/$title/1000x1000bb.jpg');
     expect((await sharp.complete(track)).artUrl, 'https://example.com/Get Lucky/1000x1000bb.jpg');
-    final none = SongDetails(sharpCover: (_, _) async => null);
+    final none = SongDetails(sharpCover: (_, _, _) async => null);
     expect((await none.complete(track)).artUrl, own);
   });
 

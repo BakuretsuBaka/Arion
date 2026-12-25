@@ -214,7 +214,7 @@ class _CollectionPageState extends State<CollectionPage> {
     // With the picture in its file, if it has one.
     final own = first == null ? null : context.read<LibraryService?>()?.resolveForDisplay(first) ?? first;
     final wanted = !offline && widget.isAlbum && first != null && first.origin == TrackOrigin.musify && own?.artBytes == null && own?.artPath == null;
-    final key = wanted ? '${first.artist}|${first.album}' : null;
+    final key = wanted ? '${MusifySource.covers}|${first.artist}|${first.album}' : null;
     if (key != _largeKey) {
       _largeKey = key;
       _largeKnown = wanted ? MusifySource.knownAlbumCover(first) : null;

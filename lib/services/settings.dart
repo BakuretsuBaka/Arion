@@ -356,6 +356,11 @@ class SettingsService extends ChangeNotifier {
   bool get lookupCovers => _prefs.getBool('lookupCovers') ?? false;
   set lookupCovers(bool v) => _set(() => _prefs.setBool('lookupCovers', v));
 
+  /// Where a Musify song's large cover comes from: Apple's of the same release
+  /// ('release'), Apple's of any release ('any'), or Musify's own ('own').
+  String get musifyCovers => _prefs.getString('musifyCovers') ?? 'release';
+  set musifyCovers(String v) => _set(() => _prefs.setString('musifyCovers', v));
+
   /// FLAC instead of MP3 from every source that offers both (for now KHInsider
   /// and Zophar's Domain).
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
@@ -539,7 +544,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -594,6 +599,7 @@ class SettingsService extends ChangeNotifier {
     'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,
     'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
     'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
+    'musifyCovers': (v) => const ['release', 'any', 'own'].contains(v) ? v : null,
     'lyricsInTags': (v) => const ['off', 'plain', 'timed'].contains(v) ? v : null,
     'producerCredits': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
     'featuredArtists': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
