@@ -57,10 +57,12 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources) async
 
 
 List<Track> _without(List<Track> songs, Track seed) {
-  final seen = <String>{seed.id};
-  final t = seed.rawTitle.toLowerCase();
+  // The same song is the same title by the same artist, wherever it is from.
+  // Another artist's song of that name is another song.
+  String key(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+  final seen = <String>{seed.id}, heard = <String>{key(seed)};
   return [
     for (final s in songs)
-      if (seen.add(s.id) && s.rawTitle.toLowerCase() != t) s,
+      if (seen.add(s.id) && heard.add(key(s))) s,
   ];
 }

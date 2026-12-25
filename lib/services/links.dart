@@ -689,7 +689,8 @@ Future<void> openSiteLink(BuildContext context, String text) async {
       final songs = PageSongs(list, user, ownFiles: library?.ownFiles ?? const []);
       // A single song is read first, then played; a slow site isn't waited for.
       if (list.tracks.length == 1) await PageListPage.fill(songs, player).timeout(const Duration(seconds: 3), onTimeout: () {});
-      if (list.tracks.length == 1 && request.dropped) return;
+      // Moved on while it loaded: nothing opens over what you chose since.
+      if (request.dropped) return;
       if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
       if (list.tracks.length == 1) {
         await player.playQueue(List.of(songs.tracks), from: songs.tracks.first.artist);

@@ -229,7 +229,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       await session.configure(const AudioSessionConfiguration.music());
       final focus = AudioFocus(player, request: () => session.setActive(true), unknownIsForGood: Platform.isAndroid);
       session.interruptionEventStream.listen(focus.interrupted);
-      session.becomingNoisyEventStream.listen((_) => player.pause());
+      session.becomingNoisyEventStream.listen((_) => focus.unplugged());
       player.addListener(focus.sync);
       focus.sync();
     } catch (e) {
@@ -252,10 +252,19 @@ class AudioFocus {
   bool _resumeAfter = false;
   bool _active = false;
 
+  /// Headphones out: quiet, also once a call that was on is over.
+  void unplugged() {
+    _resumeAfter = false;
+    player.pause();
+  }
+
+  /// [PlayerService.pauses] just after giving way: any pause since is yours.
+  int _pausesThen = 0;
+
   void interrupted(AudioInterruptionEvent e) {
     if (!e.begin) {
       player.setDucked(false);
-      if (_resumeAfter && e.type != AudioInterruptionType.duck) player.play();
+      if (_resumeAfter && e.type != AudioInterruptionType.duck && player.pauses == _pausesThen) player.play();
       _resumeAfter = false;
     } else if (e.type == AudioInterruptionType.duck) {
       player.setDucked(true);
@@ -268,6 +277,7 @@ class AudioFocus {
     } else if (player.playingOrStarting) {
       _resumeAfter = true;
       player.pause();
+      _pausesThen = player.pauses;
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -109,6 +111,39 @@ class PlaybackSeekBar extends StatefulWidget {
 class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   double? _drag;
 
+  /// Where you let go, shown until the player gets there, so the playhead
+  /// doesn't jump back to the old place for a moment.
+  double? _sought;
+  Timer? _soughtTimeout;
+
+  @override
+  void dispose() {
+    _soughtTimeout?.cancel();
+    super.dispose();
+  }
+
+  void _seek(PlayerService player, double to) {
+    player.seek(Duration(milliseconds: to.round()));
+    _soughtTimeout?.cancel();
+    _soughtTimeout = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _sought = null);
+    });
+    setState(() {
+      _drag = null;
+      _sought = to;
+    });
+  }
+
+  /// The place to show while the player reports [at].
+  double _shown(double at) {
+    if (_drag case final drag?) return drag;
+    final sought = _sought;
+    if (sought == null) return at;
+    if ((at - sought).abs() > 1500) return sought;
+    _sought = null;
+    return at;
+  }
+
   /// The bars to draw, when that is switched on and the song is a file here
   /// that has been read. Null shows the plain slider.
   List<int>? _levels(BuildContext context, PlayerService player, Duration duration) {
@@ -143,9 +178,9 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
       fontFeatures: compact ? const [FontFeature.tabularFigures()] : null,
     );
     return PlaybackPosition<double>(
-      project: (value) => _drag ?? value.inMilliseconds.toDouble(),
+      project: (value) => _shown(value.inMilliseconds.toDouble()),
       builder: (context, position) {
-        final value = (_drag ?? position).clamp(0.0, max);
+        final value = (_drag ?? _sought ?? position).clamp(0.0, max);
         final elapsed = formatDuration(Duration(milliseconds: value.round()));
         final total = formatDuration(duration);
         final theme = SliderTheme.of(context);
@@ -165,10 +200,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
             value: value,
             max: max,
             onChanged: limit == 0 ? null : (v) => setState(() => _drag = v),
-            onChangeEnd: (v) {
-              player.seek(Duration(milliseconds: v.round()));
-              setState(() => _drag = null);
-            },
+            onChangeEnd: (v) => _seek(player, v),
           ),
         );
         // "3:16:06" needs more room than "3:16", or it wraps onto two lines.

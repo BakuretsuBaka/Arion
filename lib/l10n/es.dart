@@ -936,4 +936,5 @@ const Map<String, String> es = {
   'Couldn’t play it there right now.': 'Ahora mismo no se puede reproducir allí.',
   'That song isn’t downloaded.': 'Esa canción no está descargada.',
   'This playlist is too large to share as a file': 'Esta lista es demasiado grande para compartirla como archivo',
+  'Repeats without end': 'Se repite sin fin',
 };

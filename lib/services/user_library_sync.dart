@@ -55,6 +55,9 @@ extension UserLibrarySync on UserLibrary {
       state['episode:$id'] = savedEpisodes.added[id] ?? 0;
       song(id);
     }
+    for (final MapEntry(:key, :value) in _followed.entries) {
+      state['follow:$key'] = value;
+    }
     for (final f in folders) {
       state['folder:${f.id}'] = f.name;
     }
@@ -88,8 +91,8 @@ extension UserLibrarySync on UserLibrary {
       var upload = _uploads[id];
       if (upload != null && _replaced(id, upload.$3)) upload = null;
       final data = {
-        'own': ?_ownLinks[id],
-        'copy': ?_ownCopies[id]?.toPortableJson(),
+        'own': ?ownLink(id),
+        'copy': ?_ownCopy(id)?.toPortableJson(),
         if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'up': [upload.$1, upload.$2, upload.$3],
       };
       if (data.isNotEmpty) state['links:$sent'] = data;
@@ -155,6 +158,11 @@ extension UserLibrarySync on UserLibrary {
 
     final newlyLiked = <Track>[], unliked = <Track>[];
     final wantOffline = <Track>[];
+
+    for (final (key, name) in entries('follow')) {
+      _followed.remove(key);
+      _followed.addAll(UserLibrary._followedIn({key: name}));
+    }
 
     for (final (id, name) in entries('folder')) {
       final existing = folders.where((f) => f.id == id).firstOrNull;

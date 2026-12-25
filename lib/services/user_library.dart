@@ -278,26 +278,54 @@ class UserLibrary extends ChangeNotifier {
   /// The web links of your own files: local song id → the link of the same
   /// song met online.
   final _ownLinks = <String, String>{};
-  String? ownLink(String id) => _ownLinks[id];
+  String? ownLink(String id) => _sameFile(id) ? _ownLinks[id] : null;
 
   /// The online song a file of your own stood in for. A shared playlist or a
   /// backup has that one in its place, as the file exists only here.
   final _ownCopies = <String, Track>{};
 
-  bool hasOwnCopy(String id) => _ownCopies.containsKey(id);
+  bool hasOwnCopy(String id) => _ownCopy(id) != null;
+
+  Track? _ownCopy(String id) => _sameFile(id) ? _ownCopies[id] : null;
+
+  /// The size and time of a file when a link was remembered for it.
+  final _linkStamps = <String, (int, int)>{};
+
+  /// False when another file, or one changed outside Arion, is now where the
+  /// link's file was. A file that has gone keeps its link: it is still that song.
+  bool _sameFile(String id) {
+    final then = _linkStamps[id];
+    if (then == null) return true;
+    final stat = FileStat.statSync(id.substring(6));
+    return stat.type != FileSystemEntityType.file || (stat.size, stat.modified.millisecondsSinceEpoch) == then;
+  }
+
+  /// [id] is getting a link: whatever was remembered about an earlier file at
+  /// that place goes, and this one is noted.
+  void _stampLink(String id) {
+    if (!id.startsWith('local:')) return;
+    if (!_sameFile(id)) {
+      _ownLinks.remove(id);
+      _ownCopies.remove(id);
+    }
+    final stat = FileStat.statSync(id.substring(6));
+    if (stat.type == FileSystemEntityType.file) _linkStamps[id] = (stat.size, stat.modified.millisecondsSinceEpoch);
+  }
 
   void noteOwnCopy(String id, Track online) {
     // A link with a query may hold a key, so that one isn't kept.
     if (online.isLocal || (online.origin == TrackOrigin.link && (Uri.tryParse(online.uri ?? '')?.hasQuery ?? true))) return;
+    _stampLink(id);
     _ownCopies[id] = online;
     _changed(tracksChanged: false);
   }
 
   /// [t] as it can leave this device; null for a file that has no online copy.
-  Track? onlineCopy(Track t) => t.isLocal ? _ownCopies[t.id] : t;
+  Track? onlineCopy(Track t) => t.isLocal ? _ownCopy(t.id) : t;
 
   /// Remembers [link] for your file [id]; the first one met stays.
   void noteOwnLink(String id, String link) {
+    _stampLink(id);
     if (_ownLinks.containsKey(id)) return;
     _ownLinks[id] = link;
     _changed(tracksChanged: false);
@@ -343,13 +371,18 @@ class UserLibrary extends ChangeNotifier {
   /// link stays with it.
   void Function() aboutToEdit(String path) {
     final id = 'local:$path';
-    final upload = _uploads[id];
-    if (upload == null || _replaced(id, upload.$3)) return () {};
+    var upload = _uploads[id];
+    if (upload != null && _replaced(id, upload.$3)) upload = null;
+    final linked = _linkStamps.containsKey(id) && _sameFile(id);
+    if (upload == null && !linked) return () {};
     return () {
       final stat = FileStat.statSync(path);
       if (stat.type != FileSystemEntityType.file) return;
-      _uploads[id] = (upload.$1, upload.$2, stat.size);
-      _stamp(id, stat.size);
+      if (upload != null) {
+        _uploads[id] = (upload.$1, upload.$2, stat.size);
+        _stamp(id, stat.size);
+      }
+      if (linked) _linkStamps[id] = (stat.size, stat.modified.millisecondsSinceEpoch);
       _changed(tracksChanged: false);
     };
   }
@@ -584,6 +617,11 @@ class UserLibrary extends ChangeNotifier {
     move(_appEdits);
     move(_ownLinks);
     move(_ownCopies);
+    if (_linkStamps.remove(id) != null) {
+      // The same song, wherever and however it was written.
+      final stat = FileStat.statSync(next.id.substring(6));
+      if (stat.type == FileSystemEntityType.file) _linkStamps[next.id] = (stat.size, stat.modified.millisecondsSinceEpoch);
+    }
     if (_uploads[id] case (_, _, final size) when _replaced(id, size)) _uploads.remove(id);
     _uploadStamps.remove(id);
     move(_uploads);
@@ -789,6 +827,13 @@ class UserLibrary extends ChangeNotifier {
             if (k is String && v is String) lib._ownLinks[k] = v;
           }),
         );
+        part(() {
+          for (final MapEntry(:key, :value) in ((j!['linkStamps'] as Map?) ?? const {}).entries) {
+            if (key case final String id) {
+              if (value case [final int size, final int at]) lib._linkStamps[id] = (size, at);
+            }
+          }
+        });
         part(
           () => ((j!['uploadStamps'] as Map?) ?? {}).forEach((k, v) {
             if (k is String && v is int) lib._uploadStamps[k] = v;
@@ -969,6 +1014,7 @@ class UserLibrary extends ChangeNotifier {
           if (_savedEdits.isNotEmpty) 'savedEdits': {..._savedEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_linkStamps.isNotEmpty) 'linkStamps': {for (final MapEntry(:key, :value) in _linkStamps.entries) key: [value.$1, value.$2]},
           if (_keptCopies.isNotEmpty) 'keptCopies': {for (final MapEntry(:key, value: (copy, digest)) in _keptCopies.entries) key: [copy, ?digest]},
           if (_uploadStamps.isNotEmpty) 'uploadStamps': {..._uploadStamps},
           if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
@@ -1073,7 +1119,7 @@ class UserLibrary extends ChangeNotifier {
 
   // ---- backup ----
   /// The id [id] goes by elsewhere, or null when it can't leave this device.
-  String? _portableId(String id) => _ownCopies[id]?.id ?? (_tracks[id]?.isLocal == false ? id : null);
+  String? _portableId(String id) => _ownCopy(id)?.id ?? (_tracks[id]?.isLocal == false ? id : null);
 
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
@@ -1095,7 +1141,7 @@ class UserLibrary extends ChangeNotifier {
     final out = <String, dynamic>{
       'tracks': {
         for (final id in ids)
-          ?_portableId(id): ?(_ownCopies[id] ?? _tracks[id])?.toPortableJson(),
+          ?_portableId(id): ?(_ownCopy(id) ?? _tracks[id])?.toPortableJson(),
       },
       'liked': {
         for (final e in _liked.entries)

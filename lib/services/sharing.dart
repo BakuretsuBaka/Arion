@@ -16,6 +16,7 @@ import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show toast;
 import 'playlist_file.dart';
 import 'listening_history.dart';
+import 'podcast_library.dart';
 import 'settings.dart';
 import 'song_code.dart';
 import 'songlink.dart';
@@ -46,7 +47,8 @@ bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.artist != 'Unknown 
 
 /// The link [t]'s Arion code holds. [link] is where it can be played.
 String songCode(Track t, String? link) =>
-    SongCode(title: t.title, artist: t.artist, duration: t.duration, link: link).encode();
+    // As the source names it: the other device may show names differently.
+    SongCode(title: t.rawTitle, artist: t.rawArtist, duration: t.duration, link: link).encode();
 
 /// Whether links copied for [t] are to be its Arion code's.
 bool copiesSongCode(Track t, SettingsService settings) => settings.shareArionLinks && hasSongCode(t);
@@ -263,19 +265,20 @@ Future<bool> openPlaylistCode(BuildContext context, String text) async {
 // Backup: liked songs, playlists and settings in one file.
 
 /// What a backup file holds.
-Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings, ListeningHistory history) async => {
+Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings, ListeningHistory history, [PodcastLibrary? podcasts]) async => {
   'arion': 'backup',
   'version': 1,
   'library': await user.exportData(),
   'settings': settings.exportPortable(),
   if (!history.isEmpty) 'history': history.toBackup(),
+  if (podcasts?.syncState() case final state? when state.isNotEmpty) 'podcasts': state,
 };
 
 Future<void> exportBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final data = {
-    ...await backupData(user, settings, context.read<ListeningHistory>()),
+    ...await backupData(user, settings, context.read<ListeningHistory>(), context.read<PodcastLibrary?>()),
     'exportedAt': DateTime.now().toIso8601String(),
   };
   final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
@@ -298,6 +301,7 @@ Future<void> importBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final history = context.read<ListeningHistory>();
+  final podcasts = context.read<PodcastLibrary?>();
   try {
     final f = await FilePicker.pickFile(dialogTitle: tr('Choose an Arion backup'), type: FileType.any);
     if (f == null) return;
@@ -329,6 +333,11 @@ Future<void> importBackup(BuildContext context) async {
       if (j['history'] case final Map h) history.merge(h.cast());
     } catch (error) {
       debugPrint('Could not import the history: ${error.runtimeType}');
+    }
+    try {
+      podcasts?.restore(j['podcasts']);
+    } catch (error) {
+      debugPrint('Could not import the podcasts: ${error.runtimeType}');
     }
     if (context.mounted) toast(context, tr('Imported {0} and {1}', [songCountText(liked), playlistCountText(playlists)]));
   } catch (e) {

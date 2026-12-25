@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/external_track.dart';
 import '../core/track.dart';
 import '../sources/podcasts.dart';
 import 'snapshot_writer.dart';
@@ -80,6 +81,25 @@ class PodcastLibrary extends ChangeNotifier {
     for (final MapEntry(:key, :value) in _positions.entries) 'pos:$key': {'ms': value, 'track': _started[key]},
     for (final id in _played) 'heard:$id': true,
   };
+
+  /// Adds what a backup has to what is here; nothing here is changed. The
+  /// backup is a file from anywhere, so episodes are checked.
+  void restore(Object? backup) {
+    if (backup is! Map) return;
+    final current = syncState();
+    final added = <String, Object?>{};
+    for (final MapEntry(:key, :value) in backup.entries.toList().reversed) {
+      if (key is! String || current.containsKey(key)) continue;
+      if (key.startsWith('show:')) {
+        if (PodcastShow.fromJson(value) case final show? when 'show:${show.feedUrl}' == key) added[key] = value;
+      } else if (key.startsWith('heard:') && value == true) {
+        added[key] = true;
+      } else if (key.startsWith('pos:') && value is Map && value['ms'] is int) {
+        added[key] = {'ms': value['ms'], 'track': trackFromExternalJson(value['track'])?.toJson()};
+      }
+    }
+    applySync(current, {...current, ...added});
+  }
 
   void applySync(Map<String, Object?> before, Map<String, Object?> after) {
     var changed = false;

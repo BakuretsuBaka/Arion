@@ -535,7 +535,8 @@ Future<void> main(List<String> args) async {
 
   history.addListener(followMixes);
   followMixes();
-  final autoBackup = AutoBackup(settings, () => backupData(user, settings, history));
+  final podcasts = await PodcastLibrary.load(support);
+  final autoBackup = AutoBackup(settings, () => backupData(user, settings, history, podcasts));
   final jamFiles = JamFiles(
     user: user,
     library: library,
@@ -601,7 +602,6 @@ Future<void> main(List<String> args) async {
     ]);
     return [for (final t in songs.skip(1)) user.resolve(t)];
   };
-  final podcasts = await PodcastLibrary.load(support);
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
   watch(() => settings.podcastsOtherDirectories, (v) => podcastSource.otherDirectories = v);

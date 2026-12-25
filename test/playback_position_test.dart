@@ -1,6 +1,7 @@
+import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/ui/widgets/playback_position.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
@@ -74,4 +75,40 @@ void main() {
       player.dispose();
     },
   );
+
+  testWidgets('the seek bar stays where you let go until the player gets there', (tester) async {
+    final player = _Seeking();
+    await tester.pumpWidget(ChangeNotifierProvider<PlayerService>.value(
+      value: player,
+      child: const MaterialApp(home: Scaffold(body: PlaybackSeekBar())),
+    ));
+    double shown() => tester.widget<Slider>(find.byType(Slider)).value;
+    await tester.drag(find.byType(Slider), const Offset(200, 0));
+    await tester.pump();
+    final target = player.asked!.inMilliseconds.toDouble();
+    expect(shown(), closeTo(target, 1));
+    // Still reporting the old place.
+    player.positionListenable.value = const Duration(seconds: 1);
+    await tester.pump();
+    expect(shown(), closeTo(target, 1));
+    player.positionListenable.value = player.asked!;
+    await tester.pump();
+    player.positionListenable.value = player.asked! + const Duration(seconds: 20);
+    await tester.pump();
+    expect(shown(), closeTo(target + 20000, 1));
+    await tester.pump(const Duration(seconds: 4));
+  });
 }
+
+class _Seeking extends _Playhead {
+  Duration? asked;
+  @override
+  Duration get duration => const Duration(minutes: 3);
+  @override
+  Track? get current => null;
+  @override
+  Track? get firstUpNext => null;
+  @override
+  Future<void> seek(Duration d) async => asked = d;
+}
+

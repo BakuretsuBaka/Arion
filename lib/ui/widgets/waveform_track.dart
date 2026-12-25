@@ -13,21 +13,10 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
   /// Loudness from 0 to 255, start to end.
   final List<int> levels;
 
-  @override
-  void paint(
-    PaintingContext context,
-    Offset offset, {
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required Animation<double> enableAnimation,
-    required Offset thumbCenter,
-    Offset? secondaryOffset,
-    bool isEnabled = false,
-    bool isDiscrete = false,
-    required TextDirection textDirection,
-  }) {
-    final rect = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme, isEnabled: isEnabled, isDiscrete: isDiscrete);
-    const pitch = 3.0, width = 2.0, least = 1.5, gap = 1.0;
+  static (List<int>, Rect, TextDirection, Path, Path)? _drawn;
+
+  (Path, Path) _bars(Rect rect, TextDirection textDirection, double gap) {
+    const pitch = 3.0, width = 2.0, least = 1.5;
     final bars = max(1, rect.width ~/ pitch);
     final step = rect.width / bars;
     // Most songs sit near their loudest throughout, a solid block if drawn as
@@ -50,6 +39,32 @@ class WaveformTrackShape extends SliderTrackShape with BaseSliderTrackShape {
       shapes.addRect(Rect.fromLTWH(x, floor - height, w, height));
       mirror.addRect(Rect.fromLTWH(x, floor + gap, w, max(least, height * (rect.bottom - floor - gap) / (floor - rect.top))));
     }
+    return (shapes, mirror);
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final rect = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme, isEnabled: isEnabled, isDiscrete: isDiscrete);
+    const gap = 1.0;
+    // Dragging repaints every frame and only the playhead moves, so the bars
+    // are worked out once per song and size.
+    var drawn = _drawn;
+    if (drawn == null || !identical(drawn.$1, levels) || drawn.$2 != rect || drawn.$3 != textDirection) {
+      final (shapes, mirror) = _bars(rect, textDirection, gap);
+      drawn = _drawn = (levels, rect, textDirection, shapes, mirror);
+    }
+    final (_, _, _, shapes, mirror) = drawn;
     final color = sliderTheme.activeTrackColor!;
     void draw(double strength) {
       context.canvas.drawPath(shapes, Paint()..color = color.withValues(alpha: strength));

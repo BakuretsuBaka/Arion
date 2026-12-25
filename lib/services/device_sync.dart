@@ -52,7 +52,10 @@ abstract interface class SyncPlayer {
 
   /// Stops what is on and plays [session] from another device instead. False
   /// when this device is in no position to.
-  Future<bool> takeSession(Map<String, dynamic> session);
+  /// With [since], not if something was picked after [playRequests] said that.
+  Future<bool> takeSession(Map<String, dynamic> session, {int? since});
+
+  int get playRequests;
 }
 
 /// Tells the song of a queue snapshot apart without naming it (a file's id
@@ -1028,6 +1031,7 @@ class DeviceSyncService extends ChangeNotifier {
     final listener = player;
     if (listener == null) return null;
     if (listener.jamOn) return _inJam;
+    final asked = listener.playRequests;
     final answer = await _command(peer, 'session');
     if (answer == null) return _noAnswer;
     if (answer['jam'] == true) return _inJam;
@@ -1037,7 +1041,10 @@ class DeviceSyncService extends ChangeNotifier {
     final session = _inSession(raw);
     if (session == null) return _notHere;
     session['at'] = DateTime.now().millisecondsSinceEpoch;
-    if (!await listener.takeSession(session)) return tr('Couldn’t play it here right now.');
+    if (!await listener.takeSession(session, since: asked)) {
+      // You picked something else meanwhile: that is no failure.
+      return listener.playRequests != asked ? null : tr('Couldn’t play it here right now.');
+    }
     // Only once it plays here does the other one go quiet.
     final paused = await _command(peer, 'pause', {'only': ?answer['current']});
     if (paused == null) return tr('Playing here, but the other device couldn’t be paused.');

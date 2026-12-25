@@ -645,13 +645,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // Podcast episodes pick up where you stopped. The engine is told where
       // to start as it opens: a seek sent before a stream has loaded can be
       // dropped, and the episode then began again and lost your place.
-      final resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
+      var resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
       _pressedWhileOpening = false;
       await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: _playWhenLoaded);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       if (gen != _generation) return;
+      // Sought while it opened: the last place asked for is the one.
+      while (_resumeAt != null && _resumeAt != resume) {
+        resume = _resumeAt;
+        await _player.seek(resume!);
+        if (gen != _generation) return;
+      }
       if (_openingError case final error?) throw StateError(error);
       if (_pressedWhileOpening) await (_playWhenLoaded ? _player.play() : _player.pause());
       if (gen != _generation) return;
@@ -807,6 +813,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> _carryOn(Track last) async {
     final generation = _generation;
     final slept = _slept;
+    final paused = _pauses;
     buffering = true;
     playing = false;
     notifyListeners();
@@ -819,6 +826,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // Something else was played, or the sleep timer ran out meanwhile.
     if (generation != _generation || playing) return;
     buffering = false;
+    // Paused while looking: nothing starts.
+    if (_pauses != paused) {
+      notifyListeners();
+      return;
+    }
     // A sleep timer set during the lookup counts too, as does "end of song":
     // that song has ended.
     if (_slept != slept || sleepAfterSong) {
@@ -1148,6 +1160,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Goes up each time you pick something to play, so that a link still being
   /// looked up can tell you have moved on.
+  @override
   int playRequests = 0;
 
   /// Whether what is playing now follows someone else's Jam.
@@ -1180,6 +1193,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final at = _queue.addToQueue(add, next: next);
     _savedQueue = null;
     if (at == index + 1) _prefetch();
+    _saveSession();
     notifyListeners();
   }
 
@@ -1187,6 +1201,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void removeAt(int i) {
     if (!_queue.removeAt(i)) return;
     _savedQueue = null;
+    _saveSession();
     notifyListeners();
   }
 
@@ -1194,6 +1209,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void clearQueued() {
     if (!_queue.clearQueued()) return;
     _savedQueue = null;
+    _saveSession();
     notifyListeners();
   }
 
@@ -1210,6 +1226,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void clearUpNext() {
     if (!_queue.clearUpNext()) return;
     _savedQueue = null;
+    _saveSession();
     notifyListeners();
   }
 
@@ -1247,6 +1264,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // After the queue ended, play starts the last song again.
     if (!playing && _player.state.completed) return _playAt(index);
     _playWhenLoaded = !playing;
+    if (playing) _pauses++;
     await _player.playOrPause();
   }
 
@@ -1261,8 +1279,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return toggle();
   }
 
+  /// Goes up each time a pause is asked for, also while nothing plays.
+  int get pauses => _pauses;
+  int _pauses = 0;
+
   @override
   Future<void> pause() async {
+    _pauses++;
     if (_loading) _setPlayWhenLoaded(false);
     // Kept for a stream that fails while paused: it stays paused.
     _playWhenLoaded = false;
@@ -1522,8 +1545,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> seek(Duration d) async {
     // Someone who goes back into such a part meant to hear it.
     _noSkipUntil = DateTime.now().add(const Duration(seconds: 4));
-    if (_needsOpen) {
-      // Not loaded yet (restored session): remember where to start.
+    if (_needsOpen || _loading) {
+      // Not loaded yet (restored session, or on its way): where to start.
       _resumeAt = d;
       _seekRevision++;
       position = d;
@@ -1788,6 +1811,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _queue.swap(id, next);
     _savedQueue = null;
     _lastSavedKey = null;
+    _saveSession();
     notifyListeners();
   }
 
@@ -1890,7 +1914,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool _takingOver = false;
 
   @override
-  Future<bool> takeSession(Map<String, dynamic> session) async {
+  Future<bool> takeSession(Map<String, dynamic> session, {int? since}) async {
+    if (since != null && playRequests != since) return false;
     if (previewing || jamOn || _takingOver) return false;
     // Nothing here is touched for a song this device can't play now.
     try {
@@ -2004,13 +2029,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// [still]: whether the replacement is wanted once the engine has stopped.
   Future<void> _replaceSession(Map<String, dynamic> session, {bool Function()? still}) async {
-    ++_generation;
+    final mine = ++_generation;
     _stopFallbacks();
     _cancelStreamRequests();
     // Whatever was loaded is let go; pressing play opens the new song.
     _needsOpen = true;
     await _stopPlayer();
-    if (still != null && !still()) return;
+    // Something else was started meanwhile.
+    if (mine != _generation || (still != null && !still())) return;
     _showSession(session);
     _listenedAt = session['at'] as int? ?? _listenedAt;
     _savedQueue = null;

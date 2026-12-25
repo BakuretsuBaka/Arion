@@ -47,7 +47,9 @@ class _Player implements SyncPlayer {
   @override
   bool jamOn = false;
   @override
-  Future<bool> takeSession(Map<String, dynamic> s) async {
+  int playRequests = 0;
+  @override
+  Future<bool> takeSession(Map<String, dynamic> s, {int? since}) async {
     if (takes) taken = s;
     return takes;
   }

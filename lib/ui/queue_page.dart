@@ -62,13 +62,27 @@ class QueuePage extends StatelessWidget {
             countLabel: songCountText,
           );
 
-    Widget heading(String s, {String? details, Widget? trailing}) => Padding(
+    // What repeats never runs out: a sign for that where its time would be.
+    Widget heading(String s, {String? details, bool forever = false, Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(s, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                if (details != null) Text(details, style: text.bodySmall),
+                if (details != null)
+                  Text.rich(
+                    TextSpan(text: details, children: [
+                      if (forever) ...[
+                        const TextSpan(text: ' · '),
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Icon(Icons.all_inclusive_rounded,
+                              size: (text.bodySmall?.fontSize ?? 12) * 1.35, color: text.bodySmall?.color, semanticLabel: tr('Repeats without end')),
+                        ),
+                      ],
+                    ]),
+                    style: text.bodySmall,
+                  ),
               ]),
             ),
             ?trailing,
@@ -109,6 +123,7 @@ class QueuePage extends StatelessWidget {
             child: heading(
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
               details: totals ? summary(start + queued, upNextCount - queued, endless: player.repeat != LoopMode.off) : null,
+              forever: player.repeat != LoopMode.off,
               trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
             ),
           ),

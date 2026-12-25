@@ -164,7 +164,9 @@ class JamFollower {
       final lookup = _lookup?.id == now.id ? _lookup! : (_lookup = (id: now.id, found: resolve(now)));
       final song = await lookup.found;
       if (gen != _gen || !_active) return;
-      if (_lookup == lookup) _lookup = null;
+      // Many reports wait for one lookup; only the first acts on what it found.
+      if (_lookup != lookup) return;
+      _lookup = null;
       if (_rendered == now.id || _opening) return;
       if (song == null) {
         final wait = retryAfter * (1 << (_misses < 4 ? _misses : 4));
@@ -181,6 +183,8 @@ class JamFollower {
       _failed = null;
       _misses = 0;
       onAvailable?.call(now);
+      // Paused while it was looked for: it stays silent.
+      if (pausedForSelf) return;
       _rendered = now.id;
       _opening = true;
       try {
