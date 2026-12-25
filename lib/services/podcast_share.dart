@@ -11,6 +11,8 @@ import '../sources/archive.dart';
 import '../sources/podcasts.dart';
 import '../sources/source.dart';
 import '../ui/widgets/track_actions.dart' show toast;
+import 'songlink.dart' show publicSongLink;
+import 'song_code.dart';
 import 'settings.dart';
 import 'sharing.dart' show shareText;
 
@@ -68,7 +70,8 @@ class PodcastShare {
     return _clean((await _listed(feedUrl, title))?['collectionViewUrl']) ?? PodcastSource.webUrl(feedUrl);
   }
 
-  Future<String?> episode(Track t) async {
+  /// With [playable], only a link Arion itself can play: not a web page.
+  Future<String?> episode(Track t, {bool playable = false}) async {
     final feedUrl = t.albumId;
     final audio = t.uri;
     // A paid feed's episodes are as private as the feed.
@@ -82,8 +85,15 @@ class PodcastShare {
         final one = list.where((r) => r['wrapperType'] == 'podcastEpisode' && same(r['episodeGuid'], r['episodeUrl'])).firstOrNull;
         final link = _clean(one?['trackViewUrl']);
         if (link != null) return link;
+        // Too old for Apple's list: a code names it by the show's link and
+        // Arion's own name for the episode, which is short enough to carry.
+        final page = _clean(show?['collectionViewUrl']);
+        if (playable && page != null && t.id.startsWith('pod:')) {
+          return Uri.parse(page).replace(queryParameters: {'arion': t.id.substring(4)}).toString();
+        }
       }
-      try {
+      if (!playable) {
+        try {
         final feed = await source!.feed(feedUrl);
         final page = feed.episodes.where((e) => e.id == t.id || e.audioUrl == audio).firstOrNull?.page;
         // Many feeds put the show's own page on every episode: that isn't
@@ -91,6 +101,7 @@ class PodcastShare {
         if (page != null && !isPrivate(page) && feed.episodes.where((e) => e.page == page).length == 1) return page;
       } catch (e) {
         logError('Could not read a feed for an episode’s page', e);
+        }
       }
     }
     final file = PodcastSource.webUrl(audio);
@@ -98,15 +109,32 @@ class PodcastShare {
   }
 }
 
-/// Copies (on phones: shares) the link of an episode, or with [feedUrl] of a
-/// show.
-Future<void> sharePodcast(BuildContext context, {Track? episode, String? feedUrl, String title = ''}) async {
+PodcastShare _shareFor(BuildContext context) {
   final offline = context.read<SettingsService>().offlineMode;
-  final share = PodcastShare(
+  return PodcastShare(
     source: offline ? null : context.read<PodcastSource>(),
     get: offline ? (_) async => throw const SocketException('Offline') : null,
   );
-  final link = episode != null ? await share.episode(episode) : await share.show(feedUrl!, title);
+}
+
+/// The Arion code of a podcast episode, or null when there is no link for it
+/// to carry: unlike a song, an episode can't be looked for by its name.
+Future<String?> podcastCode(BuildContext context, Track t) async {
+  // An archive.org episode is a file with a page of its own.
+  final link = t.origin == TrackOrigin.podcast ? await _shareFor(context).episode(t, playable: true) : publicSongLink(t);
+  if (link == null) return null;
+  final code = SongCode(title: t.rawTitle, artist: t.rawArtist, duration: t.duration, link: link).encode();
+  // A very long address doesn't fit in a code.
+  return SongCode.decode(code)?.link == null ? null : code;
+}
+
+/// Copies (on phones: shares) the link of an episode, or with [feedUrl] of a
+/// show.
+Future<void> sharePodcast(BuildContext context, {Track? episode, String? feedUrl, String title = ''}) async {
+  final share = _shareFor(context);
+  // With "copied links are Arion links" on, as for songs.
+  var link = episode != null && context.read<SettingsService>().shareArionLinks ? await podcastCode(context, episode) : null;
+  link ??= episode != null ? await share.episode(episode) : await share.show(feedUrl!, title);
   if (!context.mounted) return;
   if (link == null) return toast(context, tr('This podcast has no link that is safe to share'));
   await shareText(context, link, copied: tr('Link copied'));

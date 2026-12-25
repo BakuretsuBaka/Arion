@@ -522,7 +522,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
     ],
     [
-      if (hasSongCode(track))
+      if (hasSongCode(track) || track.isPodcast && !track.isRadio)
         _TrackAction(Icons.qr_code_rounded, tr('Arion code'), () => showSongCode(context, track)),
       // A feed's episode has no page of its own stored: its link is looked up.
       if (track.origin == TrackOrigin.podcast)

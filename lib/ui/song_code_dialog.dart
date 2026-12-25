@@ -13,14 +13,23 @@ import 'package:share_plus/share_plus.dart';
 import '../core/errors.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/podcast_share.dart';
 import '../services/settings.dart';
 import '../services/sharing.dart';
 import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
 
 /// Shows [track]'s Arion code, to be scanned or sent.
-Future<void> showSongCode(BuildContext context, Track track) {
-  final code = songCode(track, songLink(track, context.read<UserLibrary>()));
+Future<void> showSongCode(BuildContext context, Track track) async {
+  final String code;
+  if (track.isPodcast) {
+    final found = await podcastCode(context, track);
+    if (!context.mounted) return;
+    if (found == null) return toast(context, tr('There’s no link for this episode that fits in a code'));
+    code = found;
+  } else {
+    code = songCode(track, songLink(track, context.read<UserLibrary>()));
+  }
   return showDialog(context: context, builder: (_) => _SongCodeDialog(track: track, code: code));
 }
 
@@ -243,7 +252,7 @@ class _SongCodeDialogState extends State<_SongCodeDialog> {
               const SizedBox(height: 12),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 FilledButton(
-                  onPressed: () => shareText(context, widget.code, copied: tr('Song link copied')),
+                  onPressed: () => shareText(context, widget.code, copied: widget.track.isPodcast ? tr('Link copied') : tr('Song link copied')),
                   child: Text(phone ? tr('Share') : tr('Copy link')),
                 ),
                 const SizedBox(width: 8),

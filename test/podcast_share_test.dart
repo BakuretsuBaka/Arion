@@ -31,6 +31,8 @@ void main() {
     final share = PodcastShare(get: (_) async => throw Exception('no network'));
     expect(await share.show(feed, 'Made Up'), feed);
     expect(await share.episode(episode), 'https://example.com/1.mp3');
+    // A code takes only what Arion can play.
+    expect(await share.episode(episode, playable: true), 'https://example.com/1.mp3');
   });
 
   test('a paid feed’s own key is never handed out', () async {

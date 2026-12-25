@@ -420,6 +420,11 @@ LibrarySongLookup _lookup(LibraryService library, UserLibrary user, bool Functio
 /// carries where your settings allow that, else looked for by name in your
 /// sources. Offline, only your own copy.
 Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
+  // A podcast episode's code: its link says which show and episode.
+  if (code.link case final link? when PodcastLink.parse(link) != null) {
+    if (offlineLink(context)) return true;
+    return _openPodcastLink(context, PodcastLink.parse(link)!, request);
+  }
   final song = ImportedSong(code.title, code.artist, duration: code.duration);
   final settings = context.read<SettingsService>();
   final library = context.read<LibraryService?>();
@@ -477,11 +482,11 @@ Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request r
   try {
     final found = await link.find(search: source.search);
     Track? episode;
-    if (found.guid != null || found.audioUrl != null || found.title != null) {
+    if (found.guid != null || found.audioUrl != null || found.title != null || link.named != null) {
       final feed = await source.feed(found.show.feedUrl);
       // By its guid, which is what remembers where you stopped in it.
       final id = found.guid == null ? null : PodcastSource.episodeId(found.show.feedUrl, found.guid!);
-      episode = (feed.episodes.where((e) => e.id == id).firstOrNull ??
+      episode = (feed.episodes.where((e) => e.id == id || e.id == 'pod:${link.named}').firstOrNull ??
               feed.episodes.where((e) => e.audioUrl == found.audioUrl).firstOrNull ??
               feed.episodes.where((e) => found.title != null && PodcastLink.plain(e.title) == PodcastLink.plain(found.title!)).firstOrNull)
           ?.toTrack();

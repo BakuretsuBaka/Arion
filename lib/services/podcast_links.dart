@@ -15,9 +15,12 @@ class UnknownShow implements Exception {
 /// A link to a show, or one of its episodes: Apple Podcasts, fyyd.de or
 /// Spotify.
 class PodcastLink {
-  const PodcastLink._(this.service, this.id, this.episode, this.country);
+  const PodcastLink._(this.service, this.id, this.episode, this.country, [this.named]);
 
   final PodcastService service;
+
+  /// Arion's own name for one episode, from a code.
+  final String? named;
 
   /// Apple's show number, fyyd's name for the show, or Spotify's id of the
   /// show or episode.
@@ -51,8 +54,9 @@ class PodcastLink {
     final id = seg.last.startsWith('id') ? seg.last.substring(2) : '';
     if (!_number.hasMatch(id)) return null;
     final episode = uri.queryParameters['i'];
+    final named = uri.queryParameters['arion'];
     return PodcastLink._(PodcastService.apple, id, episode != null && _number.hasMatch(episode) ? episode : null,
-        seg.first.length == 2 ? seg.first : null);
+        seg.first.length == 2 ? seg.first : null, named != null && RegExp(r'^[a-f0-9]{24}$').hasMatch(named) ? named : null);
   }
 
   /// Names as they compare: the same show is written with other punctuation.

@@ -36,6 +36,11 @@ void main() {
     expect(link.find(get: page, search: (_) async => []), throwsA(isA<UnknownShow>()));
   });
 
+  test('a code’s link names an old episode', () {
+    final link = PodcastLink.parse('https://podcasts.apple.com/us/podcast/x/id123?arion=0123456789abcdef01234567')!;
+    expect((link.id, link.episode, link.named), ('123', null, '0123456789abcdef01234567'));
+  });
+
   test('an episode link finds its show and episode', () async {
     final found = await PodcastLink.parse('https://podcasts.apple.com/us/podcast/x/id123?i=456')!.find(
       get: (_) async => jsonEncode({
