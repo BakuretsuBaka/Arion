@@ -43,6 +43,47 @@ class YouTubeMusicSource extends OnlineSource {
     return parseJsonMap(utf8.decode(res.bodyBytes));
   }
 
+  /// The shop of [artist]'s own YouTube channel (the one marked as theirs),
+  /// for the browser; null when there is none. Asked only when you want it.
+  Future<String?> shop(String artist) async {
+    final res = await httpClient.bufferedRequest(
+      'POST',
+      Uri.parse('https://www.youtube.com/youtubei/v1/search?prettyPrint=false'),
+      headers: {'Content-Type': 'application/json', 'User-Agent': userAgent},
+      // The last part asks for channels only.
+      body: jsonEncode({
+        'context': {'client': {'clientName': 'WEB', 'clientVersion': '2.20241201.00.00', 'hl': 'en'}},
+        'query': artist,
+        'params': 'EgIQAg%3D%3D',
+      }),
+    );
+    if (res.statusCode != 200) throw Exception('YouTube returned HTTP ${res.statusCode}');
+    final channel = officialChannel(await parseJsonMap(utf8.decode(res.bodyBytes)), artist);
+    if (channel == null) return null;
+    final page = await httpClient.bufferedRequest('GET', Uri.parse('https://www.youtube.com/channel/$channel'),
+        // Without the cookie, Europe gets a consent page instead.
+        headers: {'User-Agent': userAgent, 'Accept-Language': 'en', 'Cookie': 'SOCS=CAI'});
+    if (page.statusCode != 200) throw Exception('YouTube returned HTTP ${page.statusCode}');
+    return storePage(utf8.decode(page.bodyBytes, allowMalformed: true));
+  }
+
+  static String? officialChannel(Map<String, dynamic> json, String artist) {
+    String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final channels = <Map<String, dynamic>>[];
+    _find(json, 'channelRenderer', channels);
+    for (final c in channels) {
+      final theirs = '${c['ownerBadges']}'.contains('BADGE_STYLE_TYPE_VERIFIED_ARTIST');
+      final title = c['title'] is Map ? (c['title'] as Map)['simpleText'] : null;
+      if (theirs && plain(title) == plain(artist)) return c['channelId'] as String?;
+    }
+    return null;
+  }
+
+  static String? storePage(String body) {
+    final path = RegExp(r'"url":"(/(?:@[^"/]*|channel/[\w-]+)/store)"').firstMatch(body)?[1];
+    return path == null ? null : 'https://www.youtube.com$path';
+  }
+
   static void _find(Object? o, String key, List<Map<String, dynamic>> out) {
     if (o is Map) {
       for (final e in o.entries) {

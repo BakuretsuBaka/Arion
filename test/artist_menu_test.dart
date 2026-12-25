@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/bandcamp.dart';
+import 'package:arion/sources/youtube_music.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Track song(String artist) => Track(id: 'yt:$artist', title: 'x', artist: artist, origin: TrackOrigin.youtube);
@@ -31,5 +32,16 @@ void main() {
     const page = 'https://ferries.bandcamp.com';
     expect(BandcampSource.merchPage('<a href="/merch">merch</a>', page), '$page/merch');
     expect(BandcampSource.merchPage('<a href="/music">music</a>', page), isNull);
+  });
+
+  test('a YouTube shop comes from the artist’s own channel only', () {
+    Map<String, dynamic> channel(String id, String title, String badge) => {
+          'channelRenderer': {'channelId': id, 'title': {'simpleText': title}, 'ownerBadges': [{'metadataBadgeRenderer': {'style': badge}}]},
+        };
+    final found = {'contents': [channel('UCfan', 'Paper Ferries', 'BADGE_STYLE_TYPE_VERIFIED'), channel('UCown', 'PaperFerries', 'BADGE_STYLE_TYPE_VERIFIED_ARTIST')]};
+    expect(YouTubeMusicSource.officialChannel(found, 'Paper Ferries'), 'UCown');
+    expect(YouTubeMusicSource.officialChannel(found, 'Someone Else'), isNull);
+    expect(YouTubeMusicSource.storePage('{"url":"/@paperferries/store"}'), 'https://www.youtube.com/@paperferries/store');
+    expect(YouTubeMusicSource.storePage('{"url":"/@paperferries/videos"}'), isNull);
   });
 }

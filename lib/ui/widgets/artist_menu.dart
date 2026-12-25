@@ -29,8 +29,23 @@ class ArtistMenu extends StatelessWidget {
   final String? link;
   final bool offline;
 
-  /// Their shop page, asked when the menu opens.
-  final String? Function()? merch;
+  /// How to find their shop page, when the menu opens; null where the source
+  /// has no shops. The finding itself waits for a click.
+  final Future<String?> Function()? Function()? merch;
+
+  Future<void> _shop(BuildContext context, Future<String?> Function() find) async {
+    try {
+      final shop = await find();
+      if (shop != null) {
+        await launchUrl(Uri.parse(shop), mode: LaunchMode.externalApplication);
+      } else if (context.mounted) {
+        toast(context, tr('No shop found for {0}', [name]));
+      }
+    } catch (e) {
+      logError('Could not look for an artist’s shop', e);
+      if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+    }
+  }
 
   Future<void> _radio(BuildContext context) async {
     try {
@@ -79,8 +94,7 @@ class ArtistMenu extends StatelessWidget {
         item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copy(context)),
         item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
             code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
-        if (merch?.call() case final shop?)
-          item(Icons.shopping_bag_outlined, tr('Merch'), () => launchUrl(Uri.parse(shop), mode: LaunchMode.externalApplication)),
+        if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
       ],
     );
   }

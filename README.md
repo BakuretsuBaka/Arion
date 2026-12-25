@@ -139,7 +139,7 @@ An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a s
 - Your own playlists get a code only with **Upload your playlists for links** on (see below).
 
 ### Bring your playlists with you
-**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in YouTube Music, JioSaavn, Musify and SoundCloud, so at least one of them has to be on. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
+**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since they only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
 Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.

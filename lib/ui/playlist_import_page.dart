@@ -214,7 +214,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         Text(tr('A file called “liked songs” (like Exportify’s liked_songs.csv) goes to your Liked Songs. Any other file becomes a playlist.'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
         const SizedBox(height: 24),
-        Text(tr('Arion looks up each song in YouTube Music, JioSaavn, Musify and SoundCloud. Some songs may not be found, or a different version may match.'),
+        Text(tr('Arion looks up each song in your switched-on sources, in your order. Some songs may not be found, or a different version may match.'),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
       ];
 

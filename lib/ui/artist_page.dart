@@ -13,6 +13,7 @@ import '../core/track.dart';
 import '../services/library.dart';
 import '../services/player.dart';
 import '../sources/source.dart';
+import '../sources/youtube_music.dart';
 import 'collection_page.dart';
 import 'widgets/artist_links.dart';
 import 'widgets/artist_menu.dart';
@@ -56,7 +57,12 @@ class _ArtistPageState extends State<ArtistPage> {
           name: widget.artist.title,
           link: artistLink(widget.artist, widget.source.id),
           songs: () async => (await _future).topSongs,
-          merch: () => _data?.merch,
+          merch: () {
+            final source = widget.source;
+            if (source is YouTubeMusicSource) return () => source.shop(widget.artist.title);
+            final shop = _data?.merch;
+            return shop == null ? null : () async => shop;
+          },
         ),
       ]),
       bottomNavigationBar: const MiniPlayer(),
