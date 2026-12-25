@@ -34,7 +34,13 @@ class OnlineResult {
     this.catalogId,
     this.pageUrl,
     this.collectionType = 'album',
+    this.podcast = false,
+    this.author = '',
   });
+
+  /// A collection that is a podcast: it opens as a show, which can be followed.
+  final bool podcast;
+  final String author;
 
   /// For collections: 'album' or 'playlist'.
   final String collectionType;

@@ -398,8 +398,12 @@ class Track {
   /// A podcast episode (see PodcastSource): remembers where you stopped.
   bool get isPodcast => podcast || origin == TrackOrigin.podcast;
 
-  /// An episode of a followable show: its [albumId] is the show's feed.
-  bool get hasFeed => origin == TrackOrigin.podcast;
+  /// What the show of this episode is followed by; null for a song.
+  String? get showFeed {
+    final id = albumId;
+    if (!isPodcast || id == null) return null;
+    return origin == TrackOrigin.archive ? 'https://archive.org/details/$id' : id;
+  }
 
   @override
   bool operator ==(Object other) => other is Track && other.id == id;

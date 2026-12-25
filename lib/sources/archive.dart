@@ -98,6 +98,8 @@ class ArchiveSource extends OnlineSource {
       for (final d in docs.cast<Map<String, dynamic>>())
         OnlineResult(
           title: _str(d['title']).isEmpty ? _str(d['identifier']) : _str(d['title']),
+          podcast: isPodcastItem(d),
+          author: _str(d['creator']),
           subtitle: [
             if (isPodcastItem(d)) tr('Podcast'),
             if (_str(d['creator']).isNotEmpty) _str(d['creator']),
@@ -134,7 +136,7 @@ class ArchiveSource extends OnlineSource {
   /// What an item without any MP3 is played from, the first kind it has:
   /// other audio, else a video, of which downloads keep the sound.
   static const _otherKinds = [
-    ['.flac', '.m4a', '.ogg', '.opus', '.wav'],
+    ['.flac', '.m4a', '.m4b', '.ogg', '.opus', '.wav'],
     ['.mp4', '.m4v'],
   ];
 
@@ -156,9 +158,11 @@ class ArchiveSource extends OnlineSource {
     return parts.length < 2 ? null : 'https://archive.org/details/${parts.map(Uri.encodeComponent).join('/')}';
   }
 
-  static List<Map<String, dynamic>> _recordings(List<Map<String, dynamic>> files) {
+  /// In a podcast every audio file is an episode in whatever format it came,
+  /// so none is passed over for another's MP3.
+  static List<Map<String, dynamic>> _recordings(List<Map<String, dynamic>> files, {bool podcast = false}) {
     bool mp3(Map<String, dynamic> f) => _playable.contains(_str(f['format'])) || _extension(f) == '.mp3';
-    var found = files.where(mp3).toList();
+    var found = files.where((f) => mp3(f) || (podcast && _otherKinds.first.contains(_extension(f)))).toList();
     for (final kind in _otherKinds) {
       if (found.isNotEmpty) break;
       found = files.where((f) => kind.contains(_extension(f))).toList();
@@ -172,7 +176,9 @@ class ArchiveSource extends OnlineSource {
 
     final byOriginal = <String, Map<String, dynamic>>{};
     for (final f in found) {
-      final key = _str(f['original']).isEmpty ? _str(f['name']) : _str(f['original']);
+      var key = _str(f['original']).isEmpty ? _str(f['name']) : _str(f['original']);
+      // The same episode uploaded as .m4a and .m4b.
+      if (podcast) key = p.withoutExtension(key);
       final existing = byOriginal[key];
       if (existing == null || rank(f) < rank(existing)) byOriginal[key] = f;
     }
@@ -203,6 +209,43 @@ class ArchiveSource extends OnlineSource {
     return tracksOf(id, meta, files, fallbackTitle: result.title);
   }
 
+  /// The item whose page [url] is; what a followed item is saved as.
+  static String? itemOfPage(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host != 'archive.org') return null;
+    final path = uri.pathSegments;
+    return path.length == 2 && path.first == 'details' && path.last.isNotEmpty ? path.last : null;
+  }
+
+  static String pageOf(String id) => 'https://archive.org/details/$id';
+
+  /// The item [id] as a show: what it says about itself, and its files as
+  /// episodes, the newest first.
+  Future<(Map<String, dynamic>, List<Track>)> show(String id) async {
+    final (meta, files) = await _metadata(id);
+    await _check(meta, id);
+    return (meta, newestFirst(tracksOf(id, meta, files, fallbackTitle: id), files));
+  }
+
+  /// [tracks] by when their file (or the one it was made from) was uploaded,
+  /// the latest first; of files uploaded together, the last in the item.
+  static List<Track> newestFirst(List<Track> tracks, List<Map<String, dynamic>> files) {
+    final byName = {for (final f in files) _str(f['name']): f};
+    int uploaded(Track t) {
+      final name = t.id.substring(t.id.indexOf('/') + 1);
+      final file = byName[name];
+      final original = byName[_str(file?['original'])] ?? file;
+      return int.tryParse(_str(original?['mtime'])) ?? 0;
+    }
+
+    final indexed = tracks.indexed.toList()
+      ..sort((a, b) {
+        final byTime = uploaded(b.$2).compareTo(uploaded(a.$2));
+        return byTime != 0 ? byTime : b.$1.compareTo(a.$1);
+      });
+    return [for (final (_, t) in indexed) t];
+  }
+
   /// The one file [name] of the item [id], for a link straight to it.
   Future<Track?> song(String id, String name) async {
     final (meta, files) = await _metadata(id);
@@ -225,10 +268,10 @@ class ArchiveSource extends OnlineSource {
   }) {
     final itemTitle = _str(meta['title']).isEmpty ? fallbackTitle : _str(meta['title']);
     final creator = _str(meta['creator']);
-    final recordings = _recordings(files);
+    final podcast = isPodcastItem(meta);
+    final recordings = _recordings(files, podcast: podcast);
     final single = recordings.length == 1;
     final picked = only == null ? recordings : files.where((f) => _str(f['name']) == only).toList();
-    final podcast = isPodcastItem(meta);
     return [
       for (final f in picked)
         podcast ? _trackOf(id, f, itemTitle, creator, single).copyWith(podcast: true) : _trackOf(id, f, itemTitle, creator, single),

@@ -21,12 +21,33 @@ void main() {
     ]) {
       final t = tracks(collection).single;
       expect(t.isPodcast, isTrue);
-      expect(t.hasFeed, isFalse);
+      expect(t.showFeed, 'https://archive.org/details/made-up-item');
       expect(t.origin, TrackOrigin.archive);
     }
     for (final collection in [null, 'audio', ['podcasts_miscellaneous']]) {
       expect(tracks(collection).single.isPodcast, isFalse);
     }
+  });
+
+  test('every format is an episode, once, newest first', () {
+    final mixed = [
+      {'name': 'a.m4b', 'source': 'original', 'mtime': '10'},
+      {'name': 'b.m4a', 'source': 'original', 'mtime': '20'},
+      {'name': 'b.mp3', 'source': 'derivative', 'original': 'b.m4a', 'format': 'VBR MP3', 'mtime': '900'},
+      {'name': 'c.m4a', 'source': 'original', 'mtime': '30'},
+      {'name': 'c.m4b', 'source': 'original', 'mtime': '31'},
+    ];
+    List<Track> of(String collection) => ArchiveSource.tracksOf('item', {'collection': collection, 'creator': 'Host'}, mixed, fallbackTitle: 'x');
+    final episodes = ArchiveSource.newestFirst(of('podcasts'), mixed);
+    expect([for (final t in episodes) t.id.split('/').last], ['c.m4a', 'b.mp3', 'a.m4b']);
+    // Music keeps to the MP3s it has.
+    expect(of('audio').single.id, 'archive:item/b.mp3');
+  });
+
+  test('a followed item is known by its page', () {
+    expect(ArchiveSource.itemOfPage(ArchiveSource.pageOf('made-up-item')), 'made-up-item');
+    expect(ArchiveSource.itemOfPage('https://example.org/details/x'), isNull);
+    expect(ArchiveSource.itemOfPage('https://archive.org/download/x/y.mp3'), isNull);
   });
 
   test('the search takes only, leaves out, or keeps the collection', () {

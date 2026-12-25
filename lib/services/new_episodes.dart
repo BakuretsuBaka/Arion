@@ -110,7 +110,7 @@ class NewEpisodes {
     if (!podcasts.isPlayed(newest)) user.keepNewEpisode(newest);
     for (final id in List.of(user.newEpisodes.trackIds)) {
       final track = user.stored(id);
-      if (id == newest.id || track == null || track.albumId != feedUrl) continue;
+      if (id == newest.id || track == null || track.showFeed != feedUrl) continue;
       // An older one you're in the middle of stays until you finish it.
       if (id != playingId() && podcasts.positionOf(track) == null) user.dropNewEpisode(id);
     }

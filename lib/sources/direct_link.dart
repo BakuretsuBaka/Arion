@@ -21,7 +21,7 @@ typedef LinkedSong = ({Track track, Uint8List? cover});
 /// (title, artist, album, cover) is read from its start; without tags the
 /// file name is used.
 class DirectLink {
-  static const extensions = {'.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav'};
+  static const extensions = {'.mp3', '.m4a', '.m4b', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav'};
 
   /// How much of the start of a file is read for its tags.
   static const maxHead = 2 * 1024 * 1024;

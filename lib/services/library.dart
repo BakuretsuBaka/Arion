@@ -631,6 +631,7 @@ class _RawTrack {
 const audioExtensions = {
   '.mp3',
   '.m4a',
+  '.m4b',
   '.aac',
   '.flac',
   '.ogg',

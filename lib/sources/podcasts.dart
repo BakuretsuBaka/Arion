@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:xml/xml.dart';
 
 import '../core/track.dart';
+import 'archive.dart';
 import 'source.dart';
 
 /// A podcast: where to find it and how to show it.
@@ -58,7 +59,12 @@ class PodcastEpisode {
     this.duration,
     this.extension,
     this.artUrl,
+    this.track,
   });
+
+  /// Set when the episode is a song of another source (an archive.org file):
+  /// it is played and remembered as that.
+  final Track? track;
 
   final String id;
   final String title;
@@ -70,7 +76,7 @@ class PodcastEpisode {
   final String? artUrl;
   final PodcastShow show;
 
-  Track toTrack() => Track(
+  Track toTrack() => track ?? Track(
     id: id,
     title: title,
     artist: show.title,
@@ -111,6 +117,7 @@ class PodcastFeed {
           audioUrl: e.audioUrl,
           extension: e.extension,
           artUrl: e.artUrl == show.artUrl ? null : e.artUrl,
+          track: e.track,
           show: better,
         ),
     ]);
@@ -241,7 +248,38 @@ class PodcastSource {
     ];
   }
 
+  /// An archive.org item in the Podcasts collection, which has no feed of its
+  /// own with all its files: the show is made from the item.
+  Future<PodcastFeed> _archiveShow(String item, String feedUrl) async {
+    final (meta, tracks) = await ArchiveSource().show(item);
+    if (tracks.isEmpty) throw const FormatException('This isn’t a podcast feed');
+    String said(String key) => switch (meta[key]) {
+          final List<dynamic> all => all.join(', '),
+          final one => one?.toString() ?? '',
+        };
+    final show = PodcastShow(
+      feedUrl: feedUrl,
+      title: _clip(said('title').isEmpty ? item : said('title'), 200),
+      author: _clip(said('creator'), 200),
+      artUrl: 'https://archive.org/services/img/$item',
+      description: _clip(_plain(said('description')), 2000),
+    );
+    return PodcastFeed(show, [
+      for (final t in tracks.take(maxEpisodes))
+        PodcastEpisode(
+          id: t.id,
+          title: t.title,
+          audioUrl: t.uri!,
+          duration: t.duration,
+          extension: t.downloadExtension,
+          track: t,
+          show: show,
+        ),
+    ]);
+  }
+
   Future<PodcastFeed> feed(String feedUrl) async {
+    if (ArchiveSource.itemOfPage(feedUrl) case final item?) return _archiveShow(item, feedUrl);
     final uri = Uri.parse(feedUrl);
     final res = await httpClient.bufferedRequest(
       'GET',

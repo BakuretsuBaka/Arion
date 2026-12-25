@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../sources/source.dart';
 import '../artist_page.dart';
 import '../collection_page.dart';
+import '../podcast_pages.dart' show openPodcastShow;
+import '../../sources/podcasts.dart' show PodcastShow;
 import 'artwork.dart';
 import 'open_once.dart';
 import 'play_overlay.dart';
@@ -14,7 +16,12 @@ import '../../services/player.dart';
 import '../../l10n/tr.dart';
 
 /// The page of an online album, playlist or collection.
-void openCollection(BuildContext context, OnlineResult r, OnlineSource source) => openOnce(
+void openCollection(BuildContext context, OnlineResult r, OnlineSource source) {
+  if (r.podcast && r.pageUrl != null) {
+    openPodcastShow(context, PodcastShow(feedUrl: r.pageUrl!, title: r.title, author: r.author, artUrl: r.artUrl));
+    return;
+  }
+  openOnce(
       Navigator.of(context),
       'collection:${source.id}:${r.collectionId}',
       (_) => CollectionPage(
@@ -28,6 +35,7 @@ void openCollection(BuildContext context, OnlineResult r, OnlineSource source) =
         icon: r.collectionType == 'playlist' ? Icons.queue_music_rounded : Icons.album_rounded,
       ),
     );
+}
 
 /// An online album / playlist / collection as a square card; opens its tracks.
 class CollectionCard extends StatelessWidget {
