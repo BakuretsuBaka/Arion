@@ -1,3 +1,4 @@
+import 'podcast_links.dart';
 import 'package:http/http.dart' as http;
 
 import 'dart:async';
@@ -68,7 +69,7 @@ class PlaylistImport {
       uri = uri.resolve(to);
       final host = uri.host.toLowerCase();
       // Only these hosts are followed on, so a link can't send us elsewhere.
-      if (_parse('$uri') != null) return '$uri';
+      if (_parse('$uri') != null || PodcastLink.parse('$uri') != null) return '$uri';
       if (!const {'spotify.link', 'link.deezer.com', 'spotify.app.link'}.contains(host)) break;
     }
     return null;

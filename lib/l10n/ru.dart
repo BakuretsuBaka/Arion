@@ -307,6 +307,7 @@ const Map<String, String> ru = {
   'Following': 'Вы подписаны',
   'Forward 15 seconds': 'Вперёд на 15 секунд',
   'Played': 'Прослушано',
+  'Couldn’t find that podcast. Shows only on Spotify can’t be played.': 'Этот подкаст не найден. Шоу, которые есть только в Spotify, воспроизвести нельзя.',
   'Podcast': 'Подкаст',
   'Podcasts': 'Подкасты',
   'Search and follow podcasts. Episodes come straight from each show’s own feed.': 'Поиск подкастов и подписка на них. Выпуски берутся прямо из ленты каждого шоу.',

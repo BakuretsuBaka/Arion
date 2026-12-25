@@ -306,6 +306,7 @@ const Map<String, String> de = {
   'Following': 'Gefolgt',
   'Forward 15 seconds': '15 Sekunden vor',
   'Played': 'Gehört',
+  'Couldn’t find that podcast. Shows only on Spotify can’t be played.': 'Dieser Podcast wurde nicht gefunden. Sendungen, die es nur bei Spotify gibt, können nicht abgespielt werden.',
   'Podcast': 'Podcast',
   'Podcasts': 'Podcasts',
   'Search and follow podcasts. Episodes come straight from each show’s own feed.': 'Podcasts suchen und folgen. Die Folgen kommen direkt aus dem Feed der jeweiligen Sendung.',

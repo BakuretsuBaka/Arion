@@ -463,22 +463,23 @@ Future<bool> _playPage(BuildContext context, String link, _Request request) asyn
   }
 }
 
-/// A show's page, or one of its episodes playing, from an Apple Podcasts or
-/// fyyd.de link.
+/// A show's page, or one of its episodes playing, from an Apple Podcasts,
+/// fyyd.de or Spotify link.
 Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request request) async {
   final source = context.read<PodcastSource>();
   final player = context.read<PlayerService>();
   final navigator = Navigator.of(context);
   openingToast(context);
   try {
-    final found = await link.find();
+    final found = await link.find(search: source.search);
     Track? episode;
-    if (found.guid != null || found.audioUrl != null) {
+    if (found.guid != null || found.audioUrl != null || found.title != null) {
       final feed = await source.feed(found.show.feedUrl);
       // By its guid, which is what remembers where you stopped in it.
       final id = found.guid == null ? null : PodcastSource.episodeId(found.show.feedUrl, found.guid!);
       episode = (feed.episodes.where((e) => e.id == id).firstOrNull ??
-              feed.episodes.where((e) => e.audioUrl == found.audioUrl).firstOrNull)
+              feed.episodes.where((e) => e.audioUrl == found.audioUrl).firstOrNull ??
+              feed.episodes.where((e) => found.title != null && PodcastLink.plain(e.title) == PodcastLink.plain(found.title!)).firstOrNull)
           ?.toTrack();
     }
     if (request.dropped || !context.mounted) return true;
@@ -489,6 +490,8 @@ Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request r
       await player.playQueue([episode], from: found.show.title);
       NowPlayingPage.open(navigator);
     }
+  } on UnknownShow {
+    if (context.mounted) toast(context, tr('Couldn’t find that podcast. Shows only on Spotify can’t be played.'));
   } catch (e) {
     logError('Could not open a podcast link', e);
     if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
