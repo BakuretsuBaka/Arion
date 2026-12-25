@@ -421,7 +421,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       cancellation.cancel();
     }
     if (generation != _generation || _gaplessNext?.id != track.id) return;
-    final (media, formatId) = resolved;
+    var (media, formatId) = resolved;
+    // A moment for its parts to skip, so a talking intro isn't played.
+    await nonMusic?.segments(track).timeout(const Duration(seconds: 3), onTimeout: () => const []);
+    if (_introEnd(track) case final intro?) media = media.copyWith(start: intro);
     // Reading ahead reuses this song's request headers, so only when the
     // next one wants the same.
     final native = _player.platform;
@@ -744,7 +747,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // Podcast episodes pick up where you stopped. The engine is told where
       // to start as it opens: a seek sent before a stream has loaded can be
       // dropped, and the episode then began again and lost your place.
-      var resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
+      var resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : _introEnd(t));
       _pressedWhileOpening = false;
       final fx = _fx;
       var opened = resume != null && resume > Duration.zero ? media.copyWith(start: _toSource(resume)) : media;
@@ -825,6 +828,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Fetch the next song's link in the background so it starts instantly.
   void _prefetch() {
+    // The next song's parts to skip, ready before it starts.
+    if (_nextPlayable() case final i? when !_offlineMode) nonMusic?.segments(_order[i]).ignore();
     final n = index + 1;
     final track = n < _order.length ? _order[n] : null;
     if (track != null && track.id == _backgroundResolution?.$1) return;
@@ -1727,6 +1732,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   NonMusicSkips? nonMusic;
   List<SkipSegment> _skips = const [];
   DateTime _noSkipUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Where [t] is to start: after a part at its very beginning that isn't the
+  /// song, so that none of it is heard. Null without one, or not known yet.
+  Duration? _introEnd(Track t) {
+    if (t.remix != null) return null;
+    final first = nonMusic?.known(t)?.firstOrNull;
+    if (first == null || first.start > const Duration(seconds: 1)) return null;
+    final length = t.duration;
+    // All of it: left to the usual skipping, which goes on to the next song.
+    return length != null && first.end >= length - const Duration(seconds: 1) ? null : first.end;
+  }
 
   Future<void> _loadSkips(Track t, int gen) async {
     _skips = const [];

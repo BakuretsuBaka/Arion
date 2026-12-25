@@ -81,6 +81,12 @@ class NonMusicSkips {
     return choose(raw, unrated: unrated, length: t.duration);
   }
 
+  /// [segments] without waiting; null when they haven't been asked for yet.
+  List<SkipSegment>? known(Track t) {
+    final kept = _kept[_videoId.firstMatch(t.id)?.group(1)];
+    return kept == null ? null : choose(kept.segments, unrated: unrated, length: t.duration);
+  }
+
   Future<List<RawSegment>> _ask(String id) async {
     final kept = _kept[id];
     if (kept != null && _now().millisecondsSinceEpoch - kept.at < keepFor.inMilliseconds) return kept.segments;

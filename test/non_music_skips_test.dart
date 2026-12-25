@@ -3,8 +3,37 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/non_music_skips.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Engine extends PlatformPlayer {
+  _Engine() : super(configuration: const PlayerConfiguration(pitch: false));
+  Media? opened;
+  Media? added;
+  @override
+  Future<void> add(Media media) async => added = media;
+  @override
+  Future<void> remove(int index) async {}
+  final seeks = <Duration>[];
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async => opened = playable as Media;
+  @override
+  Future<void> seek(Duration duration) async => seeks.add(duration);
+  @override
+  Future<void> setRate(double value) async {}
+  @override
+  Future<void> setVolume(double value) async {}
+}
 
 void main() {
   Track yt(String id, {int seconds = 200}) =>
@@ -42,6 +71,40 @@ void main() {
     final again = NonMusicSkips(File('${dir.path}/s.json'), get: (u) async => fail('asked again'));
     await again.load();
     expect((await again.segments(yt('abcdefghijk'))).length, 2);
+  });
+
+  test('the next song starts after its talking intro', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('nm-next');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    Track song(String id) => Track(id: 'yt:$id', title: id, artist: 'Band', origin: TrackOrigin.youtube, uri: file.path, openedFile: file.path, duration: const Duration(seconds: 200));
+    final user = await UserLibrary.load(directory: dir);
+    final engine = _Engine();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+    final asked = <Uri>[];
+    final skips = NonMusicSkips(File('${dir.path}/s.json'), get: (u) async {
+      asked.add(u);
+      // Only the second song has a talking start.
+      return jsonEncode([{'videoID': 'bbbbbbbbbbb', 'segments': [seg(0, 20, 5)]}]);
+    });
+    player.nonMusic = skips;
+    await player.playQueue([song('aaaaaaaaaaa'), song('bbbbbbbbbbb')]);
+    await pumpEventQueue();
+    expect(engine.opened!.start, isNull);
+    expect(skips.known(song('bbbbbbbbbbb')), hasLength(1), reason: 'asked before it plays');
+    await player.next();
+    expect(engine.opened!.start, const Duration(seconds: 20));
+    expect(engine.seeks, contains(const Duration(seconds: 20)));
+    // Queued without a pause, it starts past its intro too.
+    player.gapless = true;
+    await player.playQueue([song('aaaaaaaaaaa'), song('bbbbbbbbbbb')]);
+    await pumpEventQueue();
+    expect(engine.added!.start, const Duration(seconds: 20));
+    player.dispose();
+    await skips.idle;
+    await user.flush();
   });
 
   test('ignores songs that are not YouTube videos, a failing service, and segments for a different length', () async {
