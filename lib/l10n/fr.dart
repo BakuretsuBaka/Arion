@@ -1036,4 +1036,5 @@ const Map<String, String> fr = {
   'That song isn’t downloaded.': 'Ce titre n’est pas téléchargé.',
   'This playlist is too large to share as a file': 'Cette playlist est trop volumineuse pour être partagée en fichier',
   'Repeats without end': 'Se répète sans fin',
+  'This copy has a different length, so the remix’s trim may be off.': 'Cette version n’a pas la même durée : le découpage du remix peut être décalé.',
 };

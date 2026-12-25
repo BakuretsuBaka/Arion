@@ -9,6 +9,7 @@ import 'package:arion/services/jam.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/sharing.dart';
+import 'package:arion/services/song_code.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:arion/services/settings.dart';
@@ -169,7 +170,8 @@ void main() {
     user.toggleLike(source);
     user.toggleLike(twin);
     expect(user.isLiked(source), isFalse);
-    expect(hasSongCode(twin), isFalse);
+    // Its code says it is a remix, so it doesn't pass for the original.
+    expect(SongCode.decode(songCode(twin, null))!.fx, twin.remix!.fx);
   });
 
   test('shared and backed up remixes keep their effects, and never a file path', () async {

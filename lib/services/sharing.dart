@@ -46,20 +46,36 @@ String? songLink(Track t, [UserLibrary? user]) =>
 
 /// The link [t]'s Arion code holds. A file of yours not found online has the
 /// one you uploaded it for, while uploads are on and it hasn't expired.
-String? codeLink(Track t, UserLibrary user, SettingsService? settings) =>
-    songLink(t, user) ?? (t.isLocal && (settings?.localLinks ?? false) ? user.uploadLink(t.id) : null);
+String? codeLink(Track t, UserLibrary user, SettingsService? settings) {
+  // A remix's code leads to its original.
+  final song = t.remix == null ? t : user.sourceOf(t);
+  return songLink(song, user) ?? (song.isLocal && (settings?.localLinks ?? false) ? user.uploadLink(song.id) : null);
+}
 
 /// Whether [t] can be named by an Arion code.
-// A remix has none: a link or code could only lead to the original.
-bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.remix == null && t.artist != 'Unknown artist';
+bool hasSongCode(Track t) {
+  final song = t.remix?.source ?? t;
+  return !song.isRadio && !song.isPodcast && song.artist != 'Unknown artist';
+}
 
 /// The link [t]'s Arion code holds. [link] is where it can be played.
-String songCode(Track t, String? link) =>
-    // As the source names it: the other device may show names differently.
-    SongCode(title: t.rawTitle, artist: t.rawArtist, duration: t.duration, link: link).encode();
+String songCode(Track t, String? link) {
+  // As the source names it: the other device may show names differently.
+  final song = t.remix?.source ?? t;
+  return SongCode(
+    title: song.rawTitle,
+    artist: song.rawArtist,
+    duration: song.duration,
+    link: link,
+    fx: t.remix?.fx,
+    remixTitle: t.remix == null ? null : t.rawTitle,
+    remixArtist: t.remix == null || t.rawArtist == song.rawArtist ? null : t.rawArtist,
+  ).encode();
+}
 
-/// Whether links copied for [t] are to be its Arion code's.
-bool copiesSongCode(Track t, SettingsService settings) => settings.shareArionLinks && hasSongCode(t);
+/// Whether links copied for [t] are to be its Arion code's. A remix's always
+/// are: no other link plays it as it sounds.
+bool copiesSongCode(Track t, SettingsService settings) => (settings.shareArionLinks || t.remix != null) && hasSongCode(t);
 
 Future<void> shareSong(BuildContext context, Track t) async {
   final user = context.read<UserLibrary>();

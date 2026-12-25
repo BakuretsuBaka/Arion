@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:arion/services/ytdlp.dart';
+import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/links.dart';
 import 'package:arion/services/player.dart';
@@ -106,6 +107,25 @@ void main() {
       expect((read.title, read.artist, read.duration, read.link), (song.title, song.artist, song.duration, song.link), reason: text);
       expect(pastedLink(link), link);
     }
+  });
+
+  test('a remix’s code carries its effects and name, and leads to the original', () async {
+    final original = Track(id: 'saavn:1', title: 'Paper Lanterns', artist: 'The Night Ferries', origin: TrackOrigin.saavn, duration: const Duration(seconds: 200));
+    const fx = RemixFx(speed: 1.25, preservePitch: false, pitch: -2, reverb: 0.4, decay: 0.7, bass: 3, treble: -2,
+        trimStart: Duration(seconds: 1), trimEnd: Duration(seconds: 90), fadeIn: Duration(seconds: 2), fadeOut: Duration(seconds: 3));
+    final remix = Track(id: 'remix:abc', title: 'Lanterns, slower', artist: 'The Night Ferries', origin: TrackOrigin.remix, remix: Remix(original, fx));
+    expect(hasSongCode(remix), isTrue);
+    // With "Copy Arion links" off too: no other link plays a remix.
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    expect((settings.shareArionLinks, copiesSongCode(remix, settings), copiesSongCode(original, settings)), (false, true, false));
+    final code = SongCode.decode(songCode(remix, 'https://example.com/song'))!;
+    expect((code.title, code.duration, code.link), ('Paper Lanterns', original.duration, 'https://example.com/song'));
+    expect((code.fx, code.remixTitle, code.remixArtist), (fx, 'Lanterns, slower', null));
+    // Nothing turned is still a remix; a song's code is none.
+    expect(SongCode.decode(songCode(remix.copyWith(), null))!.fx, fx);
+    expect(SongCode.decode(songCode(original, null))!.fx, isNull);
+    expect(SongCode.decode('${songCode(original, null)}&x=s99_zz_p')!.fx!.speed, RemixFx.maxSpeed);
   });
 
   test('a code stays short enough to scan, and takes nothing but a web address', () {
@@ -213,6 +233,34 @@ void main() {
       expect(player.queued?.single.id, 'saavn:1', reason: '$link');
       expect(source.asked.first, contains('Paper Lanterns'));
     }
+  });
+
+  testWidgets('a scanned remix code plays the original with the effects', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final player = _Player();
+    final source = _Source();
+    late BuildContext context;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<UserLibrary>.value(value: _User()),
+        Provider<List<OnlineSource>>.value(value: [source]),
+      ],
+      child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+        context = c;
+        return const SizedBox();
+      }))),
+    ));
+    final original = Track(id: 'saavn:1', title: 'Paper Lanterns', artist: 'The Night Ferries', origin: TrackOrigin.saavn);
+    final code = songCode(Track(id: 'remix:abc', title: 'Lanterns, slower', artist: 'The Night Ferries', origin: TrackOrigin.remix, remix: Remix(original, const RemixFx(speed: 0.8))), null);
+    await tester.runAsync(() => openMusicLink(context, code));
+    await tester.pump();
+    final played = player.queued!.single;
+    expect((played.title, played.origin, played.remix!.fx.speed, played.remix!.source.id), ('Lanterns, slower', TrackOrigin.remix, 0.8, 'saavn:1'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
   });
 
   testWidgets('offline, a code that isn’t downloaded asks nothing of the network', (tester) async {

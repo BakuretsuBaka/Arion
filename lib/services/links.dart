@@ -1,3 +1,6 @@
+import 'package:crypto/crypto.dart';
+import '../core/remix.dart';
+import 'dart:convert';
 import '../core/isrc.dart';
 import 'dart:async';
 
@@ -218,7 +221,6 @@ class MusicLink {
 Future<bool> _playMatchedSong(BuildContext context, String text, _Request request, {ImportedSong? known}) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
-  final player = context.read<PlayerService>();
   final library = context.read<LibraryService?>();
   final user = library != null && known != null ? context.read<UserLibrary>() : null;
   final navigator = Navigator.of(context);
@@ -236,8 +238,8 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
         await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25), isrc: song.isrc, album: song.album);
     if (found == null) throw Exception('Not found');
     if (request.dropped) return true;
-    await player.playQueue([found], from: found.artist);
-    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await request.play(found);
+    request.done();
     NowPlayingPage.open(navigator);
   } catch (e) {
     logError('Could not open a song link', e);
@@ -407,6 +409,51 @@ class _Request {
   final int _link;
   late final int _mine;
 
+  /// The code of a remix: what is found is played with its effects.
+  SongCode? remix;
+  bool _otherLength = false;
+
+  /// [song], or the remix a code makes of it.
+  Track made(Track song) {
+    final code = remix, fx = code?.fx;
+    if (code == null || fx == null) return song;
+    final length = song.duration, was = code.duration;
+    var used = fx;
+    final trimmed = fx.trimStart > Duration.zero || fx.trimEnd != null;
+    // Another edit of the song: the trim may land elsewhere in it.
+    _otherLength = trimmed && length != null && was != null && (length - was).abs() > const Duration(milliseconds: 2500);
+    if (length != null && used.trimStart >= length) used = used.copyWith(trimStart: Duration.zero, trimEnd: () => null);
+    final title = code.remixTitle ?? '${code.title} (Remix)';
+    // The same code again is the same remix.
+    final id = sha256.convert(utf8.encode('${song.id}\n$title\n${jsonEncode(used.toJson())}')).toString().substring(0, 12);
+    return Track(
+      id: '${Remix.prefix}$id',
+      origin: TrackOrigin.remix,
+      title: title,
+      artist: code.remixArtist ?? song.rawArtist,
+      album: 'Remixes',
+      artUrl: song.artUrl,
+      artPath: song.artPath,
+      artBytes: song.artBytes,
+      duration: length == null ? null : used.lengthOf(length),
+      genres: song.genres,
+      explicit: song.explicit,
+      remix: Remix(song, used),
+    );
+  }
+
+  Future<void> play(Track song) {
+    final t = made(song);
+    return player.playQueue([t], from: t.artist);
+  }
+
+  /// Takes "Opening…" away, saying what may not be as the sender had it.
+  void done() {
+    if (!(messenger?.mounted ?? false)) return;
+    messenger!.hideCurrentSnackBar();
+    if (_otherLength) messenger!.showSnackBar(SnackBar(content: Text(tr('This copy has a different length, so the remix’s trim may be off.')), behavior: SnackBarBehavior.floating));
+  }
+
   bool get dropped {
     if (player.playRequests == _mine) return false;
     if (_link == _opened && (messenger?.mounted ?? false)) messenger!.hideCurrentSnackBar();
@@ -468,6 +515,7 @@ Future<bool> _openUploadedPlaylist(BuildContext context, String link) async {
 /// sources. Offline, only your own copy.
 Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Request request) async {
   if (code.kind case final kind?) return _openPageCode(context, code, kind, request);
+  if (code.fx != null) request.remix = code;
   // A podcast episode's code: its link says which show and episode.
   if (code.link case final link? when PodcastLink.parse(link) != null) {
     if (offlineLink(context)) return true;
@@ -479,7 +527,8 @@ Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Re
   final own = library == null ? null : _lookup(library, context.read<UserLibrary>(), (_) => false)(code.title, code.artist, code.duration);
   if (own != null) {
     final navigator = Navigator.of(context);
-    await context.read<PlayerService>().playQueue([own], from: own.artist);
+    await request.play(own);
+    request.done();
     NowPlayingPage.open(navigator);
     return true;
   }
@@ -504,14 +553,13 @@ Future<bool> _openSongCode(BuildContext context, SongCode code, String text, _Re
 Future<bool> _playPage(BuildContext context, String link, _Request request) async {
   final ytdlp = context.read<YtDlp?>();
   if (ytdlp == null) return false;
-  final player = context.read<PlayerService>();
   final navigator = Navigator.of(context);
   openingToast(context);
   try {
     final t = await SiteLink.load(ytdlp, link);
     if (request.dropped) return true;
-    await player.playQueue([t], from: t.artist);
-    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await request.play(t);
+    request.done();
     NowPlayingPage.open(navigator);
     return true;
   } catch (e) {
@@ -638,8 +686,8 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       };
       final t = known?.isPlayable == true ? known! : await songOrFallback(fromSource, ytdlp, text);
       if (wanted.dropped) return true;
-      await player.playQueue([t], from: t.artist);
-      if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      await wanted.play(t);
+      wanted.done();
       NowPlayingPage.open(navigator);
       return true;
     }
@@ -770,7 +818,6 @@ Future<Track> songOrFallback(Future<Track?> Function() fromSource, YtDlp? ytdlp,
 
 /// Plays a link straight to an audio file on any website.
 Future<bool> _playAudioLink(BuildContext context, String text, _Request request, {ImportedSong? otherwise}) async {
-  final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final navigator = Navigator.of(context);
   openingToast(context);
@@ -780,8 +827,8 @@ Future<bool> _playAudioLink(BuildContext context, String text, _Request request,
     final cover = user.coverPath(song.track.id);
     final t = cover == null ? song.track : song.track.copyWith(artPath: cover);
     if (request.dropped) return true;
-    await player.playQueue([t], from: t.artist);
-    if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await request.play(t);
+    request.done();
     NowPlayingPage.open(navigator);
   } catch (e) {
     if (otherwise != null && context.mounted) {

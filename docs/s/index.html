@@ -48,12 +48,16 @@
       const url = new URL(song.get('u') || '');
       if (url.protocol === 'https:' || url.protocol === 'http:') page = url.href;
     } catch (_) {}
-    document.title = `${title} · Arion`;
+    // A remix's code names the original too.
+    const remix = song.has('x');
+    const name = remix ? (song.get('r') || '').trim() || `${title} (Remix)` : title;
+    document.title = `${name} · Arion`;
     const what = { album: 'An album', playlist: 'A playlist', artist: 'An artist', show: 'A podcast' }[song.get('k')] || 'A song';
     app.replaceChildren(
-      el('p', { className: 'kind', textContent: `${what} shared from Arion` }),
-      el('h1', { textContent: title }),
+      el('p', { className: 'kind', textContent: `${remix ? 'A remix' : what} shared from Arion` }),
+      el('h1', { textContent: name }),
       el('p', { textContent: [artist, seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : ''].filter(Boolean).join(' • ') }),
+      ...(remix ? [el('p', { textContent: `Made from “${title}”` })] : []),
       el('a', { className: 'btn primary', href: 'arion:song/' + code, textContent: 'Open in Arion' }),
       ...(page ? [el('a', { className: 'btn', href: page, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open its source page' })] : []),
       el('a', { className: 'btn', href: 'https://github.com/BakuretsuBaka/Arion/releases/latest', textContent: 'Get Arion' }),
