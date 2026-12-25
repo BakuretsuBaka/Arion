@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
+import '../core/link_text.dart';
 import '../core/game_soundtrack.dart';
 import '../core/track.dart';
 import 'source.dart';
@@ -33,7 +34,7 @@ class ZopharSource extends OnlineSource {
 
   /// Accept game pages, including links saved with a different scheme or host.
   static Uri? albumPage(String address) {
-    final uri = Uri.tryParse(address);
+    final uri = readableLink(address);
     if (uri == null) return null;
     final parts = uri.pathSegments.where((part) => part.isNotEmpty).toList();
     if (!const {'https', 'http'}.contains(uri.scheme) ||
@@ -59,7 +60,7 @@ class ZopharSource extends OnlineSource {
   /// A song's file, MP3 or FLAC, as its MP3 address: that one every game has
   /// and every browser plays.
   static Uri? songFile(String address) {
-    final uri = Uri.tryParse(address);
+    final uri = readableLink(address);
     if (uri == null ||
         !const {'https', 'http'}.contains(uri.scheme) ||
         uri.host != 'fi.zophar.net' ||
@@ -236,7 +237,7 @@ class ZopharSource extends OnlineSource {
             ].where((u) => u.path.toLowerCase().endsWith('.flac') && u.path.startsWith(audio.path.substring(0, audio.path.length - 4))).firstOrNull
           : null;
       // Zophar renders numbered variants as "a Track name" for "11a Track name.mp3".
-      final variant = _variantFile.firstMatch(audio.pathSegments.last)?.group(1);
+      final variant = _variantFile.firstMatch(lastPart(audio))?.group(1);
       final trackTitle = variant != null && name.startsWith('$variant ')
           ? name.substring(2).trimLeft()
           : name;

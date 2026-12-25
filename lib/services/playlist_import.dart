@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/link_text.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import 'song_match.dart';
@@ -147,7 +148,7 @@ class PlaylistImport {
   }
 
   static ({String service, String kind, String id, Uri uri})? _parse(String text) {
-    final uri = Uri.tryParse(text.trim());
+    final uri = readableLink(text.trim());
     if (uri == null || !uri.scheme.startsWith('http')) return null;
     final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^(www|m)\.'), '');
     final seg = uri.pathSegments.where((s) => s.isNotEmpty && !RegExp(r'^(intl-\w+|embed)$').hasMatch(s)).toList();
@@ -304,8 +305,10 @@ class PlaylistImport {
       } else if (o is Map) {
         final title = o['track'] ?? o['trackName'] ?? o['title'] ?? o['name'];
         final artist = o['artist'] ?? o['artistName'] ?? o['artists'];
+        // Spotify's own format lists each as {"name": …}.
+        String named(Object? a) => '${a is Map ? a['name'] ?? '' : a ?? ''}';
         if (title is String && artist != null && artist is! Map) {
-          songs.add(ImportedSong(title, artist is List ? artist.join(', ') : '$artist',
+          songs.add(ImportedSong(title, artist is List ? artist.map(named).where((a) => a.isNotEmpty).join(', ') : '$artist',
               duration: _jsonLength(o)));
         } else {
           o.values.forEach(walk);
@@ -406,7 +409,8 @@ class PlaylistImport {
         } else {
           cell.write(c);
         }
-      } else if (c == '"') {
+      } else if (c == '"' && cell.toString().trim().isEmpty) {
+        // Only around a whole cell: 12" Mix is just a name.
         quoted = true;
       } else if (c == sep) {
         row.add(cell.toString());

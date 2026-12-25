@@ -79,7 +79,12 @@ class _StoragePageState extends State<StoragePage> {
     var total = 0;
     try {
       await for (final e in d.list(recursive: true, followLinks: false)) {
-        if (e is File) total += await e.length();
+        if (e is! File) continue;
+        try {
+          total += await e.length();
+        } on FileSystemException {
+          // Gone since it was listed: the rest still counts.
+        }
       }
     } catch (e) {
       debugPrint('Could not measure a folder: $e');

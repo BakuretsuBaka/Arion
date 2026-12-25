@@ -109,8 +109,10 @@ class LibraryService extends ChangeNotifier {
   int get metadataRevision => _metadataRevision;
   List<Track>? _likedForView;
   List<Track> get likedForView => _likedForView ??= List.unmodifiable([
-    for (final id in user.likedIds) ?(_localById[id] ?? user.stored(id)),
+    for (final id in user.likedIds) ?(_ownFile(id) ?? user.stored(id)),
   ]);
+  Track? _ownFile(String id) => switch (_localById[id]) { final local? => user.withOwnEdits(local), _ => null };
+
   final _downloadArt = <String, (String?, Uint8List?)>{};
   int _contentRevision = 0;
   int get contentRevision => _contentRevision;
@@ -139,7 +141,7 @@ class LibraryService extends ChangeNotifier {
     return local == null
         ? resolved
         : (resolved.isLocal
-              ? local
+              ? user.withOwnEdits(local)
               : resolved.copyWith(
                   artBytes: local.artBytes,
                   artPath: local.artPath,
@@ -168,6 +170,8 @@ class LibraryService extends ChangeNotifier {
     _invalidate(metadataChanged: metadataChanged);
   }
 
+  /// Your songs by genre, the biggest first. A song counts under each of its
+  /// genres; those whose genre isn't known (yet) are under none.
   List<Genre> get genres => _genres ??= _groupGenres();
 
   List<Genre> _groupGenres() {
@@ -195,8 +199,6 @@ class LibraryService extends ChangeNotifier {
 
   /// A name with "&" or "," in it turned out to be one artist (or not): the
   /// list of artists is made again.
-  /// Your songs by genre, the biggest first. A song counts under each of its
-  /// genres; those whose genre isn't known (yet) are under none.
   void artistNamesChanged() {
     if (_disposed) return;
     _artists = null;
@@ -233,7 +235,7 @@ class LibraryService extends ChangeNotifier {
     final savedIds = saved.map((t) => t.id).toSet();
     return [
       for (final t in _local)
-        if (!downloaded.contains(t.path)) t,
+        if (!downloaded.contains(t.path)) user.withOwnEdits(t),
       for (final t in saved)
         if (!_offlineMode || user.playableFileForDisplay(t) != null)
           resolveForDisplay(t).withAddedAt(user.likedAt(t)),

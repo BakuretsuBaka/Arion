@@ -194,8 +194,13 @@ class PlayQueue {
       if (!curQueued) after.remove(cur);
       after.shuffle(random ?? Random());
     } else {
-      final i = curQueued ? -1 : _original.indexOf(cur);
-      before = i < 0 ? const [] : _original.sublist(0, i);
+      // From one you queued, the album goes on after its song before that.
+      var last = index;
+      while (last >= 0 && _queued[last]) {
+        last--;
+      }
+      final i = last < 0 ? -1 : _original.indexOf(_order[last]);
+      before = i < 0 ? const [] : _original.sublist(0, curQueued ? i + 1 : i);
       after = i < 0 ? [..._original] : _original.sublist(i + 1);
     }
     _order = [...before, cur, ...queued, ...after];

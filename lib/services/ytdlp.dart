@@ -104,7 +104,7 @@ class YtDlp extends ChangeNotifier {
       }
     }
     final executable = await _binary();
-    final process = await Process.start(executable, args);
+    final process = await Process.start(executable, ['--encoding', 'utf-8', ...args]);
     var running = true;
     if (cancellation != null) {
       unawaited(
@@ -114,8 +114,9 @@ class YtDlp extends ChangeNotifier {
       );
     }
     final (out, err, exitCode) = await (
-      process.stdout.transform(utf8.decoder).join(),
-      process.stderr.transform(utf8.decoder).join(),
+      // Windows writes some messages in its own encoding.
+      process.stdout.transform(const Utf8Decoder(allowMalformed: true)).join(),
+      process.stderr.transform(const Utf8Decoder(allowMalformed: true)).join(),
       process.exitCode.then((code) {
         running = false;
         return code;
@@ -244,14 +245,35 @@ class YtDlp extends ChangeNotifier {
       final exe = File(p.join(tmp.path, _exe));
       if (!exe.existsSync()) throw YtDlpException('$_exe missing from $_asset');
       if (!Platform.isWindows) await Process.run('chmod', ['+x', exe.path]);
-      if (dir.existsSync()) await dir.delete(recursive: true);
-      await tmp.rename(dir.path);
+      await replaceFolder(dir, tmp);
       version = tag;
       (await SharedPreferences.getInstance()).setString('ytdlp.version', tag);
       _set(busy: false, status: tag);
     } finally {
       if (zip.existsSync()) await zip.delete();
       if (tmp.existsSync()) await tmp.delete(recursive: true);
+    }
+  }
+
+  /// Puts [fresh] where [dir] is. The old one is moved aside first: Windows
+  /// won't touch a program that is running, and deleting it file by file would
+  /// leave half of it.
+  @visibleForTesting
+  static Future<void> replaceFolder(Directory dir, Directory fresh) async {
+    final old = Directory('${dir.path}.old');
+    if (old.existsSync()) await old.delete(recursive: true);
+    final had = dir.existsSync();
+    if (had) await dir.rename(old.path);
+    try {
+      await fresh.rename(dir.path);
+    } catch (_) {
+      if (had) await old.rename(dir.path);
+      rethrow;
+    }
+    try {
+      if (had) await old.delete(recursive: true);
+    } on FileSystemException {
+      // Still in use: the next update clears it away.
     }
   }
 

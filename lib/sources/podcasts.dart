@@ -407,11 +407,12 @@ const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 
 
 /// RFC 822 dates as feeds write them ("Tue, 03 Jun 2025 08:00:00 +0000").
 DateTime? _date(String text) {
-  final m = RegExp(r'(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?').firstMatch(text);
+  final m = RegExp(r'(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([+-])(\d{2}):?(\d{2}))?)?').firstMatch(text);
   if (m == null) return DateTime.tryParse(text)?.toUtc();
   final month = _months.indexOf(m[2]!.toLowerCase()) + 1;
   if (month == 0) return null;
-  return DateTime.utc(
+  final offset = Duration(hours: int.parse(m[8] ?? '0'), minutes: int.parse(m[9] ?? '0'));
+  final written = DateTime.utc(
     int.parse(m[3]!),
     month,
     int.parse(m[1]!),
@@ -419,6 +420,7 @@ DateTime? _date(String text) {
     int.tryParse(m[5] ?? '') ?? 0,
     int.tryParse(m[6] ?? '') ?? 0,
   );
+  return m[7] == '-' ? written.add(offset) : written.subtract(offset);
 }
 
 String? _extension(String url, String type) {

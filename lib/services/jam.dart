@@ -868,7 +868,7 @@ class JamService extends ChangeNotifier {
     if (t.file) {
       if (!canShareFiles) return null;
       return Track(
-        id: 'jam:${t.id}',
+        id: '${Track.jamHostPrefix}${t.id}',
         title: t.title,
         artist: t.artist,
         duration: t.durationMs == null ? null : Duration(milliseconds: t.durationMs!),
@@ -993,22 +993,51 @@ class JamService extends ChangeNotifier {
 
   /// Keeps a copy of one of the host's songs, liked.
   Future<bool> saveSong(JamTrack t) async {
-    if (!canShareFiles || !t.file || saved.contains(t.id) || !working.add(t.id)) return false;
+    if (!canShareFiles || !t.file || saved.contains(t.id) || working.contains(t.id)) return false;
+    final copy = await _copy(t.id);
+    if (copy == null) return false;
+    files!.user.like(copy);
+    return true;
+  }
+
+  /// A copy in your library of [t], one of the host's own files; null when it
+  /// can't be had (any more).
+  Future<Track?> keepCopy(Track t) async =>
+      !t.fromJamHost || !canShareFiles ? null : _copy(t.id.substring(Track.jamHostPrefix.length));
+
+  final _copying = <String, Future<Track?>>{};
+
+  /// Asked for twice, a song is still fetched once.
+  Future<Track?> _copy(String id) => _copying[id] ??= _fetchCopy(id).whenComplete(() {
+    _copying.remove(id);
+  });
+
+  Future<Track?> _fetchCopy(String id) async {
+    final user = files!.user, ws = _ws;
+    if (user.hostCopy('${Track.jamHostPrefix}$id') case final copy?) {
+      saved.add(id);
+      return copy;
+    }
+    working.add(id);
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final request = await http.getUrl(_songUri({'id': t.id}));
+      final request = await http.getUrl(_songUri({'id': id}));
       request.headers.set('x-jam-key', _fileKey!);
       final response = await request.close().timeout(const Duration(seconds: 20));
       final name = JamFiles.safeName(Uri.decodeComponent(response.headers.value('x-jam-name') ?? ''));
-      if (response.statusCode != HttpStatus.ok || name == null || !await files!.save(response, name)) return false;
-      saved.add(t.id);
-      return true;
+      if (response.statusCode != HttpStatus.ok || name == null) return null;
+      final copy = await files!.save(response, name);
+      if (copy == null) return null;
+      user.noteHostCopy('${Track.jamHostPrefix}$id', copy);
+      // Not for another Jam you are in by now.
+      if (identical(ws, _ws)) saved.add(id);
+      return copy;
     } catch (_) {
-      return false;
+      return null;
     } finally {
       http.close(force: true);
-      working.remove(t.id);
+      working.remove(id);
       if (!_disposed) notifyListeners();
     }
   }

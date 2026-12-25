@@ -27,14 +27,14 @@ class YouTubeMusicSource extends OnlineSource {
   @override
   IconData get icon => Icons.smart_display_rounded;
 
-  Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body, {String? visitor}) async {
     final res = await httpClient.bufferedRequest(
       'POST',
       Uri.parse('$_api/$endpoint?prettyPrint=false'),
       headers: {'Content-Type': 'application/json', 'User-Agent': userAgent, 'Origin': 'https://music.youtube.com'},
       body: jsonEncode({
         'context': {
-          'client': {'clientName': 'WEB_REMIX', 'clientVersion': '1.20241127.01.00', 'hl': 'en', 'gl': 'US'},
+          'client': {'clientName': 'WEB_REMIX', 'clientVersion': '1.20241127.01.00', 'hl': 'en', 'gl': 'US', 'visitorData': ?visitor},
         },
         ...body,
       }),
@@ -389,7 +389,40 @@ class YouTubeMusicSource extends OnlineSource {
       : 'https://music.youtube.com/browse/$id';
 
   /// The songs of a playlist (browse id `VL…`).
-  Future<List<Track>> playlist(String browseId) async => _tracksOf(await _post('browse', {'browseId': browseId}));
+  /// It comes about a hundred at a time.
+  Future<List<Track>> playlist(String browseId) async {
+    var page = await _post('browse', {'browseId': browseId});
+    final tracks = _tracksOf(page);
+    // Asked for as someone else, its own playlists start over instead of going on.
+    final visitor = switch (page['responseContext']) { {'visitorData': final String id} => id, _ => null };
+    final had = {for (final t in tracks) t.id};
+    final asked = <String>{};
+    for (var next = _nextPage(page); next != null && asked.add(next) && asked.length < 100; next = _nextPage(page)) {
+      try {
+        page = await _post('browse', {'continuation': next}, visitor: visitor);
+      } catch (error) {
+        // The songs so far are better than none.
+        debugPrint('Could not get the rest of a playlist: ${error.runtimeType}');
+        break;
+      }
+      final more = [for (final t in _tracksOf(page)) if (had.add(t.id)) t];
+      if (more.isEmpty) break;
+      tracks.addAll(more);
+    }
+    return tracks;
+  }
+
+  /// What to ask for the songs after [page] with, or null at the end.
+  static String? _nextPage(Map<String, dynamic> page) {
+    final found = <Map<String, dynamic>>[];
+    _find(page, 'continuationItemRenderer', found);
+    for (final item in found) {
+      final commands = <Map<String, dynamic>>[];
+      _find(item, 'continuationCommand', commands);
+      if (commands.firstOrNull?['token'] case final String token) return token;
+    }
+    return null;
+  }
 
   /// The song rows of a browse page (playlist, or an artist's top songs).
   List<Track> _tracksOf(Map<String, dynamic> json) {

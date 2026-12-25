@@ -322,7 +322,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Track? get _gaplessNext {
     final song = current;
     if (!_gapless || song == null || _loading || _needsOpen || _ended) return null;
-    if (sleepAfterSong || repeat == LoopMode.one || song.isRadio || song.isPodcast) return null;
+    if (previewing || sleepAfterSong || repeat == LoopMode.one || song.isRadio || song.isPodcast) return null;
     final i = _nextPlayable();
     if (i == null) return null;
     final next = _order[i];
@@ -415,7 +415,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   void _recordRecent(Track t) {
-    if (previewing) return;
+    if (previewing || t.fromJamHost) return;
     final ctx = playingContext;
     if (t.isRadio) {
       user.addRecentStation(t);
@@ -1572,8 +1572,18 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
+    if (volume > 0) _beforeMute = 100;
     await _applyVolume();
     notifyListeners();
+  }
+
+  double _beforeMute = 100;
+
+  /// Silence, and back to how loud it was.
+  Future<void> toggleMute() async {
+    if (volume == 0) return setVolume(_beforeMute);
+    _beforeMute = volume;
+    await setVolume(0);
   }
 
   @override
@@ -1660,7 +1670,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Saves the queue and position (called on changes and every few seconds).
   void _saveSession() {
-    if (previewing || _takingOver || sessionFile == null || current == null) return;
+    if (previewing || _takingOver || sessionFile == null || current == null || current!.fromJamHost) return;
     _sessionSave ??= Timer(const Duration(milliseconds: 100), _writeSession);
   }
 
@@ -1670,7 +1680,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _sessionSave = null;
     final file = sessionFile;
     // The recap's music is not where you were.
-    if (file == null || current == null || previewing || _takingOver) return;
+    if (file == null || current == null || previewing || _takingOver || current!.fromJamHost) return;
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;

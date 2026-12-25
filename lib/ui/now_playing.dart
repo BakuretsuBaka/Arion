@@ -280,7 +280,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             child: Row(children: [
               IconButton(
                 tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
-                onPressed: () => player.setVolume(player.volume == 0 ? 100 : 0),
+                onPressed: player.toggleMute,
                 icon: Icon(player.volume == 0
                     ? Icons.volume_off_rounded
                     : player.volume < 50

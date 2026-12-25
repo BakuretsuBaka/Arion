@@ -186,6 +186,9 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
                 : () {
                     final user = context.read<UserLibrary>();
                     user.undoAppEdit(widget.track.id);
+                    // Also where it is queued or playing.
+                    final plain = context.read<LibraryService>().byId(widget.track.id);
+                    if (plain != null) context.read<PlayerService>().refreshTrack(plain);
                     Navigator.pop(context);
                   },
             child: Text(tr('Undo changes')),

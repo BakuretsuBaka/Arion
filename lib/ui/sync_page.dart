@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../core/errors.dart';
 import '../l10n/tr.dart';
 import '../services/device_sync.dart';
 import '../services/file_sync.dart';
@@ -332,6 +333,9 @@ class _GetState extends State<_Get> {
     } on SyncException catch (e) {
       client.close();
       _error = e.message;
+    } catch (e) {
+      client.close();
+      _error = friendlyError(e);
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -349,12 +353,11 @@ class _GetState extends State<_Get> {
     final job = SyncJob(_client!, _root, todo);
     setState(() => _job = job);
     await job.run();
+    // New songs show up in the library, also those that came before the page
+    // was closed.
+    lib.scan([...settings.libraryFolders, settings.downloadFolder]);
     if (!mounted) return;
-    // New songs show up in the library.
-    final folders = settings.libraryFolders;
-    final dl = settings.downloadFolder;
-    lib.scan(folders.any((f) => dl.startsWith(f)) ? folders : [...folders, dl]);
-    setState(() {});
+    setState(() => _pending = _pending.difference(job.copied));
   }
 
   @override

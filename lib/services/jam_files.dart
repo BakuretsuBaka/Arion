@@ -102,13 +102,11 @@ class JamFiles {
     return track;
   }
 
-  /// A song you liked in someone else's Jam: saved and liked.
-  Future<bool> save(Stream<List<int>> bytes, String name) async {
+  /// A song you want to keep from someone else's Jam.
+  Future<Track?> save(Stream<List<int>> bytes, String name) async {
     final track = await _write(bytes, keepIn(), name);
-    if (track == null) return false;
-    user.like(track);
-    unawaited(library.scan(folders()));
-    return true;
+    if (track != null) unawaited(library.scan(folders()));
+    return track;
   }
 
   /// Copies what you liked or added; whoever asks waits for the copying that

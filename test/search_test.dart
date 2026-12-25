@@ -20,7 +20,45 @@ class _EmptySaavn extends OnlineSource {
   Future<List<OnlineResult>> search(String query) async => [];
 }
 
+class _Listening extends _EmptySaavn {
+  final asked = <String>[];
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    asked.add(query);
+    return [];
+  }
+}
+
 void main() {
+  testWidgets('clearing the box just after typing searches nothing, and typing outlasts a search run again', (tester) async {
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final source = _Listening();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        Provider<List<OnlineSource>>.value(value: [source]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    await tester.enterText(find.byType(EditableText), 'gone');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(source.asked, isEmpty);
+
+    await tester.enterText(find.byType(EditableText), 'first');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'second');
+    await tester.pump(const Duration(milliseconds: 100));
+    settings.setSourceEnabled('youtube', !settings.sourceEnabled('youtube'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(source.asked.last, 'second');
+  });
+
   testWidgets('disabling the selected source returns search to All', (tester) async {
     SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());

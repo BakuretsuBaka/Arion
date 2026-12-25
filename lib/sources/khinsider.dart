@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/link_text.dart';
 import '../core/game_soundtrack.dart';
 import '../core/track.dart';
 import 'resolver.dart';
@@ -108,11 +109,9 @@ class KhinsiderSource extends OnlineSource {
     String plain(String url) {
       var text = url;
       for (var i = 0; i < 3 && text.contains('%'); i++) {
-        try {
-          text = Uri.decodeComponent(text);
-        } on ArgumentError {
-          break;
-        }
+        final next = unescaped(text);
+        if (next == text) break;
+        text = next;
       }
       return text;
     }

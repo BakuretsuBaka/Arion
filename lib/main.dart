@@ -414,6 +414,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.appIcon, AppIcon.set);
   UploadTitle.verify = settings.checkTitleArtists;
   watch(() => settings.checkTitleArtists, (v) => UploadTitle.verify = v);
+  UploadTitle.enabled = settings.namesFromTitles;
   watch(() => settings.namesFromTitles, (v) => UploadTitle.enabled = v);
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);
@@ -580,6 +581,9 @@ Future<void> main(List<String> args) async {
         return null;
       }
     };
+  user
+    ..keepCopy = jam.keepCopy
+    ..onCopyFailed = (_) => toastAnywhere(tr('Couldn’t get that song'));
   // In someone's Jam, "Add to queue" and "Play next" are for that Jam.
   player.jamTakeover = (tracks, {bool next = false}) {
     if (jam.role != JamRole.guest) return false;
@@ -652,6 +656,7 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(user.flush);
   AppShutdown.register(history.flush);
   AppShutdown.register(player.flushSession);
+  AppShutdown.closeAudio = player.shutdown;
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
   AppShutdown.register(podcasts.flush);
@@ -788,11 +793,14 @@ class _ArionAppState extends State<ArionApp> {
       HardwareKeyboard.instance.addHandler(_artworkKeyActivity);
     }
     _lifecycle = AppLifecycleListener(
-      // Quit the audio engine first: left running, its thread calls into Dart
-      // while the app ends and macOS reports a crash.
+      // What was changed a moment ago is saved, then the audio engine quits:
+      // left running, its thread calls into Dart while the app ends and macOS
+      // reports a crash.
       onExitRequested: () async {
+        final player = context.read<PlayerService>();
+        await AppShutdown.flushAll();
         try {
-          await context.read<PlayerService>().shutdown();
+          await player.shutdown();
         } catch (_) {
           // Quitting goes on even if the player can't be closed.
         }

@@ -32,6 +32,8 @@ String? audioFilePathFromLink(String text, {bool? windows}) {
         decoded = Uri.decodeFull(link);
       } on ArgumentError {
         decoded = link;
+      } on FormatException {
+        decoded = link;
       }
     }
     path = decoded[0].toUpperCase() + decoded.substring(1);

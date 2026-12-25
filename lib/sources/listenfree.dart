@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../core/link_text.dart';
 import '../core/track.dart';
 import 'api_host_pool.dart';
 import 'source.dart';
@@ -245,7 +246,7 @@ class ListenFreeSource extends OnlineSource {
   /// Share links may have different slugs for the same Saavn item.
   static bool sameSaavnPage(Object? first, String second) {
     (String, String)? key(Object? text) {
-      final url = text is String ? Uri.tryParse(text) : null;
+      final url = text is String ? readableLink(text) : null;
       if (url == null || !const {'www.jiosaavn.com', 'jiosaavn.com'}.contains(url.host)) return null;
       final parts = url.pathSegments.where((part) => part.isNotEmpty).toList();
       if (parts.length < 2) return null;

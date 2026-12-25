@@ -61,6 +61,7 @@ class _CoverDialogState extends State<CoverDialog> {
   Uint8List? _cover;
   String? _message;
   bool _busy = false;
+  bool _applying = false;
 
   /// Shows what [get] brings, as [shape] leaves it. Nothing from either
   /// leaves things as they were; an error says [failed].
@@ -121,7 +122,7 @@ class _CoverDialogState extends State<CoverDialog> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final cover = _cover!;
-    setState(() => _busy = true);
+    setState(() => _busy = _applying = true);
     try {
       if (widget.artist case final artist?) await user.setCover(artistCoverKey(artist), cover);
       for (final track in widget.tracks) {
@@ -130,7 +131,7 @@ class _CoverDialogState extends State<CoverDialog> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _busy = _applying = false;
         _message = tr('Could not save the cover: {0}', [error]);
       });
       return;
@@ -154,7 +155,7 @@ class _CoverDialogState extends State<CoverDialog> {
       }
     }
     if (rescan) await library.scan([...settings.libraryFolders, settings.downloadFolder]);
-    navigator.pop();
+    if (mounted) navigator.pop();
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(tr('Cover added'))));
@@ -163,7 +164,8 @@ class _CoverDialogState extends State<CoverDialog> {
   @override
   Widget build(BuildContext context) {
     final offline = context.select((SettingsService s) => s.offlineMode);
-    return AlertDialog(
+    // Closing it halfway through would leave some of an album's songs without.
+    return PopScope(canPop: !_applying, child: AlertDialog(
       title: Text(tr('Apply cover image')),
       content: SizedBox(
         width: 360,
@@ -199,9 +201,9 @@ class _CoverDialogState extends State<CoverDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: _applying ? null : () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(onPressed: _cover == null || _busy ? null : _apply, child: Text(tr('Apply'))),
       ],
-    );
+    ));
   }
 }
