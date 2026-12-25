@@ -132,6 +132,7 @@ const Map<String, String> es = {
   'Show on Discord': 'Mostrar en Discord',
   'Shows the song you’re playing on your Discord profile, while the Discord app is open. Not for radio or podcasts.': 'Muestra la canción que estás escuchando en tu perfil de Discord, mientras la aplicación de Discord esté abierta. No para radio ni podcasts.',
   'Some audio is in use and was kept': 'Parte del audio está en uso y se conservó',
+  'This podcast has no link that is safe to share': 'Este pódcast no tiene ningún enlace que se pueda compartir con seguridad',
   'This playlist is too long for a link, so it is shared as a file': 'Esta lista es demasiado larga para un enlace, así que se comparte como archivo',
   'Yearly Recap': 'Resumen del año',
   'Your year in music': 'Tu año en música',

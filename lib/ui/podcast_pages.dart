@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../services/podcast_share.dart';
 import '../services/user_library.dart';
 import '../services/downloads.dart';
 import '../core/track.dart';
@@ -19,7 +20,7 @@ import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart' show CardRow, CollectionCard, openCollection;
-import 'widgets/track_actions.dart' show showTrackActions, toast, toggleEpisode;
+import 'widgets/track_actions.dart' show isPhone, showTrackActions, toast, toggleEpisode;
 import 'widgets/when_settled.dart';
 import 'widgets/mini_player.dart';
 
@@ -70,7 +71,13 @@ class _PodcastPageState extends State<PodcastPage> {
     final scheme = Theme.of(context).colorScheme;
     return Reloadable(onReload: _retry, child: Scaffold(
       bottomNavigationBar: const MiniPlayer(),
-      appBar: AppBar(),
+      appBar: AppBar(actions: [
+        IconButton(
+          tooltip: isPhone ? tr('Share') : tr('Copy link'),
+          icon: Icon(isPhone ? Icons.share_rounded : Icons.link_rounded),
+          onPressed: () => sharePodcast(context, feedUrl: widget.show.feedUrl, title: widget.show.title),
+        ),
+      ]),
       body: FutureBuilder<PodcastFeed>(
         future: _feed,
         builder: (context, snapshot) {

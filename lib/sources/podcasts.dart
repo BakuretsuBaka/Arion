@@ -60,11 +60,15 @@ class PodcastEpisode {
     this.extension,
     this.artUrl,
     this.track,
+    this.page,
   });
 
   /// Set when the episode is a song of another source (an archive.org file):
   /// it is played and remembered as that.
   final Track? track;
+
+  /// The episode's own web page, when its feed gives one.
+  final String? page;
 
   final String id;
   final String title;
@@ -359,6 +363,7 @@ class PodcastSource {
           audioUrl: audio,
           extension: _extension(audio, type),
           artUrl: webUrl(_imageOf(item)),
+          page: webUrl(_text(item, 'link')),
           show: show,
         ),
       );

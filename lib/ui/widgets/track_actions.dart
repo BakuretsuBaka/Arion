@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
 import '../../services/artist_names.dart';
@@ -523,7 +524,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
     [
       if (hasSongCode(track))
         _TrackAction(Icons.qr_code_rounded, tr('Arion code'), () => showSongCode(context, track)),
-      if (songLink(track, context.read<UserLibrary>()) != null ||
+      // A feed's episode has no page of its own stored: its link is looked up.
+      if (track.origin == TrackOrigin.podcast)
+        _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'),
+            () => sharePodcast(context, episode: track))
+      else if (songLink(track, context.read<UserLibrary>()) != null ||
           copiesSongCode(track, context.read<SettingsService>()) &&
               (!canUpload(context.read<SettingsService>(), track) || context.read<UserLibrary>().downloadedPaths.contains(track.path)))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
@@ -743,6 +748,7 @@ bool get isPhone => Platform.isAndroid || Platform.isIOS;
 VoidCallback? shareAction(BuildContext context, Track t) {
   final user = context.read<UserLibrary>();
   if (t.isRadio) return null;
+  if (t.origin == TrackOrigin.podcast) return () => sharePodcast(context, episode: t);
   if (songLink(t, user) != null) return () => shareSong(context, t);
   final settings = context.read<SettingsService>();
   if (canUpload(settings, t) && !user.downloadedPaths.contains(t.path)) {
