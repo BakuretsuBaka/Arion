@@ -46,6 +46,7 @@ class _UpdateDialog extends StatelessWidget {
       ),
       // Apart from the update's own buttons; above them where there's no room.
       actionsAlignment: MainAxisAlignment.spaceBetween,
+      actionsOverflowButtonSpacing: 12,
       actions: [
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFDD00), foregroundColor: Colors.black),
