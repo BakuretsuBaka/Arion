@@ -571,7 +571,9 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
-  Track _withCover(Track t) {
+  Track _withCover(Track song) {
+    final large = _largeCovers[song.id];
+    final t = large == null || song.artUrl == large ? song : song.copyWith(artUrl: large);
     final path = albumCoverPath(t.id) ?? coverPath(t.id);
     return path == null ? t : t.copyWith(artPath: path);
   }
@@ -2096,13 +2098,24 @@ class UserLibrary extends ChangeNotifier {
     _changed();
   }
 
+  final _largeCovers = <String, String>{};
+
+  /// The "Musify covers" setting changed: what was found may no longer fit.
+  void forgetLargeCovers() {
+    if (_largeCovers.isEmpty) return;
+    _largeCovers.clear();
+    _changed();
+  }
+
   /// A better picture was found for a song: on every saved copy of it.
   void setArtUrl(String id, String url) {
     final saved = _tracks[id];
-    if (saved != null && saved.artUrl != url) {
-      _tracks[id] = saved.copyWith(artUrl: url);
-      _changed();
-    }
+    final changed = saved != null && saved.artUrl != url;
+    if (changed) _tracks[id] = saved.copyWith(artUrl: url);
+    // Songs you haven't saved, in search results and on pages, show it too.
+    final found = _largeCovers[id] != url;
+    _largeCovers[id] = url;
+    if (changed || found) _changed();
     var recent = false;
     if (_historyTracks[id] case final old? when old.artUrl != url) {
       _historyTracks[id] = old.copyWith(artUrl: url);

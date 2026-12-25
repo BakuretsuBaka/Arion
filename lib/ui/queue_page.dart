@@ -55,12 +55,14 @@ class QueuePage extends StatelessWidget {
             );
           },
         );
+    // How long a song takes at the speed it plays; a remix's length has its own.
+    Duration? heard(Track t) => t.remix != null || t.duration == null ? t.duration : t.duration! * (1 / player.speed);
     // Repeating, the album or playlist has no end to count down to. What was
     // added to the queue does: it is [endless] that says which this is.
     String summary(int first, int count, {bool endless = false}) => endless
         ? songCountText(count)
         : queueSummary(
-            Iterable.generate(count, (i) => player.trackAt(first + i).duration),
+            Iterable.generate(count, (i) => heard(player.trackAt(first + i))),
             countLabel: songCountText,
           );
 
@@ -100,7 +102,7 @@ class QueuePage extends StatelessWidget {
       final length = player.duration > Duration.zero ? player.duration : current.duration;
       if (length == null || length <= Duration.zero) return null;
       return PlaybackPosition<int>(
-        project: (position) => (length - position).inSeconds.clamp(0, length.inSeconds),
+        project: (position) => (length - position).inMicroseconds.clamp(0, length.inMicroseconds) ~/ (player.clockRate * Duration.microsecondsPerSecond),
         builder: (_, seconds) => Text(
           formatDuration(Duration(seconds: seconds)),
           style: text.bodyMedium?.copyWith(color: text.bodySmall?.color, fontFeatures: const [FontFeature.tabularFigures()]),

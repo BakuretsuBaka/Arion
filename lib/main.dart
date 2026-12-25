@@ -471,6 +471,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.musifyCovers, (v) {
     MusifySource.covers = v;
     coversFor = null;
+    user.forgetLargeCovers();
     player.refreshArtwork();
   });
 

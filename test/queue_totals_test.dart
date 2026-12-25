@@ -23,6 +23,8 @@ class _Quiet extends PlatformPlayer {
   Future<void> stop() async {}
   @override
   Future<void> open(Playable playable, {bool play = true}) async {}
+  @override
+  Future<void> setRate(double rate) async {}
 }
 
 void main() {
@@ -121,9 +123,13 @@ void main() {
     player.position = const Duration(seconds: 61);
     await tester.pump();
     expect(find.text('02:29'), findsOneWidget);
+    // At double speed there is half as long to go.
+    await tester.runAsync(() => player.setSpeed(2));
+    await tester.pump();
+    expect(find.text('01:14'), findsOneWidget);
     settings.queueTotals = false;
     await tester.pump();
-    expect(find.text('02:29'), findsNothing);
+    expect(find.text('01:14'), findsNothing);
   });
 
   testWidgets('Remove EQ boosts can be undone', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/artwork_cache.dart';
 import 'package:arion/services/large_cover.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
@@ -47,10 +48,21 @@ void main() {
     await player.playQueue([song]);
 
     const large = 'https://a.invalid/large.jpg';
+    // A picture that doesn't arrive leaves the working one.
+    final unreachable = ArtworkCache(Directory('${dir.path}/art'))..offline = true;
+    await useLargeCover(song, user: user, player: player, cache: unreachable, find: (_) async => large);
+    expect(player.current!.artUrl, song.artUrl);
     await useLargeCover(song, user: user, player: player, find: (_) async => large);
     expect(player.current!.artUrl, large);
     expect(user.stored(song.id)!.artUrl, large);
     expect(user.recent.first.track!.artUrl, large);
+    // The same song as a search result or page row finds it again.
+    expect(user.resolveForDisplay(song).artUrl, large);
+    final unsaved = song.copyWith(id: 'musify:2');
+    user.setArtUrl(unsaved.id, large);
+    expect(user.resolveForDisplay(unsaved).artUrl, large);
+    user.forgetLargeCovers();
+    expect(user.resolveForDisplay(unsaved).artUrl, unsaved.artUrl);
     player.dispose();
   });
 }
