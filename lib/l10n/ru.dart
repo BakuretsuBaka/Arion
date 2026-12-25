@@ -128,7 +128,7 @@ const Map<String, String> ru = {
   'Merch': 'Мерч',
   'No shop found for {0}': 'Магазин {0} не найден',
   'Website': 'Сайт',
-  '{0} subscribers': 'Подписчиков: {0}',
+  '{0} followers': 'Подписчиков: {0}',
   '{0} monthly audience': 'Аудитория в месяц: {0}',
   'Fans also like': 'Поклонникам также нравится',
   'ListenBrainz scrobbling': 'Скробблинг ListenBrainz',

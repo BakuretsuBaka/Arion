@@ -127,7 +127,7 @@ const Map<String, String> de = {
   'Merch': 'Merch',
   'No shop found for {0}': 'Kein Shop für {0} gefunden',
   'Website': 'Website',
-  '{0} subscribers': '{0} Abonnenten',
+  '{0} followers': '{0} Follower',
   '{0} monthly audience': '{0} Hörer im Monat',
   'Fans also like': 'Fans mögen auch',
   'ListenBrainz scrobbling': 'ListenBrainz-Scrobbling',

@@ -142,7 +142,7 @@ class _ArtistPageState extends State<ArtistPage> {
       final data = await _future;
       final own = data.followers ?? (await _saavn)?.followers;
       if (own != null) return (n: own, from: TrackOrigin.values.asNameMap()[widget.source.id]?.label ?? widget.source.name);
-      // YouTube's own are its subscribers, shown in their place.
+      // YouTube's own count (it says subscribers) is shown in their place.
       if (data.audience?.subscribers != null) return null;
     } catch (_) {
       // The page says what went wrong.
@@ -315,7 +315,7 @@ class _ArtistPageState extends State<ArtistPage> {
             builder: (context, audience) {
               final n = snap.data;
               final monthly = audience.data?.monthly;
-              // Followers where known, else YouTube's subscribers, else the
+              // Followers where known, else YouTube's, else the
               // source's own line; none of them before the count has answered.
               final waiting = snap.connectionState == ConnectionState.waiting;
               final count = n != null
@@ -323,7 +323,7 @@ class _ArtistPageState extends State<ArtistPage> {
                   : waiting
                   ? null
                   : audience.data?.subscribers != null
-                  ? '${tr('{0} subscribers', [audience.data!.subscribers])} (${TrackOrigin.youtube.label})'
+                  ? '${tr('{0} followers', [audience.data!.subscribers])} (${TrackOrigin.youtube.label})'
                   : data.subtitle;
               return Text(
                 [
