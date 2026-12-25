@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/play_queue.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'downloads.dart';
@@ -910,6 +911,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   // ---- where you left off ----
   Map<String, dynamic>? _outSession(Map<String, dynamic>? session) {
+    session = session == null ? null : PlayQueue.withoutJamFiles(session);
     if (session == null) return null;
     Object? song(Map json) {
       final id = json['id'] as String;
@@ -952,7 +954,10 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// Another device's queue with this device's songs in it; null when the
   /// song it is on isn't here.
-  Map<String, dynamic>? _inSession(Map raw) {
+  Map<String, dynamic>? _inSession(Map sent) {
+    // Older versions still send them.
+    final raw = PlayQueue.withoutJamFiles(sent.cast());
+    if (raw == null) return null;
     final order = <Map<String, dynamic>>[];
     final queued = {for (final k in (raw['queued'] as List? ?? const [])) k as int};
     final keptQueued = <int>[];

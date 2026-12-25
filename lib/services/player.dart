@@ -249,7 +249,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Timer? _sessionSave;
   int? _queueSnapshotId;
   final _sessionWriter = SnapshotWriter();
-  Map<String, Object>? _savedQueue;
+  Map<String, dynamic>? _savedQueue;
 
   /// Restored from the last session but not loaded into the player yet:
   /// pressing play opens it at [_resumeAt].
@@ -1684,12 +1684,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
-      _savedQueue = _queue.toJson();
+      _savedQueue = PlayQueue.withoutJamFiles({..._queue.toJson(), 'index': index});
     }
     final checkpoint = {
       'at': _listenedAt,
       'queueId': _queueSnapshotId,
-      'index': index,
+      'index': index - _order.take(index).where((t) => t.fromJamHost).length,
       'positionMs': (_resumeAt ?? position).inMilliseconds,
       'from': playingFrom,
       'context': playingContext?.toJson(),

@@ -392,24 +392,43 @@ class YouTubeMusicSource extends OnlineSource {
   /// It comes about a hundred at a time.
   Future<List<Track>> playlist(String browseId) async {
     var page = await _post('browse', {'browseId': browseId});
-    final tracks = _tracksOf(page);
+    final first = _entriesOf(page);
+    final tracks = [for (final (_, t) in first) t];
     // Asked for as someone else, its own playlists start over instead of going on.
     final visitor = switch (page['responseContext']) { {'visitorData': final String id} => id, _ => null };
-    final had = {for (final t in tracks) t.id};
+    // A song can be in a playlist twice, each with an entry of its own. Without
+    // entries, one seen before is taken for a page that came again.
+    final had = {for (final (entry, t) in first) entry ?? t.id};
     final asked = <String>{};
-    for (var next = _nextPage(page); next != null && asked.add(next) && asked.length < 100; next = _nextPage(page)) {
+    // One page without anything new can have more behind it; three don't.
+    var empty = 0;
+    for (var next = _nextPage(page); next != null && empty < 3 && asked.length < 100 && asked.add(next); next = _nextPage(page)) {
       try {
-        page = await _post('browse', {'continuation': next}, visitor: visitor);
+        page = await _more(next, visitor);
       } catch (error) {
         // The songs so far are better than none.
         debugPrint('Could not get the rest of a playlist: ${error.runtimeType}');
+        onIncomplete?.call();
         break;
       }
-      final more = [for (final t in _tracksOf(page)) if (had.add(t.id)) t];
-      if (more.isEmpty) break;
+      final more = [for (final (entry, t) in _entriesOf(page)) if (had.add(entry ?? t.id)) t];
+      empty = more.isEmpty ? empty + 1 : 0;
       tracks.addAll(more);
     }
     return tracks;
+  }
+
+  /// Only the start of a playlist could be read.
+  void Function()? onIncomplete;
+
+  /// The next page of a playlist, asked for a second time if need be.
+  Future<Map<String, dynamic>> _more(String token, String? visitor) async {
+    try {
+      return await _post('browse', {'continuation': token}, visitor: visitor);
+    } catch (_) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      return _post('browse', {'continuation': token}, visitor: visitor);
+    }
   }
 
   /// What to ask for the songs after [page] with, or null at the end.
@@ -425,8 +444,11 @@ class YouTubeMusicSource extends OnlineSource {
   }
 
   /// The song rows of a browse page (playlist, or an artist's top songs).
-  List<Track> _tracksOf(Map<String, dynamic> json) {
-    final tracks = <Track>[];
+  List<Track> _tracksOf(Map<String, dynamic> json) => [for (final (_, t) in _entriesOf(json)) t];
+
+  /// The same, each with its own place in the playlist where it has one.
+  List<(String?, Track)> _entriesOf(Map<String, dynamic> json) {
+    final tracks = <(String?, Track)>[];
     for (final item in _items(json)) {
       final videoId = item['playlistItemData']?['videoId'] as String?;
       if (videoId == null) continue;
@@ -436,7 +458,8 @@ class YouTubeMusicSource extends OnlineSource {
           ? null
           : [for (final r in fixed.first['musicResponsiveListItemFixedColumnRenderer']?['text']?['runs'] as List? ?? const []) r['text']]
               .join();
-      tracks.add(track(
+      final entry = item['playlistItemData']['playlistSetVideoId'];
+      tracks.add((entry is String ? entry : null, track(
         videoId: videoId,
         title: _runs(item, 0).map((r) => r['text']).join(),
         artist: [for (final r in _runs(item, 1)) r['text'] as String].join(),
@@ -445,7 +468,7 @@ class YouTubeMusicSource extends OnlineSource {
         art: _thumb(item['thumbnail']),
         duration: _duration(dur),
         explicit: _explicit(item),
-      ));
+      )));
     }
     return tracks;
   }

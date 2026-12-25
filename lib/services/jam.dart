@@ -203,6 +203,15 @@ class JamService extends ChangeNotifier {
   final JamPlayer player;
   final List<OnlineSource> sources;
 
+  /// Whether a source is switched on in the settings; the others aren't asked.
+  bool Function(String id) sourceOn = (_) => true;
+
+  /// The main sources that are on, best first.
+  List<OnlineSource> get _mainSources => [
+    for (final id in const ['youtube', 'saavn', 'musify'])
+      if (sourceOn(id)) ...sources.where((s) => s.id == id),
+  ];
+
   /// Songs that are files; null when this device has none to offer or take.
   final JamFiles? files;
 
@@ -210,9 +219,11 @@ class JamService extends ChangeNotifier {
   JamAddress? _hostAddress;
   String? _fileKey;
 
-  /// Songs being sent or saved, and those saved.
+  /// Songs being sent or saved.
   final working = <String>{};
-  final saved = <String>{};
+
+  /// Whether you kept a copy of this file of the host's and still like it.
+  bool isSaved(JamTrack t) => files?.user.likesHostCopy('${Track.jamHostPrefix}${t.id}') ?? false;
 
   /// Most songs one guest may send in a Jam.
   static const maxSent = 100;
@@ -628,7 +639,7 @@ class JamService extends ChangeNotifier {
         final title = m['title'], artist = m['artist'];
         if (id is! int || title is! String || artist is! String || title.trim().isEmpty || title.length > 200 || artist.length > 200) return;
         final ms = m['ms'];
-        final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
+        final chosen = _mainSources;
         Track? t;
         final link = m['link'];
         try {
@@ -692,12 +703,12 @@ class JamService extends ChangeNotifier {
     if (tid is! String || tid.length > 100) return null;
     final length = ms is int && ms > 0 ? Duration(milliseconds: ms) : null;
     final who = artist.isEmpty ? 'Unknown artist' : artist;
-    if (tid.startsWith('yt:') && sources.any((s) => s.id == 'youtube')) {
+    if (tid.startsWith('yt:') && _mainSources.any((s) => s.id == 'youtube')) {
       final video = tid.substring(3);
       if (!RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(video)) return null;
       return YouTubeMusicSource.track(videoId: video, title: title, artist: artist, duration: length);
     }
-    if (tid.startsWith(MusifySource.scheme) && sources.any((s) => s.id == 'musify')) {
+    if (tid.startsWith(MusifySource.scheme) && _mainSources.any((s) => s.id == 'musify')) {
       final song = tid.substring(MusifySource.scheme.length);
       if (!RegExp(r'^[0-9]{1,12}$').hasMatch(song)) return null;
       return Track(
@@ -715,7 +726,7 @@ class JamService extends ChangeNotifier {
     if (tid.startsWith('saavn:') && page is String && page.length <= 300) {
       final token = RegExp(r'^https://www\.jiosaavn\.com/song/[^/]+/([A-Za-z0-9_-]{1,60})$').firstMatch(page)?.group(1);
       if (token == null) return null;
-      for (final s in sources.whereType<SaavnSource>()) {
+      for (final s in _mainSources.whereType<SaavnSource>()) {
         final t = await s.song(token, pageUrl: page).timeout(const Duration(seconds: 12));
         if (t != null && t.isPlayable) return t;
       }
@@ -736,7 +747,7 @@ class JamService extends ChangeNotifier {
   /// sources, mixed. Only these can be added, which is what keeps guests from
   /// making the host open anything else.
   Future<List<Track>> _search(String q) async {
-    final chosen = [for (final id in const ['youtube', 'saavn', 'musify']) ...sources.where((s) => s.id == id)];
+    final chosen = _mainSources;
     final lists = await Future.wait(chosen.map((s) async {
       try {
         final r = await s.search(q).timeout(const Duration(seconds: 12));
@@ -787,7 +798,6 @@ class JamService extends ChangeNotifier {
     _hostAddress = a;
     _fileKey = null;
     working.clear();
-    saved.clear();
     nowPlaying = null;
     playing = false;
     upNext = const [];
@@ -887,7 +897,7 @@ class JamService extends ChangeNotifier {
       found = null;
     }
     if (found == null) {
-      final chosen = [for (final s in const ['youtube', 'saavn', 'musify']) ...sources.where((x) => x.id == s)];
+      final chosen = _mainSources;
       try {
         found = await findSong('${t.artist.trim()} - ${t.title.trim()}',
             chosen, duration: t.durationMs != null && t.durationMs! > 0 ? Duration(milliseconds: t.durationMs!) : null);
@@ -993,7 +1003,7 @@ class JamService extends ChangeNotifier {
 
   /// Keeps a copy of one of the host's songs, liked.
   Future<bool> saveSong(JamTrack t) async {
-    if (!canShareFiles || !t.file || saved.contains(t.id) || working.contains(t.id)) return false;
+    if (!canShareFiles || !t.file || isSaved(t)) return false;
     final copy = await _copy(t.id);
     if (copy == null) return false;
     files!.user.like(copy);
@@ -1013,11 +1023,8 @@ class JamService extends ChangeNotifier {
   });
 
   Future<Track?> _fetchCopy(String id) async {
-    final user = files!.user, ws = _ws;
-    if (user.hostCopy('${Track.jamHostPrefix}$id') case final copy?) {
-      saved.add(id);
-      return copy;
-    }
+    final user = files!.user;
+    if (user.hostCopy('${Track.jamHostPrefix}$id') case final copy?) return copy;
     working.add(id);
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
@@ -1030,8 +1037,6 @@ class JamService extends ChangeNotifier {
       final copy = await files!.save(response, name);
       if (copy == null) return null;
       user.noteHostCopy('${Track.jamHostPrefix}$id', copy);
-      // Not for another Jam you are in by now.
-      if (identical(ws, _ws)) saved.add(id);
       return copy;
     } catch (_) {
       return null;

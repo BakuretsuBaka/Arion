@@ -162,9 +162,14 @@ void removeSongs(BuildContext context, Playlist pl, List<String> ids) {
 /// Adds [tracks] to [pl] and says how that went.
 String addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) {
   var added = 0;
+  Track? copying;
   for (final t in tracks) {
-    if (user.addToPlaylist(pl, t)) added++;
+    // A Jam host's file is only there once its copy is.
+    final waits = t.fromJamHost && user.hostCopy(t.id) == null;
+    if (!user.addToPlaylist(pl, t)) continue;
+    waits ? copying ??= t : added++;
   }
+  if (added == 0 && copying != null) return tr('Downloading “{0}”…', [copying.title]);
   return added == 0 ? tr('Already in “{0}”', [pl.name]) : tr('Added to “{0}”', [pl.name]);
 }
 
@@ -239,7 +244,8 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
             onTap: () {
               user.likeAll(tracks);
               Navigator.pop(ctx);
-              messenger.showSnackBar(SnackBar(content: Text(tr('Added to Liked Songs')), behavior: SnackBarBehavior.floating));
+              final copying = tracks.every((t) => t.fromJamHost && !user.isLiked(t)) ? tracks.firstOrNull : null;
+              messenger.showSnackBar(SnackBar(content: Text(copying == null ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [copying.title])), behavior: SnackBarBehavior.floating));
             },
           ),
           for (final pl in user.orderedPlaylists)

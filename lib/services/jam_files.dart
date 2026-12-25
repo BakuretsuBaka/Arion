@@ -69,11 +69,18 @@ class JamFiles {
     return file;
   }
 
+  /// A file nothing else writes to. It gets its real name in one step with
+  /// [_unused], so no two songs can take the same.
+  static File _staging(String folder) =>
+      File(p.join(folder, '.${Random.secure().nextInt(1 << 32).toRadixString(16)}-${_staged++}.part'));
+  static int _staged = 0;
+
   /// Writes what arrives to a file in [folder]; null if it isn't a song.
   Future<Track?> _write(Stream<List<int>> bytes, String folder, String name) async {
     Directory(folder).createSync(recursive: true);
-    final file = _unused(folder, name);
-    final part = File('${file.path}.part');
+    // Two songs can arrive at once under one name: each has its own file until
+    // it is whole.
+    final part = _staging(folder);
     final sink = part.openWrite();
     var length = 0;
     try {
@@ -83,6 +90,7 @@ class JamFiles {
         sink.add(chunk);
       }
       await sink.close();
+      final file = _unused(folder, name);
       part.renameSync(file.path);
       final track = await library.readOpenedFile(file.path);
       if (track == null) file.deleteSync();
@@ -133,10 +141,21 @@ class JamFiles {
         if (!user.uses(track.id)) continue;
         try {
           Directory(keepIn()).createSync(recursive: true);
-          final kept = _unused(keepIn(), p.basename(track.path!));
-          await File(track.path!).copy(kept.path);
+          final name = p.basename(track.path!), part = _staging(keepIn());
+          final File kept;
+          try {
+            await File(track.path!).copy(part.path);
+            kept = _unused(keepIn(), name);
+            part.renameSync(kept.path);
+          } on FileSystemException {
+            if (part.existsSync()) part.deleteSync();
+            rethrow;
+          }
           final next = await library.readOpenedFile(kept.path);
-          if (next == null) continue;
+          if (next == null) {
+            kept.deleteSync();
+            continue;
+          }
           _waiting.remove(track.id);
           user.replaceTrack(track.id, next);
           onKept?.call(track.id, next);

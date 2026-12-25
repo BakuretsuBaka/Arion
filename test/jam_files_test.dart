@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -5,6 +6,7 @@ import 'package:arion/services/jam.dart';
 import 'package:arion/services/jam_files.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/sources/source.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -95,6 +97,21 @@ Future<void> _until(bool Function() ready) async {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   expect(ready(), isTrue);
+}
+
+class _Source implements OnlineSource {
+  _Source(this.id);
+  @override
+  final String id;
+  int asked = 0;
+  @override
+  Future<List<OnlineResult>> search(String query) async {
+    asked++;
+    return const [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -195,7 +212,8 @@ void main() {
     expect(File(id.substring(6)).readAsStringSync(), 'audio of host');
     expect(Directory(p.dirname(id.substring(6))).listSync(), hasLength(1));
     expect(guest.user.addToPlaylist(other, song), isFalse);
-    expect(guest.jam.saved, hasLength(1)); // the Jam page's heart knows too
+    final onPage = JamTrack(id: song.id.substring(4), title: song.title, artist: song.artist, file: true);
+    expect(guest.jam.isSaved(onPage), isTrue); // the Jam page's heart knows too
 
     // The heart takes it out and back in, without another copy.
     guest.user.toggleLike(song);
@@ -217,6 +235,114 @@ void main() {
     guest.user.like(Track(id: 'jam:file:gone', title: 'Gone', origin: TrackOrigin.link, uri: 'http://127.0.0.1:1/jam/song'));
     await _until(() => failed == 1);
     expect(guest.user.likedIds, [id]);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('two files with one name arriving at once are both kept whole', () async {
+    final d = await _Device.open('twins');
+    final a = StreamController<List<int>>(), b = StreamController<List<int>>();
+    final first = d.files.save(a.stream, 'Track 01.mp3'), second = d.files.save(b.stream, 'Track 01.mp3');
+    a.add('AAAA'.codeUnits);
+    b.add('BB'.codeUnits);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    a.add('AAAA'.codeUnits);
+    await a.close();
+    final one = (await first)!;
+    b.add('BB'.codeUnits);
+    await b.close();
+    final two = (await second)!;
+    expect(File(one.path!).readAsStringSync(), 'AAAAAAAA');
+    expect(File(two.path!).readAsStringSync(), 'BBBB');
+    expect({for (final f in Directory(d.files.keepIn()).listSync()) p.basename(f.path)}, {'Track 01.mp3', 'Track 01 (2).mp3'});
+
+    // One that breaks off leaves nothing behind.
+    final broken = d.files.save(Stream.error(const SocketException('gone')), 'Track 02.mp3');
+    await expectLater(broken, throwsA(isA<SocketException>()));
+    expect(Directory(d.files.keepIn()).listSync(), hasLength(2));
+  });
+
+  test('host songs keep their place in a playlist, however late their copies come', () async {
+    final d = await _Device.open('order');
+    final waiting = <String, Completer<Track?>>{};
+    final failed = <String>[], arrived = <String>[];
+    d.user
+      ..keepCopy = ((t) => (waiting[t.id] = Completer()).future)
+      ..onCopyFailed = ((t) => failed.add(t.id))
+      ..onCopyAdded = ((pl) => arrived.add(pl.name));
+    Track host(String n) => Track(id: 'jam:file:$n', title: n, origin: TrackOrigin.link, uri: 'http://127.0.0.1:1/jam/song');
+    Track online(String n) => Track(id: 'saavn:$n', title: n, origin: TrackOrigin.saavn, uri: 'https://x.invalid/$n');
+    Track copy(String n) => Track(id: 'local:/made/up/$n.mp3', title: n, origin: TrackOrigin.local, path: '/made/up/$n.mp3');
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+    final list = d.user.createPlaylist('mix', tracks: [host('a'), online('b'), host('c'), host('x')]);
+    expect(d.user.addToPlaylist(list, online('d')), isTrue);
+    expect(d.user.addToPlaylist(list, host('c')), isFalse); // on its way already
+    expect(list.trackIds, ['saavn:b', 'saavn:d']);
+    waiting['jam:file:c']!.complete(copy('c'));
+    await settle();
+    expect(list.trackIds, ['saavn:b', copy('c').id, 'saavn:d']);
+    waiting['jam:file:x']!.complete(null);
+    waiting['jam:file:a']!.complete(copy('a'));
+    await settle();
+    expect(list.trackIds, [copy('a').id, 'saavn:b', copy('c').id, 'saavn:d']);
+    expect(failed, ['jam:file:x']);
+    expect(arrived, ['mix', 'mix']);
+
+    // Deleted while it waits: nothing comes back.
+    final gone = d.user.createPlaylist('gone', tracks: [host('e')]);
+    d.user.deletePlaylist(gone);
+    waiting['jam:file:e']!.complete(copy('e'));
+    await settle();
+    expect(d.user.playlists, [list]);
+    expect(gone.trackIds, isEmpty);
+  });
+
+  test('the Jam page’s heart is full only while the song is liked and its file is there', () async {
+    final host = await _Device.open('host'), guest = await _Device.open('guest');
+    guest.user.keepCopy = guest.jam.keepCopy;
+    host.player
+      ..songs.add(host.library.tracks.single)
+      ..playing = true;
+    expect(await host.jam.startHosting(), isNull);
+    expect(await guest.jam.join(host.jam.code!, 'G', listen: true), isNull);
+    await _until(() => guest.player.current?.fromJamHost ?? false);
+    final song = guest.player.current!;
+    final onPage = JamTrack(id: song.id.substring(4), title: song.title, artist: song.artist, file: true);
+
+    final list = guest.user.createPlaylist('p', tracks: [song]);
+    await _until(() => list.trackIds.isNotEmpty);
+    expect((guest.jam.isSaved(onPage), guest.user.isLiked(song)), (false, false));
+    expect(await guest.jam.saveSong(onPage), isTrue);
+    expect((guest.jam.isSaved(onPage), guest.user.isLiked(song)), (true, true));
+    expect(guest.user.likedIds, list.trackIds); // the same copy
+    guest.user.unlikeAll([song]);
+    expect((guest.jam.isSaved(onPage), guest.user.isLiked(song)), (false, false));
+    expect(await guest.jam.saveSong(onPage), isTrue);
+
+    // The file is gone: it can be fetched again.
+    final file = File(list.trackIds.single.substring(6))..deleteSync();
+    expect((guest.jam.isSaved(onPage), guest.user.isLiked(song)), (false, false));
+    expect(await guest.jam.saveSong(onPage), isTrue);
+    expect(file.readAsStringSync(), 'audio of host');
+    expect(guest.jam.isSaved(onPage), isTrue);
+    await guest.jam.stop();
+    await host.jam.stop();
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a Jam asks only the sources that are switched on', () async {
+    final host = await _Device.open('host'), guest = await _Device.open('guest');
+    final sources = [_Source('youtube'), _Source('saavn'), _Source('musify')];
+    final jam = JamService(host.player, sources, files: host.files, findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
+      ..sourceOn = (id) => id == 'saavn';
+    expect(await jam.startHosting(), isNull);
+    expect(await guest.jam.join(jam.code!, 'G'), isNull);
+    await guest.jam.searchSongs('anything');
+    expect([for (final s in sources) s.asked], [0, 1, 0]);
+    // Nor for a song sent by its id.
+    expect(await guest.jam.addFromAnywhere(Track(id: 'yt:abcdefghijk', title: 'T', origin: TrackOrigin.youtube, uri: 'x')), isNot(true));
+    expect(host.player.songs, isEmpty);
+    expect((sources.first.asked, sources.last.asked), (0, 0));
+    await guest.jam.stop();
+    await jam.stop();
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a file that can’t be sent goes as its upload link, when both allow that', () async {

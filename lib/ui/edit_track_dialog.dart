@@ -78,7 +78,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       _error = null;
     });
     if (widget.appOnly) {
-      user.editInApp(track.id, title: title, artist: artist, album: album, genres: genres);
+      user.editInApp(track.id, title: title, artist: artist, album: album, genres: genres, was: track);
       player.refreshTrack(user.resolve(track.copyWith(title: title, artist: artist, album: album, genres: genres)));
       if (mounted) Navigator.pop(context);
       return;
@@ -480,7 +480,7 @@ class _Saver {
     for (final (:track, :path, :artist, :album, :genres) in songs) {
       final changed = track.copyWith(artist: artist, album: album, genres: genres);
       if (!TrackMetadata.editable(path)) {
-        user.editInApp(track.id, title: track.rawTitle, artist: artist, album: album, genres: genres ?? track.genres);
+        user.editInApp(track.id, title: track.rawTitle, artist: artist, album: album, genres: genres ?? track.genres, was: track);
         player.refreshTrack(user.resolve(changed));
         done.add(track.id);
         continue;

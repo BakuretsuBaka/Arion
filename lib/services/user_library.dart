@@ -236,7 +236,8 @@ class UserLibrary extends ChangeNotifier {
   final _editedTags = <String>{};
 
   /// Tags changed inside Arion only, for files that can't be written to: song
-  /// id → title, artist, album and genres.
+  /// id → title, artist, album and genres, and under 'was' the same as they were
+  /// before, where that is known.
   final _appEdits = <String, Map<String, Object>>{};
 
   /// Edits of your files that a backup brought back, by [_fingerprint], until
@@ -253,8 +254,15 @@ class UserLibrary extends ChangeNotifier {
           'artist': raw['artist'] as String,
           'album': raw['album'] as String,
           'genres': (raw['genres'] as List).whereType<String>().toList(),
+          'was': ?_readEdit(raw['was']),
         }
       : null;
+
+  static Map<String, Object> _tagsOf(Track t) =>
+      {'title': t.rawTitle, 'artist': t.rawArtist, 'album': t.album, 'genres': [...t.genres]};
+
+  /// An edit as your other devices get it: each knows the original itself.
+  static Map<String, Object> _withoutWas(Map<String, Object> edit) => {...edit}..remove('was');
 
   Map<String, Object>? _appEdit(String id) {
     if (_appEdits[id] case final edit?) return edit;
@@ -265,9 +273,12 @@ class UserLibrary extends ChangeNotifier {
 
   bool hasAppEdit(String id) => _appEdit(id) != null;
 
-  /// Keeps [t]'s tags as given here instead of writing them into its file.
-  void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres}) {
-    _appEdits[id] = {'title': title, 'artist': artist, 'album': album, 'genres': genres};
+  /// Keeps these tags for the song [id] instead of writing them into its file.
+  /// [was] is the song as it was shown before.
+  void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres, Track? was}) {
+    final edited = _appEdit(id), before = _tracks[id] ?? was;
+    final original = edited != null ? edited['was'] : before == null ? null : _tagsOf(before);
+    _appEdits[id] = {'title': title, 'artist': artist, 'album': album, 'genres': genres, 'was': ?original};
     _changed();
   }
 
@@ -813,12 +824,7 @@ class UserLibrary extends ChangeNotifier {
             if (k is! String || v is! Map) return;
             final genres = v['genres'];
             if (v['title'] is String && v['artist'] is String && v['album'] is String && genres is List) {
-              lib._appEdits[k] = {
-                'title': v['title'] as String,
-                'artist': v['artist'] as String,
-                'album': v['album'] as String,
-                'genres': [for (final g in genres) if (g is String) g],
-              };
+              lib._appEdits[k] = _readEdit(v)!;
             }
           }),
         );
@@ -1051,6 +1057,8 @@ class UserLibrary extends ChangeNotifier {
     'tracks': List.of(playlist.trackIds),
   };
 
+  /// [track] as it is shown. What is stored never has the changes kept in Arion
+  /// in it, or "Undo changes" couldn't take them back.
   Track _withEditedTags(Track track) => _withAppEdit(_withFileTags(track));
 
   /// One of your files as you see it: with the changes and the cover that are
@@ -1070,15 +1078,15 @@ class UserLibrary extends ChangeNotifier {
 
   Track _withAppEdit(Track track) {
     final app = _appEdit(track.id);
-    return app == null
-        ? track
-        : track.copyWith(
-            title: app['title'] as String,
-            artist: app['artist'] as String,
-            album: app['album'] as String,
-            genres: (app['genres'] as List).cast<String>().toList(),
-          );
+    return app == null ? track : _withTags(track, app);
   }
+
+  static Track _withTags(Track track, Map tags) => track.copyWith(
+    title: tags['title'] as String,
+    artist: tags['artist'] as String,
+    album: tags['album'] as String,
+    genres: (tags['genres'] as List).cast<String>().toList(),
+  );
 
   void _remember(Track t) {
     if (t.openedFile != null) t = stored(t.id) ?? t;
@@ -1092,14 +1100,12 @@ class UserLibrary extends ChangeNotifier {
       return;
     }
     if (previous != null && !t.isLocal) t = _keepingWhatWasKnown(t, previous);
-    if (previous != null && _appEdit(t.id) != null) {
-      // [t] may be the edited copy that is shown. What it was before stays
-      // saved, for "Undo changes".
-      _tracks[t.id] = _withFileTags(t.copyWith(
-          title: previous.rawTitle, artist: previous.rawArtist, album: previous.album, genres: previous.genres));
-      return;
+    if (_appEdit(t.id) case final edit?) {
+      // [t] may be the edited copy that is shown. What it was before is what
+      // is saved, for "Undo changes".
+      if (previous != null ? _tagsOf(previous) : edit['was'] case final Map was) t = _withTags(t, was);
     }
-    _tracks[t.id] = _withEditedTags(t);
+    _tracks[t.id] = _withFileTags(t);
   }
 
   /// [t], filled in from [old] where its source says less: the same song found
@@ -1493,16 +1499,62 @@ class UserLibrary extends ChangeNotifier {
     return copy != null && File(copy.path ?? '').existsSync() ? copy : null;
   }
 
+  /// Whether the copy of the Jam's song [id] is in Liked Songs.
+  bool likesHostCopy(String id) => _liked.containsKey(hostCopy(id)?.id);
+
+  /// A copy was put in this playlist.
+  void Function(Playlist playlist)? onCopyAdded;
+
+  /// Playlists waiting for copies, with their songs in the order you added
+  /// them: a copy has its Jam id there until it arrives.
+  final _placing = Map<Playlist, List<String>>.identity();
+
+  Future<void> _placeCopy(Playlist pl, Track song) async {
+    final copy = await keepCopy?.call(song);
+    if (_disposed) return;
+    final order = _placing[pl]!;
+    final at = order.indexOf(song.id);
+    if (copy == null) {
+      order.removeAt(at);
+    } else {
+      order[at] = copy.id;
+    }
+    if (!order.any((id) => id.startsWith(Track.jamHostPrefix))) _placing.remove(pl);
+    if (copy == null) {
+      onCopyFailed?.call(song);
+      return;
+    }
+    // Deleted meanwhile.
+    if (!playlists.contains(pl)) return;
+    if (!pl.trackIds.contains(copy.id)) {
+      _remember(copy);
+      // After the song it was added after, or else before the one after it.
+      var place = pl.trackIds.length;
+      final before = order.take(at).toList().reversed.map(pl.trackIds.indexOf).where((i) => i >= 0).firstOrNull;
+      final after = order.skip(at + 1).map(pl.trackIds.indexOf).where((i) => i >= 0).firstOrNull;
+      if (before != null) {
+        place = before + 1;
+      } else if (after != null) {
+        place = after;
+      }
+      pl.trackIds.insert(place, copy.id);
+      pl.added[copy.id] = DateTime.now().millisecondsSinceEpoch;
+      _changed();
+    }
+    onCopyAdded?.call(pl);
+  }
+
   Future<void> _whenCopied(Track song, void Function(Track copy) save) async {
-    final copy = hostCopy(song.id) ?? await keepCopy?.call(song);
+    final copy = await keepCopy?.call(song);
     if (_disposed) return;
     copy == null ? onCopyFailed?.call(song) : save(copy);
   }
 
-  bool isLiked(Track t) => _liked.containsKey(_hostCopies[t.id]?.id ?? t.id) || _likedCopies(t).isNotEmpty;
+  bool isLiked(Track t) => (t.fromJamHost ? likesHostCopy(t.id) : _liked.containsKey(t.id)) || _likedCopies(t).isNotEmpty;
   DateTime? likedAt(Track t) => _liked[t.id];
 
   void like(Track t) {
+    t = hostCopy(t.id) ?? t;
     if (t.fromJamHost) {
       unawaited(_whenCopied(t, like));
       return;
@@ -1650,18 +1702,21 @@ class UserLibrary extends ChangeNotifier {
     final added = <Track>[];
     final now = DateTime.now();
     var i = 0;
-    for (final t in tracks) {
+    for (final given in tracks) {
+      final t = hostCopy(given.id) ?? given;
+      // Without a date: keep the given order, first = most recent.
+      final date = at?[given.id] ?? now.subtract(Duration(microseconds: i++));
       if (t.fromJamHost) {
-        like(t);
+        unawaited(_whenCopied(t, (copy) {
+          likeAll([copy], at: {copy.id: date});
+        }));
         continue;
       }
       _remember(t);
       if (!_liked.containsKey(t.id)) {
-        // Without a date: keep the given order, first = most recent.
-        _liked[t.id] = at?[t.id] ?? now.subtract(Duration(microseconds: i));
+        _liked[t.id] = date;
         added.add(t);
       }
-      i++;
     }
     _changed();
     if (added.isNotEmpty) onLiked?.call(added);
@@ -1672,7 +1727,8 @@ class UserLibrary extends ChangeNotifier {
     // As with unlike: the other copies of each song go too. All are found
     // first, while the likes they are found by are still there.
     final songs = <String, Track>{};
-    for (final t in tracks) {
+    for (final given in tracks) {
+      final t = _hostCopies[given.id] ?? given;
       for (final id in {t.id, ..._likedCopies(t)}) {
         songs[id] ??= _tracks[id] ?? t;
       }
@@ -1902,7 +1958,7 @@ class UserLibrary extends ChangeNotifier {
   void applyFileTags(Track read) {
     final stored = _tracks[read.id];
     if (stored == null) return;
-    _tracks[read.id] = _withEditedTags(stored.copyWith(
+    _tracks[read.id] = _withFileTags(stored.copyWith(
         title: read.rawTitle, artist: read.rawArtist, album: read.album, duration: read.duration, year: read.year, trackNumber: read.trackNumber));
     _changed();
   }
@@ -1918,7 +1974,9 @@ class UserLibrary extends ChangeNotifier {
         (full.trackNumber == null || stored.trackNumber == full.trackNumber)) {
       return;
     }
-    _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
+    // Where nothing was found, [full] still has the album you gave it.
+    final album = full.album == _appEdit(full.id)?['album'] ? stored.album : full.album;
+    _tracks[full.id] = _withFileTags(stored.copyWith(album: album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
     _changed();
   }
 
@@ -2191,6 +2249,7 @@ class UserLibrary extends ChangeNotifier {
       }
       _remember(t);
       pl.trackIds.add(t.id);
+      _placing[pl]?.add(t.id);
       pl.added[t.id] = now;
     }
     _changed();
@@ -2345,16 +2404,18 @@ class UserLibrary extends ChangeNotifier {
   }
 
   bool addToPlaylist(Playlist pl, Track t) {
+    t = hostCopy(t.id) ?? t;
     if (t.fromJamHost) {
-      if (pl.trackIds.contains(_hostCopies[t.id]?.id)) return false;
-      unawaited(_whenCopied(t, (copy) {
-        if (playlists.contains(pl)) addToPlaylist(pl, copy);
-      }));
+      final order = _placing[pl] ??= [...pl.trackIds];
+      if (order.contains(t.id)) return false;
+      order.add(t.id);
+      unawaited(_placeCopy(pl, t));
       return true;
     }
     _remember(t);
     if (pl.trackIds.contains(t.id)) return false;
     pl.trackIds.add(t.id);
+    _placing[pl]?.add(t.id);
     pl.added[t.id] = DateTime.now().millisecondsSinceEpoch;
     _changed();
     if (isOffline(pl)) onWantOffline?.call([t]);
