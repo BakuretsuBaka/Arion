@@ -49,7 +49,7 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
     final color = Theme.of(context).colorScheme.primary;
     final size = widget.size;
     // The drawings leave a margin for their longest reach.
-    final box2 = size * 1.1;
+    final frame = size * 1.1;
     return ExcludeSemantics(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -58,6 +58,11 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
           final from = size * 0.75, to = width - size * 0.75;
           // Deep enough at both ends to be wholly under.
           final low = water + size * 0.55, rise = low - size * 0.45;
+          // The share of the leap spent under water at each end. The path
+          // runs that much past the pools, so it surfaces and dives in their
+          // middles.
+          final under = asin(size * 0.55 / rise) / pi;
+          final span = (to - from) / (1 - 2 * under);
           return Center(
             child: SizedBox(
               width: width,
@@ -67,7 +72,7 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
                 builder: (context, _) {
                   final t = _swim.value / _leap;
                   // Nose along the path: up, over and down.
-                  final slope = -cos(pi * t.clamp(0, 1)) * pi * rise / (to - from);
+                  final slope = -cos(pi * t.clamp(0, 1)) * pi * rise / span;
                   // The drawing nearest that heading, turned the rest of the way.
                   final heading = -atan(slope) * 180 / pi;
                   var pose = 0;
@@ -75,17 +80,17 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
                     if ((_poses[i] - heading).abs() < (_poses[pose] - heading).abs()) pose = i;
                   }
                   return CustomPaint(
-                    painter: _Pools(color: color, from: from, to: to, water: water, size: size, round: _swim.value),
+                    painter: _Pools(color: color, from: from, to: to, water: water, size: size, round: _swim.value, out: under * _leap, back: (1 - under) * _leap),
                     child: ClipRect(
                       clipper: _AboveWater(water),
                       child: Stack(clipBehavior: Clip.none, children: [
                         if (t <= 1)
                           Positioned(
-                            left: from + (to - from) * t - box2 / 2,
-                            top: low - rise * sin(pi * t) - box2 / 2,
+                            left: from + span * (t - under) - frame / 2,
+                            top: low - rise * sin(pi * t) - frame / 2,
                             child: Transform.rotate(
                               angle: (_poses[pose] - heading) * pi / 180,
-                              child: Image.asset('assets/dolphin/$pose.png', width: box2, height: box2, color: color, gaplessPlayback: true),
+                              child: Image.asset('assets/dolphin/$pose.png', width: frame, height: frame, color: color, gaplessPlayback: true),
                             ),
                           ),
                       ]),
@@ -114,14 +119,17 @@ class _AboveWater extends CustomClipper<Rect> {
 
 /// The two pools, and the splash where the dolphin leaves and enters them.
 class _Pools extends CustomPainter {
-  const _Pools({required this.color, required this.from, required this.to, required this.water, required this.size, required this.round});
+  const _Pools({required this.color, required this.from, required this.to, required this.water, required this.size, required this.round, required this.out, required this.back});
   final Color color;
   final double from, to, water, size, round;
 
+  /// When in the round it leaves the one pool and reaches the other.
+  final double out, back;
+
   @override
   void paint(Canvas canvas, Size s) {
-    for (final (x, splashed) in [(from, 0.06), (to, 0.70)]) {
-      final pool = Rect.fromCenter(center: Offset(x + (x == from ? 6 : -6), water + 3), width: size * 1.35, height: 14);
+    for (final (x, splashed) in [(from, out - 0.02), (to, back - 0.04)]) {
+      final pool = Rect.fromCenter(center: Offset(x, water + 3), width: size * 1.35, height: 14);
       canvas.drawOval(pool, Paint()..color = color.withValues(alpha: 0.22));
       final since = (round - splashed) % 1;
       if (since > 0.3) continue;
