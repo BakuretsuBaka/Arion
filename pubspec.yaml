@@ -66,7 +66,7 @@ flutter:
     - assets/on_repeat.jpg
     - assets/repeat_rewind.jpg
     - assets/audio_lab.png
-    - assets/dolphin.png
+    - assets/dolphin/
     - assets/icons/
 
 flutter_launcher_icons:

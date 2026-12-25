@@ -18,12 +18,17 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
   /// The part of a round spent in the air; the rest lets the splash settle.
   static const _leap = 0.82;
 
-  /// How far above level the drawing already points.
-  static const _drawn = -0.45;
+  /// How far above level each drawing points, in degrees: the body bends
+  /// from climbing to diving.
+  static const _poses = [51, 31, 17, 5, -6, -24, -40, -62];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // All read before the first leap, or a pose would blink in.
+    for (var i = 0; i < _poses.length; i++) {
+      precacheImage(AssetImage('assets/dolphin/$i.png'), context);
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _swim
         ..stop()
@@ -43,7 +48,8 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
   Widget build(BuildContext context) {
     final color = Theme.of(context).colorScheme.primary;
     final size = widget.size;
-    final dolphin = Image.asset('assets/dolphin.png', width: size, height: size, color: color);
+    // The drawings leave a margin for their longest reach.
+    final box2 = size * 1.1;
     return ExcludeSemantics(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -58,11 +64,16 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
               height: widget.height,
               child: AnimatedBuilder(
                 animation: _swim,
-                child: dolphin,
-                builder: (context, child) {
+                builder: (context, _) {
                   final t = _swim.value / _leap;
                   // Nose along the path: up, over and down.
                   final slope = -cos(pi * t.clamp(0, 1)) * pi * rise / (to - from);
+                  // The drawing nearest that heading, turned the rest of the way.
+                  final heading = -atan(slope) * 180 / pi;
+                  var pose = 0;
+                  for (var i = 1; i < _poses.length; i++) {
+                    if ((_poses[i] - heading).abs() < (_poses[pose] - heading).abs()) pose = i;
+                  }
                   return CustomPaint(
                     painter: _Pools(color: color, from: from, to: to, water: water, size: size, round: _swim.value),
                     child: ClipRect(
@@ -70,9 +81,12 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
                       child: Stack(clipBehavior: Clip.none, children: [
                         if (t <= 1)
                           Positioned(
-                            left: from + (to - from) * t - size / 2,
-                            top: low - rise * sin(pi * t) - size / 2,
-                            child: Transform.rotate(angle: atan(slope) - _drawn, child: child),
+                            left: from + (to - from) * t - box2 / 2,
+                            top: low - rise * sin(pi * t) - box2 / 2,
+                            child: Transform.rotate(
+                              angle: (_poses[pose] - heading) * pi / 180,
+                              child: Image.asset('assets/dolphin/$pose.png', width: box2, height: box2, color: color, gaplessPlayback: true),
+                            ),
                           ),
                       ]),
                     ),
