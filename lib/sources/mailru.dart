@@ -204,6 +204,100 @@ class MailRuSource extends OnlineSource {
   Future<(String, List<Track>)> list(String kind, String slug) async =>
       listOnPage(await getText(Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', kind, slug])), album: kind == 'albums');
 
+  static String _attribute(String raw) => raw.replaceAll('&#037;', '%').replaceAll('&amp;', '&');
+
+  static String _segment(String raw) {
+    try {
+      return Uri.decodeComponent(raw);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  static OnlineResult _person(String name, {String? art}) => OnlineResult(
+    title: name,
+    subtitle: 'Artist',
+    kind: ResultKind.artist,
+    artUrl: art,
+    collectionId: name,
+    pageUrl: Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', 'artists', name]).toString(),
+  );
+
+  /// The artist's picture on any of their pages.
+  static String? avatarOnPage(String page) {
+    final raw = RegExp(r'class="data-artist"[^>]*>.*?"AvatarURL":\s*"([^"]*)"', dotAll: true).firstMatch(page)?.group(1);
+    return raw == null ? null : secureUrl(_attribute(raw));
+  }
+
+  /// The albums and playlists an artist page shows.
+  static List<OnlineResult> setsOnPage(String page, String artist) {
+    final out = <OnlineResult>[];
+    final seen = <String>{};
+    for (final item in page.split('class="b-music__albums--list__item"').skip(1)) {
+      final link = RegExp(r'href="/music/(albums|playlists)/([^"/]+)"[^>]*class="t-music__h2[^"]*"[^>]*>([^<]+)<').firstMatch(item);
+      if (link == null || !seen.add('${link[1]}/${link[2]}')) continue;
+      final cover = RegExp(r'data-src="([^"]+)"').firstMatch(item)?.group(1);
+      final year = RegExp(r'__year">\s*(\d{4})\s*<').firstMatch(item)?.group(1);
+      out.add(OnlineResult(
+        title: _text(link[3]),
+        subtitle: year ?? artist,
+        kind: ResultKind.collection,
+        collectionType: link[1] == 'albums' ? 'album' : 'playlist',
+        artUrl: cover == null ? null : secureUrl(_attribute(cover)),
+        collectionId: '${link[1]}/${_segment(link[2]!)}',
+        pageUrl: 'https://my.mail.ru/music/${link[1]}/${link[2]}',
+      ));
+    }
+    return out;
+  }
+
+  static final _similar = RegExp(
+    r'''__similar-artists__item"[^>]*>\s*<a href="/music/artists/([^"]+)"(?:[^>]*?style="background-image: url\('([^']+)'\))?''',
+  );
+
+  /// The "similar artists" of an artist page.
+  static List<OnlineResult> similarOnPage(String page) {
+    final seen = <String>{};
+    return [
+      for (final m in _similar.allMatches(page))
+        if (seen.add(m[1]!)) _person(_text(_segment(m[1]!)), art: m[2] == null ? null : secureUrl(_attribute(m[2]!))),
+    ];
+  }
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async {
+    String plain(String s) => s.trim().toLowerCase();
+    final named = (await _songs(query)).where((t) => plain(t.artist) == plain(query)).firstOrNull;
+    return [if (named != null) _person(named.artist)];
+  }
+
+  /// The top songs, albums and similar artists from my.mail.ru's artist page.
+  /// A name it has no page for still gets the songs a search finds.
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final name = artist.collectionId ?? artist.title;
+    Future<String> page([String? part]) => getText(Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', 'artists', name, ?part]))
+        .catchError((Object _) => '');
+    final parts = await Future.wait([page(), page('top'), page('albums')]);
+    final [main, top, albums] = parts;
+    var songs = listOnPage(top, album: false).$2;
+    if (songs.isEmpty) songs = await byArtist(name);
+    final sets = setsOnPage(albums, artist.title);
+    return ArtistPageData(
+      songs,
+      sets.isEmpty ? setsOnPage(main, artist.title) : sets,
+      image: avatarOnPage(main) ?? avatarOnPage(top) ?? artist.artUrl,
+      fans: similarOnPage(main),
+    );
+  }
+
+  @override
+  Future<List<Track>> expand(OnlineResult result) async {
+    final id = result.collectionId ?? '';
+    final slash = id.indexOf('/');
+    return slash < 0 ? const [] : (await list(id.substring(0, slash), id.substring(slash + 1))).$2;
+  }
+
   Future<List<Track>> byArtist(String name) async {
     final wanted = name.trim().toLowerCase();
     return (await _songs(name)).where((t) => t.artist.toLowerCase().contains(wanted)).toList();

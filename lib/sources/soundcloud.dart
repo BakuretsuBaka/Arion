@@ -206,6 +206,23 @@ class SoundCloudSource extends OnlineSource {
     ];
   }
 
+  /// The artists SoundCloud puts next to the account [id].
+  Future<List<OnlineResult>> relatedTo(int id) async => [
+    for (final u in await _collectionOf('/users/$id/relatedartists', 12)) ?_person(u),
+  ];
+
+  /// The same for the verified account called [name].
+  Future<List<OnlineResult>> related(String name) async {
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    try {
+      final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
+      final own = users.where((u) => u['verified'] == true && plain('${u['username']}') == plain(name)).firstOrNull;
+      return own == null ? const [] : await relatedTo((own['id'] as num).toInt());
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// How many follow the verified account of this very name; null without one.
   Future<int?> followers(String name) async {
     String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
@@ -236,6 +253,7 @@ class SoundCloudSource extends OnlineSource {
     // The page does without the profiles if they can't be had.
     final profiles = await web.get('/users/soundcloud:users:$id/web-profiles').catchError((Object _) => null);
     final (merch, links) = profilesOf(_maps(profiles));
+    final fans = await relatedTo(id).catchError((Object _) => <OnlineResult>[]);
     await _check(top);
     OnlineResult? set(Map<String, dynamic> j, String type) {
       final page = j['permalink_url'];
@@ -257,6 +275,7 @@ class SoundCloudSource extends OnlineSource {
       image: artist.artUrl,
       merch: merch,
       links: links,
+      fans: fans,
     );
   }
 

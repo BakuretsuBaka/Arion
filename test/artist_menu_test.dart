@@ -73,4 +73,18 @@ void main() {
     expect((found.monthly, found.subscribers), ('163M', '13.8M'));
     expect(YouTubeMusicSource.audienceOf({}).monthly, isNull);
   });
+
+  test('“Fans also like” takes the artists of a page, not its albums or channels', () {
+    Map<String, dynamic> card(String id, String type, String name) => {'musicTwoRowItemRenderer': {
+      'title': {'runs': [{'text': name}]},
+      'navigationEndpoint': {'browseEndpoint': {'browseId': id, 'browseEndpointContextSupportedConfigs': {'browseEndpointContextMusicConfig': {'pageType': type}}}},
+    }};
+    final fans = YouTubeMusicSource.fansOf({'contents': [
+      card('UC1', 'MUSIC_PAGE_TYPE_ARTIST', 'Lamp Post'),
+      card('MPRE1', 'MUSIC_PAGE_TYPE_ALBUM', 'Tides'),
+      card('UC2', 'MUSIC_PAGE_TYPE_USER_CHANNEL', 'Someone'),
+      card('UC1', 'MUSIC_PAGE_TYPE_ARTIST', 'Lamp Post'),
+    ]});
+    expect(fans.map((f) => f.title), ['Lamp Post']);
+  });
 }

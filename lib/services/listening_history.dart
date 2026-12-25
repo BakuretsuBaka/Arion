@@ -1,3 +1,4 @@
+import 'listenbrainz.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -293,13 +294,16 @@ class ListeningHistory extends ChangeNotifier {
 /// Counts a song as played once you have heard 30 seconds of it, or half of a
 /// short one. Skipping around doesn't count as listening.
 class PlayCounter {
-  PlayCounter(this.player, this.settings, this.history) {
+  PlayCounter(this.player, this.settings, this.history, [this.scrobbler]) {
     player.positionListenable.addListener(_tick);
   }
 
   final PlayerService player;
   final SettingsService settings;
   final ListeningHistory history;
+  final ListenBrainz? scrobbler;
+  bool _announced = false, _scrobbled = false;
+  DateTime _startedAt = DateTime.now();
 
   String? _id;
   Duration _last = Duration.zero, _heard = Duration.zero;
@@ -316,6 +320,8 @@ class PlayCounter {
       _id = song.id;
       _heard = Duration.zero;
       _counted = false;
+      _announced = false;
+      _scrobbled = false;
       _last = at;
       return;
     }
@@ -323,6 +329,7 @@ class PlayCounter {
     _last = at;
     if (!player.playing || step <= Duration.zero || step > const Duration(seconds: 2)) return;
     _heard += step;
+    _scrobble(song);
     // Past the point where it counted, the rest of the song adds to its time.
     if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _heard);
     var needed = const Duration(seconds: 30);
@@ -333,6 +340,22 @@ class PlayCounter {
       _playedAt = history.record(song);
       history.heard(song.id, _playedAt!, _heard);
     }
+  }
+
+  /// ListenBrainz's own rule: half the song or four minutes, whichever first.
+  void _scrobble(Track song) {
+    final to = scrobbler;
+    if (to == null || song.isRadio || song.isPodcast || player.previewing || song.fromJamHost) return;
+    if (!_announced) {
+      _announced = true;
+      _startedAt = DateTime.now().subtract(_heard);
+      to.playingNow(song).ignore();
+    }
+    var needed = const Duration(minutes: 4);
+    if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
+    if (_scrobbled || _heard < needed) return;
+    _scrobbled = true;
+    to.listened(song, _startedAt).ignore();
   }
 
   void dispose() {

@@ -567,25 +567,42 @@ String _speedLabel(double v) => v == 1 ? tr('Normal') : '${v}x';
 
 Future<void> showPlaybackSpeed(BuildContext context) {
   final player = context.read<PlayerService>();
+  final settings = context.read<SettingsService>();
+  var keepPitch = settings.preservePitch;
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: EdgeInsets.only(bottom: 8),
-          child: Text(tr('Playback speed'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        ),
-        for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
-          ListTile(
-            title: Text(_speedLabel(v)),
-            trailing: player.speed == v ? const Icon(Icons.check_rounded) : null,
-            onTap: () {
-              player.setSpeed(v);
-              Navigator.pop(ctx);
-            },
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(tr('Playback speed'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
-      ]),
+          for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+            ListTile(
+              title: Text(_speedLabel(v)),
+              trailing: player.speed == v ? const Icon(Icons.check_rounded) : null,
+              onTap: () {
+                player.setSpeed(v);
+                Navigator.pop(ctx);
+              },
+            ),
+          const Divider(height: 1),
+          StatefulBuilder(
+            builder: (context, redraw) => SwitchListTile(
+              title: Text(tr('Preserve pitch')),
+              value: keepPitch,
+              onChanged: (v) {
+                redraw(() => keepPitch = v);
+                settings.preservePitch = v;
+                player.setPreservePitch(v).ignore();
+              },
+            ),
+          ),
+        ]),
+      ),
     ),
   );
 }

@@ -12,7 +12,10 @@ import '../sources/source.dart';
 import 'song_match.dart';
 
 class ImportedSong {
-  const ImportedSong(this.title, this.artist, {this.addedAt, this.duration});
+  const ImportedSong(this.title, this.artist, {this.addedAt, this.duration, this.path});
+
+  /// The file an M3U playlist names, to find your own copy of it.
+  final String? path;
   final String title;
   final String artist;
 
@@ -23,7 +26,7 @@ class ImportedSong {
   /// When it was saved in the old service ("Added At" in Exportify files).
   final DateTime? addedAt;
   @override
-  String toString() => '$artist - $title';
+  String toString() => artist.isEmpty ? title : '$artist - $title';
 }
 
 class ImportedList {
@@ -275,6 +278,87 @@ class PlaylistImport {
 
   /// Songs from an exported file: CSV (Exportify, TuneMyMusic, Soundiiz …) or
   /// Spotify's own data export (JSON).
+  /// An M3U playlist: a file or address a line, each after an optional
+  /// "#EXTINF:seconds,Artist - Title".
+  static ImportedList fromM3u(String text, {String name = 'Imported playlist'}) {
+    final songs = <ImportedSong>[];
+    String? info;
+    Duration? length;
+    for (var line in const LineSplitter().convert(text.replaceFirst('\uFEFF', ''))) {
+      line = line.trim();
+      if (line.startsWith('#EXT-X-')) throw const ImportException('That is a stream, not a playlist of songs.');
+      if (line.startsWith('#PLAYLIST:')) {
+        final given = line.substring(10).trim();
+        if (given.isNotEmpty) name = given;
+      } else if (line.startsWith('#EXTINF:')) {
+        final comma = line.indexOf(',');
+        if (comma < 0) continue;
+        info = line.substring(comma + 1).trim();
+        final seconds = double.tryParse(line.substring(8, comma).trim().split(' ').first);
+        length = seconds != null && seconds > 0 ? Duration(seconds: seconds.round()) : null;
+      } else if (line.isNotEmpty && !line.startsWith('#')) {
+        var path = line;
+        final uri = Uri.tryParse(line);
+        final web = uri != null && (uri.isScheme('http') || uri.isScheme('https'));
+        if (uri != null && uri.isScheme('file')) {
+          try {
+            path = uri.toFilePath(windows: false);
+          } catch (_) {
+            // Kept as written.
+          }
+        }
+        // Without its own line, the file's name has to say it.
+        final file = path.split(RegExp(r'[/\\]')).last.replaceFirst(RegExp(r'\.\w{1,5}$'), '').replaceFirst(RegExp(r'^\d{1,3}[ ._-]+(?=\D)'), '');
+        final label = info != null && info.isNotEmpty ? info : file;
+        final dash = label.indexOf(' - ');
+        if (info != null || !web) {
+          songs.add(ImportedSong(
+            dash < 0 ? label : label.substring(dash + 3).trim(),
+            dash < 0 ? '' : label.substring(0, dash).trim(),
+            duration: length,
+            path: web ? null : path,
+          ));
+        }
+        info = null;
+        length = null;
+      }
+    }
+    if (songs.isEmpty) throw const ImportException('No songs found in that file.');
+    return ImportedList(name, songs, liked: looksLikeLikedSongs(name));
+  }
+
+  /// Finds your file for a playlist entry by the end of its path, since the
+  /// playlist may come from another computer or phone.
+  static Track? Function(String path) byPath(Iterable<Track> tracks) {
+    List<String> parts(String path) => path.toLowerCase().split(RegExp(r'[/\\]+')).where((s) => s.isNotEmpty && s != '.').toList();
+    final index = <String, List<(List<String>, Track)>>{};
+    for (final t in tracks) {
+      if (t.path case final path?) {
+        final own = parts(path);
+        if (own.isNotEmpty) (index[own.last] ??= []).add((own, t));
+      }
+    }
+    return (path) {
+      final wanted = parts(path);
+      if (wanted.isEmpty) return null;
+      var best = 0;
+      final found = <Track>[];
+      for (final (own, track) in index[wanted.last] ?? const <(List<String>, Track)>[]) {
+        var same = 0;
+        while (same < own.length && same < wanted.length && own[own.length - 1 - same] == wanted[wanted.length - 1 - same]) {
+          same++;
+        }
+        if (same > best) {
+          best = same;
+          found.clear();
+        }
+        if (same == best) found.add(track);
+      }
+      // Two files that fit as well as each other: neither is sure.
+      return found.length == 1 ? found.single : null;
+    };
+  }
+
   static ImportedList fromFile(String text, {String name = 'Imported playlist'}) {
     final t = text.trim().replaceFirst('﻿', '');
     final songs = t.startsWith('{') || t.startsWith('[') ? _fromJson(t) : _fromCsv(t);
@@ -441,6 +525,7 @@ class PlaylistImport {
     void Function(int done)? onProgress,
     bool Function()? cancelled,
     LibrarySongLookup? findInLibrary,
+    Track? Function(String path)? findByPath,
   }) async {
     final out = List<Track?>.filled(songs.length, null);
     var next = 0, done = 0;
@@ -449,8 +534,9 @@ class PlaylistImport {
         final i = next++;
         try {
           final song = songs[i];
-          out[i] = findInLibrary?.call(song.title, song.artist, song.duration) ??
-              await findSong('${song.artist} - ${song.title}', sources, duration: song.duration);
+          out[i] = (song.path == null ? null : findByPath?.call(song.path!)) ??
+              findInLibrary?.call(song.title, song.artist, song.duration) ??
+              await findSong(song.toString(), sources, duration: song.duration);
         } catch (e) {
           debugPrint('Could not look up ${songs[i].title}: $e');
         }

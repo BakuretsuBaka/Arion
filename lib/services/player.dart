@@ -1554,7 +1554,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (media != null && _worthMeasuring(next, media)) l.measure(next.id, media);
   }
 
-  /// Playback speed (0.5 – 2). Pitch stays the same.
+  /// Off, a faster song sounds higher and a slower one deeper, like a record.
+  bool preservePitch = true;
+  Future<void> setPreservePitch(bool v) async {
+    preservePitch = v;
+    final native = _player.platform;
+    if (native is NativePlayer) await native.setProperty('audio-pitch-correction', v ? 'yes' : 'no');
+    notifyListeners();
+  }
+
+  /// Playback speed (0.5 – 2).
   Future<void> setSpeed(double v) async {
     speed = v;
     await _player.setRate(v);

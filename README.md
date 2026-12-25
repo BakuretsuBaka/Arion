@@ -31,7 +31,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
 
@@ -139,7 +139,9 @@ An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a s
 - Your own playlists get a code only with **Upload your playlists for links** on (see below).
 
 ### Bring your playlists with you
-**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since they only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
+On Android, a home screen widget shows the current song with previous, play and next.
+
+**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), an M3U playlist, or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since they only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
 Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.
@@ -178,6 +180,8 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 
 ### History and statistics
 With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. History stays on your devices and in your backups, and you can clear it at any time.
+
+You can also scrobble to **ListenBrainz** by pasting your user token in Settings. It is off until you do.
 
 ### Keyboard shortcuts (desktop)
 

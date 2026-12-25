@@ -68,6 +68,9 @@ Uri? _artUri(PlayerService player, Track t) {
   }
 }
 
+/// The picture the system can show for [t]: a file or a web address.
+Uri? systemArtUri(PlayerService player, Track t) => _artUri(player, t);
+
 class _MediaArtwork {
   Track? _track;
   String? _found;

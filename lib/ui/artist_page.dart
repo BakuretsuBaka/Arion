@@ -53,6 +53,42 @@ class _ArtistPageState extends State<ArtistPage> {
     final ask = context.read<SettingsService?>()?.sourceEnabled('youtube') ?? false;
     return ask ? youtube?.audience(widget.artist.title) : null;
   }
+  /// SoundCloud's related artists, for a page neither it nor YouTube Music
+  /// named any for.
+  late Future<List<OnlineResult>> _related = _findRelated();
+
+  Future<List<OnlineResult>> _findRelated() async {
+    final soundcloud = context.read<List<OnlineSource>?>()?.whereType<SoundCloudSource>().firstOrNull;
+    final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
+    if (!ask || soundcloud == null || widget.source is SoundCloudSource) return const [];
+    if ((await _future).fans.isNotEmpty) return const [];
+    if ((await _audience)?.fans.isNotEmpty ?? false) return const [];
+    return soundcloud.related(widget.artist.title);
+  }
+
+  /// "Fans also like": the source's own, else YouTube Music's, else SoundCloud's.
+  Widget _fans(ArtistPageData data) {
+    final sources = context.read<List<OnlineSource>?>();
+    return FutureBuilder<Audience?>(
+      future: _audience,
+      builder: (context, audience) => FutureBuilder<List<OnlineResult>>(
+        future: _related,
+        builder: (context, related) {
+          final (List<OnlineResult> fans, OnlineSource? source) = data.fans.isNotEmpty
+              ? (data.fans, widget.source)
+              : (audience.data?.fans.isNotEmpty ?? false)
+              ? (audience.data!.fans, sources?.whereType<YouTubeMusicSource>().firstOrNull ?? widget.source)
+              : (related.data ?? const [], sources?.whereType<SoundCloudSource>().firstOrNull);
+          if (fans.isEmpty || source == null) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _heading(tr('Fans also like')),
+            CardRow(children: [for (final r in fans) ArtistCard(result: r, source: source)]),
+          ]);
+        },
+      ),
+    );
+  }
+
   bool _allSongs = false;
 
   /// What has loaded, for the menu.
@@ -72,6 +108,7 @@ class _ArtistPageState extends State<ArtistPage> {
       _future = widget.source.artist(widget.artist);
       _followers = _countFollowers();
       _audience = _countAudience();
+      _related = _findRelated();
     }), child: Scaffold(
       appBar: AppBar(actions: [
         ArtistMenu(
@@ -275,6 +312,7 @@ class _ArtistPageState extends State<ArtistPage> {
             for (final r in list) CollectionCard(result: r, source: widget.source, showSource: false),
           ]),
         ],
+      _fans(data),
     ]));
   }
 }

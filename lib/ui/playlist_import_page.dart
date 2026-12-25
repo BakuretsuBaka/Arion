@@ -62,14 +62,22 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
 
   Future<void> _fromFile() async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt']);
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt', 'm3u', 'm3u8']);
       if (f == null) return;
       // Far more than any list of songs needs: don't read something else into memory.
       if ((await f.length() ?? 0) > 2 * PlaylistFile.maxBytes) {
         if (mounted) setState(() => _error = tr('Couldn’t open that file'));
         return;
       }
-      final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
+      final bytes = await f.readAsBytes();
+      final m3u = RegExp(r'\.m3u8?$', caseSensitive: false).hasMatch(f.name);
+      String text;
+      try {
+        text = utf8.decode(bytes);
+      } on FormatException {
+        // Old M3U files are often Latin-1.
+        text = m3u ? latin1.decode(bytes) : utf8.decode(bytes, allowMalformed: true);
+      }
       // A playlist saved by Arion: nothing to look up.
       final shared = text.length <= PlaylistFile.maxBytes ? PlaylistFile.decode(text) : null;
       if (shared != null) {
@@ -77,7 +85,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         return;
       }
       final name = f.name.replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('_', ' ');
-      await _run(() async => PlaylistImport.fromFile(text, name: name));
+      await _run(() async => m3u ? PlaylistImport.fromM3u(text, name: name) : PlaylistImport.fromFile(text, name: name));
     } catch (e) {
       if (mounted) setState(() => _error = e is ImportException ? tr(e.message) : tr('Couldn’t open that file'));
     }
@@ -127,6 +135,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       });
       final tracks = await PlaylistImport.match(list.songs, use,
           findInLibrary: library.songLookup(),
+          findByPath: PlaylistImport.byPath(library.tracks),
           onProgress: (n) {
             if (mounted) setState(() => _done = n);
           },
@@ -206,7 +215,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         const SizedBox(height: 12),
         FilledButton.icon(onPressed: _fromLink, icon: const Icon(Icons.link_rounded), label: Text(tr('Import from link'))),
         const SizedBox(height: 28),
-        Text(tr('Or use an exported file (CSV or JSON), for example from Exportify, or a playlist file from Arion.'),
+        Text(tr('Or use an exported file (CSV, JSON or M3U), for example from Exportify, or a playlist file from Arion.'),
             style: TextStyle(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 12),
         OutlinedButton.icon(onPressed: _fromFile, icon: const Icon(Icons.upload_file_rounded), label: Text(tr('Choose a file'))),

@@ -35,6 +35,8 @@ import 'services/library.dart';
 import 'services/liked_copies.dart';
 import 'services/listening_history.dart';
 import 'services/discord_presence.dart';
+import 'services/listenbrainz.dart';
+import 'services/home_widget.dart';
 import 'services/recap_playlist.dart';
 import 'services/open_files.dart';
 import 'services/podcast_library.dart';
@@ -541,7 +543,12 @@ Future<void> main(List<String> args) async {
   watch(() => settings.skipNonMusic, (v) => player.nonMusic = v ? nonMusic : null);
   watch(() => settings.skipNonMusicUnrated, (v) => nonMusic.unrated = v);
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
-  PlayCounter(player, settings, history);
+  if (!settings.preservePitch) player.setPreservePitch(false).ignore();
+  if (Platform.isAndroid) HomeWidget(player);
+  final listenBrainz = ListenBrainz(settings);
+  PlayCounter(player, settings, history, listenBrainz);
+  // What couldn't be sent last time.
+  listenBrainz.flush().ignore();
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
   // The year's Top Songs playlist appears in December.
   void makeRecapPlaylist() => RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);

@@ -652,7 +652,29 @@ class YouTubeMusicSource extends OnlineSource {
     }
 
     final button = (header?['subscriptionButton'] as Map?)?['subscribeButtonRenderer'] as Map?;
-    return (monthly: number(header?['monthlyListenerCount']), subscribers: number(button?['subscriberCountText']));
+    return (monthly: number(header?['monthlyListenerCount']), subscribers: number(button?['subscriberCountText']), fans: fansOf(json));
+  }
+
+  /// The "Fans might also like" row: its cards lead to other artists.
+  static List<OnlineResult> fansOf(Map<String, dynamic> json) {
+    final cards = <Map<String, dynamic>>[];
+    _find(json, 'musicTwoRowItemRenderer', cards);
+    final seen = <String>{};
+    return [
+      for (final c in cards)
+        if (c['navigationEndpoint']?['browseEndpoint'] case {
+          'browseId': final String id,
+          'browseEndpointContextSupportedConfigs': {'browseEndpointContextMusicConfig': {'pageType': 'MUSIC_PAGE_TYPE_ARTIST'}},
+        } when seen.add(id))
+          OnlineResult(
+            title: [for (final r in c['title']?['runs'] as List? ?? const []) r['text']].join(),
+            subtitle: [for (final r in c['subtitle']?['runs'] as List? ?? const []) r['text']].join(),
+            kind: ResultKind.artist,
+            artUrl: _thumb(c['thumbnailRenderer']),
+            collectionId: id,
+            pageUrl: 'https://music.youtube.com/channel/$id',
+          ),
+    ];
   }
 
   /// The numbers of the artist called [name], for a page from another source.

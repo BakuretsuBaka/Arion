@@ -575,7 +575,15 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim(), wanted);
     return DirectLink.isAudio(text) && await _playAudioLink(context, text, wanted);
   }
-  var songList = link.kind == LinkKind.artist && link.source == 'mailru';
+  if (link.kind == LinkKind.artist && link.source == 'mailru') {
+    final source = context.read<List<OnlineSource>>().whereType<MailRuSource>().firstOrNull;
+    if (source != null) {
+      final artist = OnlineResult(title: link.id, subtitle: 'Artist', kind: ResultKind.artist, collectionId: link.id);
+      openOnce(Navigator.of(context), artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source));
+      return true;
+    }
+  }
+  var songList = false;
   if (link.kind == LinkKind.artist && link.source == 'soundcloud') {
     final source = context.read<List<OnlineSource>>().whereType<SoundCloudSource>().firstOrNull;
     final artist = await source?.artistAt(link.id).catchError((Object _) => null);
@@ -671,13 +679,11 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
             return found.$2;
           }) ??
           const [],
-      'mailru' => songList
-          ? await src<MailRuSource>()?.byArtist(link.id) ?? const []
-          : await src<MailRuSource>()?.list(link.kind == LinkKind.album ? 'albums' : 'playlists', link.id).then((found) {
-                name = found.$1;
-                return found.$2;
-              }) ??
-              const [],
+      'mailru' => await src<MailRuSource>()?.list(link.kind == LinkKind.album ? 'albums' : 'playlists', link.id).then((found) {
+            name = found.$1;
+            return found.$2;
+          }) ??
+          const [],
       'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
                 title: link.id,
                 subtitle: '',

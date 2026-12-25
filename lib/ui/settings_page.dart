@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/genres.dart';
 import '../services/listening_history.dart';
+import '../services/listenbrainz.dart';
 import '../services/auto_backup.dart';
 import '../services/music_app.dart';
 import '../services/archive_account.dart';
@@ -903,6 +904,14 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.recordHistory,
           onChanged: (v) => s.recordHistory = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.podcasts_rounded),
+          title: Text(tr('ListenBrainz scrobbling')),
+          subtitle: Text(s.listenBrainzUser.isNotEmpty
+              ? tr('Connected as {0}. Sends the artist, title and album of what you play.', [s.listenBrainzUser])
+              : tr('Off. Keeps your listens on your ListenBrainz profile.')),
+          onTap: () => showDialog<void>(context: context, builder: (_) => _ListenBrainzDialog(s)),
+        ),
         if (desktop)
           SwitchListTile(
             secondary: const Icon(Icons.forum_outlined),
@@ -1366,3 +1375,92 @@ String _linkHours(int hours) => switch (hours) {
       24 => tr('Links expire after 1 day'),
       _ => tr('Links expire after 3 days'),
     };
+
+class _ListenBrainzDialog extends StatefulWidget {
+  const _ListenBrainzDialog(this.settings);
+  final SettingsService settings;
+
+  @override
+  State<_ListenBrainzDialog> createState() => _ListenBrainzDialogState();
+}
+
+class _ListenBrainzDialogState extends State<_ListenBrainzDialog> {
+  final _token = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    final token = _token.text.trim();
+    // A token is one word of plain characters: anything else can't be sent.
+    if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(token)) {
+      setState(() => _error = tr('That token doesn’t work.'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? user, error;
+    try {
+      user = await ListenBrainz(widget.settings).userOf(token);
+      if (user == null) error = tr('That token doesn’t work.');
+    } catch (e) {
+      error = friendlyError(e);
+    }
+    if (!mounted) return;
+    if (user != null) {
+      widget.settings.connectListenBrainz(token, user);
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = widget.settings.listenBrainzToken.isNotEmpty;
+    return AlertDialog(
+      title: Text(tr('ListenBrainz scrobbling')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (connected)
+          Text(tr('Connected as {0}. Sends the artist, title and album of what you play.', [widget.settings.listenBrainzUser]))
+        else ...[
+          Text(tr('Paste the user token from your ListenBrainz settings.')),
+          TextButton(
+            onPressed: () => launchUrl(Uri.parse('https://listenbrainz.org/settings/'), mode: LaunchMode.externalApplication),
+            child: Text(tr('Get your token')),
+          ),
+          TextField(
+            controller: _token,
+            obscureText: true,
+            onSubmitted: (_) => _connect(),
+            decoration: InputDecoration(labelText: tr('User token'), errorText: _error),
+          ),
+        ],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : connected
+              ? () {
+                  widget.settings.connectListenBrainz('', '');
+                  Navigator.pop(context);
+                }
+              : _connect,
+          child: Text(connected ? tr('Disconnect') : tr('Connect')),
+        ),
+      ],
+    );
+  }
+}

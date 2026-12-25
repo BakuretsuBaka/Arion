@@ -341,6 +341,10 @@ class SettingsService extends ChangeNotifier {
   bool get preferExplicit => _prefs.getBool('preferExplicit') ?? false;
   set preferExplicit(bool v) => _set(() => _prefs.setBool('preferExplicit', v));
 
+  /// A changed playback speed keeps the song's pitch.
+  bool get preservePitch => _prefs.getBool('preservePitch') ?? true;
+  set preservePitch(bool v) => _set(() => _prefs.setBool('preservePitch', v));
+
   /// "Copy playlist link" puts your playlist on catbox.moe, after asking.
   bool get playlistUploads => _prefs.getBool('playlistUploads') ?? false;
   set playlistUploads(bool v) => _set(() => _prefs.setBool('playlistUploads', v));
@@ -379,6 +383,20 @@ class SettingsService extends ChangeNotifier {
   /// "Listen to this song" and "Get Arion" under the Discord status.
   bool get discordButtons => _prefs.getBool('discordButtons') ?? true;
   set discordButtons(bool v) => _set(() => _prefs.setBool('discordButtons', v));
+
+  /// The ListenBrainz user token, and whose it is; empty = no scrobbling.
+  /// A secret, so neither is part of backups.
+  String get listenBrainzToken => _prefs.getString('listenBrainzToken') ?? '';
+  String get listenBrainzUser => _prefs.getString('listenBrainzUser') ?? '';
+  void connectListenBrainz(String token, String user) => _set(() {
+        _prefs.setString('listenBrainzUser', user);
+        if (token.isEmpty) _prefs.remove('listenBrainzPending');
+        return _prefs.setString('listenBrainzToken', token);
+      });
+
+  /// Listens not sent yet.
+  List<String> get listenBrainzPending => _prefs.getStringList('listenBrainzPending') ?? const [];
+  set listenBrainzPending(List<String> v) => _prefs.setStringList('listenBrainzPending', v).ignore();
 
   /// Try pasted links from sites yt-dlp has no extractor for. Off by default.
   /// This and [genericPages] stay on this device: they're no part of backups.
@@ -497,7 +515,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'playlistUploads', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -542,7 +560,7 @@ class SettingsService extends ChangeNotifier {
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'downloadLiked', 'copyLikedFiles', 'autoEmbedCovers',
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
       'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup',
-      'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'playlistUploads',
+      'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads',
     ])
       k: (v) => v is bool ? v : null,
     'genreLimit': (v) => v is int && v >= 1 && v <= storedGenres ? v : null,

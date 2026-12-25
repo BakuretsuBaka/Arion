@@ -43,6 +43,7 @@ class AppActivity : AudioServiceActivity() {
         // per activity would pile up and never stop.
         private val pool = Executors.newFixedThreadPool(4)
         private val cancellations = Executors.newSingleThreadExecutor()
+        private val widgetUpdates = Executors.newSingleThreadExecutor()
         private val searches = ConcurrentHashMap<String, AtomicBoolean>()
         @Volatile private var initialized = false
         // The library removes the old yt-dlp file before installing an update.
@@ -116,6 +117,21 @@ class AppActivity : AudioServiceActivity() {
                 return@setMethodCallHandler
             }
             wantedIcon = color
+            result.success(null)
+        }
+        // What the home screen widget shows.
+        val appContext = applicationContext
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/widget").setMethodCallHandler { call, result ->
+            if (call.method != "update") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val title = call.argument<String>("title")
+            val artist = call.argument<String>("artist")
+            val playing = call.argument<Boolean>("playing") == true
+            val cover = call.argument<String>("art")
+            // One thread, so an older song never draws over a newer one.
+            widgetUpdates.execute { runCatching { NowPlayingWidget.show(appContext, title, artist, playing, cover) } }
             result.success(null)
         }
         // The player's devices button.
