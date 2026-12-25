@@ -1,3 +1,4 @@
+import '../artist_about.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -18,7 +19,13 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.about, this.members, this.offline = false});
+
+  /// Opens what is known about them.
+  final VoidCallback? about;
+
+  /// The band's members, where the page's source lists them.
+  final List<({String group, String name, String years})> Function()? members;
 
   final String name;
 
@@ -100,6 +107,9 @@ class ArtistMenu extends StatelessWidget {
         item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copy(context)),
         item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
             code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
+        if (about case final open?) item(Icons.info_outline_rounded, tr('About'), open),
+        if (members?.call() case final band? when band.isNotEmpty)
+          item(Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band)),
         if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
         for (final l in links?.call() ?? const <({String label, String url})>[])
           item(l.label == 'Website' ? Icons.language_rounded : Icons.open_in_new_rounded, l.label == 'Website' ? tr('Website') : l.label,

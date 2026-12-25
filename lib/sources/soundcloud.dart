@@ -1,3 +1,4 @@
+import '../core/play_counts.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -159,6 +160,7 @@ class SoundCloudSource extends OnlineSource {
     if (page is! String || j['title'] is! String || j['policy'] == 'SNIP' || j['policy'] == 'BLOCK') return null;
     final user = j['user'] as Map?;
     final length = (j['full_duration'] ?? j['duration']) as num?;
+    PlayCounts.remember('sc:${j['id']}', j['playback_count']);
     return _track({
       'id': '${j['id']}',
       'title': j['title'],
@@ -223,6 +225,14 @@ class SoundCloudSource extends OnlineSource {
     }
   }
 
+  /// What the verified account called [name] says about itself.
+  Future<String?> about(String name) async {
+    String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
+    final text = users.where((u) => u['verified'] == true && plain(u['username']) == plain(name)).firstOrNull?['description'];
+    return text is String && text.trim().isNotEmpty ? text.trim() : null;
+  }
+
   /// How many follow the verified account of this very name; null without one.
   Future<int?> followers(String name) async {
     String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
@@ -254,6 +264,14 @@ class SoundCloudSource extends OnlineSource {
     final profiles = await web.get('/users/soundcloud:users:$id/web-profiles').catchError((Object _) => null);
     final (merch, links) = profilesOf(_maps(profiles));
     final fans = await relatedTo(id).catchError((Object _) => <OnlineResult>[]);
+    // Their own words and count; the page does without if it can't be had.
+    final account = await web.get('/users/$id').catchError((Object _) => null);
+    final bio = account is Map
+        ? [
+            [account['city'], account['country_code']].map((v) => v is String ? v.trim() : '').where((v) => v.isNotEmpty).join(', '),
+            account['description'] is String ? (account['description'] as String).trim() : '',
+          ].where((v) => v.isNotEmpty).join('\n\n')
+        : '';
     await _check(top);
     OnlineResult? set(Map<String, dynamic> j, String type) {
       final page = j['permalink_url'];
@@ -276,6 +294,8 @@ class SoundCloudSource extends OnlineSource {
       merch: merch,
       links: links,
       fans: fans,
+      about: bio.isEmpty ? null : bio,
+      followers: account is Map && account['followers_count'] is int ? account['followers_count'] as int : null,
     );
   }
 

@@ -9,12 +9,32 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:yaml/yaml.dart';
 
 import '../core/track.dart';
 import 'folder_size.dart';
 
 class LyricLine {
-  const LyricLine(this.time, this.text);
+  const LyricLine(this.time, this.text, [this.words = const []]);
+  final Duration time;
+  final String text;
+
+  /// Each word with the time it starts, when known; together they are [text].
+  final List<LyricWord> words;
+
+  /// Index of the word being sung at [position] (-1 before the first one).
+  int wordAt(Duration position) {
+    final t = position + const Duration(milliseconds: 100);
+    var found = -1;
+    while (found + 1 < words.length && words[found + 1].time <= t) {
+      found++;
+    }
+    return found;
+  }
+}
+
+class LyricWord {
+  const LyricWord(this.time, this.text);
   final Duration time;
   final String text;
 }
@@ -68,6 +88,37 @@ class Lyrics {
     return out;
   }
 
+  /// Reads LRCLIB's "lyricsfile", which times each word. Empty when it times
+  /// none or can't be read.
+  static List<LyricLine> parseWords(String file) {
+    try {
+      if (file.length > 512 * 1024) return const [];
+      final doc = loadYaml(file);
+      final lines = doc is Map ? doc['lines'] : null;
+      if (lines is! List) return const [];
+      Duration? at(Object? ms) => ms is num && ms >= 0 ? Duration(milliseconds: ms.round()) : null;
+      var timed = false;
+      final out = <LyricLine>[];
+      for (final line in lines.whereType<Map>()) {
+        final start = at(line['start_ms']);
+        if (start == null) continue;
+        final words = <LyricWord>[
+          for (final w in (line['words'] as List? ?? const []).whereType<Map>())
+            if (at(w['start_ms']) case final time?)
+              if (w['text'] case final Object text) LyricWord(time, '$text'),
+        ];
+        timed = timed || words.length > 1;
+        final text = '${line['text'] ?? words.map((w) => w.text).join()}'.trim();
+        // Words that don't spell the line would show something else than it.
+        String plain(String s) => s.replaceAll(RegExp(r'\s+'), '');
+        out.add(LyricLine(start, text, plain(words.map((w) => w.text).join()) == plain(text) ? words : const []));
+      }
+      out.sort((a, b) => a.time.compareTo(b.time));
+      return timed ? out : const [];
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 typedef _LyricsKey = (String, String?);
@@ -125,6 +176,18 @@ class LyricsService extends ChangeNotifier {
   /// text only); null in tests. [otherSources] is its setting.
   Future<String?> Function(String artist, String title, Duration? duration)? otherSource;
   bool otherSources = true;
+
+  /// The setting for word-by-word lyrics: an entry that times each word is
+  /// preferred, and what was saved without them is asked once more.
+  set wordByWord(bool value) {
+    if (_wordByWord == value) return;
+    _wordByWord = value;
+    _memory.clear();
+    _missingSince.clear();
+    notifyListeners();
+  }
+
+  bool _wordByWord = false;
   final Map<_LyricsKey, Lyrics?> _memory = {};
   final Map<_LyricsKey, DateTime> _missingSince = {};
   final Map<_LyricsKey, Future<Lyrics?>> _inFlight = {};
@@ -265,7 +328,9 @@ class LyricsService extends ChangeNotifier {
         final none = j['none'] == true;
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
         if (!none) {
-          if (j['instrumental'] != true || j['checked'] == true) return (_keep(key, _fromJson(j)), untimed);
+          // Saved before words were asked for: once more, keeping it if that fails.
+          final wordsMissing = _wordByWord && j['wordsChecked'] != true && j['lrc'] != null;
+          if (!wordsMissing && (j['instrumental'] != true || j['checked'] == true)) return (_keep(key, _fromJson(j)), untimed);
           unchecked = _fromJson(j);
         } else if (DateTime.now().difference(at) < _retryMissingAfter) {
           return (_keep(key, null), untimed);
@@ -287,7 +352,11 @@ class LyricsService extends ChangeNotifier {
       _keep(key, result);
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}
-          : {'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true, 'checked': true}));
+          : {
+              'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true, 'checked': true,
+              if (_wordByWord) 'wordsChecked': true,
+              if (_wordByWord && hit['hasWordSync'] == true) 'words': hit['lyricsfile'],
+            }));
       return (result, untimed);
     } catch (_) {
       // Offline or LRCLIB down: try again next time, don't remember "none".
@@ -297,7 +366,12 @@ class LyricsService extends ChangeNotifier {
 
   Lyrics _fromJson(Map<String, dynamic> j) {
     final lrc = (j['lrc'] ?? j['syncedLyrics']) as String?;
-    final synced = lrc == null || lrc.trim().isEmpty ? null : Lyrics.parseLrc(lrc);
+    var synced = lrc == null || lrc.trim().isEmpty ? null : Lyrics.parseLrc(lrc);
+    final file = j['words'] ?? (j['hasWordSync'] == true ? j['lyricsfile'] : null);
+    if (_wordByWord && file is String) {
+      final words = Lyrics.parseWords(file);
+      if (words.isNotEmpty) synced = words;
+    }
     return Lyrics(
       synced: synced == null || synced.isEmpty ? null : synced,
       plain: (j['plain'] ?? j['plainLyrics']) as String?,
@@ -361,7 +435,7 @@ class LyricsService extends ChangeNotifier {
           .timeout(const Duration(seconds: 10));
       if (r.statusCode == 200) {
         final exact = jsonDecode(r.body) as Map<String, dynamic>;
-        if (_hasWords(exact)) return exact;
+        if (_hasWords(exact)) return await _withWords(exact, title, artist, secs);
         // Some uploads wrongly say "instrumental": see what else there is.
         wordless = exact;
       } else if (r.statusCode != 404) {
@@ -376,7 +450,10 @@ class LyricsService extends ChangeNotifier {
         .timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) throw HttpException('LRCLIB returned HTTP ${r.statusCode}');
     final hits = (jsonDecode(r.body) as List).cast<Map<String, dynamic>>();
-    if (wordless == null) return pickBest(hits, title: title, seconds: secs);
+    if (wordless == null) {
+      final best = pickBest(hits, title: title, seconds: secs);
+      return best == null || !_wordByWord ? best : _timedWords(hits, title, secs ?? (best['duration'] as num?)?.round()) ?? best;
+    }
     // Only entries of this very song: same name, about the same length. One
     // alone doesn't outweigh "instrumental".
     final same = [
@@ -385,6 +462,26 @@ class LyricsService extends ChangeNotifier {
     ];
     return same.length >= (wordless['instrumental'] == true ? 2 : 1) ? pickBest(same, title: title, seconds: secs) : wordless;
   }
+
+  /// [found], or another entry of the very same song that times each word.
+  Future<Map<String, dynamic>> _withWords(Map<String, dynamic> found, String title, String artist, int seconds) async {
+    if (!_wordByWord || found['hasWordSync'] == true) return found;
+    try {
+      final r = await _client
+          .get(Uri.parse('$_api/search').replace(queryParameters: {'track_name': title, 'artist_name': artist}), headers: _headers)
+          .timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return found;
+      return _timedWords((jsonDecode(r.body) as List).cast<Map<String, dynamic>>(), title, seconds) ?? found;
+    } catch (_) {
+      return found;
+    }
+  }
+
+  /// A word-timed entry with the same name and length: another cut's times
+  /// would be wrong.
+  static Map<String, dynamic>? _timedWords(List<Map<String, dynamic>> hits, String title, int? seconds) => seconds == null
+      ? null
+      : hits.where((h) => h['hasWordSync'] == true && _norm(cleanTitle('${h['trackName'] ?? ''}')) == _norm(title) && ((h['duration'] as num? ?? -99) - seconds).abs() <= 2).firstOrNull;
 
   static bool _hasWords(Map<String, dynamic> h) =>
       '${h['syncedLyrics'] ?? ''}'.trim().isNotEmpty || '${h['plainLyrics'] ?? ''}'.trim().isNotEmpty;

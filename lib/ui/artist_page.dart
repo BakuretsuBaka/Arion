@@ -8,6 +8,8 @@ import '../services/page_share.dart';
 import '../services/user_library.dart';
 import '../services/artist_images.dart';
 import '../services/artist_names.dart';
+import '../services/artist_profile.dart';
+import 'artist_about.dart';
 import '../core/errors.dart';
 import '../core/track.dart';
 import '../services/library.dart';
@@ -20,13 +22,15 @@ import 'collection_page.dart';
 import 'widgets/artist_links.dart';
 import 'widgets/artist_menu.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show PlayRow;
+import 'widgets/track_actions.dart' show PlayRow, openArtistOf;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
+
+typedef _Fans = ({List<OnlineResult> cards, OnlineSource? source, List<({String name, String? picture})> names});
 
 /// An online artist: popular songs plus albums, singles and playlists.
 class ArtistPage extends StatefulWidget {
@@ -53,52 +57,95 @@ class _ArtistPageState extends State<ArtistPage> {
     final ask = context.read<SettingsService?>()?.sourceEnabled('youtube') ?? false;
     return ask ? youtube?.audience(widget.artist.title) : null;
   }
-  /// SoundCloud's related artists, for a page neither it nor YouTube Music
-  /// named any for.
-  late Future<List<OnlineResult>> _related = _findRelated();
+  /// JioSaavn's own word on a page from JioSaavn.
+  late Future<SaavnProfile?> _saavn = _ownSaavn();
 
-  Future<List<OnlineResult>> _findRelated() async {
-    final soundcloud = context.read<List<OnlineSource>?>()?.whereType<SoundCloudSource>().firstOrNull;
-    final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
-    if (!ask || soundcloud == null || widget.source is SoundCloudSource) return const [];
-    if ((await _future).fans.isNotEmpty) return const [];
-    if ((await _audience)?.fans.isNotEmpty ?? false) return const [];
-    return soundcloud.related(widget.artist.title);
+  Future<SaavnProfile?> _ownSaavn() async =>
+      widget.source.id == 'saavn' ? SaavnProfiles.shared.of(widget.artist.title, id: widget.artist.catalogId ?? widget.artist.collectionId) : null;
+
+  late Future<_Fans> _related = _findRelated();
+
+  S? _source<S extends OnlineSource>() => context.read<List<OnlineSource>?>()?.whereType<S>().firstOrNull;
+
+  /// "Fans also like": the source's own, else YouTube Music's, SoundCloud's,
+  /// JioSaavn's and last Deezer's.
+  Future<_Fans> _findRelated() async {
+    final settings = context.read<SettingsService?>();
+    final youtube = _source<YouTubeMusicSource>(), soundcloud = _source<SoundCloudSource>();
+    final saavn = context.read<List<OnlineSource>?>()?.where((s) => s.id == 'saavn').firstOrNull;
+    bool enabled(String id) => settings?.sourceEnabled(id) ?? false;
+    final name = widget.artist.title;
+    try {
+      var own = (await _future).fans;
+      if (own.isEmpty) own = (await _saavn)?.similar ?? const [];
+      if (own.isNotEmpty) return (cards: own, source: widget.source, names: const <({String name, String? picture})>[]);
+      final audience = await _audience.catchError((Object _) => null);
+      if (audience != null && audience.fans.isNotEmpty) {
+        return (cards: audience.fans, source: youtube ?? widget.source, names: const <({String name, String? picture})>[]);
+      }
+      if (enabled('soundcloud') && soundcloud != null && widget.source is! SoundCloudSource) {
+        final found = await soundcloud.related(name);
+        if (found.isNotEmpty) return (cards: found, source: soundcloud, names: const <({String name, String? picture})>[]);
+      }
+      if (settings?.moreSimilarArtists ?? false) {
+        if (enabled('saavn') && saavn != null && widget.source.id != 'saavn') {
+          final found = (await SaavnProfiles.shared.of(name))?.similar ?? const [];
+          if (found.isNotEmpty) return (cards: found, source: saavn, names: const <({String name, String? picture})>[]);
+        }
+        final names = await ArtistNames.shared?.related(name) ?? const [];
+        if (names.isNotEmpty) return (cards: const <OnlineResult>[], source: null, names: names);
+      }
+    } catch (e) {
+      logError('Could not look for similar artists', e);
+    }
+    return (cards: const <OnlineResult>[], source: null, names: const <({String name, String? picture})>[]);
   }
 
-  /// "Fans also like": the source's own, else YouTube Music's, else SoundCloud's.
-  Widget _fans(ArtistPageData data) {
-    final sources = context.read<List<OnlineSource>?>();
-    return FutureBuilder<Audience?>(
-      future: _audience,
-      builder: (context, audience) => FutureBuilder<List<OnlineResult>>(
-        future: _related,
-        builder: (context, related) {
-          final (List<OnlineResult> fans, OnlineSource? source) = data.fans.isNotEmpty
-              ? (data.fans, widget.source)
-              : (audience.data?.fans.isNotEmpty ?? false)
-              ? (audience.data!.fans, sources?.whereType<YouTubeMusicSource>().firstOrNull ?? widget.source)
-              : (related.data ?? const [], sources?.whereType<SoundCloudSource>().firstOrNull);
-          if (fans.isEmpty || source == null) return const SizedBox.shrink();
-          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _heading(tr('Fans also like')),
-            CardRow(children: [for (final r in fans) ArtistCard(result: r, source: source)]),
-          ]);
-        },
-      ),
-    );
-  }
+  Widget _fans() => FutureBuilder<_Fans>(
+    future: _related,
+    builder: (context, snapshot) {
+      final found = snapshot.data;
+      if (found == null || found.cards.isEmpty && found.names.isEmpty) return const SizedBox.shrink();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _heading(tr('Fans also like')),
+        CardRow(children: [
+          for (final r in found.cards) ArtistCard(result: r, source: found.source!),
+          // Deezer has no page here: found by name, this page's source first.
+          for (final a in found.names)
+            ArtistCard(
+              result: OnlineResult(title: a.name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: a.picture),
+              source: widget.source,
+              onTap: () => openArtistOf(
+                context,
+                Track(id: '', title: '', artist: a.name, album: '', origin: TrackOrigin.values.asNameMap()[widget.source.id] ?? TrackOrigin.youtube, uri: ''),
+                named: a.name,
+              ),
+            ),
+        ]),
+      ]);
+    },
+  );
 
   bool _allSongs = false;
 
   /// What has loaded, for the menu.
   ArtistPageData? _data;
 
-  /// Deezer's count, else the one of their verified SoundCloud account.
+  /// The page's own count, else Deezer's, else the one of their verified
+  /// SoundCloud account.
   Future<int?> _countFollowers() async {
-    final name = widget.artist.title;
-    final soundcloud = context.read<List<OnlineSource>?>()?.whereType<SoundCloudSource>().firstOrNull;
+    final soundcloud = _source<SoundCloudSource>();
     final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
+    try {
+      final data = await _future;
+      final own = data.followers ?? (await _saavn)?.followers;
+      if (own != null) return own;
+      // YouTube's own are its subscribers, shown in their place.
+      if (data.audience?.subscribers != null) return null;
+    } catch (_) {
+      // The page says what went wrong.
+    }
+    final name = widget.artist.title;
     return await ArtistNames.shared?.followers(name) ?? (ask ? await soundcloud?.followers(name) : null);
   }
 
@@ -106,6 +153,7 @@ class _ArtistPageState extends State<ArtistPage> {
   Widget build(BuildContext context) {
     return Reloadable(onReload: () => setState(() {
       _future = widget.source.artist(widget.artist);
+      _saavn = _ownSaavn();
       _followers = _countFollowers();
       _audience = _countAudience();
       _related = _findRelated();
@@ -116,6 +164,8 @@ class _ArtistPageState extends State<ArtistPage> {
           link: artistLink(widget.artist, widget.source.id),
           songs: () async => (await _future).topSongs,
           links: () => _data?.links ?? const [],
+          about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn),
+          members: () => _data?.members ?? const [],
           station: switch (widget.source) {
             final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
             _ => null,
@@ -312,7 +362,7 @@ class _ArtistPageState extends State<ArtistPage> {
             for (final r in list) CollectionCard(result: r, source: widget.source, showSource: false),
           ]),
         ],
-      _fans(data),
+      _fans(),
     ]));
   }
 }

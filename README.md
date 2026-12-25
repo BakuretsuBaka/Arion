@@ -31,16 +31,16 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
-- **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
+- **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country. Where a feed has them, episodes come with chapters, transcripts, numbers and people, and the show with a support link.
 
 **Listening**
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own; no audio is rewritten.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 - **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
@@ -205,7 +205,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 
 - **The sources** you have turned on see your searches and what you play or download.
 - **LRCLIB** gets the artist and title of a song to find lyrics.
-- **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years and similar details.
+- **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years, release details and similar artists. **JioSaavn**, when on, is also asked about artists other sources say little about.
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp.
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.

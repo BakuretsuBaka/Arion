@@ -216,7 +216,16 @@ class DiscoverShelf {
 typedef Audience = ({String? monthly, String? subscribers, List<OnlineResult> fans});
 
 class ArtistPageData {
-  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience, this.fans = const []});
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience, this.fans = const [], this.about, this.followers, this.members = const []});
+
+  /// What the source itself says about the artist.
+  final String? about;
+
+  /// How many follow this very account or page, when the source counts.
+  final int? followers;
+
+  /// Who is or was in the band, grouped as the source groups them.
+  final List<({String group, String name, String years})> members;
 
   /// Artists their fans also like, from the same source.
   final List<OnlineResult> fans;

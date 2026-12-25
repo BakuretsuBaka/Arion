@@ -1,3 +1,4 @@
+import '../core/play_counts.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -46,6 +47,7 @@ class AudiusSource extends OnlineSource {
     final (artist, title) = UploadTitle.of('${j['title']}', account: (j['user'] as Map?)?['name']?.toString());
     final released = DateTime.tryParse('${j['release_date']}');
     final permalink = j['permalink'] as String?;
+    PlayCounts.remember('audius:$id', j['play_count']);
     return Track(
       id: 'audius:$id',
       title: title,
@@ -103,15 +105,14 @@ class AudiusSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> searchArtists(String query) async => [
     for (final j in (await _get('/users/search', {'query': query})).take(10))
-      if ((j['track_count'] as num? ?? 0) > 0)
-        OnlineResult(
-          title: '${j['name']}',
-          subtitle: 'Artist',
-          kind: ResultKind.artist,
-          artUrl: _art(j['profile_picture']),
-          collectionId: '${j['id']}',
-        ),
+      if ((j['track_count'] as num? ?? 0) > 0) ?_person(j),
   ];
+
+  static OnlineResult? _person(Map<String, dynamic> j) {
+    final id = '${j['id']}', name = j['name'];
+    if (!_safeId.hasMatch(id) || name is! String || name.isEmpty) return null;
+    return OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _art(j['profile_picture']), collectionId: id);
+  }
 
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
@@ -122,7 +123,12 @@ class AudiusSource extends OnlineSource {
     await _check(songs);
     // The page does without the links if they can't be had.
     final profile = await _data('/users/$id', const {}).catchError((Object _) => null);
+    final related = await _get('/users/$id/related', {'limit': '12'}).catchError((Object _) => <Map<String, dynamic>>[]);
+    final bio = profile is Map ? [profile['location'], profile['bio']].map((v) => v is String ? v.trim() : '').where((v) => v.isNotEmpty).join('\n\n') : '';
     return ArtistPageData(
+      fans: related.map(_person).nonNulls.toList(),
+      about: bio.isEmpty ? null : bio,
+      followers: profile is Map && profile['follower_count'] is int ? profile['follower_count'] as int : null,
       links: profile is Map ? linksOf(profile.cast<String, dynamic>()) : const [],
       songs.map(track).nonNulls.toList(),
       [for (final j in albums) _collection({...j, 'is_album': true})],

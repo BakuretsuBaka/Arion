@@ -1,3 +1,4 @@
+import '../../core/play_counts.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -189,6 +190,7 @@ class TrackTile extends StatelessWidget {
       return (current, current && player.playing);
     });
     final unavailable = offline && !onDevice;
+    final plays = context.select<SettingsService?, bool>((s) => s?.playCounts ?? false) ? PlayCounts.of(original.id) : null;
     final showProgress = !offline && !waiting && job != null;
     final scheme = Theme.of(context).colorScheme;
     final selection = SongSelection.maybeOf(context);
@@ -338,6 +340,11 @@ class TrackTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
             ),
+            if (plays != null && !unavailable)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(tr('{0} plays', [PlayCounts.short(plays)]), maxLines: 1),
+              ),
           ],
         )),
         trailing:

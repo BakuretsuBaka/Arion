@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/errors.dart';
+import '../core/track.dart';
+import '../l10n/tr.dart';
+import '../services/artist_profile.dart';
+import '../services/settings.dart';
+import '../sources/soundcloud.dart';
+import '../sources/source.dart';
+import '../sources/youtube_music.dart';
+
+/// The source's name as songs from it say it.
+String _label(String id) => TrackOrigin.values.asNameMap()[id]?.label ?? id;
+
+typedef _About = ({String? text, String from, List<({String label, String url})> links});
+
+Future<void> _sheet(BuildContext context, Widget child) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 720),
+  builder: (_) => child,
+);
+
+/// What is written about [name]: by the page's own source, else by the first
+/// of the others that has anything.
+Future<void> showArtistAbout(
+  BuildContext context, {
+  required String name,
+  required OnlineSource source,
+  required Future<ArtistPageData> page,
+  required Future<SaavnProfile?> saavn,
+}) {
+  final settings = context.read<SettingsService?>();
+  final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
+  bool enabled(String id) => id != source.id && (settings?.sourceEnabled(id) ?? false);
+  Future<_About> find() async {
+    final data = await page;
+    final profile = await saavn;
+    final links = profile?.links ?? data.links;
+    final own = data.about ?? profile?.about;
+    if (own != null) return (text: own, from: _label(source.id), links: links);
+    final youtube = sources.whereType<YouTubeMusicSource>().firstOrNull;
+    final soundcloud = sources.whereType<SoundCloudSource>().firstOrNull;
+    final others = <(String, Future<String?> Function())>[
+      if (youtube != null && enabled('youtube')) (_label(youtube.id), () => youtube.about(name)),
+      if (soundcloud != null && enabled('soundcloud')) (_label(soundcloud.id), () => soundcloud.about(name)),
+      if (enabled('saavn')) (_label('saavn'), () async => (await SaavnProfiles.shared.of(name))?.about),
+    ];
+    for (final (label, ask) in others) {
+      try {
+        final text = await ask().timeout(const Duration(seconds: 12));
+        if (text != null) return (text: text, from: label, links: links);
+      } catch (e) {
+        logError('Could not read about an artist on $label', e);
+      }
+    }
+    return (text: null, from: '', links: links);
+  }
+
+  final found = find();
+  return _sheet(context, FractionallySizedBox(
+    heightFactor: 0.75,
+    child: FutureBuilder<_About>(
+      future: found,
+      builder: (context, snapshot) {
+        final scheme = Theme.of(context).colorScheme;
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Text(friendlyError(snapshot.error!), textAlign: TextAlign.center));
+        final about = snapshot.data!;
+        return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 32), children: [
+          Text(name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          SelectableText(about.text ?? tr('Nothing is written about this artist.')),
+          if (about.text != null) ...[
+            const SizedBox(height: 12),
+            Text(tr('From {0}', [about.from]), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          ],
+          if (about.links.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final l in about.links)
+                ActionChip(
+                  label: Text(l.label == 'Website' ? tr('Website') : l.label),
+                  onPressed: () => launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication),
+                ),
+            ]),
+          ],
+        ]);
+      },
+    ),
+  ));
+}
+
+/// The band as its source lists it, in that source's groups.
+Future<void> showBandMembers(BuildContext context, String name, List<({String group, String name, String years})> members) {
+  final groups = <String, List<({String group, String name, String years})>>{};
+  for (final m in members) {
+    (groups[m.group] ??= []).add(m);
+  }
+  return _sheet(context, ListView(shrinkWrap: true, padding: const EdgeInsets.only(top: 16, bottom: 32), children: [
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+    ),
+    for (final group in groups.entries) ...[
+      if (group.key.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(group.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      for (final m in group.value)
+        ListTile(dense: true, leading: const Icon(Icons.person_outline_rounded), title: Text(m.name), subtitle: m.years.isEmpty ? null : Text(m.years)),
+    ],
+  ]));
+}

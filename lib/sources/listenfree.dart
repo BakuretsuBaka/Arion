@@ -1,3 +1,4 @@
+import '../core/play_counts.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -112,6 +113,7 @@ class ListenFreeSource extends OnlineSource {
     final artists = _artists(r['artists']);
     final album = r['album'] is Map ? _unescape((r['album'] as Map)['name']) : _unescape(albumTitle);
     final secs = int.tryParse('${r['duration'] ?? ''}');
+    PlayCounts.remember('listenfree:${r['id']}', r['playCount']);
     return Track(
       id: 'listenfree:${r['id']}',
       title: _unescape(r['name'] ?? r['title']).ifEmpty('Unknown'),

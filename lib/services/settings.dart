@@ -303,6 +303,26 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsOtherSources => _prefs.getBool('lyricsOtherSources') ?? true;
   set lyricsOtherSources(bool v) => _set(() => _prefs.setBool('lyricsOtherSources', v));
 
+  /// Lyrics light up word by word where LRCLIB has each word's time.
+  bool get wordLyrics => _prefs.getBool('wordLyrics') ?? false;
+  set wordLyrics(bool v) => _set(() => _prefs.setBool('wordLyrics', v));
+
+  /// How often a song was played, beside it, where its source says.
+  bool get playCounts => _prefs.getBool('playCounts') ?? false;
+  set playCounts(bool v) => _set(() => _prefs.setBool('playCounts', v));
+
+  /// Release date, label and copyright under an album's songs.
+  bool get albumDetails => _prefs.getBool('albumDetails') ?? true;
+  set albumDetails(bool v) => _set(() => _prefs.setBool('albumDetails', v));
+
+  /// Deezer and JioSaavn are asked for similar artists when nobody else named any.
+  bool get moreSimilarArtists => _prefs.getBool('moreSimilarArtists') ?? true;
+  set moreSimilarArtists(bool v) => _set(() => _prefs.setBool('moreSimilarArtists', v));
+
+  /// Chapters, transcripts, episode numbers and people, where a feed has them.
+  bool get podcastExtras => _prefs.getBool('podcastExtras') ?? true;
+  set podcastExtras(bool v) => _set(() => _prefs.setBool('podcastExtras', v));
+
   /// When Apple's directory finds no podcast (or is down), fyyd's.
   bool get podcastsOtherDirectories => _prefs.getBool('podcastsOtherDirectories') ?? true;
   set podcastsOtherDirectories(bool v) => _set(() => _prefs.setBool('podcastsOtherDirectories', v));
@@ -515,7 +535,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -561,6 +581,7 @@ class SettingsService extends ChangeNotifier {
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
       'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup',
       'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads',
+      'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras',
     ])
       k: (v) => v is bool ? v : null,
     'genreLimit': (v) => v is int && v >= 1 && v <= storedGenres ? v : null,

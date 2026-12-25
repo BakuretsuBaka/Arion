@@ -102,16 +102,19 @@ class CollectionCard extends StatelessWidget {
 
 /// An online artist as a round avatar; opens the artist page.
 class ArtistCard extends StatelessWidget {
-  const ArtistCard({super.key, required this.result, required this.source});
+  const ArtistCard({super.key, required this.result, required this.source, this.onTap});
   final OnlineResult result;
   final OnlineSource source;
+
+  /// Instead of opening [result]'s page on [source].
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(80),
-      onTap: () => openOnce(Navigator.of(context), artistPageKey(result.title), (_) => ArtistPage(artist: result, source: source)),
+      onTap: onTap ?? () => openOnce(Navigator.of(context), artistPageKey(result.title), (_) => ArtistPage(artist: result, source: source)),
       child: Column(children: [
         ClipOval(child: Artwork(url: result.artUrl, radius: 0, icon: Icons.person_rounded)),
         const SizedBox(height: 8),

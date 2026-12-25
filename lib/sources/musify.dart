@@ -261,6 +261,9 @@ class MusifySource extends OnlineSource {
     return ArtistPageData(
       parseTracks(doc).take(20).toList(),
       parseReleases(doc),
+      fans: parseSimilar(doc),
+      about: parseAbout(doc),
+      members: parseMembers(doc),
       image:
           _art(
             doc
@@ -269,6 +272,68 @@ class MusifySource extends OnlineSource {
           ) ??
           artist.artUrl,
     );
+  }
+
+  /// The section under the heading [title]: what follows it on the page.
+  static dom.Element? _after(dom.Document doc, bool Function(String) title) =>
+      doc.querySelectorAll('h2, h3').where((h) => title(h.text.trim())).firstOrNull?.nextElementSibling;
+
+  /// "Often played together", else "More to hear". The site is in Russian,
+  /// its "/en/" pages in English.
+  static List<OnlineResult> parseSimilar(dom.Document doc) {
+    for (final headings in [['С этим часто слушают', 'Often played together'], ['Послушайте также', 'More to hear']]) {
+      final out = <OnlineResult>[
+        for (final a in _after(doc, headings.contains)?.querySelectorAll('a.artist-chip[href*="/artist/"]') ?? const <dom.Element>[])
+          if ((a.attributes['title'] ?? '').trim().isNotEmpty)
+            OnlineResult(
+              title: a.attributes['title']!.trim(),
+              subtitle: 'Artist',
+              kind: ResultKind.artist,
+              artUrl: _art(a.querySelector('img')?.attributes['src']),
+              collectionId: a.attributes['href'],
+              pageUrl: _abs(a.attributes['href']!),
+            ),
+      ];
+      if (out.isNotEmpty) return out;
+    }
+    return const [];
+  }
+
+  static String? parseAbout(dom.Document doc) {
+    final section = _after(doc, (t) => t.startsWith('About ') || t.startsWith('О ') || t.startsWith('Об '));
+    if (section == null) return null;
+    final paragraphs = [for (final p in section.querySelectorAll('p')) p.text.trim()].where((p) => p.isNotEmpty);
+    final text = paragraphs.isEmpty ? section.text.trim() : paragraphs.join('\n\n');
+    return text.isEmpty ? null : text;
+  }
+
+  /// The "Band members" section: its groups ("Founding members", "Members"),
+  /// each as chips with a picture or a plain list.
+  static List<({String group, String name, String years})> parseMembers(dom.Document doc) {
+    final start = doc.querySelectorAll('h2').where((h) => const ['Состав группы', 'Band members'].contains(h.text.trim())).firstOrNull;
+    if (start == null) return const [];
+    final out = <({String group, String name, String years})>[];
+    final seen = <String>{};
+    var group = '';
+    void add(String? name, String? years) {
+      final member = (group: group, name: (name ?? '').trim(), years: (years ?? '').trim().replaceFirst(RegExp(r'^—\s*'), ''));
+      if (member.name.isNotEmpty && seen.add('$member')) out.add(member);
+    }
+
+    for (var e = start.nextElementSibling; e != null && e.localName != 'h2'; e = e.nextElementSibling) {
+      if (e.localName == 'h3') {
+        group = e.text.trim();
+        continue;
+      }
+      for (final chip in e.querySelectorAll('.artist-chip')) {
+        add(chip.querySelector('.artist-chip__name')?.text, chip.querySelector('.artist-chip__meta')?.text);
+      }
+      for (final li in e.querySelectorAll('li')) {
+        final spans = li.querySelectorAll('span');
+        add(spans.firstOrNull?.text, spans.length > 1 ? spans[1].text : null);
+      }
+    }
+    return out;
   }
 
   /// The release link on a song's page ("/release/…"), the album it's on.

@@ -185,7 +185,22 @@ class BandcampSource extends OnlineSource {
     final page = artist.collectionId ?? '';
     final body = isPage(page) ? await getText(Uri.parse(page)) : null;
     final found = body == null ? null : parseArtistPage(body, page);
-    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl, merch: body == null ? null : merchPage(body, page));
+    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl, merch: body == null ? null : merchPage(body, page), about: body == null ? null : bioOf(body));
+  }
+
+  /// The text beside the artist's picture, with where they are from.
+  static String? bioOf(String body) {
+    final doc = html.parse(body);
+    final bio = doc.querySelector('#bio-text');
+    // The rest of a long bio is there, hidden behind "more".
+    for (final more in bio?.querySelectorAll('.peekaboo-link, .peekaboo-ellipsis') ?? const []) {
+      more.remove();
+    }
+    final text = [
+      doc.querySelector('#band-name-location .location')?.text.trim() ?? '',
+      (bio?.text ?? '').replaceAll(RegExp(r'[ \t]+'), ' ').trim(),
+    ].where((part) => part.isNotEmpty).join('\n\n');
+    return text.isEmpty ? null : text;
   }
 
   /// The shop page, when [body]'s menu links one.

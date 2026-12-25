@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/page_share.dart';
 import '../services/song_code.dart';
@@ -141,6 +142,15 @@ class _PodcastPageState extends State<PodcastPage> {
                           onPressed: () => following ? podcasts.unfollow(show.feedUrl) : podcasts.follow(show),
                           child: Text(following ? tr('Following') : tr('Follow')),
                         ),
+                        if (show.funding case final funding? when context.watch<SettingsService?>()?.podcastExtras ?? false)
+                          Tooltip(
+                            message: funding.label.isEmpty ? funding.url : '${funding.label}\n${funding.url}',
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.volunteer_activism_outlined, size: 18),
+                              label: Text(tr('Support this show')),
+                              onPressed: () => launchUrl(Uri.parse(funding.url), mode: LaunchMode.externalApplication),
+                            ),
+                          ),
                         if (following)
                           Tooltip(
                             message: tr('Downloads the newest episode and removes it once you’ve heard it'),
@@ -222,16 +232,21 @@ class EpisodeTile extends StatelessWidget {
       : track = episode.toTrack(),
         published = episode.published,
         description = episode.description,
+        numbering = episode.numbering,
         withShow = false;
 
   /// A saved episode, outside its show's page: with the show's name and cover.
   EpisodeTile.saved({super.key, required this.track, required this.onPlay, this.withShow = true})
       : published = track.addedAt,
-        description = '';
+        description = '',
+        numbering = '';
 
   final Track track;
   final DateTime? published;
   final String description;
+
+  /// "S2 E14", as far as the feed numbers it.
+  final String numbering;
   final bool withShow;
 
   /// Null when it can't be played now.
@@ -256,6 +271,7 @@ class EpisodeTile extends StatelessWidget {
     final date = published == null ? null : MaterialLocalizations.of(context).formatShortDate(published!);
     final meta = [
       if (withShow) track.album,
+      if (numbering.isNotEmpty && (context.watch<SettingsService?>()?.podcastExtras ?? false)) numbering,
       ?date,
       if (left != null && !played) tr('{0} left', [_length(left)]) else if (track.duration != null) _length(track.duration!),
     ].join(' • ');

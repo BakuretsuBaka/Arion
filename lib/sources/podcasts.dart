@@ -16,7 +16,11 @@ class PodcastShow {
     this.author = '',
     this.artUrl,
     this.description = '',
+    this.funding,
   });
+
+  /// Where the show asks for support, when its feed says.
+  final ({String url, String label})? funding;
 
   /// The show's RSS feed; also what identifies it.
   final String feedUrl;
@@ -61,7 +65,21 @@ class PodcastEpisode {
     this.artUrl,
     this.track,
     this.page,
+    this.season,
+    this.number,
+    this.chaptersUrl,
+    this.transcript,
+    this.people = const [],
   });
+
+  final int? season;
+  final int? number;
+  final String? chaptersUrl;
+  final ({String url, String type})? transcript;
+  final List<({String name, String role})> people;
+
+  /// "S2 E14", as far as the feed numbers it.
+  String get numbering => [if (season != null) 'S$season', if (number != null) 'E$number'].join(' ');
 
   /// Set when the episode is a song of another source (an archive.org file):
   /// it is played and remembered as that.
@@ -109,6 +127,7 @@ class PodcastFeed {
       author: show.author,
       artUrl: art,
       description: show.description,
+      funding: show.funding,
     );
     return PodcastFeed(better, [
       for (final e in episodes)
@@ -122,6 +141,12 @@ class PodcastFeed {
           extension: e.extension,
           artUrl: e.artUrl == show.artUrl ? null : e.artUrl,
           track: e.track,
+          page: e.page,
+          season: e.season,
+          number: e.number,
+          chaptersUrl: e.chaptersUrl,
+          transcript: e.transcript,
+          people: e.people,
           show: better,
         ),
     ]);
@@ -342,7 +367,9 @@ class PodcastSource {
       author: _clip(_text(channel, 'itunes:author'), 200),
       artUrl: webUrl(_imageOf(channel)),
       description: _clip(_plain(_text(channel, 'description')), 2000),
+      funding: _funding(channel),
     );
+    final people = _people(channel);
     final episodes = <PodcastEpisode>[];
     for (final item in channel.childElements.where((e) => e.name.local == 'item')) {
       if (episodes.length >= maxParsed) break;
@@ -364,6 +391,12 @@ class PodcastSource {
           extension: _extension(audio, type),
           artUrl: webUrl(_imageOf(item)),
           page: webUrl(_text(item, 'link')),
+          season: _count(_text(item, 'itunes:season')),
+          number: _count(_text(item, 'itunes:episode')),
+          chaptersUrl: webUrl(item.childElements.where((e) => e.name.qualified == 'podcast:chapters').firstOrNull?.getAttribute('url')),
+          transcript: _transcript(item),
+          // An episode that names nobody has the show's usual people.
+          people: _people(item).isEmpty ? people : _people(item),
           show: show,
         ),
       );
@@ -382,6 +415,102 @@ class PodcastSource {
     }
     if (episodes.length > maxEpisodes) episodes.removeRange(maxEpisodes, episodes.length);
     return PodcastFeed(show, episodes);
+  }
+
+  static int? _count(String text) {
+    final n = int.tryParse(text.trim());
+    return n == null || n < 1 || n > 100000 ? null : n;
+  }
+
+  static ({String url, String label})? _funding(XmlElement channel) {
+    for (final e in channel.childElements.where((e) => e.name.qualified == 'podcast:funding')) {
+      if (webUrl(e.getAttribute('url')) case final url?) return (url: url, label: _clip(e.innerText, 60));
+    }
+    return null;
+  }
+
+  static List<({String name, String role})> _people(XmlElement e) => [
+    for (final p in e.childElements.where((c) => c.name.qualified == 'podcast:person').take(20))
+      if (p.innerText.trim().isNotEmpty) (name: _clip(p.innerText, 100), role: _clip(p.getAttribute('role') ?? 'host', 40).toLowerCase()),
+  ];
+
+  /// The transcript that reads best: one with times before plain text.
+  static ({String url, String type})? _transcript(XmlElement item) {
+    const order = ['text/vtt', 'application/srt', 'application/x-subrip', 'application/json', 'text/plain', 'text/html'];
+    ({String url, String type})? best;
+    for (final e in item.childElements.where((e) => e.name.qualified == 'podcast:transcript')) {
+      final url = webUrl(e.getAttribute('url'));
+      final type = (e.getAttribute('type') ?? '').toLowerCase();
+      if (url == null || !order.contains(type)) continue;
+      if (best == null || order.indexOf(type) < order.indexOf(best.type)) best = (url: url, type: type);
+    }
+    return best;
+  }
+
+  /// The chapters of an episode, from the file its feed names.
+  static List<({Duration at, String title})> parseChapters(String body) {
+    try {
+      final json = jsonDecode(body);
+      final chapters = json is Map ? json['chapters'] : null;
+      if (chapters is! List) return const [];
+      return [
+        for (final c in chapters.whereType<Map>().take(500))
+          // "toc": false marks pictures and links that aren't chapters.
+          if (c['toc'] != false)
+            if (c['startTime'] case final num at when at >= 0)
+              if (c['title'] case final String title when title.trim().isNotEmpty) (at: Duration(milliseconds: (at * 1000).round()), title: _clip(title, 200)),
+      ]..sort((a, b) => a.at.compareTo(b.at));
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  /// A transcript as lines, with their times where the file has them.
+  static List<({Duration? at, String text})> parseTranscript(String body, String type) {
+    if (type == 'application/json') {
+      try {
+        final json = jsonDecode(body);
+        final segments = json is Map ? json['segments'] : null;
+        if (segments is! List) return const [];
+        return [
+          for (final s in segments.whereType<Map>().take(20000))
+            if ('${s['body'] ?? ''}'.trim().isNotEmpty)
+              (at: s['startTime'] is num ? Duration(milliseconds: ((s['startTime'] as num) * 1000).round()) : null, text: '${s['body']}'.trim()),
+        ];
+      } on FormatException {
+        return const [];
+      }
+    }
+    if (type == 'text/vtt' || type.contains('srt') || type.contains('subrip')) {
+      final time = RegExp(r'^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[.,](\d{1,3})\s*-->');
+      final out = <({Duration? at, String text})>[];
+      for (final block in body.replaceAll('\r', '').split(RegExp(r'\n\s*\n')).take(20000)) {
+        final lines = block.split('\n');
+        final i = lines.indexWhere(time.hasMatch);
+        if (i < 0) continue;
+        final m = time.firstMatch(lines[i])!;
+        final text = _plain(lines.sublist(i + 1).join(' ')).trim();
+        if (text.isEmpty) continue;
+        out.add((
+          at: Duration(hours: int.parse(m[1] ?? '0'), minutes: int.parse(m[2]!), seconds: int.parse(m[3]!), milliseconds: int.parse(m[4]!.padRight(3, '0'))),
+          text: text,
+        ));
+      }
+      return out;
+    }
+    final plain = type == 'text/html' ? _plain(body.replaceAll(RegExp(r'<(script|style)[^>]*>.*?</\1>', dotAll: true, caseSensitive: false), '')) : body;
+    return [
+      for (final line in const LineSplitter().convert(plain).take(20000))
+        if (line.trim().isNotEmpty) (at: null, text: line.trim()),
+    ];
+  }
+
+  /// The text of an episode's chapter or transcript file.
+  Future<String> file(String url) async {
+    final res = await httpClient.bufferedRequest('GET', Uri.parse(url), headers: {'User-Agent': userAgent}, timeout: const Duration(seconds: 30));
+    if (res.statusCode != 200) throw Exception('${Uri.parse(url).host} returned HTTP ${res.statusCode}');
+    if (res.bodyBytes.length > 5 * 1024 * 1024) throw const FormatException('This file is too large');
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
   }
 
   /// The id an episode gets: the same one every time for the same feed and

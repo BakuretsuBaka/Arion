@@ -638,7 +638,26 @@ class YouTubeMusicSource extends OnlineSource {
       _cards(json).where((c) => seen.add('c:${c.collectionId}')).toList(),
       image: _thumb(json['header']) ?? artist.artUrl,
       audience: audienceOf(json),
+      about: aboutOf(json),
     );
+  }
+
+  /// The description an artist's page carries.
+  static String? aboutOf(Map<String, dynamic> json) {
+    final shelves = <Map<String, dynamic>>[];
+    _find(json, 'musicDescriptionShelfRenderer', shelves);
+    for (final shelf in shelves) {
+      final text = [for (final run in shelf['description']?['runs'] as List? ?? const []) '${(run as Map)['text']}'].join().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  /// The description of the artist called [name], for a page from another source.
+  Future<String?> about(String name) async {
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final hit = (await searchArtists(name)).where((a) => plain(a.title) == plain(name)).firstOrNull;
+    return hit == null ? null : aboutOf(await _post('browse', {'browseId': hit.collectionId}));
   }
 
   /// The numbers at the top of an artist's page.

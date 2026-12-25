@@ -95,6 +95,25 @@ class ArtistNames extends ChangeNotifier {
 
   final _followers = <String, int>{};
 
+  /// The artists Deezer puts next to [name]: names and pictures only.
+  Future<List<({String name, String? picture})>> related(String name) async {
+    try {
+      final hits = (await _search(name))?.whereType<Map>() ?? const <Map>[];
+      // The best known of those with this name.
+      final own = hits.where((a) => _plain('${a['name']}') == _plain(name)).toList()
+        ..sort((a, b) => ((b['nb_fan'] as num?) ?? 0).compareTo((a['nb_fan'] as num?) ?? 0));
+      final id = own.firstOrNull?['id'];
+      if (id is! int) return const [];
+      final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/artist/$id/related', {'limit': '12'})));
+      return [
+        for (final a in ((body is Map ? body['data'] : null) as List? ?? const []).whereType<Map>())
+          if (a['name'] case final String n when n.isNotEmpty) (name: n, picture: a['picture_big'] as String?),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// How many follow [name] on Deezer; null when it doesn't have them or
   /// can't be asked.
   Future<int?> followers(String name) async {

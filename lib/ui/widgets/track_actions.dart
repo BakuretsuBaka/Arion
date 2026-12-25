@@ -1,3 +1,4 @@
+import '../episode_details.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -498,6 +499,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
       if (track.showFeed case final feed?)
         _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: feed, title: track.album, artUrl: track.artUrl))),
+      if (!offline && track.showFeed != null && track.origin == TrackOrigin.podcast && (context.read<SettingsService?>()?.podcastExtras ?? false))
+        _TrackAction(Icons.segment_rounded, tr('Chapters and details'), () => showEpisodeDetails(context, track)),
       if (track.isPodcast)
         _TrackAction(
           context.read<PodcastLibrary>().isPlayed(track) ? Icons.radio_button_unchecked_rounded : Icons.check_circle_outline_rounded,

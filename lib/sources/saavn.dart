@@ -1,3 +1,4 @@
+import '../core/play_counts.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -118,6 +119,7 @@ class SaavnSource extends OnlineSource {
     if (artists.isEmpty && subtitle.contains(' - ')) artists = subtitle.split(' - ').first;
     final album = _unescape('${albumTitle ?? info['album'] ?? ''}');
     final secs = int.tryParse('${info['duration'] ?? r['duration'] ?? ''}');
+    PlayCounts.remember('saavn:$id', r['play_count'] ?? info['play_count']);
     return Track(
       id: 'saavn:$id',
       title: _unescape('${r['title'] ?? 'Unknown'}'),
@@ -221,11 +223,11 @@ class SaavnSource extends OnlineSource {
   static String _page(String type, String token) =>
       Uri(scheme: 'https', host: 'www.jiosaavn.com', pathSegments: [type, type, token]).toString();
 
-  static Track _saavnTrack(Track track, {String? albumId}) => track.copyWith(
-    id: 'saavn:${track.id.substring('listenfree:'.length)}',
-    origin: TrackOrigin.saavn,
-    albumId: albumId,
-  );
+  static Track _saavnTrack(Track track, {String? albumId}) {
+    final id = 'saavn:${track.id.substring('listenfree:'.length)}';
+    PlayCounts.remember(id, PlayCounts.of(track.id));
+    return track.copyWith(id: id, origin: TrackOrigin.saavn, albumId: albumId);
+  }
 
   static OnlineResult _saavnResult(OnlineResult result) {
     final page = result.pageUrl;

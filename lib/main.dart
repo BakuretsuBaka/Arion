@@ -374,6 +374,8 @@ Future<void> main(List<String> args) async {
   lyrics.otherSource = (artist, title, duration) => youtube.lyricsFor(artist, title, duration: duration);
   lyrics.otherSources = settings.lyricsOtherSources;
   watch(() => settings.lyricsOtherSources, (v) => lyrics.otherSources = v);
+  lyrics.wordByWord = settings.wordLyrics;
+  watch(() => settings.wordLyrics, (v) => lyrics.wordByWord = v);
   artistImages.lookupsEnabled = settings.lookupArtistPhotos;
   watch(() => settings.lookupArtistPhotos, (v) => artistImages.lookupsEnabled = v);
   // A Musify song that is played or liked is told its real album.

@@ -1,3 +1,4 @@
+import 'widgets/album_footer.dart';
 import 'edit_track_dialog.dart';
 import 'widgets/reload.dart';
 import 'dart:typed_data';
@@ -929,6 +930,8 @@ class _CollectionPageState extends State<CollectionPage> {
               ),
             ),
           ),
+        if (widget.isAlbum && !loading && !offline && !episodes && (context.watch<SettingsService?>()?.albumDetails ?? false))
+          SliverToBoxAdapter(child: AlbumFooter(album: title, tracks: playable)),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     ));

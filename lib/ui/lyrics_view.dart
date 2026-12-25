@@ -131,12 +131,14 @@ class LyricsCard extends StatelessWidget {
               )
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(
-                    lines[i].text.isEmpty ? '♪' : lines[i].text,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: _syncedStyle.copyWith(color: lyricColor(scheme, i, cur, background: bg)),
-                  ),
+                  child: i == cur && lines[i].words.isNotEmpty
+                      ? _SungWords(line: lines[i], style: _syncedStyle, background: bg, maxLines: 2)
+                      : Text(
+                          lines[i].text.isEmpty ? '♪' : lines[i].text,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: _syncedStyle.copyWith(color: lyricColor(scheme, i, cur, background: bg)),
+                        ),
                 ),
             ],
           );
@@ -286,7 +288,7 @@ class _LyricsPageState extends State<LyricsPage> {
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: _LyricText(index: i, text: line.text),
+                          child: _LyricText(index: i, line: line),
                         ),
                       ),
                   ],
@@ -430,10 +432,39 @@ class _LyricsPageState extends State<LyricsPage> {
   }
 }
 
+/// The line being sung, its words filling in one by one.
+class _SungWords extends StatelessWidget {
+  const _SungWords({required this.line, this.style, this.background, this.maxLines});
+  final LyricLine line;
+  final TextStyle? style;
+  final Color? background;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PlaybackPosition<int>(
+      project: (at) => line.wordAt(context.read<PlayerService>().sourcePosition(at)),
+      builder: (context, sung) => Text.rich(
+        TextSpan(children: [
+          for (final (i, word) in line.words.indexed)
+            TextSpan(
+              text: word.text,
+              style: TextStyle(color: i <= sung ? lyricColor(scheme, 0, 0, background: background) : scheme.onSurface.withValues(alpha: 0.5)),
+            ),
+        ]),
+        style: style,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
 class _LyricText extends StatelessWidget {
-  const _LyricText({required this.index, required this.text});
+  const _LyricText({required this.index, required this.line});
   final int index;
-  final String text;
+  final LyricLine line;
 
   @override
   Widget build(BuildContext context) {
@@ -448,7 +479,7 @@ class _LyricText extends StatelessWidget {
         fontWeight: FontWeight.w800,
         color: lyricColor(Theme.of(context).colorScheme, relative, 0),
       ),
-      child: Text(text.isEmpty ? '♪' : text),
+      child: relative == 0 && line.words.isNotEmpty ? _SungWords(line: line) : Text(line.text.isEmpty ? '♪' : line.text),
     );
   }
 }

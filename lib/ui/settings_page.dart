@@ -420,6 +420,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.spellcheck_rounded),
+          title: Text(tr('Word-by-word lyrics')),
+          subtitle: Text(tr('Lights up each word as it’s sung, where LRCLIB has the timing. Not every song does, and the timing can be off.')),
+          value: s.wordLyrics,
+          onChanged: s.lyricsEnabled ? (v) => s.wordLyrics = v : null,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.skip_next_outlined),
           title: Text(tr('Skip the parts that aren’t music')),
           subtitle: Text(tr('In YouTube music videos, jumps over talking and skits that people marked on SponsorBlock. Sends a short code made from the video’s id to sponsor.ajay.app. Segments: SponsorBlock, CC BY-NC-SA 4.0.')),
@@ -903,6 +910,34 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: Text(tr('Remembers what you play, on this device and in your backups.')),
           value: s.recordHistory,
           onChanged: (v) => s.recordHistory = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.bar_chart_rounded),
+          title: Text(tr('Play counts')),
+          subtitle: Text(tr('How often a song was played, beside it, where its source says.')),
+          value: s.playCounts,
+          onChanged: (v) => s.playCounts = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.album_outlined),
+          title: Text(tr('Album details')),
+          subtitle: Text(tr('Release date, label and copyright under an album’s songs. Sends the artist and album to Deezer and Apple.')),
+          value: s.albumDetails,
+          onChanged: (v) => s.albumDetails = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.people_outline_rounded),
+          title: Text(tr('More similar artists')),
+          subtitle: Text(tr('Asks Deezer and JioSaavn for “Fans also like” when nobody else has any.')),
+          value: s.moreSimilarArtists,
+          onChanged: (v) => s.moreSimilarArtists = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.segment_rounded),
+          title: Text(tr('Podcast extras')),
+          subtitle: Text(tr('Chapters, transcripts, episode numbers and people, where a podcast has them.')),
+          value: s.podcastExtras,
+          onChanged: (v) => s.podcastExtras = v,
         ),
         ListTile(
           leading: const Icon(Icons.podcasts_rounded),
