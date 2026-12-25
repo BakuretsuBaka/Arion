@@ -45,7 +45,8 @@ String? songLink(Track t, [UserLibrary? user]) =>
     t.isLocal ? user?.ownLink(t.id) : publicSongLink(t);
 
 /// Whether [t] can be named by an Arion code.
-bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.artist != 'Unknown artist';
+// A remix has none: a link or code could only lead to the original.
+bool hasSongCode(Track t) => !t.isRadio && !t.isPodcast && t.remix == null && t.artist != 'Unknown artist';
 
 /// The link [t]'s Arion code holds. [link] is where it can be played.
 String songCode(Track t, String? link) =>
@@ -124,7 +125,7 @@ class PlaylistCode {
       'n': name,
       if (by != null && by.trim().isNotEmpty) 'b': by.trim(),
       if (description != null && description.isNotEmpty) 'd': description,
-      't': [for (final t in tracks) if (!t.isLocal && !t.fromJamHost) t.toPortableJson()],
+      't': [for (final t in tracks) if (!t.isLocal && !t.fromJamHost && !(t.remix?.source.isLocal ?? false)) t.toPortableJson()],
     };
     final raw = utf8.encode(jsonEncode(j));
     if (raw.length > playlistCodeLimit) return null;

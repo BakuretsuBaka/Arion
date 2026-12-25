@@ -210,12 +210,12 @@ Future<void> main(List<String> args) async {
   // Liked Songs are kept offline: liking downloads, unliking deletes the copy.
   user.onLiked = (tracks) {
     if (!settings.downloadLiked) return;
-    for (final t in tracks.where((t) => t.isDownloadable)) {
+    for (final t in tracks.map(user.toDownload).where((t) => t.isDownloadable)) {
       downloads.download(t, settings.downloadFolder);
     }
   };
   user.onWantOffline = (tracks) {
-    for (final t in tracks.where((t) => t.isDownloadable)) {
+    for (final t in tracks.map(user.toDownload).where((t) => t.isDownloadable)) {
       downloads.download(t, settings.downloadFolder);
     }
   };
@@ -433,8 +433,10 @@ Future<void> main(List<String> args) async {
   // when you open them (and saved for offline).
   (String, String?)? lyricsFor;
   player.addListener(() {
-    final t = player.current;
+    var t = player.current;
     if (t == null || t.isRadio) return;
+    // A remix is sung to its original's words.
+    if (t.remix != null) t = user.sourceOf(t);
     final file = user.playableFile(t);
     if ((t.id, file) == lyricsFor) return;
     lyricsFor = (t.id, file);
@@ -602,6 +604,7 @@ Future<void> main(List<String> args) async {
     ..sourceOn = ((id) => !settings.offlineMode && settings.sourceEnabled(id))
     ..onNotice = toastAnywhere
     ..onlineCopy = user.onlineCopy
+    ..sourceOf = user.sourceOf
     ..useLinks = (() => settings.jamLinks)
     ..uploadLink = (file) {
       if (settings.localLinkHours == 0) return null;

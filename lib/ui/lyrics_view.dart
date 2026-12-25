@@ -14,7 +14,9 @@ import 'widgets/playback_position.dart';
 /// The lyrics of the song that's playing, or null while unknown / missing /
 /// switched off. Starts the fetch if needed.
 Lyrics? currentLyrics(BuildContext context) {
-  final t = context.select<PlayerService, Track?>((p) => p.current);
+  final playing = context.select<PlayerService, Track?>((p) => p.current);
+  // A remix is sung to its original's words.
+  final t = playing?.remix == null ? playing : context.read<PlayerService>().user.sourceOf(playing!);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
   if (t == null || !enabled || t.isRadio) return null;
   final (l, missing, loading) = context.select(
@@ -103,7 +105,7 @@ class LyricsCard extends StatelessWidget {
       // Not even two wrapped rows: no card.
       if (space < 6 + _height(context, ' \n ', _syncedStyle, width, 2)) return const SizedBox.shrink();
       body = PlaybackPosition<int>(
-        project: lyrics.lineAt,
+        project: (at) => lyrics.lineAt(context.read<PlayerService>().sourcePosition(at)),
         builder: (context, cur) {
           int first(int count) => (cur - 1).clamp(0, (lines.length - count).clamp(0, lines.length));
           // Lines wrap, so they are measured: as many as there is room for.
@@ -280,7 +282,7 @@ class _LyricsPageState extends State<LyricsPage> {
                         borderRadius: BorderRadius.circular(8),
                         onTap: () {
                           _userScrolledAt = DateTime(2000);
-                          player.seek(line.time);
+                          player.seek(player.fromSourcePosition(line.time));
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -294,7 +296,7 @@ class _LyricsPageState extends State<LyricsPage> {
           ),
           Align(
             child: PlaybackPosition<int>(
-              project: lyrics.lineAt,
+              project: (at) => lyrics.lineAt(context.read<PlayerService>().sourcePosition(at)),
               builder: (_, line) {
                 _follow(line);
                 if (_activeLine.value != line) {

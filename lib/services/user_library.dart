@@ -15,6 +15,7 @@ import '../core/featured.dart';
 import 'local_upload.dart';
 import '../core/names.dart';
 import '../core/play_context.dart';
+import '../core/remix.dart';
 import '../core/track.dart';
 import 'album_folders.dart';
 import 'lrc_files.dart';
@@ -132,6 +133,67 @@ class UserLibrary extends ChangeNotifier {
   final Map<String, Track> _tracks = {};
   final Map<String, DateTime> _liked = {};
   final List<Playlist> playlists = [];
+
+  /// The songs made in Audio Lab; each is in [_tracks] like any other.
+  final Set<String> _remixIds = {};
+
+  /// Your scanned file with this fingerprint (see [Remix.fingerprint]), for a
+  /// remix restored from a backup or another device.
+  Track? Function(String fingerprint)? findByFingerprint;
+
+  /// Also those that came in with a shared playlist.
+  List<Track> get remixes => [
+    for (final id in {..._remixIds, ..._liked.keys, for (final pl in _collections) ...pl.trackIds})
+      if (_tracks[id] case final t? when t.remix != null) t,
+  ];
+
+  bool hasRemix(String id) => _tracks[id]?.remix != null;
+
+  void saveRemix(Track t) {
+    assert(t.remix != null);
+    // What Audio Lab holds is newer than an earlier "Edit metadata".
+    _appEdits.remove(t.id);
+    _editedTags.remove(t.id);
+    _tracks[t.id] = t;
+    _remixIds.add(t.id);
+    _changed();
+  }
+
+  /// The remix is gone; the song it was made from stays as it is.
+  void deleteRemix(String id) {
+    if (!hasRemix(id)) return;
+    _remixIds.remove(id);
+    _liked.remove(id);
+    for (final pl in [..._collections]) {
+      pl.trackIds.remove(id);
+      pl.added.remove(id);
+    }
+    removeCover(id);
+    forgetPlayed(id);
+    _tracks.remove(id);
+    _prune();
+    _changed();
+  }
+
+  /// The song a remix plays: your file where it is now, the download where
+  /// there is one, else the song as saved.
+  Track sourceOf(Track remix) {
+    final saved = (_tracks[remix.id]?.remix ?? remix.remix!).source;
+    if (saved.id.startsWith('local#')) return findByFingerprint?.call(saved.id) ?? saved;
+    // A file's id names its place.
+    if (saved.isLocal && saved.path == null && saved.id.startsWith('local:')) return saved.copyWith(path: saved.id.substring(6), uri: saved.id.substring(6));
+    final now = _tracks[saved.id] ?? saved;
+    return resolve(now.remix == null ? now : saved);
+  }
+
+  /// [t], or for a remix the song to download so it plays offline.
+  Track toDownload(Track t) => t.remix == null ? t : sourceOf(t);
+
+  /// The originals of the remixes you want kept offline.
+  Set<String> get _remixSources => {
+    for (final id in _remixIds)
+      if (_liked.containsKey(id) || _offlineTrackIds.contains(id)) ?_tracks[id]?.remix?.source.id,
+  };
 
   /// Playlist folders, oldest first.
   final List<PlaylistFolder> folders = [];
@@ -614,6 +676,9 @@ class UserLibrary extends ChangeNotifier {
   /// The song [id] is now [next] (a file that moved): likes and lists follow.
   void replaceTrack(String id, Track next) {
     _remember(next);
+    for (final remix in remixes) {
+      if (remix.remix!.source.id == id) _tracks[remix.id] = remix.copyWith(remix: Remix(next, remix.remix!.fx));
+    }
     _hostCopies.updateAll((key, copy) {
       if (copy.id != id) return copy;
       final stamp = _hostStamp(next);
@@ -778,6 +843,10 @@ class UserLibrary extends ChangeNotifier {
           final track = Track.fromJson((t as Map).cast());
           lib._tracks[track.id] = track;
         });
+        part(() => lib._remixIds.addAll([
+          for (final id in (j!['remixes'] as List?) ?? const [])
+            if (id is String && lib._tracks[id]?.remix != null) id,
+        ]));
         part(
           () => ((j!['liked'] as Map?) ?? {}).forEach((k, v) {
             try {
@@ -1036,6 +1105,7 @@ class UserLibrary extends ChangeNotifier {
           'albums': [for (final a in savedAlbums) _playlistSnapshot(a)],
           if (_followed.isNotEmpty) 'followedArtists': {..._followed},
           if (_blocked.isNotEmpty) 'blockedArtists': {..._blocked},
+          if (_remixIds.isNotEmpty) 'remixes': _remixIds.toList(),
           if (_mixes.isNotEmpty) 'mixes': [for (final m in _mixes) _playlistSnapshot(m)],
           if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
@@ -1183,7 +1253,8 @@ class UserLibrary extends ChangeNotifier {
   Future<Map<String, dynamic>> exportData() async {
     // Everything is taken at once: the library may change while the pictures
     // are read, and a list must not name a song the backup doesn't carry.
-    final ids = {..._liked.keys, for (final pl in _collections) ...pl.trackIds};
+    final ids = {..._liked.keys, ..._remixIds, for (final pl in _collections) ...pl.trackIds};
+    final remixIds = _remixIds.toList();
     final lists = [for (final pl in playlists) (_portable(pl), pl.cover)];
     final songNames = Map.of(_covers), albumNames = Map.of(_albumCovers);
     final portable = {
@@ -1196,6 +1267,7 @@ class UserLibrary extends ChangeNotifier {
       if (id.startsWith('local:')) localEdits[_fingerprint(id)] = Map.of(edit);
     }
     final out = <String, dynamic>{
+      if (remixIds.isNotEmpty) 'remixes': remixIds,
       'tracks': {
         for (final id in ids)
           ?_portableId(id): ?(_ownCopy(id) ?? _tracks[id])?.toPortableJson(),
@@ -1331,6 +1403,9 @@ class UserLibrary extends ChangeNotifier {
     final episodes = j['episodes'] is Map ? Playlist.fromJson((j['episodes'] as Map).cast()) : null;
     final offline = {for (final id in j['offline'] is List ? j['offline'] as List : const []) if (id is String) id};
     importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
+    for (final id in j['remixes'] is List ? j['remixes'] as List : const []) {
+      if (id is String && _tracks[id]?.remix != null) _remixIds.add(id);
+    }
     if (episodes case final incoming?) {
       for (final id in incoming.trackIds) {
         if (_tracks[id]?.isPodcast != true || savedEpisodes.trackIds.contains(id)) continue;
@@ -1494,7 +1569,7 @@ class UserLibrary extends ChangeNotifier {
     final built = <String, List<(String, Duration?)>>{};
     for (final id in _liked.keys) {
       final t = _tracks[id];
-      if (t == null || t.isLocal || t.isPodcast || t.album == 'Unknown album') continue;
+      if (t == null || t.isLocal || t.isPodcast || t.remix != null || t.album == 'Unknown album') continue;
       (built[_songKey(t)] ??= []).add((id, t.duration));
     }
     return _likedIndex = built;
@@ -1503,7 +1578,7 @@ class UserLibrary extends ChangeNotifier {
   /// Ids of the liked songs that are [t] (itself, or another copy of it).
   List<String> _likedCopies(Track t) {
     final ids = [if (_liked.containsKey(t.id)) t.id];
-    if (t.isLocal || t.isPodcast || t.album == 'Unknown album') return ids;
+    if (t.isLocal || t.isPodcast || t.remix != null || t.album == 'Unknown album') return ids;
     for (final (id, _) in _likedByName[_songKey(t)] ?? const <(String, Duration?)>[]) {
       if (id != t.id && sameSong(t, _tracks[id]!)) ids.add(id);
     }
@@ -1631,7 +1706,7 @@ class UserLibrary extends ChangeNotifier {
 
   /// A download is kept while the song is liked or in an offline playlist.
   bool _wanted(String id) =>
-      _liked.containsKey(id) || _offlineTrackIds.contains(id);
+      _liked.containsKey(id) || _offlineTrackIds.contains(id) || _remixSources.contains(id);
 
   /// Every song in an offline playlist or album. Built once and reused
   /// until the library changes, so checking a song costs one lookup
@@ -1680,9 +1755,8 @@ class UserLibrary extends ChangeNotifier {
   /// Liked songs that can be downloaded but aren't yet.
   List<Track> get likedNotDownloaded => [
     for (final id in _liked.keys)
-      if (_tracks[id] case final t?
-          when t.isDownloadable && downloadedPath(t) == null)
-        t,
+      if (_tracks[id] case final saved?)
+        if (toDownload(saved) case final t when t.isDownloadable && downloadedPath(t) == null) t,
   ];
 
   /// Build a startup queue from the library's saved download preferences.
@@ -1695,8 +1769,11 @@ class UserLibrary extends ChangeNotifier {
     };
     return [
       for (final id in ids)
-        if (!_downloads.containsKey(id) || _unreadableDownloads.contains(_downloads[id]))
-          if (_tracks[id] case final track? when track.isDownloadable) track,
+        if (_tracks[id] case final saved?)
+          if (toDownload(saved) case final track
+              when (!_downloads.containsKey(track.id) || _unreadableDownloads.contains(_downloads[track.id])) &&
+                  (saved.remix == null ? track.isDownloadable : track.uri != null && !track.isLocal && track.path == null))
+            track,
     ];
   }
 
@@ -1711,7 +1788,10 @@ class UserLibrary extends ChangeNotifier {
     if (offline) {
       _offline.add(pl.id);
       _changed();
-      onWantOffline?.call([for (final id in pl.trackIds) ?_tracks[id]]);
+      onWantOffline?.call([
+        for (final id in pl.trackIds)
+          if (_tracks[id] case final t?) toDownload(t),
+      ]);
     } else {
       _offline.remove(pl.id);
       _prune();
@@ -1725,8 +1805,9 @@ class UserLibrary extends ChangeNotifier {
     bool forDisplay = false,
   }) {
     final ts = [
-      for (final id in pl.trackIds) ?_tracks[id],
-    ].where((t) => t.isDownloadable).toList();
+      for (final id in pl.trackIds)
+        if (_tracks[id] case final t?) toDownload(t),
+    ].where((t) => t.isDownloadable || (t.path != null && !t.isLocal)).toList();
     final downloaded = forDisplay ? downloadedPathForDisplay : downloadedPath;
     return (ts.where((t) => downloaded(t) != null).length, ts.length);
   }
@@ -1887,6 +1968,7 @@ class UserLibrary extends ChangeNotifier {
   }
 
   String? playableFile(Track t) {
+    if (t.remix != null) return playableFile(sourceOf(t));
     final opened = t.openedFile;
     if (opened != null) return File(opened).existsSync() ? opened : null;
     final download = downloadedPath(t);
@@ -1908,6 +1990,7 @@ class UserLibrary extends ChangeNotifier {
           : _pathForDisplay(_downloads[track.id]);
 
   String? playableFileForDisplay(Track track) {
+    if (track.remix != null) return playableFileForDisplay(sourceOf(track));
     final opened = track.openedFile;
     if (opened != null) return _pathForDisplay(opened);
     return downloadedPathForDisplay(track) ??
@@ -2034,7 +2117,7 @@ class UserLibrary extends ChangeNotifier {
   /// and saved with its album from another has two ids.
   bool sameSong(Track a, Track b) {
     if (a.id == b.id) return true;
-    if (a.isLocal || b.isLocal || a.isPodcast || b.isPodcast) return false;
+    if (a.isLocal || b.isLocal || a.isPodcast || b.isPodcast || a.remix != null || b.remix != null) return false;
     final x = a.duration, y = b.duration;
     return x != null &&
         y != null &&

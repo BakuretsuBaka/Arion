@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/remix.dart';
 import '../../core/track.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
@@ -164,13 +167,19 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
     final track = context.select((PlayerService p) => p.current);
     final next = context.select((PlayerService p) => p.firstUpNext);
     if (!on || track == null || track.isRadio) return null;
-    final levels = context.select((WaveformService? w) => w?.of(track.id));
+    // A remix draws the part of its original that it plays.
+    final remix = track.remix;
+    final song = remix == null ? track : player.user.sourceOf(track);
+    final length = remix == null ? duration : remix.source.duration ?? Duration.zero;
+    var levels = context.select((WaveformService? w) => w?.of(song.id));
     if (levels == null) {
-      final file = player.user.playableFile(track);
-      if (file != null) context.read<WaveformService?>()?.request(track.id, file, duration);
+      final file = player.user.playableFile(song);
+      if (file != null) context.read<WaveformService?>()?.request(song.id, file, length);
+    } else if (remix != null) {
+      levels = remixLevels(levels, remix.fx, length);
     }
     // The next song's too, so its bars are there when you skip to it.
-    final nextFile = next == null || next.isRadio ? null : player.user.playableFile(next);
+    final nextFile = next == null || next.isRadio || next.remix != null ? null : player.user.playableFile(next);
     final nextLength = next?.duration;
     if (nextFile != null && nextLength != null) context.read<WaveformService?>()?.prepare(next!.id, nextFile, nextLength);
     return levels;
@@ -254,4 +263,12 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
       },
     );
   }
+}
+
+/// The bars between a remix's cuts.
+Uint8List remixLevels(Uint8List levels, RemixFx fx, Duration length) {
+  if (length <= Duration.zero) return levels;
+  int bar(Duration at) => (levels.length * at.inMilliseconds / length.inMilliseconds).round().clamp(0, levels.length);
+  final from = bar(fx.trimStart), to = bar(fx.trimEnd ?? length);
+  return to > from ? levels.sublist(from, to) : levels;
 }

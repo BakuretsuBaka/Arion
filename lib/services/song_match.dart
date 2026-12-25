@@ -27,7 +27,7 @@ LibrarySongLookup librarySongLookup(
       (_recordingName(title), _recordingName(Track.primaryArtist(artist)));
   final index = <(String, String), List<Track>>{};
   for (final track in tracks) {
-    if (track.isRadio || track.isPodcast || !track.isPlayable) continue;
+    if (track.isRadio || track.isPodcast || track.remix != null || !track.isPlayable) continue;
     // Under the source's names, and under the shown ones where those differ.
     for (final identity in {key(track.rawTitle, track.rawArtist), key(track.title, track.artist)}) {
       (index[identity] ??= []).add(track);

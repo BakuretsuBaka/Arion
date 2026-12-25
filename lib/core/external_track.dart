@@ -1,5 +1,6 @@
 import 'game_soundtrack.dart';
 import 'genres.dart';
+import 'remix.dart';
 import 'track.dart';
 
 /// Songs that come from outside this device — shared playlist links and
@@ -18,6 +19,7 @@ Track? trackFromExternalJson(Object? raw) {
   final id = j['id'];
   final origin = TrackOrigin.values.asNameMap()[j['origin']];
   if (id is! String || origin == null) return null;
+  if (origin == TrackOrigin.remix) return _remixFromExternal(id, j);
   final prefix = _idPrefix[origin];
   if (prefix == null || !id.startsWith(prefix) || id.length == prefix.length) {
     return null;
@@ -58,6 +60,50 @@ Track? trackFromExternalJson(Object? raw) {
     gameRipPlatform: gamePlatform(_string(j['gameRipPlatform']) ?? ''),
     explicit: j['explicit'] == true,
     podcast: j['podcast'] == true,
+  );
+}
+
+/// A remix is as trustworthy as the song it is made from. One made from a
+/// file of yours names only a fingerprint, which opens nothing elsewhere.
+Track? _remixFromExternal(String id, Map<Object?, Object?> j) {
+  if (!RegExp(r'^remix:[0-9a-f]{6,32}$').hasMatch(id)) return null;
+  final remix = j['remix'];
+  if (remix is! Map) return null;
+  final raw = remix['source'];
+  if (raw is! Map) return null;
+  Track? source;
+  if (raw['origin'] == TrackOrigin.local.name) {
+    final of = raw['id'];
+    if (of is String && RegExp(r'^local#[0-9a-f]{64}$').hasMatch(of)) {
+      source = Track(
+        id: of,
+        origin: TrackOrigin.local,
+        title: _string(raw['title']) ?? 'Unknown',
+        artist: _string(raw['artist']) ?? 'Unknown artist',
+        album: _string(raw['album']) ?? 'Unknown album',
+        duration: switch (raw['durationMs']) {
+          final int ms when ms >= 0 => Duration(milliseconds: ms),
+          _ => null,
+        },
+      );
+    }
+  } else if (raw['origin'] != TrackOrigin.remix.name && raw['origin'] != TrackOrigin.radio.name) {
+    source = trackFromExternalJson(raw);
+  }
+  if (source == null) return null;
+  return Track(
+    id: id,
+    origin: TrackOrigin.remix,
+    title: _string(j['title']) ?? source.rawTitle,
+    artist: _string(j['artist']) ?? source.rawArtist,
+    album: _string(j['album']) ?? 'Remixes',
+    artUrl: _webUrl(j['artUrl']),
+    duration: switch (j['durationMs']) {
+      final int ms when ms >= 0 => Duration(milliseconds: ms),
+      _ => null,
+    },
+    genres: cleanGenres(_list(j['genres']).whereType<String>()),
+    remix: Remix(source, RemixFx.fromJson(remix['fx'])),
   );
 }
 
@@ -108,7 +154,7 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.site => uri.startsWith('ytdlp:') && _webUrl(uri.substring(6)) != null,
   // Plain stream addresses fetched with no cookies or credentials.
   TrackOrigin.saavn || TrackOrigin.listenfree || TrackOrigin.radio || TrackOrigin.podcast || TrackOrigin.link => _webUrl(uri) != null,
-  TrackOrigin.local => false,
+  TrackOrigin.local || TrackOrigin.remix => false,
 };
 
 /// An https address on one of [domains] or a subdomain of one.

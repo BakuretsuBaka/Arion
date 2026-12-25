@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
+import '../audio_lab_page.dart' show canRemix, openInAudioLab;
 import '../../services/artist_names.dart';
 import '../../services/artwork_cache.dart';
 import '../../services/downloads.dart';
@@ -74,7 +75,8 @@ String likeMessage(BuildContext context, Track t, {required bool nowLiked}) {
   if (t.fromJamHost) {
     return !nowLiked ? tr('Removed from Liked Songs') : context.read<UserLibrary>().isLiked(t) ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [t.title]);
   }
-  final offline = t.isDownloadable && context.read<SettingsService>().downloadLiked;
+  final original = t.remix == null ? t : context.read<UserLibrary>().sourceOf(t);
+  final offline = original.isDownloadable && context.read<SettingsService>().downloadLiked;
   if (nowLiked) return offline ? tr('Added to Liked Songs — downloading') : tr('Added to Liked Songs');
   return offline ? tr('Removed from Liked Songs — download deleted') : tr('Removed from Liked Songs');
 }
@@ -177,7 +179,8 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
   final music = [for (final t in tracks) if (t.isPlayable && !t.isPodcast && !t.isRadio) t];
   final files = [
     for (final t in tracks)
-      if (!t.isRadio && !t.isPodcast)
+      // A remix's file is its original's: not for editing through it.
+      if (!t.isRadio && !t.isPodcast && t.remix == null)
         if (user.playableFile(t) case final file?) (user.resolve(t), file),
   ];
   void queue({required bool next}) {
@@ -438,7 +441,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   }
   final liked = user.isLiked(track);
   final downloaded = user.downloadedPath(track) != null;
-  final file = user.playableFile(track);
+  // A remix's file is its original's: not for editing or copying through it.
+  final file = track.remix == null ? user.playableFile(track) : null;
   final offline = context.read<SettingsService>().offlineMode;
   final settings = context.read<SettingsService>();
   final youtube = settings.sourceEnabled('youtube') ? context.read<List<OnlineSource>?>()?.whereType<YouTubeMusicSource>().firstOrNull : null;
@@ -499,7 +503,14 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             editTrackMetadata(context, track, file, appOnly: true);
           }
         }),
-      if (nowPlaying)
+      if (track.remix != null)
+        _TrackAction(Icons.tune_rounded, tr('Edit in Audio Lab'), () => openInAudioLab(context, track))
+      else if (canRemix(track))
+        _TrackAction(Icons.tune_rounded, tr('Remix in Audio Lab'), () => openInAudioLab(context, track)),
+      if (user.hasRemix(track.id))
+        _TrackAction(Icons.delete_outline_rounded, tr('Delete remix'), () => confirmDeleteRemix(context, track)),
+      // A remix has its own speed.
+      if (nowPlaying && track.remix == null)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
       ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
@@ -543,6 +554,22 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
     ],
   ].where((g) => g.isNotEmpty).toList();
+}
+
+Future<void> confirmDeleteRemix(BuildContext context, Track track) async {
+  final user = context.read<UserLibrary>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Delete remix')),
+      content: Text(tr('“{0}” is removed from your library and playlists. The original song stays.', [track.title])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Delete'))),
+      ],
+    ),
+  );
+  if (ok == true) user.deleteRemix(track.id);
 }
 
 /// Plays the song, then similar songs, once those are found; just the song if

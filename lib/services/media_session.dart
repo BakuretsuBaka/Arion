@@ -164,7 +164,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       mediaItem.add(_item(t, art));
     }
     final liked = Platform.isAndroid && t != null && player.user.isLiked(t);
-    final controls = (t?.id, player.playing, player.buffering, player.index, player.speed, player.seekRevision, liked);
+    final controls = (t?.id, player.playing, player.buffering, player.index, player.clockRate, player.seekRevision, liked);
     if (_controls != controls || _lastDuration != player.duration) {
       _controls = controls;
       _lastDuration = player.duration;
@@ -186,7 +186,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     final elapsed = DateTime.now().difference(_lastAt);
-    final expected = _lastPos + elapsed * player.speed;
+    final expected = _lastPos + elapsed * player.clockRate;
     if ((player.position - expected).abs() > const Duration(milliseconds: 1500)) _publish();
   }
 
@@ -208,7 +208,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
           : (player.buffering && !player.playing ? AudioProcessingState.buffering : AudioProcessingState.ready),
       playing: player.playing,
       updatePosition: player.position,
-      speed: player.speed,
+      speed: player.clockRate,
       queueIndex: player.index,
     ));
   }
@@ -342,7 +342,7 @@ class _WindowsMedia {
 
   void _syncPosition() {
     if (player.current == null || player.buffering) return;
-    final expected = player.playing ? _lastPosition + _timelineClock.elapsed * player.speed : _lastPosition;
+    final expected = player.playing ? _lastPosition + _timelineClock.elapsed * player.clockRate : _lastPosition;
     if (!player.playing
         ? player.position != expected
         : _timelineClock.elapsed >= const Duration(seconds: 1) ||
@@ -374,7 +374,7 @@ class _WindowsMedia {
     final t = player.current;
     final art = _artwork.forTrack(player, t);
     final key = (t?.id, t?.title, t?.album, t?.artist, art, player.liveTitle);
-    final state = (player.playing, t?.id, player.duration, player.speed, player.seekRevision);
+    final state = (player.playing, t?.id, player.duration, player.clockRate, player.seekRevision);
     if (_statusKey != state) {
       _statusKey = state;
       _writeTimeline();

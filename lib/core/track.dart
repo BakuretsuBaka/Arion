@@ -3,8 +3,9 @@ import 'genres.dart';
 import 'dart:typed_data';
 
 import 'names.dart';
+import 'remix.dart';
 
-enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site, zophar, hifi }
+enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site, zophar, hifi, remix }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -23,6 +24,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.khinsider => 'KHInsider',
         TrackOrigin.zophar => "Zophar's Domain",
         TrackOrigin.hifi => 'HiFi',
+        TrackOrigin.remix => 'Remix',
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',
       };
@@ -55,6 +57,7 @@ class Track {
     this.gameRipPlatform,
     this.explicit = false,
     this.podcast = false,
+    this.remix,
   }) : rawTitle = title,
        rawArtist = artist,
        pageUrl = pageUrl ?? _pageFromId(origin, id);
@@ -111,6 +114,10 @@ class Track {
     final file = origin == TrackOrigin.mailru && id.startsWith('mailru:') ? id.substring(7) : '';
     return RegExp(r'^[A-Za-z0-9]+$').hasMatch(file) ? 'https://my.mail.ru/music/songs/$file' : null;
   }
+
+  /// Set for an Audio Lab remix: what it is made from and how. A remix has no
+  /// address or file of its own, and is never taken for the original.
+  final Remix? remix;
 
   /// Marked as having explicit lyrics by the source (shown as an "E").
   final bool explicit;
@@ -263,7 +270,7 @@ class Track {
     String? album, int? year, List<String>? genres, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
     String? openedFile, List<String>? alternateUris,
     String? id, TrackOrigin? origin, String? albumId, String? albumUrl, String? gameRipPlatform, bool? explicit,
-    bool? podcast,
+    bool? podcast, Remix? remix,
   }) => Track(
         id: id ?? this.id,
         title: title ?? rawTitle,
@@ -290,6 +297,7 @@ class Track {
         gameRipPlatform: gameRipPlatform ?? this.gameRipPlatform,
         explicit: explicit ?? this.explicit,
         podcast: podcast ?? this.podcast,
+        remix: remix ?? this.remix,
       );
 
   Track withAddedAt(DateTime? at) => at == null ? this : copyWith(addedAt: at);
@@ -300,6 +308,7 @@ class Track {
   /// instead, or none when it can't be told from the song's page.
   Map<String, dynamic> toPortableJson() {
     final j = toJson()..remove('path');
+    if (remix case final r?) return j..remove('uri')..['remix'] = r.toPortableJson();
     if (fromJamHost) {
       return j..remove('uri')..remove('alternateUris')..remove('pageUrl')..remove('albumUrl');
     }
@@ -343,6 +352,7 @@ class Track {
         if (gameRipPlatform != null) 'gameRipPlatform': gameRipPlatform,
         if (explicit) 'explicit': true,
         if (podcast) 'podcast': true,
+        if (remix != null) 'remix': remix!.toJson(),
       };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
@@ -370,10 +380,14 @@ class Track {
         gameRipPlatform: j['gameRipPlatform'] as String?,
         explicit: j['explicit'] == true,
         podcast: j['podcast'] == true,
+        remix: switch (j['remix']) {
+          {'source': final Map source, 'fx': final fx} => Remix(Track.fromJson(source.cast()), RemixFx.fromJson(fx)),
+          _ => null,
+        },
       );
 
   bool get isLocal => origin == TrackOrigin.local;
-  bool get isPlayable => uri != null || openedFile != null;
+  bool get isPlayable => uri != null || openedFile != null || remix != null;
 
   /// Musify's lists name no album, so the title stands in until the song's own
   /// page has been asked.

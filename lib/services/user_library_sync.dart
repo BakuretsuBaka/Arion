@@ -11,6 +11,18 @@ extension UserLibrarySync on UserLibrary {
       if (track != null && !track.isLocal) state['track:$id'] = track.toPortableJson();
     }
 
+    // Remixes go whether liked or not. One made from your file names the file
+    // as the other device knows it, where it has it.
+    for (final t in remixes) {
+      final data = t.toPortableJson();
+      final source = t.remix!.source;
+      if (source.isLocal) {
+        final sent = source.id.startsWith('local#') ? null : out(source.id);
+        if (sent != null) (data['remix']['source'] as Map)['id'] = sent;
+      }
+      state['remix:${t.id}'] = data;
+    }
+
     for (final MapEntry(key: id, value: at) in _liked.entries) {
       if (out(id) case final sent?) {
         state['like:$sent'] = at.millisecondsSinceEpoch;
@@ -145,6 +157,25 @@ extension UserLibrarySync on UserLibrary {
       for (final key in changed)
         if (key.startsWith('$prefix:')) (key.substring(prefix.length + 1), after[key]),
     ];
+
+    // Before the lists, which may name them.
+    for (final (id, data) in entries('remix')) {
+      if (data is! Map) {
+        deleteRemix(id);
+        continue;
+      }
+      var track = Track.fromJson(data.cast());
+      var remix = track.remix;
+      if (remix == null) continue;
+      if (remix.source.isLocal && !remix.source.id.startsWith('local#')) {
+        // Your file here, or else only what it was called.
+        final here = local(remix.source.id);
+        final file = here != null && here.startsWith('local:') ? here : null;
+        track = track.copyWith(remix: Remix(remix.source.copyWith(id: file ?? Remix.fingerprint(remix.source.id)), remix.fx));
+      }
+      _tracks[id] = track;
+      _remixIds.add(id);
+    }
 
     /// This device's song for a sent id, remembered so lists can show it.
     String? take(String sent) {

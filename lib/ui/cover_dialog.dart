@@ -140,7 +140,7 @@ class _CoverDialogState extends State<CoverDialog> {
     // still shows it.
     var rescan = false;
     for (final track in widget.tracks) {
-      final file = user.playableFile(track);
+      final file = track.remix == null ? user.playableFile(track) : null;
       if (file == null || !TrackMetadata.supports(file)) continue;
       try {
         if (await TrackMetadata.embedCover(file, cover)) {

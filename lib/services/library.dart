@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/credits.dart';
+import '../core/remix.dart';
 import '../core/track.dart';
 import '../core/track_query.dart';
 import 'year_lookup.dart';
@@ -78,6 +79,7 @@ class LibraryService extends ChangeNotifier {
       _availabilityRevision = user.availabilityRevision,
       _downloadsRevision = user.downloadsRevision {
     user.addListener(_userChanged);
+    user.findByFingerprint = _byFingerprint;
   }
 
   final UserLibrary user;
@@ -134,6 +136,11 @@ class LibraryService extends ChangeNotifier {
       user.withAlbumCover(_withLocalArtwork(user.resolveForDisplay(track)));
 
   Track _withLocalArtwork(Track resolved) {
+    // A remix without a picture of its own wears its original's.
+    if (resolved.remix case final remix?) {
+      final original = resolved.artUrl == null && resolved.artBytes == null && resolved.artPath == null ? _localById[remix.source.id] : null;
+      return original == null ? resolved : resolved.copyWith(artBytes: original.artBytes, artPath: original.artPath);
+    }
     final downloaded = _downloadArt[resolved.path];
     if (downloaded != null) {
       return resolved.copyWith(artPath: downloaded.$1, artBytes: downloaded.$2);
@@ -230,6 +237,16 @@ class LibraryService extends ChangeNotifier {
     super.dispose();
   }
 
+  final _fingerprints = <String, String>{};
+
+  /// Your scanned file behind a [Remix.fingerprint].
+  Track? _byFingerprint(String wanted) {
+    for (final t in _local) {
+      if ((_fingerprints[t.id] ??= Remix.fingerprint(t.id)) == wanted) return user.withOwnEdits(t);
+    }
+    return null;
+  }
+
   List<Track> get tracks => _merged ??= () {
     final downloaded = user.downloadedPaths;
     final saved = user.savedOnlineTracks;
@@ -242,6 +259,9 @@ class LibraryService extends ChangeNotifier {
           resolveForDisplay(t).withAddedAt(user.likedAt(t)),
       for (final t in user.downloadedTracksForDisplay)
         if (!savedIds.contains(t.id) && !t.isPodcast) resolveForDisplay(t),
+      // Remixes are songs of yours whether or not they are liked.
+      for (final t in user.remixes)
+        if (!savedIds.contains(t.id) && (!_offlineMode || user.playableFileForDisplay(t) != null)) resolveForDisplay(t),
     ];
   }();
 

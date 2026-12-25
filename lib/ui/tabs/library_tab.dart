@@ -1,3 +1,4 @@
+import '../audio_lab_page.dart';
 import '../saved_episodes.dart';
 import '../widgets/findable.dart';
 import '../widgets/reload.dart';
@@ -385,6 +386,21 @@ class _Playlists extends StatelessWidget {
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SyncPage())),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              leading: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.tune_rounded),
+              ),
+              title: Text(tr('Audio Lab')),
+              subtitle: Text(tr('Make your own versions of songs')),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AudioLabPage())),
             ),
             // Only in December, like Spotify's Wrapped.
             if (RecapPlaylist.isSeason(

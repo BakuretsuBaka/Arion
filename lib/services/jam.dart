@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/remix.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../sources/musify.dart';
@@ -96,7 +97,12 @@ JamAddress? decodeJamCode(String text) {
 
 /// What a guest sees of a song.
 class JamTrack {
-  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page});
+  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page, this.original, this.fx});
+
+  /// For an Audio Lab remix: the song it is made from and the effects, so a
+  /// guest's device can do the same to its own copy.
+  final JamTrack? original;
+  final Map<String, dynamic>? fx;
 
   /// Where the song's page is, which lets a guest's device find the same one.
   final String? page;
@@ -127,6 +133,8 @@ class JamTrack {
         if (durationMs != null) 'ms': durationMs,
         if (file) 'file': true,
         if (page != null) 'page': page,
+        if (original != null) 'original': original!.toJson(),
+        if (fx != null) 'fx': fx,
       };
 
   static JamTrack? fromJson(Object? j) {
@@ -142,6 +150,9 @@ class JamTrack {
       durationMs: j['ms'] is int ? j['ms'] as int : null,
       file: j['file'] == true,
       page: j['page'] is String && (j['page'] as String).length <= 300 ? j['page'] as String : null,
+      // One level only: an original is never a remix.
+      original: j['original'] is Map && (j['original'] as Map)['original'] == null ? fromJson(j['original']) : null,
+      fx: j['fx'] is Map ? RemixFx.fromJson(j['fx']).toJson() : null,
     );
   }
 }
@@ -201,6 +212,9 @@ class JamService extends ChangeNotifier {
   final Future<List<LocalAddress>> Function() _findAddresses;
 
   final JamPlayer player;
+
+  /// The song a remix is made from, as this device has it now.
+  Track Function(Track remix)? sourceOf;
   final List<OnlineSource> sources;
   bool Function(String id) sourceOn = (_) => true;
 
@@ -272,6 +286,17 @@ class JamService extends ChangeNotifier {
   }
 
   JamTrack _shown(Track t) {
+    if (t.remix case final remix?) {
+      return JamTrack(
+        id: _publicId(t),
+        title: t.rawTitle,
+        artist: t.rawArtist,
+        artUrl: t.artUrl != null && t.artUrl!.startsWith('http') ? t.artUrl : null,
+        durationMs: t.duration?.inMilliseconds,
+        original: _shown(sourceOf?.call(t) ?? remix.source),
+        fx: remix.fx.toJson(),
+      );
+    }
     final shown = JamTrack.of(t);
     if (!t.isLocal) return shown;
     _public[_publicId(t)] = t;
@@ -904,6 +929,21 @@ class JamService extends ChangeNotifier {
   /// This device's own copy of one of the Jam's songs: by its id where that
   /// source is here too, else the best match by title, artist and length.
   Future<Track?> _own(JamTrack t) async {
+    if (t.original case final original?) {
+      final source = await _own(original);
+      if (source == null) return null;
+      // One made from the host's own file lasts as long as the Jam.
+      return Track(
+        id: source.fromJamHost ? '${Track.jamHostPrefix}${t.id}' : t.id,
+        origin: TrackOrigin.remix,
+        title: t.title,
+        artist: t.artist,
+        album: 'Remixes',
+        artUrl: t.artUrl ?? source.artUrl,
+        duration: t.durationMs == null ? null : Duration(milliseconds: t.durationMs!),
+        remix: Remix(source, RemixFx.fromJson(t.fx)),
+      );
+    }
     // One of the host's own files is played straight from the host.
     if (t.file) {
       if (!canShareFiles) return null;

@@ -15,7 +15,8 @@ class SongIdentity {
   /// What copies of one recording share, or null for a song that can't be
   /// told apart safely (radio, podcasts, no known artist or length).
   static String? keyOf(Track t) {
-    if (t.isRadio || t.isPodcast) return null;
+    // A remix is meant to be its own song.
+    if (t.isRadio || t.isPodcast || t.remix != null) return null;
     final length = t.duration;
     if (length == null || length < const Duration(seconds: 1)) return null;
     final artist = _words(Track.primaryArtist(t.rawArtist));

@@ -20,6 +20,9 @@ EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
 # lib/services/loudness.dart measures songs with this one, and asks the filter
 # for its figures: log lines only reach one player in a process.
 # "verbose", not "quiet", which ffmpeg before 6 (Ubuntu 22.04) refuses.
+# A remix in Audio Lab: higher by four semitones, more bass, and reverb.
+REMIX = ('format=format=floatp:srate=48000,lavfi=[asetrate=60476,aresample=48000,atempo=0.793701,'
+         'equalizer=f=100:t=o:w=2:g=6,aecho=0.750:0.9:35|56|85|124|179|253|352:0.250|0.181|0.131|0.095|0.069|0.050|0.036]')
 NORMALIZE = '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=verbose]'
 
 
@@ -112,7 +115,7 @@ def play(mpv, source, out, graph, ask=None):
 def main():
     if sys.argv[1] == '--names':
         data = open(sys.argv[2], 'rb').read()
-        missing = [n for n in (b'ebur128', b'equalizer') if n not in data]
+        missing = [n for n in (b'ebur128', b'equalizer', b'asetrate', b'atempo', b'aecho') if n not in data]
         sys.exit(f'missing filters: {missing}' if missing else 0)
     mpv = load(sys.argv[1])
     mpv.mpv_create.restype = ctypes.c_void_p
@@ -132,6 +135,12 @@ def main():
             errors = play(mpv, 'tone.wav', out, graph)
             results[name] = level(out) if os.path.exists(out) and os.path.getsize(out) > 44 else -999
             print(f'{rate} Hz {name:10} {results[name]:7.1f} dBFS', *errors[:4], sep='\n    ' if errors else ' ')
+        out = 'remix.wav'
+        errors = play(mpv, 'tone.wav', out, REMIX)
+        remixed = level(out) if os.path.exists(out) and os.path.getsize(out) > 44 else -999
+        print(f'{rate} Hz remix      {remixed:7.1f} dBFS', *errors[:4])
+        failed |= bool(errors) or remixed < -60
+        os.remove(out)
         # The tone is far quieter than the target, and +12 dB sits right on it.
         failed |= not results['equalizer'] - results['off'] > 9
         figures = play(mpv, 'tone.wav', 'measure.wav', NORMALIZE, b'af-metadata/meter')

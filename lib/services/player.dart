@@ -12,6 +12,7 @@ import 'next_preload.dart';
 import '../core/play_context.dart';
 import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
+import '../core/remix.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'device_sync.dart';
@@ -31,14 +32,15 @@ enum LoopMode { off, all, one }
 /// EQ bands valid for low sample rate files (the top one is above Nyquist for
 /// some radio). It is mpv's own filter, as are only a few of FFmpeg's in the
 /// libraries media_kit ships; see tool/audio_libs.py.
-String audioFilterGraph({List<int>? eq}) {
+String audioFilterGraph({List<int>? eq, RemixFx? fx}) {
   final bands = const [60, 230, 910, 3600, 14000];
-  final parts = [
+  final own = [
     if (eq != null && eq.length == bands.length)
       for (var i = 0; i < 5; i++)
         if (eq[i] != 0)
           'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
   ];
+  final parts = fx == null ? own : fx.filters(own);
   return parts.isEmpty
       ? ''
       : 'format=format=floatp:srate=48000,lavfi=[${parts.join(',')}]';
@@ -70,20 +72,23 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }),
       _player.stream.position.listen((v) {
         if (_needsOpen || (_loading && !_openingMedia)) return;
-        position = v;
+        position = fromSourcePosition(v);
         _skipNonMusic(v);
         if (podcasts case final library?) {
           final playing = current;
           // Not while the next one loads: the position is still the old one's.
           if (playing != null && playing.isPodcast && !_loading) library.report(playing, v, duration);
         }
-        if (fadeSeconds > 0 || _fade != 1) _updateFade();
+        if (fadeSeconds > 0 || _fade != 1 || _fx != null) _updateFade();
       }),
       _player.stream.duration.listen((v) {
-        if (_needsOpen || duration == v) return;
-        duration = v;
+        if (_needsOpen) return;
+        _rawDuration = v;
+        final length = _fx?.lengthOf(v) ?? v;
+        if (duration == length) return;
+        duration = length;
         final t = current;
-        if (t != null && !previewing && !_loading && t.duration == null && v >= const Duration(seconds: 1)) {
+        if (t != null && !previewing && !_loading && t.duration == null && t.remix == null && v >= const Duration(seconds: 1)) {
           onDurationKnown?.call(t, v);
         }
         notifyListeners();
@@ -340,7 +345,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final i = _nextPlayable();
     if (i == null) return null;
     final next = _order[i];
-    return next.isRadio || next.isPodcast ? null : next;
+    // A remix needs its effects set before it starts.
+    return next.isRadio || next.isPodcast || song.remix != null || next.remix != null ? null : next;
   }
 
   NextPreload? _preload;
@@ -360,7 +366,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final i = _nextPlayable();
     if (i == null) return null;
     final next = _order[i];
-    if (next.isRadio || next.isPodcast || next.openedFile != null || user.playableFile(next) != null) return null;
+    if (next.isRadio || next.isPodcast || next.remix != null || next.openedFile != null || user.playableFile(next) != null) return null;
     return (next.duration ?? Duration.zero) > _preloadLimit ? null : next;
   }
 
@@ -566,7 +572,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     required RequestCancellation cancellation,
     bool fresh = false,
     String? excludeFormat,
+    bool plain = false,
   }) async {
+    if (t.remix != null) {
+      // Another copy of the original, where its own wouldn't play, keeps the
+      // effects: they belong to the remix.
+      return _media(_replacements[t.id] ?? user.sourceOf(t), cancellation: cancellation, fresh: fresh, excludeFormat: excludeFormat, plain: true);
+    }
     final file = user.playableFile(t);
     if (file != null) return (Media(file), null);
     if (t.openedFile != null) {
@@ -595,7 +607,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _flacIds.remove(t.id);
       _replacements.remove(t.id);
     }
-    if (!_replacements.containsKey(t.id)) {
+    // Not for a remix: another version wouldn't fit its cuts.
+    if (!plain && !_replacements.containsKey(t.id)) {
       final uncensored = await explicit?.find(t, cancellation);
       if (cancellation.isCancelled) throw const _CancelledPlaybackLookup();
       if (uncensored != null) {
@@ -723,6 +736,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
+      await _applyEffects(t);
+      if (gen != _generation) return;
       await _levelSong(t, media);
       if (gen != _generation) return;
       // Podcast episodes pick up where you stopped. The engine is told where
@@ -730,17 +745,22 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // dropped, and the episode then began again and lost your place.
       var resume = _resumeAt ?? (t.isPodcast ? podcasts?.positionOf(t) : null);
       _pressedWhileOpening = false;
-      await _player.open(resume != null && resume > Duration.zero ? media.copyWith(start: resume) : media, play: _playWhenLoaded);
+      final fx = _fx;
+      var opened = resume != null && resume > Duration.zero ? media.copyWith(start: _toSource(resume)) : media;
+      if (fx != null) {
+        opened = opened.copyWith(start: _toSource(resume ?? Duration.zero), end: fx.trimEnd);
+      }
+      await _player.open(opened, play: _playWhenLoaded);
       if (gen != _generation) return;
       if (_openingError case final error?) throw StateError(error);
-      if (resume != null && resume > Duration.zero) await _player.seek(resume);
+      if (resume != null && resume > Duration.zero) await _player.seek(_toSource(resume));
       if (gen != _generation) return;
       // Sought while it opened: the last place asked for is the one.
       // Again after a press is carried out: a seek can arrive during that too.
       do {
         while (_resumeAt != null && _resumeAt != resume) {
           resume = _resumeAt;
-          await _player.seek(resume!);
+          await _player.seek(_toSource(resume!));
           if (gen != _generation) return;
         }
         if (_openingError case final error?) throw StateError(error);
@@ -1025,7 +1045,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// happened, or the listener moved on while looking.
   Future<bool> _playElsewhere(Track track, {required bool play}) async {
     if (track.openedFile != null || _offlineMode || _playingFile ||
-        track.isLocal || track.isPodcast) {
+        track.isLocal || track.isPodcast || (track.remix?.source.isLocal ?? false)) {
       return false;
     }
     final previous = _replacements.remove(track.id);
@@ -1033,7 +1053,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _stopFallbacks();
       var choices = (track.isRadio
               ? findRadioAlternatives?.call(track)
-              : findReplacements?.call(track))
+              : findReplacements?.call(track.remix == null ? track : user.sourceOf(track)))
           ?.where((choice) => choice.uri != previous?.uri)
           .take(3);
       final borrow = track.isRadio ? null : borrowFromPaired;
@@ -1558,15 +1578,91 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool preservePitch = true;
   Future<void> setPreservePitch(bool v) async {
     preservePitch = v;
+    // A remix on now keeps its own; yours is back with the next song.
+    if (_fx == null) await _setPitchCorrection(v);
+    notifyListeners();
+  }
+
+  Future<void> _setPitchCorrection(bool v) async {
     final native = _player.platform;
     if (native is NativePlayer) await native.setProperty('audio-pitch-correction', v ? 'yes' : 'no');
+  }
+
+  /// The effects of the remix now loaded; null for any other song. While set,
+  /// [position] and [duration] are the remix's own time, not the original's.
+  RemixFx? _fx;
+  List<int>? _eq;
+
+  /// How long the engine says the loaded file is.
+  Duration _rawDuration = Duration.zero;
+
+  Duration _toSource(Duration at) => _fx?.toSource(at) ?? at;
+
+  /// How long the loaded file is, whatever a remix cuts from it.
+  Duration get sourceDuration => _rawDuration;
+
+  /// How fast [position] moves: a remix's own time passes one second a second,
+  /// whatever its speed.
+  double get clockRate => _fx == null ? speed : 1;
+
+  /// A place in what you see, in the original song's time: for its lyrics.
+  Duration sourcePosition(Duration at) => _toSource(at);
+  Duration fromSourcePosition(Duration at) => _fx?.fromSource(at) ?? at;
+
+  /// Speed, pitch and filters for [t]: a remix's own, else yours again.
+  Future<void> _applyEffects(Track? t) async {
+    // Queued before a change was saved: what's saved now is what plays.
+    final fx = t == null ? null : (previewing ? null : user.stored(t.id)?.remix?.fx) ?? t.remix?.fx;
+    if (fx == null && _fx == null) return;
+    _fx = fx;
+    _fade = fx == null ? 1 : fx.fadeAt(Duration.zero, fx.lengthOf(t!.remix!.source.duration ?? Duration.zero));
+    await _setPitchCorrection(fx?.preservePitch ?? preservePitch);
+    await _player.setRate(fx?.speed ?? speed);
+    await _setFilters();
+    await _applyVolume();
+  }
+
+  Future<void> _setFilters() async {
+    final af = audioFilterGraph(eq: _eq, fx: _fx);
+    if (af == _af) return;
+    _af = af;
+    audioEffectsBypassed = false;
+    final native = _player.platform;
+    if (native is NativePlayer) await native.setProperty('af', af);
+  }
+
+  /// Audio Lab changed the effects of the remix it is playing: heard at once,
+  /// without starting over.
+  Future<void> updatePreview(Track draft) async {
+    final fx = draft.remix?.fx;
+    if (fx == null || !previewing || current?.id != draft.id) return;
+    final old = _fx;
+    final at = _toSource(position);
+    _queue.replace([draft], [draft]);
+    _queue.index = 0;
+    if (_needsOpen || old == null) return;
+    await _applyEffects(draft);
+    final source = _rawDuration > Duration.zero ? _rawDuration : draft.remix!.source.duration ?? Duration.zero;
+    duration = fx.lengthOf(source);
+    final native = _player.platform;
+    if (native is NativePlayer && (old.trimEnd != fx.trimEnd)) {
+      await native.setProperty('end', fx.trimEnd == null ? 'none' : (fx.trimEnd!.inMilliseconds / 1000).toStringAsFixed(3));
+    }
+    // Cut away from under the playhead: back to the new start.
+    if (at < fx.trimStart || (fx.trimEnd != null && at >= fx.trimEnd!)) {
+      await seek(Duration.zero);
+    } else {
+      position = fx.fromSource(at);
+      _seekRevision++;
+    }
+    _updateFade();
     notifyListeners();
   }
 
   /// Playback speed (0.5 – 2).
   Future<void> setSpeed(double v) async {
     speed = v;
-    await _player.setRate(v);
+    if (_fx == null) await _player.setRate(v);
     notifyListeners();
   }
 
@@ -1579,19 +1675,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _applyVolume().ignore();
       if (song != null && _openMedia != null) _measure(song, _openMedia!);
     }
-    final af = audioFilterGraph(eq: eq);
-    if (af == _af) return;
-    _af = af;
-    audioEffectsBypassed = false;
-    final native = _player.platform;
-    if (native is NativePlayer) native.setProperty('af', af).ignore();
+    _eq = eq;
+    _setFilters().ignore();
   }
 
   /// Fades the volume at the start and end of a song.
   void _updateFade() {
     var f = 1.0;
     final t = current;
-    if (fadeSeconds > 0 &&
+    final fx = _fx;
+    if (fx != null && (fx.fadeIn > Duration.zero || fx.fadeOut > Duration.zero)) {
+      // A remix's own fades stand in for the fade between songs.
+      f = fx.fadeAt(position, duration);
+    } else if (fadeSeconds > 0 &&
         t != null &&
         !t.isRadio &&
         duration.inSeconds > fadeSeconds * 3 &&
@@ -1629,7 +1725,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> _loadSkips(Track t, int gen) async {
     _skips = const [];
     final finder = nonMusic;
-    if (finder == null) return;
+    // A remix cuts what it wants itself.
+    if (finder == null || t.remix != null) return;
     try {
       final found = await finder.segments(t);
       if (gen == _generation && nonMusic != null) _skips = found;
@@ -1668,7 +1765,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     final generation = _generation;
-    await _player.seek(d);
+    await _player.seek(_toSource(d));
     if (generation != _generation) return;
     _seekRevision++;
     position = duration > Duration.zero && d > duration ? duration : d;
@@ -1998,6 +2095,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     _savedQueue = null;
     _lastSavedKey = null;
+    // Paused, nothing is opened that would take the draft's effects off.
+    await _applyEffects(current);
+    if (turn != _previewTurn) return;
     notifyListeners();
     // Unless you have started something else in the meantime.
     if (before != null && _playAfterPreview && gen == _generation) await play();
