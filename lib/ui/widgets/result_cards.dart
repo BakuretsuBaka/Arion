@@ -13,6 +13,22 @@ import '../../core/play_context.dart';
 import '../../services/player.dart';
 import '../../l10n/tr.dart';
 
+/// The page of an online album, playlist or collection.
+void openCollection(BuildContext context, OnlineResult r, OnlineSource source) => openOnce(
+      Navigator.of(context),
+      'collection:${source.id}:${r.collectionId}',
+      (_) => CollectionPage(
+        title: r.title,
+        subtitle: r.subtitle.isEmpty ? source.name : r.subtitle,
+        artUrl: r.artUrl,
+        loader: () => source.expand(r),
+        isAlbum: r.collectionType == 'album',
+        pageUrl: r.pageUrl,
+        playlistKey: r.collectionType == 'album' ? null : r.pageUrl ?? '${source.name}:${r.collectionId}',
+        icon: r.collectionType == 'playlist' ? Icons.queue_music_rounded : Icons.album_rounded,
+      ),
+    );
+
 /// An online album / playlist / collection as a square card; opens its tracks.
 class CollectionCard extends StatelessWidget {
   const CollectionCard({super.key, required this.result, required this.source, this.showSource = true});
@@ -57,20 +73,7 @@ class CollectionCard extends StatelessWidget {
     final isPlaylist = r.collectionType == 'playlist';
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => openOnce(
-        Navigator.of(context),
-        'collection:${source.id}:${r.collectionId}',
-        (_) => CollectionPage(
-            title: r.title,
-            subtitle: r.subtitle.isEmpty ? source.name : r.subtitle,
-            artUrl: r.artUrl,
-            loader: () => source.expand(r),
-            isAlbum: r.collectionType == 'album',
-            pageUrl: r.pageUrl,
-            playlistKey: r.collectionType == 'album' ? null : r.pageUrl ?? '${source.name}:${r.collectionId}',
-            icon: isPlaylist ? Icons.queue_music_rounded : Icons.album_rounded,
-        ),
-      ),
+      onTap: () => openCollection(context, r, source),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         PlayOverlay(
           onPlay: () => _play(context),

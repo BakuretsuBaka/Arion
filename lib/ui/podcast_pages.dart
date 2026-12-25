@@ -13,10 +13,12 @@ import '../l10n/tr.dart';
 import '../services/player.dart';
 import '../services/podcast_library.dart';
 import '../services/settings.dart';
+import '../sources/archive.dart';
 import '../sources/podcasts.dart';
+import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/open_once.dart';
-import 'widgets/result_cards.dart' show CardRow;
+import 'widgets/result_cards.dart' show CardRow, CollectionCard, openCollection;
 import 'widgets/track_actions.dart' show showTrackActions, toast, toggleEpisode;
 import 'widgets/when_settled.dart';
 import 'widgets/mini_player.dart';
@@ -337,29 +339,83 @@ class _PodcastSearchResultsState extends State<PodcastSearchResults> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    Widget tile(String? art, String title, String subtitle, VoidCallback onTap) => ListTile(
+          leading: Artwork(url: art, size: 48, radius: 6, icon: Icons.podcasts_rounded),
+          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
+          onTap: onTap,
+        );
     return FutureBuilder<List<PodcastShow>>(
       future: _results,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) {
-          return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(tr('Search failed: {0}', [friendlyError(snapshot.error!)]))));
-        }
-        final shows = snapshot.data ?? const <PodcastShow>[];
-        if (shows.isEmpty) return Center(child: Text(tr('No results for “{0}”', [widget.query])));
-        return ListView.builder(
-          itemCount: shows.length,
-          itemBuilder: (context, i) => ListTile(
-            leading: Artwork(url: shows[i].artUrl, size: 48, radius: 6, icon: Icons.podcasts_rounded),
-            title: Text(shows[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              [tr('Podcast'), if (shows[i].author.isNotEmpty) shows[i].author].join(' • '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
-            onTap: () => openPodcastShow(context, shows[i]),
-          ),
+        // archive.org is slower: the shows don't wait for it.
+        return _ArchivePodcasts(
+          query: widget.query,
+          builder: (context, archive, hits, waiting) {
+            final shows = snapshot.data ?? const <PodcastShow>[];
+            if (shows.isEmpty && hits.isEmpty) {
+              if (waiting) return const Center(child: CircularProgressIndicator());
+              if (snapshot.hasError) {
+                return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(tr('Search failed: {0}', [friendlyError(snapshot.error!)]))));
+              }
+              return Center(child: Text(tr('No results for “{0}”', [widget.query])));
+            }
+            return ListView.builder(
+              itemCount: shows.length + hits.length,
+              itemBuilder: (context, i) {
+                if (i < shows.length) {
+                  final show = shows[i];
+                  return tile(show.artUrl, show.title, [tr('Podcast'), if (show.author.isNotEmpty) show.author].join(' • '),
+                      () => openPodcastShow(context, show));
+                }
+                final hit = hits[i - shows.length];
+                return tile(hit.artUrl, hit.title, [hit.subtitle, archive!.name].join(' • '), () => openCollection(context, hit, archive));
+              },
+            );
+          },
         );
+      },
+    );
+  }
+}
+
+/// The podcasts archive.org has for a search, while it and podcasts are on.
+class _ArchivePodcasts extends StatefulWidget {
+  const _ArchivePodcasts({required this.query, required this.builder, this.inAll = false});
+  final String query;
+
+  /// Under All, only with Archive part of the main search.
+  final bool inAll;
+  final Widget Function(BuildContext context, ArchiveSource? source, List<OnlineResult> hits, bool waiting) builder;
+
+  @override
+  State<_ArchivePodcasts> createState() => _ArchivePodcastsState();
+}
+
+class _ArchivePodcastsState extends State<_ArchivePodcasts> {
+  String? _asked;
+  Future<List<OnlineResult>> _future = Future.value(const []);
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsService>();
+    final source = context.read<List<OnlineSource>?>()?.whereType<ArchiveSource>().firstOrNull;
+    final on = source != null &&
+        settings.podcasts &&
+        !settings.offlineMode &&
+        settings.sourceEnabled(source.id) &&
+        (!widget.inAll || settings.inAllSearch(source.id));
+    final asked = on ? widget.query : null;
+    if (asked != _asked) {
+      _asked = asked;
+      _future = on ? source.searchPodcasts(widget.query) : Future.value(const []);
+    }
+    return FutureBuilder<List<OnlineResult>>(
+      future: _future,
+      builder: (context, snapshot) {
+        final waiting = snapshot.connectionState != ConnectionState.done;
+        return widget.builder(context, source, waiting ? const [] : snapshot.data ?? const [], waiting);
       },
     );
   }
@@ -380,15 +436,24 @@ class PodcastSearchRow extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) return const SizedBox.shrink();
         final shows = snapshot.data ?? const <PodcastShow>[];
-        if (shows.isEmpty) return orElse;
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          heading,
-          CardRow(
-            children: [
-              for (final show in shows.take(12)) PodcastCard(show),
-            ],
-          ),
-        ]);
+        return _ArchivePodcasts(
+          query: query,
+          inAll: true,
+          builder: (context, archive, hits, waiting) {
+            if (shows.isEmpty && hits.isEmpty) return waiting ? const SizedBox.shrink() : orElse;
+            // A few places of the row are archive.org's, more when there are few shows.
+            final kept = shows.take(12 - hits.length.clamp(0, 3)).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              heading,
+              CardRow(
+                children: [
+                  for (final show in kept) PodcastCard(show),
+                  for (final hit in hits.take(12 - kept.length)) CollectionCard(result: hit, source: archive!),
+                ],
+              ),
+            ]);
+          },
+        );
       },
     );
   }

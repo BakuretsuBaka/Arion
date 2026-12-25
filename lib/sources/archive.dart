@@ -36,13 +36,20 @@ class ArchiveSource extends OnlineSource {
   @override
   Future<List<OnlineResult>> search(String query) => _items(query);
 
+  /// Off with podcasts switched off in Settings: their items are left out.
+  bool podcasts = true;
+
+  @override
+  Object? get configKey => podcasts;
+
   /// search() and searchAlbums() run together for the same query; share one request.
   (String, Future<List<OnlineResult>>)? _last;
 
   Future<List<OnlineResult>> _items(String query) {
-    if (_last case (final q, final f) when q == query) return f;
-    final f = _fetch(query);
-    _last = (query, f);
+    final asked = queryFor(query, podcasts ? null : false);
+    if (_last case (final q, final f) when q == asked) return f;
+    final f = _fetch(asked);
+    _last = (asked, f);
     f.catchError((_) {
       if (_last?.$2 == f) _last = null;
       return const <OnlineResult>[];
@@ -56,9 +63,30 @@ class ArchiveSource extends OnlineSource {
   static String _escape(String query) =>
       query.replaceAllMapped(RegExp(r'[+\-&|!(){}\[\]^"~*?:\\/]'), (m) => '\\${m[0]}');
 
-  Future<List<OnlineResult>> _fetch(String query) async {
+  /// What archive.org is asked: audio matching [query], only from the
+  /// Podcasts collection, never from it, or (null) either.
+  static String queryFor(String query, bool? podcasts) => '(${_escape(query)}) AND mediatype:(audio)'
+      '${switch (podcasts) { true => ' AND collection:podcasts', false => ' AND NOT collection:podcasts', null => '' }}';
+
+  // The podcast search is shown in All and under its own chip.
+  final _podcastSearches = <String, Future<List<OnlineResult>>>{};
+
+  /// Matching items of the Podcasts collection, for podcast search results.
+  Future<List<OnlineResult>> searchPodcasts(String query) {
+    final cached = _podcastSearches[query];
+    if (cached != null) return cached;
+    if (_podcastSearches.length >= 20) _podcastSearches.remove(_podcastSearches.keys.first);
+    final f = _fetch(queryFor(query, true));
+    _podcastSearches[query] = f;
+    f.then<void>((_) {}, onError: (_) {
+      _podcastSearches.remove(query);
+    });
+    return f;
+  }
+
+  Future<List<OnlineResult>> _fetch(String q) async {
     final uri = Uri.https('archive.org', '/advancedsearch.php', {
-      'q': '(${_escape(query)}) AND mediatype:(audio)',
+      'q': q,
       'fl[]': ['identifier', 'title', 'creator', 'year', 'collection'],
       'rows': '50',
       'output': 'json',

@@ -29,6 +29,12 @@ void main() {
     }
   });
 
+  test('the search takes only, leaves out, or keeps the collection', () {
+    expect(ArchiveSource.queryFor('made up', true), '(made up) AND mediatype:(audio) AND collection:podcasts');
+    expect(ArchiveSource.queryFor('made up', false), '(made up) AND mediatype:(audio) AND NOT collection:podcasts');
+    expect(ArchiveSource.queryFor('a (b)', null), r'(a \(b\)) AND mediatype:(audio)');
+  });
+
   test('stays an episode when saved, copied or sent to another device', () {
     final t = tracks('podcasts').single;
     expect(Track.fromJson(t.toJson()).isPodcast, isTrue);

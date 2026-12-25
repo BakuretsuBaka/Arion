@@ -447,11 +447,13 @@ Future<void> main(List<String> args) async {
     }
   });
 
+  final archive = ArchiveSource()..podcasts = settings.podcasts;
+  watch(() => settings.podcasts, (v) => archive.podcasts = v);
   final onlineSources = <OnlineSource>[
     saavn,
     youtube,
     SoundCloudSource(ytdlp),
-    ArchiveSource(),
+    archive,
     musify,
     khinsider,
     BandcampSource(),
