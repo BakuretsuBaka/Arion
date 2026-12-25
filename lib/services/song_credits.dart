@@ -31,7 +31,8 @@ class CreditsLookup {
   /// Null when no service credits this song. Throws when none could be asked.
   Future<SongCredits?> of(Track t) async {
     Object? failure;
-    for (final ask in [_fromYouTube, _fromSaavn]) {
+    // The song's own service first.
+    for (final ask in t.id.startsWith('saavn:') ? [_fromSaavn, _fromYouTube] : [_fromYouTube, _fromSaavn]) {
       try {
         final found = await ask(t).timeout(const Duration(seconds: 25));
         if (found != null) return found;
