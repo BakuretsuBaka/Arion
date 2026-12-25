@@ -60,6 +60,8 @@ void main() {
       history = await ListeningHistory.load(File('${dir.path}/h.json'));
     });
     tearDown(() async {
+      // A save still being written would fill the folder again while it goes.
+      await history.flush();
       history.dispose();
       await dir.delete(recursive: true);
     });
