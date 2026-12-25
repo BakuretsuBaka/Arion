@@ -232,25 +232,30 @@ class PlayQueue {
     ],
   };
 
-  /// A durable queue excludes temporary host-file URLs (and their access
-  /// keys). Keep the original/queued indexes aligned with the remaining songs.
-  /// If the current song is temporary, keep the previous durable session.
-  Map<String, Object>? persistentJson() {
-    if (current == null || current!.fromJamHost) return null;
-    final order = <Track>[];
-    final queued = <int>[];
-    var currentIndex = 0;
-    for (var i = 0; i < _order.length; i++) {
-      if (_order[i].fromJamHost) continue;
-      if (i == index) currentIndex = order.length;
-      if (_queued[i]) queued.add(order.length);
-      order.add(_order[i]);
-    }
+  /// A saved queue ([toJson], with its 'index') without the files of a Jam's
+  /// host: their address is only good during the Jam and holds its key. Null
+  /// when the song it is on is one.
+  Map<String, dynamic>? persistentJson() => current == null ? null : withoutJamFiles({...toJson(), 'index': index});
+
+  static Map<String, dynamic>? withoutJamFiles(Map<String, dynamic> saved) {
+    bool fromHost(Object? song) => switch (song) {
+      final Track t => t.id,
+      {'id': final String id} => id,
+      final String id => id,
+      _ => '',
+    }.startsWith(Track.jamHostPrefix);
+    final order = saved['order'];
+    if (order is! List || !order.any(fromHost)) return saved;
+    final index = saved['index'] as int? ?? 0;
+    if (index < 0 || index >= order.length || fromHost(order[index])) return null;
+    final queued = {...?(saved['queued'] as List?)};
+    final kept = [for (var i = 0; i < order.length; i++) if (!fromHost(order[i])) i];
     return {
-      'order': order,
-      'original': [for (final t in _original) if (!t.fromJamHost) t.id],
-      'queued': queued,
-      'index': currentIndex,
+      ...saved,
+      'order': [for (final i in kept) order[i]],
+      'original': [for (final id in (saved['original'] as List? ?? const [])) if (!fromHost(id)) id],
+      'queued': [for (final (at, i) in kept.indexed) if (queued.contains(i)) at],
+      'index': kept.indexOf(index),
     };
   }
 

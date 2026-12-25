@@ -412,7 +412,7 @@ void main() {
     final bandcamp = NamedSource('bandcamp', [wanted]);
     final host = JamService(player, [disabled, bandcamp],
         findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
-      ..sourceEnabled = (id) => id == 'bandcamp';
+      ..sourceOn = (id) => id == 'bandcamp';
     final guest = JamService(FakePlayer(), const []);
     addTearDown(() async {
       await guest.stop();

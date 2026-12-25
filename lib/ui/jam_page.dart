@@ -6,9 +6,9 @@ import 'package:share_plus/share_plus.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
-import '../services/user_library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import '../services/user_library.dart';
 import 'jam_qr.dart';
 import 'queue_page.dart';
 import 'widgets/findable.dart';
@@ -315,17 +315,17 @@ class _GuestState extends State<_Guest> {
   @override
   Widget build(BuildContext context) {
     final jam = context.watch<JamService>();
+    // The hearts follow what you like and unlike elsewhere.
+    context.watch<UserLibrary?>();
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final now = jam.nowPlaying;
 
-    // Likes can change elsewhere (Now Playing or the library).
-    context.watch<UserLibrary?>();
     // The host's files can be kept: the heart saves a copy here.
     Widget? heart(JamTrack t) {
       if (!t.file || !jam.canShareFiles) return null;
       if (jam.working.contains(t.id)) return const _Busy();
-      final done = jam.isSaved(t.id);
+      final done = jam.isSaved(t);
       return IconButton(
         tooltip: done ? tr('Saved to your library') : tr('Save to your library'),
         icon: Icon(done ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: done ? scheme.primary : null),

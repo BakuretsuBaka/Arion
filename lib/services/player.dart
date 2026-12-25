@@ -249,7 +249,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Timer? _sessionSave;
   int? _queueSnapshotId;
   final _sessionWriter = SnapshotWriter();
-  Map<String, Object>? _savedQueue;
+  Map<String, dynamic>? _savedQueue;
 
   /// Restored from the last session but not loaded into the player yet:
   /// pressing play opens it at [_resumeAt].
@@ -1681,17 +1681,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final file = sessionFile;
     // The recap's music is not where you were.
     if (file == null || current == null || previewing || _takingOver || current!.fromJamHost) return;
-    final persistent = _queue.persistentJson();
-    if (persistent == null) return;
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
-      _savedQueue = persistent;
+      _savedQueue = PlayQueue.withoutJamFiles({..._queue.toJson(), 'index': index});
     }
     final checkpoint = {
       'at': _listenedAt,
       'queueId': _queueSnapshotId,
-      'index': persistent['index'],
+      'index': index - _order.take(index).where((t) => t.fromJamHost).length,
       'positionMs': (_resumeAt ?? position).inMilliseconds,
       'from': playingFrom,
       'context': playingContext?.toJson(),
@@ -1764,7 +1762,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       if (sessionFile != f || current != null) return;
       _listenedAt = j['at'] as int? ?? 0;
-      _showSession(j);
+      final safe = PlayQueue.withoutJamFiles(j);
+      if (safe != null) _showSession(safe);
     } catch (e) {
       // A damaged session file: start with an empty queue, but say why.
       debugPrint('Could not restore the last session: $e');

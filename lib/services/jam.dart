@@ -202,14 +202,14 @@ class JamService extends ChangeNotifier {
 
   final JamPlayer player;
   final List<OnlineSource> sources;
-  bool Function(String id) sourceEnabled = (_) => true;
+  bool Function(String id) sourceOn = (_) => true;
 
   // Preserve the usual fast-source priority and include the remaining
   // enabled sources. Never open an arbitrary URL supplied by a guest.
   List<OnlineSource> get _enabledSources => [
     for (final id in const ['youtube', 'saavn', 'musify'])
-      ...sources.where((s) => s.id == id && sourceEnabled(s.id)),
-    ...sources.where((s) => !const ['youtube', 'saavn', 'musify'].contains(s.id) && sourceEnabled(s.id)),
+      ...sources.where((s) => s.id == id && sourceOn(s.id)),
+    ...sources.where((s) => !const ['youtube', 'saavn', 'musify'].contains(s.id) && sourceOn(s.id)),
   ];
 
   /// Songs that are files; null when this device has none to offer or take.
@@ -219,14 +219,15 @@ class JamService extends ChangeNotifier {
   JamAddress? _hostAddress;
   String? _fileKey;
 
-  /// Songs being sent or saved, and those saved.
+  /// Songs being sent or saved.
   final working = <String>{};
   final _copiedIds = <String>{};
-  bool isSaved(String id) {
+  bool _isSavedId(String id) {
     final copy = files?.user.hostCopy('${Track.jamHostPrefix}$id');
     return copy != null && files!.user.isLiked(copy);
   }
-  Set<String> get saved => {for (final id in _copiedIds) if (isSaved(id)) id};
+  bool isSaved(JamTrack t) => _isSavedId(t.id);
+  Set<String> get saved => {for (final id in _copiedIds) if (_isSavedId(id)) id};
 
   /// Most songs one guest may send in a Jam.
   static const maxSent = 100;
@@ -1030,7 +1031,7 @@ class JamService extends ChangeNotifier {
 
   /// Keeps a copy of one of the host's songs, liked.
   Future<bool> saveSong(JamTrack t) async {
-    if (!canShareFiles || !t.file || isSaved(t.id) || working.contains(t.id)) return false;
+    if (!canShareFiles || !t.file || isSaved(t) || working.contains(t.id)) return false;
     final copy = await _copy(t.id);
     if (copy == null) return false;
     files!.user.like(copy);

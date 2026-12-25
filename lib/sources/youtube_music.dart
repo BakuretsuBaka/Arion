@@ -407,18 +407,39 @@ class YouTubeMusicSource extends OnlineSource {
     // Asked for as someone else, its own playlists start over instead of going on.
     final visitor = switch (page['responseContext']) { {'visitorData': final String id} => id, _ => null };
     final asked = <String>{};
-    for (var next = _nextPage(page); next != null && asked.add(next) && asked.length < 100; next = _nextPage(page)) {
+    var empty = 0;
+    for (var next = _nextPage(page); next != null; next = _nextPage(page)) {
+      if (empty >= 3 || asked.length >= 100 || !asked.add(next)) {
+        onIncomplete?.call();
+        break;
+      }
       try {
-        page = await _post('browse', {'continuation': next}, visitor: visitor);
+        page = await _more(next, visitor);
       } catch (error) {
         // The songs so far are better than none.
         debugPrint('Could not get the rest of a playlist: ${error.runtimeType}');
+        onIncomplete?.call();
         break;
       }
       // An empty/overlapping page may still have a new continuation.
-      tracks.addAll(_tracksOf(page, include: newEntry));
+      final more = _tracksOf(page, include: newEntry);
+      empty = more.isEmpty ? empty + 1 : 0;
+      tracks.addAll(more);
     }
     return tracks;
+  }
+
+  /// Only the start of a playlist could be read.
+  void Function()? onIncomplete;
+
+  /// The next page of a playlist, asked for a second time if need be.
+  Future<Map<String, dynamic>> _more(String token, String? visitor) async {
+    try {
+      return await _post('browse', {'continuation': token}, visitor: visitor);
+    } catch (_) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      return _post('browse', {'continuation': token}, visitor: visitor);
+    }
   }
 
   /// What to ask for the songs after [page] with, or null at the end.

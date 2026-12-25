@@ -239,7 +239,8 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
             onTap: () {
               user.likeAll(tracks);
               Navigator.pop(ctx);
-              messenger.showSnackBar(SnackBar(content: Text(tr('Added to Liked Songs')), behavior: SnackBarBehavior.floating));
+              final copying = tracks.every((t) => t.fromJamHost && !user.isLiked(t)) ? tracks.firstOrNull : null;
+              messenger.showSnackBar(SnackBar(content: Text(copying == null ? tr('Added to Liked Songs') : tr('Downloading “{0}”…', [copying.title])), behavior: SnackBarBehavior.floating));
             },
           ),
           for (final pl in user.orderedPlaylists)
