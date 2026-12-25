@@ -360,7 +360,11 @@ class Track {
         title: j['title'] as String? ?? 'Unknown',
         origin: TrackOrigin.values.asNameMap()[j['origin']] ?? TrackOrigin.local,
         artist: j['artist'] as String? ?? 'Unknown artist',
-        album: j['album'] as String? ?? 'Unknown album',
+        // A pasted link's song without an album is a single, also one saved before.
+        album: switch (j['album'] as String?) {
+          null || 'Unknown album' when const {'link', 'site'}.contains(j['origin']) => j['title'] as String? ?? 'Unknown',
+          final album => album ?? 'Unknown album',
+        },
         artUrl: j['artUrl'] as String?,
         duration: j['durationMs'] == null ? null : Duration(milliseconds: j['durationMs'] as int),
         uri: j['uri'] as String?,

@@ -83,7 +83,8 @@ class DirectLink {
         id: idOf(link),
         title: pick(tags?.title) ?? named.title,
         artist: pick(tags?.artist) ?? named.artist ?? 'Unknown artist',
-        album: pick(tags?.album) ?? 'Unknown album',
+        // Without one it is a single, named after itself.
+        album: pick(tags?.album) ?? pick(tags?.title) ?? named.title,
         origin: TrackOrigin.link,
         uri: link.toString(),
         pageUrl: link.toString(),

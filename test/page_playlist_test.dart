@@ -56,7 +56,7 @@ MP3jPLAYLISTS.MI_0 = [
     await list.readFileTags((i, track, _) async => songs[i] = track, client: client, waits: const []);
     expect([for (final t in songs) (t.title, t.artist, t.album)], [
       ('Real Title', 'Real Band', 'Real Album'),
-      ('two', 'Page Band', 'Unknown album'),
+      ('two', 'Page Band', 'two'),
     ]);
 
     // A site that turns a file away once is asked again, and your own copy

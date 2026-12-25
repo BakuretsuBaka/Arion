@@ -80,7 +80,8 @@ class SiteLink {
       id: 'site:$site:$id',
       title: title,
       artist: artist == null ? 'Unknown artist' : UploadTitle.spelled(artist),
-      album: text(info['album']) ?? 'Unknown album',
+      // Without one it is a single, named after itself.
+      album: text(info['album']) ?? title,
       origin: TrackOrigin.site,
       artUrl: art != null && art.startsWith('http') ? art : null,
       duration: secs == null ? null : Duration(milliseconds: (secs * 1000).round()),

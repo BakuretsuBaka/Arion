@@ -56,7 +56,7 @@ class PagePlaylist {
   static final _field = RegExp('(?<![\\w\$])(["\']?)(title|name|artist|mp3|m4a|oga|flac|wav|poster|image)\\1\\s*:\\s*($_string)');
 
   /// Whether what [t]'s file says about it has yet to be read.
-  static bool unread(Track t) => t.origin == TrackOrigin.link && t.duration == null && t.album == 'Unknown album' && t.uri != null;
+  static bool unread(Track t) => t.origin == TrackOrigin.link && t.duration == null && t.album == t.rawTitle && t.uri != null;
 
   /// [t] as its file describes it, and the file's cover; null when the file
   /// can't be read.
@@ -183,7 +183,7 @@ class PagePlaylist {
         id: id,
         title: track,
         artist: artist,
-        album: 'Unknown album',
+        album: track,
         origin: TrackOrigin.link,
         uri: file.toString(),
         pageUrl: file.toString(),
