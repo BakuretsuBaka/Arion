@@ -18,7 +18,7 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.offline = false});
 
   final String name;
 
@@ -35,6 +35,9 @@ class ArtistMenu extends StatelessWidget {
 
   /// Their site and profiles, when the menu opens.
   final List<({String label, String url})> Function()? links;
+
+  /// The source's own station for this very artist, asked before anything.
+  final Future<List<Track>> Function()? station;
 
   Future<void> _shop(BuildContext context, Future<String?> Function() find) async {
     try {
@@ -56,7 +59,7 @@ class ArtistMenu extends StatelessWidget {
       if (!context.mounted) return;
       if (from.isEmpty) return toast(context, tr('No songs to start a radio from'));
       // One of their first few, so it isn't the same radio each time.
-      await startSongRadio(context, from[Random().nextInt(min(5, from.length))], label: name);
+      await startSongRadio(context, from[Random().nextInt(min(5, from.length))], label: name, station: station);
     } catch (e) {
       logError('Could not start an artist radio', e);
       if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));

@@ -31,7 +31,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. Where YouTube Music has none, a SoundCloud station is used.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country.
 

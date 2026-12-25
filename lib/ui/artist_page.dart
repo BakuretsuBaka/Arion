@@ -68,6 +68,10 @@ class _ArtistPageState extends State<ArtistPage> {
           link: artistLink(widget.artist, widget.source.id),
           songs: () async => (await _future).topSongs,
           links: () => _data?.links ?? const [],
+          station: switch (widget.source) {
+            final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
+            _ => null,
+          },
           merch: () {
             final source = widget.source;
             if (source is YouTubeMusicSource) return () => source.shop(widget.artist.title);

@@ -547,7 +547,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
 
 /// Plays the song, then similar songs, once those are found; just the song if
 /// there are none.
-Future<void> startSongRadio(BuildContext context, Track track, {String? label}) async {
+Future<void> startSongRadio(BuildContext context, Track track, {String? label, Future<List<Track>> Function()? station}) async {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
   final sources = context.read<List<OnlineSource>>()
@@ -556,7 +556,7 @@ Future<void> startSongRadio(BuildContext context, Track track, {String? label}) 
   final user = context.read<UserLibrary>();
   toast(context, tr('Starting radio…'));
   final asked = player.playRequests;
-  final songs = await buildSongRadio(track, sources, artist: label);
+  final songs = await buildSongRadio(track, sources, artist: label, station: station);
   // You picked something else to play meanwhile: that stays.
   if (player.playRequests != asked) return;
   if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));

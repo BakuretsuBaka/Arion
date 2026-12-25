@@ -302,6 +302,9 @@ class SoundCloudSource extends OnlineSource {
     return u == null ? const [] : _station('artist', u['id']);
   }
 
+  /// The station of the account [id]: that of a page you are on, verified or not.
+  Future<List<Track>> accountStation(String id) => _station('artist', id);
+
   /// SoundCloud's station for [seed]; empty when the song isn't there.
   Future<List<Track>> songStation(Track seed) async {
     var id = seed.id.startsWith('sc:') ? seed.id.substring(3) : null;
