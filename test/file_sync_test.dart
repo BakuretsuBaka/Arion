@@ -118,6 +118,24 @@ void main() {
     expect(target.readAsBytesSync(), updated);
   });
 
+  test('a different file of the same name is never replaced', () async {
+    final mine = File(p.join(dest, 'Music', 'two.flac'));
+    await mine.parent.create(recursive: true);
+    mine.writeAsBytesSync(bytes(77, 9));
+    final e = (await client.manifest()).firstWhere((e) => e.path == 'Music/two.flac');
+    expect(await FileSyncClient.has(dest, e), isFalse);
+    for (var run = 0; run < 2; run++) {
+      final job = SyncJob(client, dest, [e]);
+      await job.run();
+      expect(job.failed, 0);
+    }
+    expect(mine.readAsBytesSync(), bytes(77, 9));
+    expect(File(p.join(dest, 'Music', 'two (2).flac')).readAsBytesSync(), bytes(5000, 2));
+    expect(mine.parent.listSync(), hasLength(2));
+    // Received once, it is not asked for again.
+    expect(await FileSyncClient.has(dest, e), isTrue);
+  });
+
   test('refuses to write through a linked destination directory', () async {
     final e = (await client.manifest()).firstWhere((e) => e.path.endsWith('two.flac'));
     final outside = await Directory(p.join(tmp.path, 'outside')).create();

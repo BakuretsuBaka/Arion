@@ -108,6 +108,31 @@ void main() {
     expect([first, second].where((f) => f.existsSync()), hasLength(1));
   });
 
+  test('a different file is never deleted as a duplicate', () async {
+    final liked = song('a'), onAlbum = song('b');
+    final list = user.createPlaylist('Both', tracks: [liked, onAlbum]);
+    user.setOffline(list, true);
+    final clean = File('${dir.path}/clean.mp3')..writeAsStringSync('clean');
+    final other = File('${dir.path}/explicit.flac')..writeAsStringSync('other');
+    user.markDownloaded(liked, clean.path);
+    user.moveDownload(onAlbum.id, other.path);
+    user.markDownloaded(onAlbum, other.path);
+    user.markDownloaded(liked, clean.path);
+    expect(await user.mergeDownloads(), (removed: false, waiting: false));
+    expect(clean.existsSync() && other.existsSync(), isTrue);
+    expect(user.downloadedPath(onAlbum), other.path);
+  });
+
+  test('a move stopped before it was saved is put right at the next start', () async {
+    final liked = song('a');
+    user.like(liked);
+    final from = download(liked), to = '${dir.path}/moved.m4a';
+    expect(await user.planMoves({from.path: to}), isTrue);
+    from.renameSync(to);
+    final again = await UserLibrary.load(directory: dir);
+    expect(again.downloadedPath(liked), to);
+  });
+
   test('another version is its own download', () {
     user.like(song('a'));
     download(song('a'));

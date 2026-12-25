@@ -119,6 +119,8 @@ class AlbumFolders {
     for (final MapEntry(key: id, value: path) in user.downloadEntries) {
       files.putIfAbsent(path, () => []).add(id);
     }
+    final plan = <({String path, String to, List<String> ids})>[];
+    final taken = <String>{};
     for (final MapEntry(key: path, value: ids) in files.entries) {
       final from = p.dirname(p.normalize(p.absolute(path)));
       // Only the download folder itself and the folders directly in it.
@@ -132,16 +134,35 @@ class AlbumFolders {
       }
       try {
         if (!await File(path).exists()) continue;
-        await Directory(to).create(recursive: true);
         final base = p.basenameWithoutExtension(path), extension = p.extension(path);
         var destination = p.join(to, '$base$extension');
-        for (var n = 2; await File(destination).exists(); n++) {
+        for (var n = 2; taken.contains(destination.toLowerCase()) || await File(destination).exists(); n++) {
           destination = p.join(to, '$base ($n)$extension');
         }
-        await File(path).rename(destination);
-        moveLrc(path, destination);
-        user.moveDownload(ids.first, destination);
-        moved.add(destination);
+        taken.add(destination.toLowerCase());
+        plan.add((path: path, to: destination, ids: ids));
+      } on FileSystemException {
+        pending = true;
+      }
+    }
+    // Written down before anything moves.
+    if (plan.isNotEmpty && !await user.planMoves({for (final m in plan) m.path: m.to})) {
+      pending = true;
+      plan.clear();
+    }
+    for (final (:path, :to, :ids) in plan) {
+      final from = p.dirname(p.normalize(p.absolute(path)));
+      // It may have started playing meanwhile.
+      if (ids.any(_busy) || File(to).existsSync()) {
+        pending = true;
+        continue;
+      }
+      try {
+        await Directory(p.dirname(to)).create(recursive: true);
+        await File(path).rename(to);
+        moveLrc(path, to);
+        user.moveDownload(ids.first, to);
+        moved.add(to);
         if (!p.equals(from, top)) await removeIfEmpty(from);
       } on FileSystemException catch (error) {
         // In use (Windows) or not writable: try again another time.
@@ -149,6 +170,8 @@ class AlbumFolders {
         debugPrint('Could not move a download: ${error.osError?.errorCode}');
       }
     }
+    if (moved.isNotEmpty) await user.flush();
+    await user.endMoves();
     if (moved.isEmpty && !merged.removed) return;
     await user.flush();
     await onMoved?.call(moved);

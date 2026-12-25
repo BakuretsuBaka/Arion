@@ -807,6 +807,15 @@ class UserLibrary extends ChangeNotifier {
             }
           }),
         );
+        // Moved, but stopped before the new place was saved.
+        part(() {
+          for (final MapEntry(key: from, value: to) in ((j!['moves'] as Map?) ?? const {}).entries) {
+            if (from is! String || to is! String || File(from).existsSync() || !File(to).existsSync()) continue;
+            for (final id in downloads.keys.toList()) {
+              if (downloads[id] == from) downloads[id] = to;
+            }
+          }
+        });
         try {
           final existing = await _existingDisplayFiles(
             downloads.values.toSet().toList(),
@@ -923,6 +932,7 @@ class UserLibrary extends ChangeNotifier {
           if (newEpisodes.trackIds.isNotEmpty) 'newEpisodes': _playlistSnapshot(newEpisodes),
           if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
           'downloads': Map.of(_downloads),
+          if (_moves.isNotEmpty) 'moves': {..._moves},
           if (_unreadableDownloads.isNotEmpty)
             'unreadableDownloads': _unreadableDownloads.toList(),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
@@ -1748,6 +1758,29 @@ class UserLibrary extends ChangeNotifier {
         a.albumKey == b.albumKey;
   }
 
+  static Future<bool> _sameBytes(String a, String b) async {
+    if (await File(a).length() != await File(b).length()) return false;
+    return await sha256.bind(File(a).openRead()).first == await sha256.bind(File(b).openRead()).first;
+  }
+
+  /// Moves about to be made, from a file to where it goes: saved first, so a
+  /// crash in between is put right at the next start.
+  final _moves = <String, String>{};
+
+  /// False when that couldn't be saved, and nothing should be moved.
+  Future<bool> planMoves(Map<String, String> moves) {
+    _moves.addAll(moves);
+    _changed(tracksChanged: false);
+    return flushed();
+  }
+
+  Future<void> endMoves() async {
+    if (_moves.isEmpty) return;
+    _moves.clear();
+    _changed(tracksChanged: false);
+    await flush();
+  }
+
   /// Gives [t] the file another copy of the song was downloaded to, so it
   /// isn't downloaded twice. False when there is none.
   bool shareDownload(Track t) {
@@ -1768,15 +1801,40 @@ class UserLibrary extends ChangeNotifier {
     int rank(String id) => _editedTags.contains(id) ? 0 : (_inOfflineCollection(id) ? 1 : 2);
     final ids = _downloads.keys.toList()..sort((a, b) => rank(a).compareTo(rank(b)));
     final kept = <String, List<Track>>{};
-    final plan = <({String path, List<String> users, bool same})>[];
+    final plan = <({String path, String keep, List<String> users, bool same})>[];
     for (final id in ids) {
       final song = _tracks[id], path = _downloads[id];
       if (song == null || path == null || _unreadableDownloads.contains(path)) continue;
       final same = kept.putIfAbsent(song.rawTitle.trim().toLowerCase(), () => []);
-      final other = same.where((t) => sameSong(t, song)).firstOrNull;
-      final keep = other == null ? null : _downloads[other.id];
-      if (keep == null || keep == path) {
-        if (other == null && File(path).existsSync()) same.add(song);
+      final others = [for (final t in same) if (sameSong(t, song)) t];
+      if (others.any((t) => _downloads[t.id] == path)) continue;
+      // Only a file that is the very same, byte for byte, may be deleted. A
+      // matching title says nothing about the version or the quality.
+      (String, String, bool)? twin;
+      for (final other in others) {
+        final keep = _downloads[other.id];
+        if (keep == null) continue;
+        try {
+          final kind = File(keep).statSync();
+          if (kind.type != FileSystemEntityType.file || kind.size == 0 || !File(path).existsSync()) continue;
+          // Two spellings of one place are one file.
+          final onePlace = await FileSystemEntity.identical(keep, path);
+          if (onePlace || await _sameBytes(keep, path)) {
+            twin = (other.id, keep, onePlace);
+            break;
+          }
+        } on FileSystemException {
+          waiting = true;
+        }
+      }
+      if (twin == null) {
+        if (File(path).existsSync()) same.add(song);
+        continue;
+      }
+      final (other, keep, onePlace) = twin;
+      // The library may have changed while the files were read.
+      if (_downloads[id] != path || _downloads[other] != keep) {
+        waiting = true;
         continue;
       }
       final users = [for (final e in _downloads.entries) if (e.value == path) e.key];
@@ -1784,30 +1842,21 @@ class UserLibrary extends ChangeNotifier {
         waiting = true;
         continue;
       }
-      final kind = File(keep).statSync();
-      if (kind.type != FileSystemEntityType.file || kind.size == 0 || !File(path).existsSync()) continue;
-      // Two spellings of one place are one file.
-      final bool onePlace;
-      try {
-        onePlace = await FileSystemEntity.identical(keep, path);
-      } on FileSystemException {
-        waiting = true;
-        continue;
-      }
       for (final user in users) {
         _downloads[user] = keep;
       }
       _displayFiles.remove(path);
-      plan.add((path: path, users: users, same: onePlace));
+      plan.add((path: path, keep: keep, users: users, same: onePlace));
     }
     if (plan.isEmpty) return (removed: false, waiting: waiting);
     // The library names the surviving file, and that is saved, before any
     // other copy is deleted: a crash in between must not leave it pointing at
     // a file that is gone.
-    void undo(Iterable<({String path, List<String> users, bool same})> items) {
+    void undo(Iterable<({String path, String keep, List<String> users, bool same})> items) {
       for (final item in items) {
         for (final user in item.users) {
-          _downloads[user] = item.path;
+          // Only what is still as this left it.
+          if (_downloads[user] == item.keep) _downloads[user] = item.path;
         }
       }
     }

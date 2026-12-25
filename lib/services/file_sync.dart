@@ -341,8 +341,14 @@ class FileSyncClient {
   static Future<bool> has(String root, SyncEntry e) async {
     if (e.digest == null) return false;
     try {
-      final f = File(_checkedDestination(root, e));
-      return await f.length() == e.size && await _digest(f) == e.digest;
+      final dest = _checkedDestination(root, e);
+      // Also under a numbered name, where it went beside another file.
+      for (var n = 1; n < 100; n++) {
+        final f = File(_numbered(dest, n));
+        if (!await f.exists()) return false;
+        if (await f.length() == e.size && await _digest(f) == e.digest) return true;
+      }
+      return false;
     } on FileSystemException {
       return false;
     } on SyncException {
@@ -350,9 +356,24 @@ class FileSyncClient {
     }
   }
 
+  static String _numbered(String path, int n) => n == 1 ? path : '${p.withoutExtension(path)} ($n)${p.extension(path)}';
+
+  /// Where [part] can go without replacing a different file; null when this
+  /// very file is there already.
+  static Future<String?> _freePlace(String dest, File part) async {
+    String? mine;
+    for (var n = 1; n < 100; n++) {
+      final f = File(_numbered(dest, n));
+      if (FileSystemEntity.typeSync(f.path, followLinks: false) == FileSystemEntityType.notFound) return f.path;
+      mine ??= await _digest(part);
+      if (FileSystemEntity.typeSync(f.path, followLinks: false) == FileSystemEntityType.file && await _digest(f) == mine) return null;
+    }
+    throw const SyncException('Too many files of that name');
+  }
+
   /// Key partial copies by both destination and content so a changed source
   /// starts a fresh transfer. Older hosts without digests always send a full copy.
-  Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled}) async {
+  Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled, bool keepBoth = false}) async {
     final dest = _checkedDestination(root, e, create: true);
     final partialKey = sha256.convert(utf8.encode('${e.path}\n${e.digest ?? ''}'));
     final part = File(p.join(p.dirname(dest), '.arion-$partialKey.part'));
@@ -404,9 +425,15 @@ class FileSyncClient {
       throw SyncException(tr('{0} did not arrive completely', [p.basename(dest)]));
     }
     if (cancelled?.call() ?? false) throw const SyncException('cancelled');
-    part.renameSync(dest);
+    // With [keepBoth], a different file of that name stays as it is.
+    final target = keepBoth ? await _freePlace(dest, part) : dest;
+    if (target == null) {
+      part.deleteSync();
+      return;
+    }
+    part.renameSync(target);
     try {
-      if (e.modifiedMs > 0) await File(dest).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
+      if (e.modifiedMs > 0) await File(target).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
     } catch (e) {
       debugPrint('Could not keep the date of a file: $e');
     }
@@ -441,7 +468,7 @@ class SyncJob extends ChangeNotifier {
         if (next >= items.length) return;
         final e = items[next++];
         try {
-          await client.fetch(e, root, onBytes: (n) => doneBytes += n, cancelled: () => cancelled);
+          await client.fetch(e, root, onBytes: (n) => doneBytes += n, cancelled: () => cancelled, keepBoth: true);
           copied.add(e);
           doneFiles++;
         } on FileSystemException catch (x) {
