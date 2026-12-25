@@ -1,3 +1,15 @@
+import 'package:arion/core/track.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/ui/widgets/playback_position.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,6 +20,21 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Ten readings a second: quiet for the first half, loud after.
 List<Level> levels(int seconds) => [for (var i = 1; i <= seconds * 10; i++) (i / 10, i <= seconds * 5 ? -40.0 : -10.0)];
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {}
+}
+
+class _Levels extends ChangeNotifier implements WaveformService {
+  @override
+  Uint8List? of(String id) => Uint8List.fromList(List.filled(WaveformService.count, 100));
+  @override
+  dynamic noSuchMethod(Invocation invocation) {}
+}
 
 void main() {
   test('ten readings a second from the samples the engine writes', () {
@@ -140,5 +167,30 @@ void main() {
     s.request('a', 'one', length);
     await Future.wait([s.read('a', 'one', length), s.read('b', 'two', length), s.read('c', 'three', length)]);
     expect([most, reads], [1, 3]);
+  });
+
+  testWidgets('Audio Lab’s seek bar draws the waveform with the setting off', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-lab-wave');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: file.path, openedFile: file.path, duration: const Duration(minutes: 1))]));
+    expect(settings.waveformSeekBar, isFalse);
+    for (final (always, drawn) in [(false, false), (true, true)]) {
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<WaveformService?>.value(value: _Levels()),
+        ],
+        child: MaterialApp(home: Scaffold(body: PlaybackSeekBar(alwaysWaveform: always))),
+      ));
+      expect(SliderTheme.of(tester.element(find.byType(Slider))).trackShape is WaveformTrackShape, drawn);
+    }
+    await tester.pumpWidget(const SizedBox());
+    player.dispose();
   });
 }

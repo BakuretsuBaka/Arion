@@ -424,7 +424,7 @@ class _RemixEditorState extends State<RemixEditor> {
                 ]),
                 ),
               ),
-              if (current) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: PlaybackSeekBar()),
+              if (current) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: PlaybackSeekBar(alwaysWaveform: true)),
               if (bypassed)
                 ListTile(title: Text(tr('Audio effects couldn’t start. Playback continued without them.'), style: TextStyle(color: scheme.error))),
               Padding(

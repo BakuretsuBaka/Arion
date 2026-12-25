@@ -100,12 +100,15 @@ class PlaybackProgressBar extends StatelessWidget {
 }
 
 class PlaybackSeekBar extends StatefulWidget {
-  const PlaybackSeekBar({super.key, this.compact = false, this.bottomBar = false});
+  const PlaybackSeekBar({super.key, this.compact = false, this.bottomBar = false, this.alwaysWaveform = false});
 
   final bool compact;
 
   /// The one in the bar at the bottom, not the full player's.
   final bool bottomBar;
+
+  /// Draws the waveform even with that setting off, as Audio Lab does.
+  final bool alwaysWaveform;
 
   @override
   State<PlaybackSeekBar> createState() => _PlaybackSeekBarState();
@@ -163,7 +166,8 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   /// that has been read. Null shows the plain slider.
   List<int>? _levels(BuildContext context, PlayerService player, Duration duration) {
     final bottomBar = widget.bottomBar;
-    final on = context.select((SettingsService? s) => s != null && s.waveformSeekBar && !(bottomBar && s.waveformPlayerOnly));
+    final chosen = context.select((SettingsService? s) => s != null && s.waveformSeekBar && !(bottomBar && s.waveformPlayerOnly));
+    final on = widget.alwaysWaveform || chosen;
     final track = context.select((PlayerService p) => p.current);
     final next = context.select((PlayerService p) => p.firstUpNext);
     if (!on || track == null || track.isRadio) return null;
