@@ -176,6 +176,13 @@ void main() {
           expect(await _scan(png), code, reason: '$accent ${code.length}');
         }
       }
+      // A long title wraps, and the card grows to hold it.
+      SongCodePainter card(String title) =>
+          SongCodePainter(code: codes.first, title: title, artist: 'The Night Ferries', accent: Colors.white, label: 'SCAN', logo: logo);
+      expect(card('Lanterns').size, songCodeSize);
+      final long = card('Paper Lanterns ' * 12);
+      expect(long.size.height, greaterThan(songCodeSize.height + 40));
+      expect(await _scan(await long.png()), codes.first);
     });
   });
 

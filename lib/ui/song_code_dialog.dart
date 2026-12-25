@@ -24,7 +24,7 @@ Future<void> showSongCode(BuildContext context, Track track) {
   return showDialog(context: context, builder: (_) => _SongCodeDialog(track: track, code: code));
 }
 
-/// The size of the card [SongCodePainter] draws.
+/// The size of the card [SongCodePainter] draws for a title of one line.
 const songCodeSize = Size(340, 456);
 
 /// The accent, darkened until it stands [ratio] : 1 against white.
@@ -68,9 +68,31 @@ class SongCodePainter extends CustomPainter {
   final SongCodeLogo logo;
   final String? fontFamily;
 
+  TextPainter _text(String text, TextStyle style, {int? maxLines = 1}) => TextPainter(
+        text: TextSpan(text: text, style: style.copyWith(fontFamily: fontFamily)),
+        textDirection: TextDirection.ltr,
+        textAlign: TextAlign.center,
+        maxLines: maxLines,
+        ellipsis: maxLines == null ? null : '…',
+      )..layout(minWidth: 292, maxWidth: 292);
+
+  /// The title, on as many lines as it takes.
+  TextPainter _title() => _text(title, const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800), maxLines: null);
+
+  /// How much taller than its first line the title is.
+  double _extra(TextPainter title) => title.height - title.computeLineMetrics().first.height;
+
+  /// The card grows with the title.
+  Size get size {
+    final painter = _title();
+    final extra = _extra(painter);
+    painter.dispose();
+    return Size(songCodeSize.width, songCodeSize.height + extra);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final box = RRect.fromRectAndRadius(Offset.zero & songCodeSize, const Radius.circular(28));
+    final box = RRect.fromRectAndRadius(Offset.zero & this.size, const Radius.circular(28));
     canvas.drawRRect(box, Paint()..color = const Color(0xFF14141C));
     canvas.drawRRect(box.deflate(1), Paint()..color = accent..style = PaintingStyle.stroke..strokeWidth = 2);
     // The code is always dark on white, whatever the theme: cameras need it.
@@ -124,21 +146,16 @@ class SongCodePainter extends CustomPainter {
         ..colorFilter = ColorFilter.mode(_onWhite(accent, 2.2), BlendMode.srcIn),
     );
 
-    void line(String text, double y, TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style.copyWith(fontFamily: fontFamily)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: 292);
+    void line(TextPainter painter, double y) {
       painter.paint(canvas, Offset((songCodeSize.width - painter.width) / 2, y));
       painter.dispose();
     }
 
-    line(title, 334, const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800));
-    line(artist, 366, const TextStyle(color: Color(0xFFB3B3BE), fontSize: 15));
-    line(label, 414, TextStyle(
-        color: _onDark(accent), fontSize: 11, letterSpacing: 3, fontWeight: FontWeight.w700));
+    final name = _title();
+    final extra = _extra(name);
+    line(name, 334);
+    line(_text(artist, const TextStyle(color: Color(0xFFB3B3BE), fontSize: 15)), 366 + extra);
+    line(_text(label, TextStyle(color: _onDark(accent), fontSize: 11, letterSpacing: 3, fontWeight: FontWeight.w700)), 414 + extra);
   }
 
   /// The accent, lightened until the lettering can be read on the card.
@@ -152,10 +169,11 @@ class SongCodePainter extends CustomPainter {
 
   /// The card as a PNG, three times the size.
   Future<Uint8List> png() async {
+    final card = size;
     final recorder = ui.PictureRecorder();
-    paint(Canvas(recorder)..scale(3), songCodeSize);
+    paint(Canvas(recorder)..scale(3), card);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(songCodeSize.width.toInt() * 3, songCodeSize.height.toInt() * 3);
+    final image = await picture.toImage((card.width * 3).ceil(), (card.height * 3).ceil());
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
@@ -163,7 +181,7 @@ class SongCodePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(SongCodePainter old) => old.code != code || old.accent != accent;
+  bool shouldRepaint(SongCodePainter old) => old.code != code || old.accent != accent || old.title != title || old.artist != artist;
 }
 
 class _SongCodeDialog extends StatefulWidget {
@@ -221,7 +239,7 @@ class _SongCodeDialogState extends State<_SongCodeDialog> {
           return FittedBox(
             fit: BoxFit.scaleDown,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              CustomPaint(size: songCodeSize, painter: painter),
+              CustomPaint(size: painter.size, painter: painter),
               const SizedBox(height: 12),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 FilledButton(
