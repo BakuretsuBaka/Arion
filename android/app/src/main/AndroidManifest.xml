@@ -69,6 +69,36 @@
                 <data android:host="link.deezer.com" />
                 <data android:host="song.link" />
                 <data android:host="album.link" />
+                <data android:host="odesli.co" />
+                <data android:host="music.amazon.com" />
+                <data android:host="music.amazon.de" />
+                <data android:host="music.amazon.co.uk" />
+                <data android:host="music.amazon.co.jp" />
+                <data android:host="music.amazon.fr" />
+                <data android:host="music.amazon.it" />
+                <data android:host="music.amazon.es" />
+                <data android:host="music.amazon.ca" />
+                <data android:host="music.amazon.in" />
+                <data android:host="music.amazon.com.br" />
+                <data android:host="music.amazon.com.mx" />
+                <data android:host="music.amazon.com.au" />
+                <data android:host="music.amazon.nl" />
+                <data android:host="music.amazon.pl" />
+                <data android:host="music.amazon.se" />
+                <data android:host="music.amazon.com.tr" />
+                <data android:host="music.amazon.ae" />
+                <data android:host="music.amazon.sa" />
+                <data android:host="music.amazon.eg" />
+                <data android:host="music.amazon.sg" />
+                <data android:host="napster.com" />
+                <data android:host="*.napster.com" />
+                <data android:host="pandora.com" />
+                <data android:host="www.pandora.com" />
+                <data android:host="music.yandex.ru" />
+                <data android:host="music.yandex.com" />
+                <data android:host="music.yandex.kz" />
+                <data android:host="music.yandex.by" />
+                <data android:host="music.yandex.uz" />
             </intent-filter>
             <!-- Only album pages here. Not archive.org: its pages can as well be
                  books or films, so those links are pasted into Arion. -->
