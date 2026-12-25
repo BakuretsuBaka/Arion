@@ -935,4 +935,5 @@ const Map<String, String> es = {
   'Playing there. This device had moved on, so it was left playing.': 'Suena allí. Este dispositivo ya había cambiado y sigue sonando.',
   'Couldn’t play it there right now.': 'Ahora mismo no se puede reproducir allí.',
   'That song isn’t downloaded.': 'Esa canción no está descargada.',
+  'This playlist is too large to share as a file': 'Esta lista es demasiado grande para compartirla como archivo',
 };

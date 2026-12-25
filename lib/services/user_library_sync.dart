@@ -72,6 +72,14 @@ extension UserLibrarySync on UserLibrary {
       final sha = coverShas[p.join(_coverFolder.path, name)];
       if (sent != null && sha != null) state['cover:$sent'] = sha;
     }
+    for (final MapEntry(key: id, value: name) in _albumCovers.entries) {
+      final sent = out(id);
+      final sha = coverShas[p.join(_coverFolder.path, name)];
+      if (sent != null && sha != null) state['albumcover:$sent'] = sha;
+    }
+    for (final MapEntry(key: id, value: edit) in _appEdits.entries) {
+      if (out(id) case final sent?) state['appedit:$sent'] = Map.of(edit);
+    }
     // The links known for your files, so your other devices have them too.
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final id in {..._ownLinks.keys, ..._ownCopies.keys, ..._uploads.keys}) {
@@ -109,6 +117,7 @@ extension UserLibrarySync on UserLibrary {
   List<String> get syncPictures => [
     for (final pl in playlists) ?pl.cover,
     for (final name in _covers.values) p.join(_coverFolder.path, name),
+    for (final name in _albumCovers.values.toSet()) p.join(_coverFolder.path, name),
   ];
 
   /// Brings the library from [before] (its [syncState] now) to [after]. Songs
@@ -282,6 +291,14 @@ extension UserLibrarySync on UserLibrary {
       if (data is Map) stations.insert(0, Track.fromJson(data.cast()));
     }
 
+    // Details that got better on the other device (album, cover, year) for
+    // songs already here; new songs arrive with the list that holds them.
+    for (final (id, data) in entries('track')) {
+      if (data is! Map || !before.containsKey('track:$id') || !_tracks.containsKey(id)) continue;
+      final track = Track.fromJson(data.cast());
+      if (!track.isLocal && !_tracks[id]!.isLocal) _remember(track);
+    }
+
     for (final (id, data) in entries('edit')) {
       final track = _tracks[id];
       if (data is Map && track != null) {
@@ -310,6 +327,20 @@ extension UserLibrarySync on UserLibrary {
           noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size);
         }
       }
+    }
+
+    for (final (sent, data) in entries('appedit')) {
+      final id = local(sent);
+      if (id == null) continue;
+      if (UserLibrary._readEdit(data) case final edit?) _appEdits[id] = edit;
+    }
+
+    final albumPictures = <String, List<String>>{};
+    for (final (sent, sha) in entries('albumcover')) {
+      if (local(sent) case final id? when sha is String) (albumPictures[sha] ??= []).add(id);
+    }
+    for (final MapEntry(key: sha, value: ids) in albumPictures.entries) {
+      if (await picture(sha) case final bytes?) await setAlbumCover(ids, bytes);
     }
 
     for (final (sent, sha) in entries('cover')) {

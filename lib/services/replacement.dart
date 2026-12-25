@@ -61,7 +61,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
           continue;
         }
         final score = matchScore(query, track, duration: wanted);
-        if (score >= 0.9) fitting.add((track, score, index));
+        if (score >= 0.9 && sameNames(song, track)) fitting.add((track, score, index));
       }
       fitting.sort((a, b) {
         final byScore = b.$2.compareTo(a.$2);

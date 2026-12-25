@@ -239,7 +239,30 @@ class UserLibrary extends ChangeNotifier {
   /// id → title, artist, album and genres.
   final _appEdits = <String, Map<String, Object>>{};
 
-  bool hasAppEdit(String id) => _appEdits.containsKey(id);
+  /// Edits of your files that a backup brought back, by [_fingerprint], until
+  /// the file they belong to turns up.
+  final _savedEdits = <String, Map<String, Object>>{};
+
+  static String _fingerprint(String id) => sha256.convert(utf8.encode(id)).toString();
+
+  static Map<String, Object>? _readEdit(Object? raw) => raw is Map &&
+          raw['title'] is String && raw['artist'] is String && raw['album'] is String && raw['genres'] is List
+      ? {
+          'title': raw['title'] as String,
+          'artist': raw['artist'] as String,
+          'album': raw['album'] as String,
+          'genres': (raw['genres'] as List).whereType<String>().toList(),
+        }
+      : null;
+
+  Map<String, Object>? _appEdit(String id) {
+    if (_appEdits[id] case final edit?) return edit;
+    if (_savedEdits.isEmpty || !id.startsWith('local:')) return null;
+    final saved = _savedEdits.remove(_fingerprint(id));
+    return saved == null ? null : _appEdits[id] = saved;
+  }
+
+  bool hasAppEdit(String id) => _appEdit(id) != null;
 
   /// Keeps [t]'s tags as given here instead of writing them into its file.
   void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres}) {
@@ -797,6 +820,12 @@ class UserLibrary extends ChangeNotifier {
           }),
         );
         each(j['offline'], (t) => lib._offline.add(t as String));
+        part(() {
+          for (final MapEntry(:key, :value) in ((j!['savedEdits'] as Map?) ?? const {}).entries) {
+            if (key is! String) continue;
+            if (_readEdit(value) case final edit?) lib._savedEdits[key] = edit;
+          }
+        });
         final downloads = <String, String>{};
         part(
           () => ((j!['downloads'] as Map?) ?? {}).forEach((k, v) {
@@ -937,6 +966,7 @@ class UserLibrary extends ChangeNotifier {
             'unreadableDownloads': _unreadableDownloads.toList(),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
+          if (_savedEdits.isNotEmpty) 'savedEdits': {..._savedEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
           if (_keptCopies.isNotEmpty) 'keptCopies': {for (final MapEntry(:key, value: (copy, digest)) in _keptCopies.entries) key: [copy, ?digest]},
@@ -974,7 +1004,7 @@ class UserLibrary extends ChangeNotifier {
             artist: stored.rawArtist,
             album: stored.album,
           );
-    final app = _appEdits[track.id];
+    final app = _appEdit(track.id);
     return app == null
         ? edited
         : edited.copyWith(
@@ -1048,45 +1078,21 @@ class UserLibrary extends ChangeNotifier {
   /// Liked songs and playlists for moving to another device. Local files
   /// are left out (they only exist here); playlist photos are included.
   Future<Map<String, dynamic>> exportData() async {
+    // Everything is taken at once: the library may change while the pictures
+    // are read, and a list must not name a song the backup doesn't carry.
     final ids = {..._liked.keys, for (final pl in _collections) ...pl.trackIds};
-    final covers = <String, Uint8List>{};
-    for (final pl in playlists) {
-      if (pl.cover case final c?) {
-        try {
-          covers[c] = await File(c).readAsBytes();
-        } on FileSystemException {
-          // The photo was removed; export the playlist without it.
-        }
-      }
+    final lists = [for (final pl in playlists) (_portable(pl), pl.cover)];
+    final songNames = Map.of(_covers), albumNames = Map.of(_albumCovers);
+    final portable = {
+      for (final id in {...songNames.keys, ...albumNames.keys, ..._appEdits.keys}) id: _portableId(id),
+    };
+    final edits = <String, Object>{}, localEdits = <String, Object>{..._savedEdits};
+    for (final MapEntry(key: id, value: edit) in _appEdits.entries) {
+      if (portable[id] case final out?) edits[out] = Map.of(edit);
+      // Your files go by a fingerprint of their place, never the place itself.
+      if (id.startsWith('local:')) localEdits[_fingerprint(id)] = Map.of(edit);
     }
-    // Pictures you chose, also for songs you haven't saved. A file of yours
-    // only goes as the online song it left here as.
-    final pictures = <String, String>{};
-    Future<Map<String, String>> chosen(Map<String, String> from) async {
-      final out = <String, String>{};
-      for (final MapEntry(:key, value: name) in from.entries) {
-        final id = key.startsWith('artist:') || key.startsWith('genre:')
-            ? key
-            : (_portableId(key) ?? (key.startsWith('local:') ? null : key));
-        if (id == null) continue;
-        if (!pictures.containsKey(name)) {
-          try {
-            pictures[name] = base64Encode(await File(p.join(_coverFolder.path, name)).readAsBytes());
-          } on FileSystemException {
-            continue;
-          }
-        }
-        out[id] = name;
-      }
-      return out;
-    }
-
-    final songCovers = await chosen(Map.of(_covers));
-    final albumCovers = await chosen(Map.of(_albumCovers));
-    return {
-      if (pictures.isNotEmpty) 'pictures': pictures,
-      if (songCovers.isNotEmpty) 'songCovers': songCovers,
-      if (albumCovers.isNotEmpty) 'albumCovers': albumCovers,
+    final out = <String, dynamic>{
       'tracks': {
         for (final id in ids)
           ?_portableId(id): ?(_ownCopies[id] ?? _tracks[id])?.toPortableJson(),
@@ -1095,17 +1101,6 @@ class UserLibrary extends ChangeNotifier {
         for (final e in _liked.entries)
           ?_portableId(e.key): e.value.millisecondsSinceEpoch,
       },
-      'playlists': [
-        for (final pl in playlists)
-          {
-            ..._portable(pl),
-            'cover': null,
-            if (covers[pl.cover] case final bytes?) ...{
-              'coverData': base64Encode(bytes),
-              'coverExt': p.extension(pl.cover!).replaceFirst('.', ''),
-            },
-          },
-      ],
       'albums': [
         for (final a in savedAlbums) _portable(a),
       ],
@@ -1113,6 +1108,60 @@ class UserLibrary extends ChangeNotifier {
       'stations': [for (final t in stations) t.toJson()],
       if (folders.isNotEmpty) 'folders': [for (final f in folders) f.toJson()],
       if (savedEpisodes.trackIds.isNotEmpty) 'episodes': _playlistSnapshot(savedEpisodes),
+      if (edits.isNotEmpty) 'appEdits': edits,
+      if (localEdits.isNotEmpty) 'localEdits': localEdits,
+      'offline': [
+        for (final list in [...playlists, ...savedAlbums])
+          if (_offline.contains(list.id)) list.id,
+      ],
+    };
+
+    Future<Uint8List?> read(String path) async {
+      try {
+        return await File(path).readAsBytes();
+      } on FileSystemException {
+        return null; // Removed meanwhile; the backup goes without it.
+      }
+    }
+
+    out['playlists'] = [
+      for (final (list, cover) in lists)
+        {
+          ...list,
+          'cover': null,
+          if (cover == null ? null : await read(cover) case final bytes?) ...{
+            'coverData': base64Encode(bytes),
+            'coverExt': p.extension(cover!).replaceFirst('.', ''),
+          },
+        },
+    ];
+    // Pictures you chose, also for songs you haven't saved. A file of yours
+    // only goes as the online song it left here as.
+    final pictures = <String, String>{};
+    Future<Map<String, String>> chosen(Map<String, String> from) async {
+      final chosen = <String, String>{};
+      for (final MapEntry(:key, value: name) in from.entries) {
+        final id = key.startsWith('artist:') || key.startsWith('genre:')
+            ? key
+            : (portable[key] ?? (key.startsWith('local:') ? null : key));
+        if (id == null) continue;
+        if (!pictures.containsKey(name)) {
+          final bytes = await read(p.join(_coverFolder.path, name));
+          if (bytes == null) continue;
+          pictures[name] = base64Encode(bytes);
+        }
+        chosen[id] = name;
+      }
+      return chosen;
+    }
+
+    final songCovers = await chosen(songNames);
+    final albumCovers = await chosen(albumNames);
+    return {
+      if (pictures.isNotEmpty) 'pictures': pictures,
+      if (songCovers.isNotEmpty) 'songCovers': songCovers,
+      if (albumCovers.isNotEmpty) 'albumCovers': albumCovers,
+      ...out,
     };
   }
 
@@ -1175,9 +1224,10 @@ class UserLibrary extends ChangeNotifier {
     ];
 
     final importedFollowed = _followedIn(j['followedArtists']);
+    final episodes = j['episodes'] is Map ? Playlist.fromJson((j['episodes'] as Map).cast()) : null;
+    final offline = {for (final id in j['offline'] is List ? j['offline'] as List : const []) if (id is String) id};
     importedTracks.forEach((id, track) => _tracks.putIfAbsent(id, () => track));
-    if (j['episodes'] case final Map<dynamic, dynamic> m) {
-      final incoming = Playlist.fromJson(m.cast());
+    if (episodes case final incoming?) {
       for (final id in incoming.trackIds) {
         if (_tracks[id]?.isPodcast != true || savedEpisodes.trackIds.contains(id)) continue;
         savedEpisodes.trackIds.add(id);
@@ -1219,6 +1269,7 @@ class UserLibrary extends ChangeNotifier {
       );
       playlists.add(pl);
       added++;
+      if (offline.contains(pl.id)) setOffline(pl, true);
       if (cover case final String data) {
         try {
           await setPlaylistCover(pl, base64Decode(data), ext: ext);
@@ -1235,17 +1286,34 @@ class UserLibrary extends ChangeNotifier {
     }
     for (final a in importedAlbums) {
       if (a.savedFrom == null || savedAlbum(a.savedFrom!) != null) continue;
-      savedAlbums.add(
-        Playlist(
-          id: a.id,
-          name: a.name,
-          created: a.created,
-          savedFrom: a.savedFrom,
-          trackIds: a.trackIds.where(_tracks.containsKey).toList(),
-        ),
+      final album = Playlist(
+        id: a.id,
+        name: a.name,
+        created: a.created,
+        savedFrom: a.savedFrom,
+        trackIds: a.trackIds.where(_tracks.containsKey).toList(),
       );
+      savedAlbums.add(album);
+      if (offline.contains(album.id)) setOffline(album, true);
     }
-    await _importPictures(j, here);
+    if (j['appEdits'] case final Map m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        final id = key is String ? here(key) : null;
+        if (id == null || !_tracks.containsKey(id)) continue;
+        if (_readEdit(value) case final edit?) _appEdits.putIfAbsent(id, () => edit);
+      }
+    }
+    if (j['localEdits'] case final Map m) {
+      for (final MapEntry(:key, :value) in m.entries) {
+        if (key is! String) continue;
+        if (_readEdit(value) case final edit?) _savedEdits.putIfAbsent(key, () => edit);
+      }
+    }
+    try {
+      await _importPictures(j, here);
+    } catch (error) {
+      debugPrint('Could not import pictures: ${error.runtimeType}');
+    }
     _changed();
     if (newlyLiked.isNotEmpty) onLiked?.call(newlyLiked);
     return (newlyLiked.length, added);
@@ -2100,7 +2168,14 @@ class UserLibrary extends ChangeNotifier {
 
   /// The saved album for [key] (see [albumSaveKey]), if any.
   Playlist? savedAlbum(String key) =>
-      savedAlbums.where((a) => a.savedFrom == key).firstOrNull;
+      savedAlbums.where((a) => a.savedFrom == key).firstOrNull ??
+      // Saved before Arion learned that "A & B" is one artist, say: the key
+      // has changed since, the album and its songs haven't.
+      savedAlbums.where((a) {
+        if (a.savedFrom?.split('|').first != key.split('|').first || a.trackIds.isEmpty) return false;
+        final first = _tracks[a.trackIds.first];
+        return first != null && albumSaveKey(first) == key;
+      }).firstOrNull;
 
   static String albumSaveKey(Track t) => 'album:${t.albumKey}';
 

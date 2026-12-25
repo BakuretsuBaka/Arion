@@ -202,6 +202,10 @@ Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tr
       cover: cover,
       coverExt: ext,
     ).encode();
+    if (bytes.length > PlaylistFile.maxBytes) {
+      if (context.mounted) toast(context, tr('This playlist is too large to share as a file'));
+      return;
+    }
     final name = PlaylistFile.fileName(pl.name);
     if (Platform.isAndroid || Platform.isIOS) {
       final file = File(p.join((await getTemporaryDirectory()).path, name));
@@ -315,8 +319,17 @@ Future<void> importBackup(BuildContext context) async {
     );
     if (withSettings == null) return;
     final (liked, playlists) = await user.importData(((j['library'] as Map?) ?? const {}).cast());
-    if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
-    if (j['history'] case final Map h) history.merge(h.cast());
+    // Each part by itself: a damaged one must not look like nothing arrived.
+    try {
+      if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
+    } catch (error) {
+      debugPrint('Could not import the settings: ${error.runtimeType}');
+    }
+    try {
+      if (j['history'] case final Map h) history.merge(h.cast());
+    } catch (error) {
+      debugPrint('Could not import the history: ${error.runtimeType}');
+    }
     if (context.mounted) toast(context, tr('Imported {0} and {1}', [songCountText(liked), playlistCountText(playlists)]));
   } catch (e) {
     if (context.mounted) toast(context, tr('Couldn’t import: {0}', [friendlyError(e)]));

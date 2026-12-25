@@ -195,6 +195,34 @@ double _scoreAs(String onAir, Track t, String name, String by, Duration? duratio
   return score + lengthAdjustment(duration, t.duration);
 }
 
+/// Whether [found] is plainly the song [wanted]: the same title, word for word,
+/// by the same artist. A score also lets "Atlas Ensemble" pass for "Atlas" and
+/// "Home Coming" for "Coming Home", which is fine for a list you look through,
+/// not for a file or a stream put in the song's place unasked.
+bool sameNames(Track wanted, Track found) {
+  String plain(String s) => _wordList(s).join(' ');
+  Set<String> credited(String artist) {
+    final name = artist.replaceFirst(RegExp(r'(\s*-\s*topic|\s*vevo|\s+official)$', caseSensitive: false), '');
+    return {
+      for (final one in [name, Track.primaryArtist(name), ...name.split(RegExp(r'\s*(?:[,;&/]|\s(?:x|and|feat\.?|ft\.?)\s)\s*', caseSensitive: false))])
+        if (plain(one).isNotEmpty) plain(one),
+    };
+  }
+
+  final titles = {plain(wanted.rawTitle), plain(wanted.title)}..remove('');
+  final artists = {
+    for (final a in [wanted.rawArtist, wanted.artist]) ...[plain(a), plain(Track.primaryArtist(a))],
+  }..remove('');
+  final parts = found.rawTitle.split(RegExp(r'\s+[-–—|]\s+'));
+  return [
+    (found.rawTitle, found.rawArtist),
+    (found.title, found.artist),
+    // "Artist - Title", as uploads are often named.
+    if (parts.length >= 2) (parts.sublist(1).join(' '), parts.first),
+    if (parts.length >= 2) (parts.first, parts.sublist(1).join(' ')),
+  ].any((as) => titles.contains(plain(as.$1)) && credited(as.$2).any(artists.contains));
+}
+
 /// How much the length difference changes a match score: 0 when either
 /// length is unknown.
 double lengthAdjustment(Duration? wanted, Duration? found) {
@@ -207,15 +235,17 @@ double lengthAdjustment(Duration? wanted, Duration? found) {
 }
 
 /// Lowercase words, without brackets like "(2009 Remaster)" or "[Explicit]".
-Set<String> _words(String s) => s
+Set<String> _words(String s) => _wordList(s).toSet();
+
+List<String> _wordList(String s) => s
     .toLowerCase()
-    .replaceAll(RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|lyrics|version|radio edit)[^\)\]]*[\)\]]'), ' ')
+    .replaceAll(RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|lyrics|version|radio edit|soundtrack|original mix|from )[^\)\]]*[\)\]]'), ' ')
     .replaceAll(RegExp(r'\b(feat|ft)\.?\b.*'), ' ')
     .replaceAll('&', ' ')
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
     .split(' ')
     .where((w) => w.isNotEmpty && w != 'the' && w != 'and' && w != 'x')
-    .toSet();
+    .toList();
 
 /// Same words both ways (titles must match closely).
 double _similar(Set<String> a, Set<String> b) {

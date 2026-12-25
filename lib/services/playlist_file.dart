@@ -23,13 +23,19 @@ class PlaylistFile {
   static const _coverTypes = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
 
   /// Local files can't be shared and are left out.
-  Uint8List encode() => utf8.encode(jsonEncode({
+  /// The picture is left out when the file would be too large to open again.
+  Uint8List encode() {
+    final full = _encode(cover);
+    return full.length <= maxBytes || cover == null ? full : _encode(null);
+  }
+
+  Uint8List _encode(Uint8List? cover) => utf8.encode(jsonEncode({
     'arion': 'playlist',
     'version': 1,
     'name': name,
     if (by != null && by!.trim().isNotEmpty) 'by': by!.trim(),
     if (description != null && description!.isNotEmpty) 'description': description,
-    if (cover != null && cover!.length <= _maxCover) 'cover': {'type': coverExt, 'data': base64Encode(cover!)},
+    if (cover != null && cover.length <= _maxCover) 'cover': {'type': coverExt, 'data': base64Encode(cover)},
     'tracks': [for (final t in tracks) if (!t.isLocal) t.toPortableJson()],
   }));
 

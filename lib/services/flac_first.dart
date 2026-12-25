@@ -98,7 +98,7 @@ class FlacFirst {
       if (timed && (a - b).abs() > const Duration(seconds: 3)) continue;
       // Explicit and clean editions share a name: keep to the song's own.
       final score = matchScore(name, c) + (c.explicit == song.explicit ? 0.01 : 0);
-      if (score < (timed ? 0.9 : 0.999) || score <= bestScore) continue;
+      if (score < (timed ? 0.9 : 0.999) || score <= bestScore || !sameNames(song, c)) continue;
       best = c;
       bestScore = score;
     }

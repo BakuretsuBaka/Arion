@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -271,6 +272,17 @@ class SettingsService extends ChangeNotifier {
   set autoBackupFolder(String v) => _set(() => _prefs.setString('autoBackupFolder', v));
   int get autoBackupAt => _prefs.getInt('autoBackupAt') ?? 0;
   set autoBackupAt(int v) => _prefs.setInt('autoBackupAt', v);
+  /// Tells this device's automatic backups from another's in the same folder.
+  String get backupTag {
+    var tag = _prefs.getString('backupTag');
+    if (tag == null) {
+      final random = Random.secure();
+      tag = [for (var i = 0; i < 6; i++) random.nextInt(16).toRadixString(16)].join();
+      _prefs.setString('backupTag', tag);
+    }
+    return tag;
+  }
+
   String get autoBackupHash => _prefs.getString('autoBackupHash') ?? '';
   set autoBackupHash(String v) => _prefs.setString('autoBackupHash', v);
 

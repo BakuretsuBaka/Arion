@@ -502,6 +502,7 @@ class DownloadService extends ChangeNotifier {
     _notify();
     final record = _record(track);
     var paused = false;
+    StreamSubscription<List<ConnectivityResult>>? network;
     try {
       await _writeRecord(record, track, folder);
       // Ask once per run: on Android 13+ this permission no longer exists and
@@ -513,6 +514,15 @@ class DownloadService extends ChangeNotifier {
       final staging = Directory(p.join(folder, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
       await _waitForWifi(job, cancellation);
+      // Wi-Fi can drop halfway: stop then, and go on when it is back.
+      if (Platform.isAndroid) {
+        network = Connectivity().onConnectivityChanged.listen(
+          (results) {
+            if (wifiOnly && !_unmetered(results)) cancellation.cancel();
+          },
+          onError: (Object _) {},
+        );
+      }
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
       File staged;
@@ -564,6 +574,7 @@ class DownloadService extends ChangeNotifier {
         }
       }
     } finally {
+      unawaited(network?.cancel());
       _active.remove(track.id);
       job.waiting = paused;
       _notify();
@@ -583,8 +594,8 @@ class DownloadService extends ChangeNotifier {
         }
         try {
           return await cancellation.run(
-            () async => await _fetchFlac(source, staging, job, cancellation) ??
-                (isYtDlp ? await _fetchYtDlp(source, staging) : await _fetch(source, staging, job, cancellation)),
+            () async => audioOnly(await _fetchFlac(source, staging, job, cancellation) ??
+                (isYtDlp ? await _fetchYtDlp(source, staging) : await _fetch(source, staging, job, cancellation))),
           );
         } catch (error) {
           if (cancellation.isCancelled || attempt >= 2 || !_retryable(error)) rethrow;
@@ -595,6 +606,26 @@ class DownloadService extends ChangeNotifier {
         }
       }
     });
+  }
+
+  /// A server can answer "200 OK" with a web page or an error message. That is
+  /// not the song: it is thrown away, never saved as one.
+  @visibleForTesting
+  static Future<File> audioOnly(File file) async {
+    final head = <int>[];
+    await for (final chunk in file.openRead(0, 64)) {
+      head.addAll(chunk);
+    }
+    var i = head.length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF ? 3 : 0;
+    while (i < head.length && const {0x09, 0x0A, 0x0D, 0x20}.contains(head[i])) {
+      i++;
+    }
+    // "<" (a web page or XML) and "{" (an error in JSON) start no audio format.
+    if (i < head.length && (head[i] == 0x3C || head[i] == 0x7B)) {
+      await file.delete();
+      throw const HttpException('The server sent no audio');
+    }
+    return file;
   }
 
   bool _triesLater(DownloadJob job, Object error) => _retryable(error, delayed: true) && job._deferredAttempts < _maxDeferredAttempts;

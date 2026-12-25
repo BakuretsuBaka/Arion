@@ -69,6 +69,8 @@ Future<(List<HostFile>, Map<String, List<Object>>)> listSharedFiles(
       for (final e in dir.listSync(recursive: true, followLinks: false)) {
         if (e is! File) continue;
         if (!audioExtensions.contains(p.extension(e.path).toLowerCase())) continue;
+        // Arion's own half-made files (downloads, tag writing) aren't music yet.
+        if (p.split(p.relative(e.path, from: folder)).any((part) => part.startsWith('.arion'))) continue;
         try {
           final st = await e.stat();
           final modified = st.modified.millisecondsSinceEpoch;

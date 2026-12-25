@@ -15,7 +15,7 @@ class AutoBackup extends ChangeNotifier {
   AutoBackup(this.settings, this.data, {DateTime Function()? now}) : _now = now ?? DateTime.now;
 
   static const keep = 7;
-  static final _own = RegExp(r'^arion-auto-backup-\d{4}-\d{2}-\d{2}\.json$');
+  static final _own = RegExp(r'^arion-auto-backup-\d{4}-\d{2}-\d{2}(-[0-9a-f]{6})?\.json$');
 
   final SettingsService settings;
 
@@ -47,14 +47,15 @@ class AutoBackup extends ChangeNotifier {
       final hash = sha256.convert(utf8.encode(jsonEncode(content))).toString();
       if (force || hash != settings.autoBackupHash || _backups(folder).isEmpty) {
         String two(int n) => n.toString().padLeft(2, '0');
-        final file = p.join(folder, 'arion-auto-backup-${now.year}-${two(now.month)}-${two(now.day)}.json');
+        final file = p.join(folder, 'arion-auto-backup-${now.year}-${two(now.month)}-${two(now.day)}-${settings.backupTag}.json');
         final part = File('$file.part');
         await part.writeAsString(
           const JsonEncoder.withIndent(' ').convert({...content, 'exportedAt': now.toIso8601String()}),
           flush: true,
         );
         await part.rename(file);
-        final all = _backups(folder);
+        // Only this device's: the folder may be shared with another one.
+        final all = [for (final f in _backups(folder)) if (p.basename(f.path).endsWith('-${settings.backupTag}.json')) f];
         for (final old in all.take(all.length > keep ? all.length - keep : 0)) {
           await old.delete();
         }
@@ -63,8 +64,8 @@ class AutoBackup extends ChangeNotifier {
       settings.autoBackupAt = now.millisecondsSinceEpoch;
       _setFailed(false);
       return true;
-    } on FileSystemException catch (error) {
-      debugPrint('Could not write the automatic backup: ${error.osError?.errorCode}');
+    } catch (error) {
+      debugPrint('Could not write the automatic backup: ${error is FileSystemException ? error.osError?.errorCode : error.runtimeType}');
       _setFailed(true);
       return false;
     }

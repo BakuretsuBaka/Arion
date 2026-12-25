@@ -22,7 +22,7 @@ void main() {
     expect(files(), hasLength(1), reason: 'off until a folder is picked');
     settings.autoBackupFolder = dir.path;
     await backup.run();
-    expect(files(), contains('arion-auto-backup-2026-03-01.json'));
+    expect(files(), contains('arion-auto-backup-2026-03-01-${settings.backupTag}.json'));
     // Same day, then a day later without changes.
     content = 1;
     await backup.run();
@@ -36,9 +36,9 @@ void main() {
       await backup.run();
     }
     expect(files(), hasLength(AutoBackup.keep + 1));
-    expect(files().first, 'arion-auto-backup-2026-03-05.json');
+    expect(files().first, 'arion-auto-backup-2026-03-05-${settings.backupTag}.json');
     expect(files(), contains('arion-backup-2020-01-01.json'));
-    expect(jsonDecode(File(p.join(dir.path, 'arion-auto-backup-2026-03-11.json')).readAsStringSync())['n'], 18);
+    expect(jsonDecode(File(p.join(dir.path, 'arion-auto-backup-2026-03-11-${settings.backupTag}.json')).readAsStringSync())['n'], 18);
 
     settings.autoBackupFolder = p.join(dir.path, 'missing');
     expect(await backup.run(force: true), isFalse);

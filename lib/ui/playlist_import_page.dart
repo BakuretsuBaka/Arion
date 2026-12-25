@@ -64,6 +64,11 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
     try {
       final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt']);
       if (f == null) return;
+      // Far more than any list of songs needs: don't read something else into memory.
+      if ((await f.length() ?? 0) > 2 * PlaylistFile.maxBytes) {
+        if (mounted) setState(() => _error = tr('Couldn’t open that file'));
+        return;
+      }
       final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
       // A playlist saved by Arion: nothing to look up.
       final shared = text.length <= PlaylistFile.maxBytes ? PlaylistFile.decode(text) : null;
