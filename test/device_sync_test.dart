@@ -159,6 +159,23 @@ void main() {
     expect(phone.player.adopted!['positionMs'], 42000);
     expect((phone.player.adopted!['order'] as List).single['path'], startsWith(phone.music.path));
 
+    final transient = Track(id: 'jam:file:temporary', title: 'Host file', origin: TrackOrigin.link, uri: 'http://example.invalid/jam/song?key=secret');
+    phone.player.adopted = null;
+    mac.player.session = {'at': 6000, 'order': [transient.toJson()], 'index': 0};
+    await sync();
+    expect(phone.player.adopted, isNull);
+    mac.player.session = {
+      'at': 7000, 'order': [transient.toJson(), online('one').toJson(), transient.toJson(), online('two').toJson()],
+      'index': 1, 'queued': [2, 3], 'original': [transient.id, online('one').id],
+      'context': {'kind': 'online', 'title': 'Mixed', 'tracks': [transient.id, online('one').id, mac.local('Mine').id]},
+    };
+    await sync();
+    expect(phone.player.adopted!['index'], 0);
+    expect(phone.player.adopted!['queued'], [1]);
+    expect(phone.player.adopted!['original'], ['saavn:one']);
+    expect(phone.player.adopted!['context']['tracks'], ['saavn:one', phone.local('Mine').id]);
+    expect(jsonEncode(phone.player.adopted), isNot(contains('secret')));
+
     // New tags in a file don't make it another song.
     File(mac.local('Yours').path!).writeAsStringSync('audio of Yours, retagged');
     mac.user.like(mac.local('Yours'));

@@ -1681,15 +1681,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final file = sessionFile;
     // The recap's music is not where you were.
     if (file == null || current == null || previewing || _takingOver || current!.fromJamHost) return;
+    final persistent = _queue.persistentJson();
+    if (persistent == null) return;
     final queueChanged = _savedQueue == null;
     if (queueChanged) {
       _queueSnapshotId = DateTime.now().microsecondsSinceEpoch;
-      _savedQueue = _queue.toJson();
+      _savedQueue = persistent;
     }
     final checkpoint = {
       'at': _listenedAt,
       'queueId': _queueSnapshotId,
-      'index': index,
+      'index': persistent['index'],
       'positionMs': (_resumeAt ?? position).inMilliseconds,
       'from': playingFrom,
       'context': playingContext?.toJson(),

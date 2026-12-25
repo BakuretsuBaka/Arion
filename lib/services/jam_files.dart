@@ -63,7 +63,7 @@ class JamFiles {
 
   static File _unused(String folder, String name) {
     var file = File(p.join(folder, name));
-    for (var n = 2; file.existsSync(); n++) {
+    for (var n = 2; FileSystemEntity.typeSync(file.path, followLinks: false) != FileSystemEntityType.notFound; n++) {
       file = File(p.join(folder, '${p.basenameWithoutExtension(name)} ($n)${p.extension(name)}'));
     }
     return file;
@@ -72,8 +72,11 @@ class JamFiles {
   /// Writes what arrives to a file in [folder]; null if it isn't a song.
   Future<Track?> _write(Stream<List<int>> bytes, String folder, String name) async {
     Directory(folder).createSync(recursive: true);
-    final file = _unused(folder, name);
-    final part = File('${file.path}.part');
+    // Each incoming stream owns its staging file. Allocate the final name
+    // only after writing, without an await between allocation and publication.
+    final staging = Directory(folder).createTempSync('.jam-');
+    final part = File(p.join(staging.path, 'audio.part'));
+    File? published;
     final sink = part.openWrite();
     var length = 0;
     try {
@@ -83,14 +86,18 @@ class JamFiles {
         sink.add(chunk);
       }
       await sink.close();
+      final file = _unused(folder, name);
       part.renameSync(file.path);
+      published = file;
       final track = await library.readOpenedFile(file.path);
       if (track == null) file.deleteSync();
       return track;
     } catch (_) {
       await sink.close().catchError((_) {});
-      if (part.existsSync()) part.deleteSync();
+      if (published != null && published.existsSync()) published.deleteSync();
       rethrow;
+    } finally {
+      staging.deleteSync(recursive: true);
     }
   }
 
@@ -132,10 +139,7 @@ class JamFiles {
       for (final track in _waiting.values.toList()) {
         if (!user.uses(track.id)) continue;
         try {
-          Directory(keepIn()).createSync(recursive: true);
-          final kept = _unused(keepIn(), p.basename(track.path!));
-          await File(track.path!).copy(kept.path);
-          final next = await library.readOpenedFile(kept.path);
+          final next = await _write(File(track.path!).openRead(), keepIn(), p.basename(track.path!));
           if (next == null) continue;
           _waiting.remove(track.id);
           user.replaceTrack(track.id, next);

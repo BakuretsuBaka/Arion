@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -104,6 +105,23 @@ void main() {
     expect(JamFiles.safeName('.hidden.m4a'), 'hidden.m4a');
   });
 
+  test('concurrent copies with the same filename never overwrite each other', () async {
+    final d = await _Device.open('collision');
+    final a = StreamController<List<int>>(), b = StreamController<List<int>>();
+    final one = d.files.save(a.stream, 'same.mp3');
+    final two = d.files.save(b.stream, 'same.mp3');
+    a.add([1, 2, 3]);
+    b.add([4, 5, 6]);
+    await a.close();
+    final first = (await one)!;
+    await b.close();
+    final second = (await two)!;
+    expect(first.path, isNot(second.path));
+    expect(File(first.path!).readAsBytesSync(), [1, 2, 3]);
+    expect(File(second.path!).readAsBytesSync(), [4, 5, 6]);
+    await d.user.flush();
+  });
+
   test('files go both ways and stay only when liked', () async {
     final host = await _Device.open('host'), guest = await _Device.open('guest');
     expect(await host.jam.startHosting(), isNull);
@@ -198,8 +216,9 @@ void main() {
     expect(guest.jam.saved, hasLength(1)); // the Jam page's heart knows too
 
     // The heart takes it out and back in, without another copy.
-    guest.user.toggleLike(song);
+    guest.user.unlikeAll([song]);
     expect(guest.user.isLiked(song), isFalse);
+    expect(guest.jam.saved, isEmpty);
     expect(File(id.substring(6)).existsSync(), isTrue);
     guest.user.toggleLike(song);
     await _until(() => guest.user.isLiked(song));

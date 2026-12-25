@@ -109,7 +109,8 @@ class LibraryService extends ChangeNotifier {
   int get metadataRevision => _metadataRevision;
   List<Track>? _likedForView;
   List<Track> get likedForView => _likedForView ??= List.unmodifiable([
-    for (final id in user.likedIds) ?(_ownFile(id) ?? user.stored(id)),
+    for (final id in user.likedIds)
+      if (_ownFile(id) ?? user.stored(id) case final track?) user.withOwnEdits(track),
   ]);
   Track? _ownFile(String id) => switch (_localById[id]) { final local? => user.withOwnEdits(local), _ => null };
 

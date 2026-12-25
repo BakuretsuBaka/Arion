@@ -204,9 +204,12 @@ class _DropList {
     hide();
     final user = context.read<UserLibrary>();
     final messenger = ScaffoldMessenger.of(context);
-    void say(String text) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+    void say(String text) {
+      if (!messenger.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+    }
     Widget target(IconData icon, String name, void Function(List<Track>) add) => DragTarget<List<Track>>(
           onAcceptWithDetails: (d) => add(d.data),
           builder: (context, over, _) => ListTile(
@@ -241,7 +244,7 @@ class _DropList {
                 say(tr('Added to Liked Songs'));
               }),
               for (final pl in user.orderedPlaylists)
-                target(Icons.queue_music_rounded, pl.name, (songs) => say(addSongsTo(user, pl, songs))),
+                target(Icons.queue_music_rounded, pl.name, (songs) async => say(await addSongsTo(user, pl, songs))),
             ]),
           ),
         ),

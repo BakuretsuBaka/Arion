@@ -115,9 +115,9 @@ void main() {
     HttpOverrides.global = null;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
-    Map<String, dynamic> row(String id) => {
+    Map<String, dynamic> row(String id, [String? entry]) => {
       'musicResponsiveListItemRenderer': {
-        'playlistItemData': {'videoId': id},
+        'playlistItemData': {'videoId': id, 'playlistSetVideoId': ?entry},
         'flexColumns': [
           for (final (text, watch) in [('Song $id', true), ('Band', false)])
             {
@@ -140,7 +140,7 @@ void main() {
         'continuationEndpoint': {'continuationCommand': {'token': token}},
       },
     };
-    var broken = false;
+    var broken = false, overlap = false;
     server.listen((request) async {
       final asked = jsonDecode(await utf8.decodeStream(request)) as Map;
       final token = asked['continuation'];
@@ -149,6 +149,9 @@ void main() {
         null => {'responseContext': {'visitorData': 'me'}, 'contents': [row('a'), row('b'), more('t1')]},
         // Asked for by someone else, it starts over.
         _ when asked['context']['client']['visitorData'] != 'me' => {'onResponseReceivedActions': [row('a'), row('b'), more('t1')]},
+        't1' when overlap => {'onResponseReceivedActions': [row('a'), row('b'), more('t2')]},
+        't2' when overlap => {'onResponseReceivedActions': [row('c', 'entry1'), row('c', 'entry2'), more('t3')]},
+        't3' when overlap => {'onResponseReceivedActions': [row('c', 'entry2'), row('d')]},
         't1' => {'onResponseReceivedActions': [row('c'), more('t2')]},
         _ => {'onResponseReceivedActions': [row('c'), row('d'), more('t2')]}, // the same again: the end
       }));
@@ -158,6 +161,9 @@ void main() {
     expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c', 'Song d']);
     broken = true;
     expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c']);
+    broken = false;
+    overlap = true;
+    expect([for (final t in await source.playlist('VLx')) t.title], ['Song a', 'Song b', 'Song c', 'Song c', 'Song d']);
   });
 
   test('a file’s own tags are saved as written, whatever is shown', () async {
@@ -219,6 +225,7 @@ void main() {
     // Liking the song as it is shown doesn't make the change the file's own.
     user.like(library.byId(id)!);
     expect(library.likedForView.single.title, 'Mine');
+    expect(user.stored(id)!.rawTitle, 'Old name');
     user.undoAppEdit(id);
     expect(library.tracks.single.title, 'Old name');
     expect(library.likedForView.single.title, 'Old name');
@@ -237,6 +244,80 @@ void main() {
     expect(user.resolve(user.stored('saavn:Real')!).title, 'Real');
   });
 
+  test('metadata refresh does not overwrite the base with app-only tags', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final original = song('base');
+    user.like(original);
+    user.editInApp(original.id, title: 'Edited', artist: 'Me', album: 'Own', genres: ['Jazz']);
+    user.applyFileTags(original.copyWith(title: 'New title', artist: 'New artist'));
+    user.applyDetails(original.copyWith(album: 'New album'));
+    expect(user.resolve(user.stored(original.id)!).title, 'Edited');
+    await user.flush();
+    final reloaded = await UserLibrary.load(directory: dir);
+    addTearDown(reloaded.dispose);
+    reloaded.undoAppEdit(original.id);
+    final raw = reloaded.stored(original.id)!;
+    expect((raw.rawTitle, raw.rawArtist, raw.album), ('New title', 'New artist', 'New album'));
+    expect(raw.genres, original.genres);
+    await reloaded.flush();
+  });
+
+  test('persistent queue filters Jam entries and remaps indexes', () {
+    final temporary = Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://example.invalid/jam/song?key=secret');
+    final q = PlayQueue();
+    q.replace([temporary, song('mine'), song('next')], [temporary, song('mine'), song('next')]);
+    q.index = 1;
+    q.addToQueue([temporary, song('extra')]);
+    final saved = q.persistentJson()!;
+    expect(saved['index'], 0);
+    expect(saved['queued'], [1]);
+    expect((saved['order'] as List<Track>).map((t) => t.title), ['mine', 'extra', 'next']);
+    expect(jsonEncode(saved), isNot(contains('secret')));
+    expect(jsonEncode(temporary.toPortableJson()), isNot(contains('secret')));
+    q.index = 0;
+    expect(q.persistentJson(), isNull);
+  });
+
+  test('a Jam saved copy must still be the same file, not just the same path', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final file = File(p.join(dir.path, 'copy.mp3'))..writeAsStringSync('audio');
+    final copy = Track(id: 'local:${file.path}', title: 'Copy', origin: TrackOrigin.local, path: file.path, uri: file.path);
+    final temporary = Track(id: 'jam:7', title: 'Host', origin: TrackOrigin.link);
+    user.noteHostCopy(temporary.id, copy);
+    user.like(copy);
+    expect(user.isLiked(temporary), isTrue);
+    final edited = user.aboutToEdit(file.path);
+    file.writeAsStringSync('audio with tags');
+    edited();
+    expect(user.hostCopy(temporary.id), copy);
+    file.writeAsStringSync('different recording now');
+    expect(user.hostCopy(temporary.id), isNull);
+    expect(user.isLiked(temporary), isFalse);
+    await user.flush();
+  });
+
+  test('mixed playlist saves wait for copies and preserve the requested order', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final a = Track(id: 'jam:a', title: 'A', origin: TrackOrigin.link);
+    final c = Track(id: 'jam:c', title: 'C', origin: TrackOrigin.link);
+    final first = Completer<Track?>(), last = Completer<Track?>();
+    user.keepCopy = (t) => t.id == a.id ? first.future : last.future;
+    final pl = user.createPlaylist('mix');
+    final adding = user.addSongsToPlaylist(pl, [a, song('b'), c]);
+    final later = user.addSongsToPlaylist(pl, [song('later')]);
+    last.complete(song('c'));
+    await pumpEventQueue();
+    expect(pl.trackIds, isEmpty);
+    first.complete(song('a'));
+    expect(await adding, 3);
+    expect(await later, 1);
+    expect(pl.trackIds, ['saavn:a', 'saavn:b', 'saavn:c', 'saavn:later']);
+    await user.flush();
+  });
+
   test('a song streamed from a Jam’s host is not kept: its address holds the key', () async {
     final user = await UserLibrary.load(directory: dir);
     addTearDown(user.dispose);
@@ -244,9 +325,11 @@ void main() {
     player.sessionFile = File(p.join(dir.path, 'session.json'));
     await player.playQueue([song('mine')]);
     await player.flushSession();
-    await player.playQueue([
-      Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret'),
-    ], alone: true);
+    final transient = Track(id: 'jam:7', title: 'Theirs', origin: TrackOrigin.link, uri: 'http://192.168.0.2:1/jam/song?key=secret');
+    player.addToQueue(transient);
+    await player.flushSession();
+    expect(player.sessionFile!.readAsStringSync(), isNot(contains('secret')));
+    await player.playQueue([transient], alone: true);
     await player.flushSession();
     await user.flush();
     expect([for (final r in user.recent) r.track?.title], ['mine']);
@@ -328,6 +411,10 @@ void main() {
     final now = Directory(p.join(dir.path, 'ytdlp'))..createSync();
     File(p.join(now.path, 'v')).writeAsStringSync('old');
     await expectLater(YtDlp.replaceFolder(now, Directory(p.join(dir.path, 'missing'))), throwsA(isA<FileSystemException>()));
+    // A prior interrupted update may have left only the old installation.
+    await now.rename('${now.path}.old');
+    await expectLater(YtDlp.replaceFolder(now, Directory(p.join(dir.path, 'missing'))), throwsA(isA<FileSystemException>()));
+
     expect(File(p.join(now.path, 'v')).readAsStringSync(), 'old');
     final fresh = Directory(p.join(dir.path, 'fresh'))..createSync();
     File(p.join(fresh.path, 'v')).writeAsStringSync('new');

@@ -232,6 +232,28 @@ class PlayQueue {
     ],
   };
 
+  /// A durable queue excludes temporary host-file URLs (and their access
+  /// keys). Keep the original/queued indexes aligned with the remaining songs.
+  /// If the current song is temporary, keep the previous durable session.
+  Map<String, Object>? persistentJson() {
+    if (current == null || current!.fromJamHost) return null;
+    final order = <Track>[];
+    final queued = <int>[];
+    var currentIndex = 0;
+    for (var i = 0; i < _order.length; i++) {
+      if (_order[i].fromJamHost) continue;
+      if (i == index) currentIndex = order.length;
+      if (_queued[i]) queued.add(order.length);
+      order.add(_order[i]);
+    }
+    return {
+      'order': order,
+      'original': [for (final t in _original) if (!t.fromJamHost) t.id],
+      'queued': queued,
+      'index': currentIndex,
+    };
+  }
+
   /// Puts [next] wherever the song [id] is queued.
   void swap(String id, Track next) {
     for (final list in [_order, _original]) {

@@ -392,10 +392,20 @@ class YouTubeMusicSource extends OnlineSource {
   /// It comes about a hundred at a time.
   Future<List<Track>> playlist(String browseId) async {
     var page = await _post('browse', {'browseId': browseId});
-    final tracks = _tracksOf(page);
+    final seenEntries = <String>{};
+    final seenVideos = <String>{};
+    bool newEntry(Map<String, dynamic> item, String videoId, {bool first = false}) {
+      final setId = item['playlistItemData']?['playlistSetVideoId'] ??
+          item['playlistItemData']?['setVideoId'];
+      final unseenVideo = seenVideos.add(videoId);
+      // A playlist entry id, unlike a video id, distinguishes intentional
+      // repeats of the same recording from a replayed continuation.
+      if (setId is String && setId.isNotEmpty) return seenEntries.add(setId);
+      return first || unseenVideo;
+    }
+    final tracks = _tracksOf(page, include: (item, video) => newEntry(item, video, first: true));
     // Asked for as someone else, its own playlists start over instead of going on.
     final visitor = switch (page['responseContext']) { {'visitorData': final String id} => id, _ => null };
-    final had = {for (final t in tracks) t.id};
     final asked = <String>{};
     for (var next = _nextPage(page); next != null && asked.add(next) && asked.length < 100; next = _nextPage(page)) {
       try {
@@ -405,9 +415,8 @@ class YouTubeMusicSource extends OnlineSource {
         debugPrint('Could not get the rest of a playlist: ${error.runtimeType}');
         break;
       }
-      final more = [for (final t in _tracksOf(page)) if (had.add(t.id)) t];
-      if (more.isEmpty) break;
-      tracks.addAll(more);
+      // An empty/overlapping page may still have a new continuation.
+      tracks.addAll(_tracksOf(page, include: newEntry));
     }
     return tracks;
   }
@@ -425,11 +434,11 @@ class YouTubeMusicSource extends OnlineSource {
   }
 
   /// The song rows of a browse page (playlist, or an artist's top songs).
-  List<Track> _tracksOf(Map<String, dynamic> json) {
+  List<Track> _tracksOf(Map<String, dynamic> json, {bool Function(Map<String, dynamic>, String)? include}) {
     final tracks = <Track>[];
     for (final item in _items(json)) {
       final videoId = item['playlistItemData']?['videoId'] as String?;
-      if (videoId == null) continue;
+      if (videoId == null || include?.call(item, videoId) == false) continue;
       final albumRun = _runs(item, 2).where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
       final fixed = item['fixedColumns'] as List?;
       final dur = fixed == null || fixed.isEmpty

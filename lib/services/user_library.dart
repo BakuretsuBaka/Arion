@@ -265,8 +265,14 @@ class UserLibrary extends ChangeNotifier {
 
   bool hasAppEdit(String id) => _appEdit(id) != null;
 
-  /// Keeps [t]'s tags as given here instead of writing them into its file.
-  void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres}) {
+  final _appEditBases = <String, Track>{};
+
+  /// Keeps tags as given here instead of writing them into the file.
+  void editInApp(String id, {required String title, required String artist, required String album, required List<String> genres, Track? base}) {
+    if (base != null && !base.fromJamHost && _appEdit(id) == null && !_tracks.containsKey(id)) {
+      // Preserve the original across restarts even before the song is liked.
+      _tracks[id] = base;
+    }
     _appEdits[id] = {'title': title, 'artist': artist, 'album': album, 'genres': genres};
     _changed();
   }
@@ -275,6 +281,7 @@ class UserLibrary extends ChangeNotifier {
   void undoAppEdit(String id) {
     // Also what a backup brought back for it, or that would take its place.
     final saved = id.startsWith('local:') && _savedEdits.remove(_fingerprint(id)) != null;
+    _appEditBases.remove(id);
     if (_appEdits.remove(id) != null || saved) _changed();
   }
 
@@ -377,7 +384,11 @@ class UserLibrary extends ChangeNotifier {
     var upload = _uploads[id];
     if (upload != null && _replaced(id, upload.$3)) upload = null;
     final linked = _linkStamps.containsKey(id) && _sameFile(id);
-    if (upload == null && !linked) return () {};
+    final jamCopies = [
+      for (final entry in _hostCopies.entries)
+        if (entry.value.id == id && hostCopy(entry.key) != null) entry.key,
+    ];
+    if (upload == null && !linked && jamCopies.isEmpty) return () {};
     return () {
       final stat = FileStat.statSync(path);
       if (stat.type != FileSystemEntityType.file) return;
@@ -386,6 +397,9 @@ class UserLibrary extends ChangeNotifier {
         _stamp(id, stat.size);
       }
       if (linked) _linkStamps[id] = (stat.size, stat.modified.millisecondsSinceEpoch);
+      for (final key in jamCopies) {
+        if (_hostCopies[key]?.id == id) _hostCopyStamps[key] = (stat.size, stat.modified.millisecondsSinceEpoch);
+      }
       _changed(tracksChanged: false);
     };
   }
@@ -591,7 +605,12 @@ class UserLibrary extends ChangeNotifier {
   /// The song [id] is now [next] (a file that moved): likes and lists follow.
   void replaceTrack(String id, Track next) {
     _remember(next);
-    _hostCopies.updateAll((_, copy) => copy.id == id ? next : copy);
+    _hostCopies.updateAll((key, copy) {
+      if (copy.id != id) return copy;
+      final stamp = _hostStamp(next);
+      if (stamp != null) _hostCopyStamps[key] = stamp;
+      return next;
+    });
     if (_liked.remove(id) case final at?) _liked[next.id] = at;
     for (final pl in playlists) {
       final i = pl.trackIds.indexOf(id);
@@ -1070,6 +1089,11 @@ class UserLibrary extends ChangeNotifier {
 
   Track _withAppEdit(Track track) {
     final app = _appEdit(track.id);
+    if (app != null && !_tracks.containsKey(track.id) &&
+        (track.rawTitle != app['title'] || track.rawArtist != app['artist'] ||
+         track.album != app['album'] || !listEquals(track.genres, (app['genres'] as List)))) {
+      _appEditBases.putIfAbsent(track.id, () => track);
+    }
     return app == null
         ? track
         : track.copyWith(
@@ -1092,14 +1116,15 @@ class UserLibrary extends ChangeNotifier {
       return;
     }
     if (previous != null && !t.isLocal) t = _keepingWhatWasKnown(t, previous);
-    if (previous != null && _appEdit(t.id) != null) {
+    final base = previous ?? _appEditBases[t.id];
+    if (base != null && _appEdit(t.id) != null) {
       // [t] may be the edited copy that is shown. What it was before stays
       // saved, for "Undo changes".
       _tracks[t.id] = _withFileTags(t.copyWith(
-          title: previous.rawTitle, artist: previous.rawArtist, album: previous.album, genres: previous.genres));
+          title: base.rawTitle, artist: base.rawArtist, album: base.album, genres: base.genres));
       return;
     }
-    _tracks[t.id] = _withEditedTags(t);
+    _tracks[t.id] = _withFileTags(t);
   }
 
   /// [t], filled in from [old] where its source says less: the same song found
@@ -1484,22 +1509,46 @@ class UserLibrary extends ChangeNotifier {
 
   /// The copies made since Arion started, by the id the song has in the Jam.
   final _hostCopies = <String, Track>{};
+  final _hostCopyStamps = <String, (int, int)>{};
 
-  void noteHostCopy(String id, Track copy) => _hostCopies[id] = copy;
+  static (int, int)? _hostStamp(Track copy) {
+    final path = copy.path;
+    if (path == null) return null;
+    final stat = FileStat.statSync(path);
+    return stat.type == FileSystemEntityType.file ? (stat.size, stat.modified.millisecondsSinceEpoch) : null;
+  }
+
+  void noteHostCopy(String id, Track copy) {
+    final stamp = _hostStamp(copy);
+    if (stamp == null) return;
+    _hostCopies[id] = copy;
+    _hostCopyStamps[id] = stamp;
+  }
 
   /// The copy of the Jam's song [id], while its file is there.
   Track? hostCopy(String id) {
     final copy = _hostCopies[id];
-    return copy != null && File(copy.path ?? '').existsSync() ? copy : null;
+    return copy != null && _hostCopyStamps[id] != null && _hostStamp(copy) == _hostCopyStamps[id] ? copy : null;
   }
 
   Future<void> _whenCopied(Track song, void Function(Track copy) save) async {
-    final copy = hostCopy(song.id) ?? await keepCopy?.call(song);
+    Track? copy;
+    try {
+      copy = hostCopy(song.id) ?? await keepCopy?.call(song);
+    } catch (_) {
+      // A failed copy is reported the same way as an unavailable one.
+    }
     if (_disposed) return;
     copy == null ? onCopyFailed?.call(song) : save(copy);
   }
 
-  bool isLiked(Track t) => _liked.containsKey(_hostCopies[t.id]?.id ?? t.id) || _likedCopies(t).isNotEmpty;
+  bool isLiked(Track t) {
+    if (t.fromJamHost) {
+      final copy = hostCopy(t.id);
+      return copy != null && _liked.containsKey(copy.id);
+    }
+    return _liked.containsKey(t.id) || _likedCopies(t).isNotEmpty;
+  }
   DateTime? likedAt(Track t) => _liked[t.id];
 
   void like(Track t) {
@@ -1672,7 +1721,8 @@ class UserLibrary extends ChangeNotifier {
     // As with unlike: the other copies of each song go too. All are found
     // first, while the likes they are found by are still there.
     final songs = <String, Track>{};
-    for (final t in tracks) {
+    for (final original in tracks) {
+      final t = _hostCopies[original.id] ?? original;
       for (final id in {t.id, ..._likedCopies(t)}) {
         songs[id] ??= _tracks[id] ?? t;
       }
@@ -1902,7 +1952,7 @@ class UserLibrary extends ChangeNotifier {
   void applyFileTags(Track read) {
     final stored = _tracks[read.id];
     if (stored == null) return;
-    _tracks[read.id] = _withEditedTags(stored.copyWith(
+    _tracks[read.id] = _withFileTags(stored.copyWith(
         title: read.rawTitle, artist: read.rawArtist, album: read.album, duration: read.duration, year: read.year, trackNumber: read.trackNumber));
     _changed();
   }
@@ -1918,7 +1968,7 @@ class UserLibrary extends ChangeNotifier {
         (full.trackNumber == null || stored.trackNumber == full.trackNumber)) {
       return;
     }
-    _tracks[full.id] = _withEditedTags(stored.copyWith(album: full.album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
+    _tracks[full.id] = _withFileTags(stored.copyWith(album: full.album, albumId: full.albumId, artUrl: full.artUrl, year: full.year, trackNumber: full.trackNumber));
     _changed();
   }
 
@@ -2183,12 +2233,14 @@ class UserLibrary extends ChangeNotifier {
       savedFrom: savedFrom,
     );
     playlists.add(pl);
+    final songs = tracks.toList();
+    if (songs.any((t) => t.fromJamHost)) {
+      unawaited(addSongsToPlaylist(pl, songs));
+      _changed();
+      return pl;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
-    for (final t in tracks) {
-      if (t.fromJamHost) {
-        addToPlaylist(pl, t);
-        continue;
-      }
+    for (final t in songs) {
       _remember(t);
       pl.trackIds.add(t.id);
       pl.added[t.id] = now;
@@ -2346,10 +2398,8 @@ class UserLibrary extends ChangeNotifier {
 
   bool addToPlaylist(Playlist pl, Track t) {
     if (t.fromJamHost) {
-      if (pl.trackIds.contains(_hostCopies[t.id]?.id)) return false;
-      unawaited(_whenCopied(t, (copy) {
-        if (playlists.contains(pl)) addToPlaylist(pl, copy);
-      }));
+      if (pl.trackIds.contains(hostCopy(t.id)?.id)) return false;
+      unawaited(addSongsToPlaylist(pl, [t]));
       return true;
     }
     _remember(t);
@@ -2359,6 +2409,56 @@ class UserLibrary extends ChangeNotifier {
     _changed();
     if (isOffline(pl)) onWantOffline?.call([t]);
     return true;
+  }
+
+  final _playlistAdds = <Playlist, Future<int>>{};
+
+  /// Resolve all temporary Jam songs before inserting any of the batch.
+  /// Completion order of downloads must not become the playlist's order.
+  Future<int> addSongsToPlaylist(Playlist pl, Iterable<Track> tracks) {
+    final songs = tracks.toList();
+    // Two batches for the same list also commit in request order.
+    final previous = _playlistAdds[pl];
+    Future<int> run() async {
+      if (previous != null) await previous;
+      return _addSongsResolved(pl, songs);
+    }
+    late final Future<int> task;
+    task = run().whenComplete(() {
+      if (identical(_playlistAdds[pl], task)) _playlistAdds.remove(pl);
+    });
+    return _playlistAdds[pl] = task;
+  }
+
+  Future<int> _addSongsResolved(Playlist pl, List<Track> songs) async {
+    final copies = await Future.wait(songs.map((t) async {
+      if (!t.fromJamHost) return t;
+      Track? copy;
+      try {
+        copy = hostCopy(t.id) ?? await keepCopy?.call(t);
+      } catch (_) {
+        // A failed copy must not prevent the rest of the batch from saving.
+      }
+      if (copy == null && !_disposed) onCopyFailed?.call(t);
+      return copy;
+    }));
+    if (_disposed || !playlists.contains(pl)) return 0;
+    final added = <Track>[];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final seen = pl.trackIds.toSet();
+    for (final copy in copies) {
+      if (copy == null) continue;
+      _remember(copy);
+      if (!seen.add(copy.id)) continue;
+      pl.trackIds.add(copy.id);
+      pl.added[copy.id] = now;
+      added.add(copy);
+    }
+    if (added.isNotEmpty) {
+      _changed();
+      if (isOffline(pl)) onWantOffline?.call(added);
+    }
+    return added.length;
   }
 
   void removeFromPlaylist(Playlist pl, String trackId) {

@@ -570,6 +570,7 @@ Future<void> main(List<String> args) async {
   // What an earlier Jam left behind.
   unawaited(jamFiles.clear().catchError((Object e) => debugPrint('Could not clear Jam files: ${e.runtimeType}')));
   final jam = JamService(player, onlineSources, files: jamFiles)
+    ..sourceEnabled = ((id) => !settings.offlineMode && settings.sourceEnabled(id))
     ..onNotice = toastAnywhere
     ..onlineCopy = user.onlineCopy
     ..useLinks = (() => settings.jamLinks)
