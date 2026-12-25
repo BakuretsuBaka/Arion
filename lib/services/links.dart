@@ -11,6 +11,9 @@ import 'replacement.dart';
 import 'album_match.dart';
 import 'playlist_import.dart';
 import 'songlink.dart';
+import 'podcast_links.dart';
+import '../sources/podcasts.dart';
+import '../ui/podcast_pages.dart' show openPodcastShow;
 import 'song_code.dart';
 import 'sharing.dart';
 import 'package:flutter/material.dart';
@@ -460,10 +463,44 @@ Future<bool> _playPage(BuildContext context, String link, _Request request) asyn
   }
 }
 
+/// A show's page, or one of its episodes playing, from an Apple Podcasts or
+/// fyyd.de link.
+Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request request) async {
+  final source = context.read<PodcastSource>();
+  final player = context.read<PlayerService>();
+  final navigator = Navigator.of(context);
+  openingToast(context);
+  try {
+    final found = await link.find();
+    Track? episode;
+    if (found.guid != null || found.audioUrl != null) {
+      final feed = await source.feed(found.show.feedUrl);
+      // By its guid, which is what remembers where you stopped in it.
+      final id = found.guid == null ? null : PodcastSource.episodeId(found.show.feedUrl, found.guid!);
+      episode = (feed.episodes.where((e) => e.id == id).firstOrNull ??
+              feed.episodes.where((e) => e.audioUrl == found.audioUrl).firstOrNull)
+          ?.toTrack();
+    }
+    if (request.dropped || !context.mounted) return true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (episode == null) {
+      openPodcastShow(context, found.show);
+    } else {
+      await player.playQueue([episode], from: found.show.title);
+      NowPlayingPage.open(navigator);
+    }
+  } catch (e) {
+    logError('Could not open a podcast link', e);
+    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+  }
+  return true;
+}
+
 /// [otherwise]: the song to look for by name when a song's link fails.
 Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
   final wanted = request is _Request ? request : _Request(context);
   if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text, wanted);
+  if (PodcastLink.parse(text) case final podcast?) return _openPodcastLink(context, podcast, wanted);
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim(), wanted);
@@ -594,6 +631,11 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     }
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final first = tracks.first;
+    // A podcast opens as a show, which can be followed.
+    if (link.source == 'archive' && first.isPodcast && context.mounted) {
+      openPodcastShow(context, PodcastShow(feedUrl: ArchiveSource.pageOf(link.id), title: first.album, artUrl: first.artUrl));
+      return true;
+    }
     // A list's album link whose songs aren't from one album stays a list.
     final album = link.kind == LinkKind.album && !(link.id.startsWith('VL') && tracks.map((t) => t.albumId).toSet().length > 1);
     // The same link the source's own cards use, so ♡, share and Recently

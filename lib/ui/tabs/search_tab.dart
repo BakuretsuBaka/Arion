@@ -21,6 +21,7 @@ import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../podcast_pages.dart';
+import '../../services/podcast_links.dart';
 import '../widgets/open_once.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
@@ -700,7 +701,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v)) {
+              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v) || PodcastLink.parse(v) != null) {
                 await openMusicLink(context, v);
                 return;
               }

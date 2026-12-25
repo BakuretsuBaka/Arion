@@ -100,8 +100,9 @@
                 <data android:host="music.yandex.by" />
                 <data android:host="music.yandex.uz" />
             </intent-filter>
-            <!-- Only album pages here. Not archive.org: its pages can as well be
-                 books or films, so those links are pasted into Arion. -->
+            <!-- KHInsider: its albums, and the songs under their addresses.
+                 Not archive.org: its pages can as well be books or films, so
+                 those links are pasted into Arion. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -150,6 +151,15 @@
                 <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/album/" />
                 <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/artist/" />
                 <data android:scheme="https" android:host="www.listenfree.in" android:pathPrefix="/playlist/" />
+            </intent-filter>
+            <!-- Podcast shows and episodes. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="podcasts.apple.com" />
+                <data android:scheme="https" android:host="fyyd.de" android:pathPrefix="/podcast/" />
+                <data android:scheme="https" android:host="www.fyyd.de" android:pathPrefix="/podcast/" />
             </intent-filter>
             <!-- Shared Arion playlists (the playlist itself is in the link after "#"). -->
             <intent-filter>
