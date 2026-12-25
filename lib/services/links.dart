@@ -233,7 +233,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
     Isrcs.remember(wanted.id, song.isrc);
     final found = mine?.call(song.title, song.artist, song.duration) ??
         await findReplacement(wanted, enabled) ??
-        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25), isrc: song.isrc);
+        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25), isrc: song.isrc, album: song.album);
     if (found == null) throw Exception('Not found');
     if (request.dropped) return true;
     await player.playQueue([found], from: found.artist);

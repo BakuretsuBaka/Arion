@@ -4,6 +4,7 @@ import '../core/errors.dart';
 import '../l10n/tr.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
+import 'widgets/mini_player.dart';
 import 'widgets/result_cards.dart';
 
 /// The playlists YouTube Music keeps under one mood or genre.
@@ -23,6 +24,7 @@ class _CategoryPageState extends State<CategoryPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title)),
+    bottomNavigationBar: const MiniPlayer(),
     body: FutureBuilder<List<DiscoverShelf>>(
       future: _shelves,
       builder: (context, snapshot) {

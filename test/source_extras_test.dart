@@ -2,6 +2,8 @@ import 'package:arion/core/isrc.dart';
 import 'package:arion/core/play_counts.dart';
 import 'package:arion/core/song_tags.dart';
 import 'package:arion/core/told_loudness.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/song_match.dart';
 import 'package:arion/services/loudness.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/sources/youtube_music.dart';
@@ -13,6 +15,16 @@ import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/podcasts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
+
+class _Fixed implements OnlineSource {
+  _Fixed(this.tracks);
+  final List<Track> tracks;
+  @override
+  Future<List<OnlineResult>> search(String query) async =>
+      [for (final t in tracks) OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, track: t)];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   test('word times are read, and only where they spell the line', () {
@@ -158,6 +170,15 @@ lines:
     }});
     expect(moods.single.title, 'Genres');
     expect((moods.single.items.single.title, moods.single.items.single.collectionId), ('Jazz', 'abc'));
+  });
+
+  test("among releases of one recording, the wanted album's is taken", () async {
+    Isrcs.remember('x:1', 'USABC1234567');
+    Isrcs.remember('x:2', 'USABC1234567');
+    Track t(String id, String album) => Track(id: id, title: 'Made Up', artist: 'Nobody', album: album, origin: TrackOrigin.hifi, uri: id, duration: const Duration(minutes: 3));
+    final source = _Fixed([t('x:1', 'Now Hits 99'), t('x:2', 'First Album')]);
+    expect((await findSong('Nobody - Made Up', [source], isrc: 'USABC1234567', album: 'First Album'))?.id, 'x:2');
+    expect((await findSong('Nobody - Made Up', [source], isrc: 'USABC1234567', album: 'Elsewhere'))?.id, 'x:1');
   });
 
   test('play counts are short', () {

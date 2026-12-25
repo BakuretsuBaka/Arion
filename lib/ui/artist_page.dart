@@ -30,6 +30,7 @@ import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
+typedef _Count = ({int n, String from});
 typedef _Fans = ({List<OnlineResult> cards, OnlineSource? source, List<({String name, String? picture})> names});
 
 /// An online artist: popular songs plus albums, singles and playlists.
@@ -46,7 +47,7 @@ class _ArtistPageState extends State<ArtistPage> {
   late Future<ArtistPageData> _future = widget.source.artist(widget.artist);
 
   /// Deezer's, whatever the source: each counts something else, or nothing.
-  late Future<int?> _followers = _countFollowers();
+  late Future<_Count?> _followers = _countFollowers();
 
   /// YouTube Music's numbers: the page's own there, else looked up by name.
   late Future<Audience?> _audience = _countAudience();
@@ -133,20 +134,23 @@ class _ArtistPageState extends State<ArtistPage> {
 
   /// The page's own count, else Deezer's, else the one of their verified
   /// SoundCloud account.
-  Future<int?> _countFollowers() async {
+  /// With the service it is from: counts of different services don't compare.
+  Future<_Count?> _countFollowers() async {
     final soundcloud = _source<SoundCloudSource>();
     final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
     try {
       final data = await _future;
       final own = data.followers ?? (await _saavn)?.followers;
-      if (own != null) return own;
+      if (own != null) return (n: own, from: TrackOrigin.values.asNameMap()[widget.source.id]?.label ?? widget.source.name);
       // YouTube's own are its subscribers, shown in their place.
       if (data.audience?.subscribers != null) return null;
     } catch (_) {
       // The page says what went wrong.
     }
     final name = widget.artist.title;
-    return await ArtistNames.shared?.followers(name) ?? (ask ? await soundcloud?.followers(name) : null);
+    if (await ArtistNames.shared?.followers(name) case final n?) return (n: n, from: 'Deezer');
+    final n = ask ? await soundcloud?.followers(name) : null;
+    return n == null ? null : (n: n, from: TrackOrigin.soundcloud.label);
   }
 
   @override
@@ -304,7 +308,7 @@ class _ArtistPageState extends State<ArtistPage> {
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
       Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: FutureBuilder<int?>(
+        child: FutureBuilder<_Count?>(
           future: _followers,
           builder: (context, snap) => FutureBuilder<Audience?>(
             future: _audience,
@@ -315,16 +319,16 @@ class _ArtistPageState extends State<ArtistPage> {
               // source's own line; none of them before the count has answered.
               final waiting = snap.connectionState == ConnectionState.waiting;
               final count = n != null
-                  ? followerCountText(n)
+                  ? '${followerCountText(n.n)} (${n.from})'
                   : waiting
                   ? null
                   : audience.data?.subscribers != null
-                  ? tr('{0} subscribers', [audience.data!.subscribers])
+                  ? '${tr('{0} subscribers', [audience.data!.subscribers])} (${TrackOrigin.youtube.label})'
                   : data.subtitle;
               return Text(
                 [
                   if (count == null || !count.startsWith(tr('Artist'))) tr('Artist'),
-                  if (monthly != null) tr('{0} monthly audience', [monthly]),
+                  if (monthly != null) '${tr('{0} monthly audience', [monthly])} (${TrackOrigin.youtube.label})',
                   if (count != null && count.isNotEmpty) count,
                 ].join(' • '),
                 textAlign: TextAlign.center,

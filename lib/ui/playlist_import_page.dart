@@ -14,6 +14,7 @@ import '../services/user_library.dart';
 import '../sources/source.dart';
 import 'playlist_page.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/swimming_dolphin.dart';
 
 /// Brings a playlist from Spotify, Deezer or Apple Music (a link) or from an
 /// exported file into Arion as a new playlist.
@@ -228,7 +229,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       ];
 
   List<Widget> _progress(ColorScheme scheme) => [
-        const SizedBox(height: 40),
+        const SizedBox(height: 24),
+        const SwimmingDolphin(),
+        const SizedBox(height: 16),
         Center(child: Text(_stage!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
         const SizedBox(height: 16),
         LinearProgressIndicator(value: _total == 0 ? null : _done / _total),

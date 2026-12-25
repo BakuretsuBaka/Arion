@@ -77,7 +77,7 @@ Future<List<Track>> findAlbum(ImportedList wanted, List<OnlineSource> sources) a
   final slots = TaskSlots(4);
   final songs = await Future.wait([
     for (final song in wanted.songs.take(40))
-      slots.run(() => findSong('${song.artist} - ${song.title}', sources, duration: song.duration, isrc: song.isrc)).catchError((Object _) => null),
+      slots.run(() => findSong('${song.artist} - ${song.title}', sources, duration: song.duration, isrc: song.isrc, album: song.album)).catchError((Object _) => null),
   ]);
   return songs.nonNulls.toList();
 }

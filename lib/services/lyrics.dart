@@ -370,7 +370,9 @@ class LyricsService extends ChangeNotifier {
     final file = j['words'] ?? (j['hasWordSync'] == true ? j['lyricsfile'] : null);
     if (_wordByWord && file is String) {
       final words = Lyrics.parseWords(file);
-      if (words.isNotEmpty) synced = words;
+      // A half-timed file would drop lines that the line-by-line one has.
+      int sung(List<LyricLine> lines) => lines.where((l) => l.text.trim().isNotEmpty).length;
+      if (words.isNotEmpty && sung(words) * 10 >= sung(synced ?? const []) * 9) synced = words;
     }
     return Lyrics(
       synced: synced == null || synced.isEmpty ? null : synced,

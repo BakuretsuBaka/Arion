@@ -13,7 +13,10 @@ import '../sources/source.dart';
 import 'song_match.dart';
 
 class ImportedSong {
-  const ImportedSong(this.title, this.artist, {this.addedAt, this.duration, this.path, this.isrc});
+  const ImportedSong(this.title, this.artist, {this.addedAt, this.duration, this.path, this.isrc, this.album});
+
+  /// The release it was on there.
+  final String? album;
 
   /// The recording's own code, where the other service says it.
   final String? isrc;
@@ -140,7 +143,7 @@ class PlaylistImport {
         final j = jsonDecode(await read(Uri.parse('https://api.deezer.com/track/${Uri.encodeComponent(p.id)}'))) as Map;
         final secs = j['duration'];
         song = ImportedSong('${j['title'] ?? ''}', '${(j['artist'] as Map?)?['name'] ?? ''}',
-            duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null, isrc: Isrcs.clean(j['isrc']));
+            duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null, isrc: Isrcs.clean(j['isrc']), album: (j['album'] as Map?)?['title'] as String?);
       default:
         // The country in the link decides which store is asked.
         final country = p.uri.pathSegments.firstOrNull ?? '';
@@ -236,7 +239,7 @@ class PlaylistImport {
         t as Map;
         final artist = (t['artist'] as Map?)?['name'] ?? (head['artist'] as Map?)?['name'] ?? '';
         final secs = t['duration'];
-        songs.add(ImportedSong('${t['title']}', '$artist', duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null, isrc: Isrcs.clean(t['isrc'])));
+        songs.add(ImportedSong('${t['title']}', '$artist', duration: secs is num && secs > 0 ? Duration(seconds: secs.round()) : null, isrc: Isrcs.clean(t['isrc']), album: kind == 'album' ? head['title'] as String? : (t['album'] as Map?)?['title'] as String?));
       }
       next = j['next'] as String?;
     }
@@ -540,7 +543,7 @@ class PlaylistImport {
           final song = songs[i];
           out[i] = (song.path == null ? null : findByPath?.call(song.path!)) ??
               findInLibrary?.call(song.title, song.artist, song.duration) ??
-              await findSong(song.toString(), sources, duration: song.duration, isrc: song.isrc);
+              await findSong(song.toString(), sources, duration: song.duration, isrc: song.isrc, album: song.album);
         } catch (e) {
           debugPrint('Could not look up ${songs[i].title}: $e');
         }
