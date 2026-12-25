@@ -372,6 +372,9 @@ void main() {
     expect(find.text('1.25×'), findsOneWidget);
     // A saved remix can be liked and added to playlists from here.
     expect(find.byTooltip('Add to playlist'), findsOneWidget);
+    // The play button's icon stands out on it rather than taking the row's grey.
+    final play = find.descendant(of: find.byType(ListTile).first, matching: find.byWidgetPredicate((w) => w is Icon && (w.icon == Icons.pause_rounded || w.icon == Icons.play_arrow_rounded)));
+    expect(IconTheme.of(tester.element(play)).color, Theme.of(tester.element(play)).colorScheme.onPrimary);
     await tester.tap(find.byTooltip('Save to Liked Songs'));
     await settle(tester);
     expect(user.isLiked(saved), isTrue);

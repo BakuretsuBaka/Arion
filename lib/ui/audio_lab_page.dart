@@ -401,7 +401,10 @@ class _RemixEditorState extends State<RemixEditor> {
                 leading: Artwork(track: widget.remix ?? original, bytes: _draft.artBytes, file: _draft.artPath, url: _draft.artUrl, size: 56, radius: 8),
                 title: Text(_draft.title, maxLines: 3, overflow: TextOverflow.ellipsis),
                 subtitle: Text(_draft.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                // A list row greys its buttons; these are the page's controls.
+                trailing: IconButtonTheme(
+                  data: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: scheme.onSurface)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
                   // Once saved it is a song like any other.
                   if (_saved ?? widget.remix case final saved?) ...[
                     LikeButton(track: saved),
@@ -412,11 +415,13 @@ class _RemixEditorState extends State<RemixEditor> {
                     ),
                   ],
                   IconButton.filled(
+                    style: IconButton.styleFrom(foregroundColor: scheme.onPrimary),
                     tooltip: current && playing ? tr('Pause') : tr('Play'),
                     icon: Icon(current && playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                     onPressed: _play,
                   ),
                 ]),
+                ),
               ),
               if (current) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: PlaybackSeekBar()),
               if (bypassed)
