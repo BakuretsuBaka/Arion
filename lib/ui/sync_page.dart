@@ -310,10 +310,12 @@ class _GetState extends State<_Get> {
     try {
       final all = await client.manifest();
       final pending = <SyncEntry>{};
+      final ledger = await SyncLedger.load(_root);
       for (final entry in all) {
         if (!mounted) break;
-        if (!await FileSyncClient.has(_root, entry)) pending.add(entry);
+        if (!await FileSyncClient.has(_root, entry, ledger: ledger)) pending.add(entry);
       }
+      ledger.save();
       if (!mounted) {
         client.close();
         return;

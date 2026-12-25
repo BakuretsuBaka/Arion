@@ -22,8 +22,8 @@ class PlaylistFile {
   static const _maxCover = 8 * 1024 * 1024;
   static const _coverTypes = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
 
-  /// Local files can't be shared and are left out.
-  /// The picture is left out when the file would be too large to open again.
+  /// Local files can't be shared and are left out, and so is the picture when
+  /// the file would be too large to open again.
   Uint8List encode() {
     final full = _encode(cover);
     return full.length <= maxBytes || cover == null ? full : _encode(null);

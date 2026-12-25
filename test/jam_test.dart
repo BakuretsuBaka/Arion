@@ -117,7 +117,7 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   }
 
   @override
-  Future<void> next() async {
+  Future<void> next({bool picked = true}) async {
     if (index < _q.length - 1) index++;
     notifyListeners();
   }

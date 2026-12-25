@@ -243,7 +243,8 @@ class UserLibrary extends ChangeNotifier {
   /// the file they belong to turns up.
   final _savedEdits = <String, Map<String, Object>>{};
 
-  static String _fingerprint(String id) => sha256.convert(utf8.encode(id)).toString();
+  static final _fingerprints = <String, String>{};
+  static String _fingerprint(String id) => _fingerprints[id] ??= sha256.convert(utf8.encode(id)).toString();
 
   static Map<String, Object>? _readEdit(Object? raw) => raw is Map &&
           raw['title'] is String && raw['artist'] is String && raw['album'] is String && raw['genres'] is List
@@ -272,7 +273,9 @@ class UserLibrary extends ChangeNotifier {
 
   /// Back to what the file says.
   void undoAppEdit(String id) {
-    if (_appEdits.remove(id) != null) _changed();
+    // Also what a backup brought back for it, or that would take its place.
+    final saved = id.startsWith('local:') && _savedEdits.remove(_fingerprint(id)) != null;
+    if (_appEdits.remove(id) != null || saved) _changed();
   }
 
   /// The web links of your own files: local song id → the link of the same
@@ -1350,8 +1353,10 @@ class UserLibrary extends ChangeNotifier {
       }
     }
     if (j['localEdits'] case final Map m) {
+      // Edits this device has already are not kept a second time.
+      final here = {for (final id in _appEdits.keys) if (id.startsWith('local:')) _fingerprint(id)};
       for (final MapEntry(:key, :value) in m.entries) {
-        if (key is! String) continue;
+        if (key is! String || here.contains(key)) continue;
         if (_readEdit(value) case final edit?) _savedEdits.putIfAbsent(key, () => edit);
       }
     }

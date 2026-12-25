@@ -340,12 +340,23 @@ extension UserLibrarySync on UserLibrary {
     for (final (sent, data) in entries('appedit')) {
       final id = local(sent);
       if (id == null) continue;
-      if (UserLibrary._readEdit(data) case final edit?) _appEdits[id] = edit;
+      if (data == null) {
+        _appEdits.remove(id);
+        _savedEdits.remove(UserLibrary._fingerprint(id));
+      } else if (UserLibrary._readEdit(data) case final edit?) {
+        _appEdits[id] = edit;
+      }
     }
 
     final albumPictures = <String, List<String>>{};
     for (final (sent, sha) in entries('albumcover')) {
-      if (local(sent) case final id? when sha is String) (albumPictures[sha] ??= []).add(id);
+      if (local(sent) case final id?) {
+        if (sha is String) {
+          (albumPictures[sha] ??= []).add(id);
+        } else {
+          removeAlbumCover([id]);
+        }
+      }
     }
     for (final MapEntry(key: sha, value: ids) in albumPictures.entries) {
       if (await picture(sha) case final bytes?) await setAlbumCover(ids, bytes);

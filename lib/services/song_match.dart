@@ -237,10 +237,19 @@ double lengthAdjustment(Duration? wanted, Duration? found) {
 /// Lowercase words, without brackets like "(2009 Remaster)" or "[Explicit]".
 Set<String> _words(String s) => _wordList(s).toSet();
 
+/// A bracket that only says how the song was released.
+final _noise = RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|lyrics|version|radio edit|soundtrack|original mix|from )[^\)\]]*[\)\]]');
+
+/// Words that make it another recording, so their bracket stays.
+final _otherTake = RegExp(r'\b(live|acoustic|instrumental|remix|demo|karaoke|unplugged|acapella|a cappella)\b');
+final _releaseWords = RegExp(r'\b(official|audio|video|lyrics|version)\b');
+
 List<String> _wordList(String s) => s
     .toLowerCase()
-    .replaceAll(RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|lyrics|version|radio edit|soundtrack|original mix|from )[^\)\]]*[\)\]]'), ' ')
-    .replaceAll(RegExp(r'\b(feat|ft)\.?\b.*'), ' ')
+    .replaceAllMapped(_noise, (m) => _otherTake.hasMatch(m[0]!) ? m[0]!.replaceAll(_releaseWords, ' ') : ' ')
+    // Guests: their bracket, or what follows up to the next bracket or dash.
+    .replaceAll(RegExp(r'[\(\[]\s*(feat|ft)\b\.?[^\)\]]*[\)\]]'), ' ')
+    .replaceAll(RegExp(r'\b(feat|ft)\b\.?(?:(?!\s[-–—|]\s)[^\(\[\)\]])*'), ' ')
     .replaceAll('&', ' ')
     .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
     .split(' ')

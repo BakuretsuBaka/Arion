@@ -116,6 +116,16 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   double? _sought;
   Timer? _soughtTimeout;
 
+  /// The playing of a song it was asked in, and the seeks made before it.
+  (String?, int, int)? _soughtFor;
+
+  /// Another song, a restart or another seek ends the holding.
+  void _dropStale(PlayerService player) {
+    final then = _soughtFor;
+    if (_sought == null || then == null) return;
+    if (then.$1 != player.current?.id || then.$2 != player.turn || player.seekRevision > then.$3 + 1) _sought = null;
+  }
+
   @override
   void dispose() {
     _soughtTimeout?.cancel();
@@ -123,6 +133,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   }
 
   void _seek(PlayerService player, double to) {
+    _soughtFor = (player.current?.id, player.turn, player.seekRevision);
     player.seek(Duration(milliseconds: to.round()));
     _soughtTimeout?.cancel();
     _soughtTimeout = Timer(const Duration(seconds: 3), () {
@@ -135,8 +146,9 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
   }
 
   /// The place to show while the player reports [at].
-  double _shown(double at) {
+  double _shown(PlayerService player, double at) {
     if (_drag case final drag?) return drag;
+    _dropStale(player);
     final sought = _sought;
     if (sought == null) return at;
     if ((at - sought).abs() > 1500) return sought;
@@ -172,13 +184,14 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
     final max = limit == 0 ? 1.0 : limit;
     final compact = widget.compact;
     final levels = _levels(context, player, duration);
+    _dropStale(player);
     final style = TextStyle(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       fontSize: compact ? 11 : null,
       fontFeatures: compact ? const [FontFeature.tabularFigures()] : null,
     );
     return PlaybackPosition<double>(
-      project: (value) => _shown(value.inMilliseconds.toDouble()),
+      project: (value) => _shown(player, value.inMilliseconds.toDouble()),
       builder: (context, position) {
         final value = (_drag ?? _sought ?? position).clamp(0.0, max);
         final elapsed = formatDuration(Duration(milliseconds: value.round()));

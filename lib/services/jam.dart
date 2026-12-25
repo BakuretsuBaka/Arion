@@ -40,7 +40,8 @@ abstract interface class JamPlayer implements Listenable {
   void addToQueue(Track t, {bool next = false});
   void removeAt(int i);
   void move(int from, int to);
-  Future<void> next();
+  /// [picked]: false when a guest asked, not you.
+  Future<void> next({bool picked});
   Duration get position;
   Future<void> seek(Duration to);
   Future<void> pause();
@@ -504,7 +505,7 @@ class JamService extends ChangeNotifier {
       await player.playQueue([t]);
     } else if (now && allowControl) {
       player.addToQueue(t, next: true);
-      await player.next();
+      await player.next(picked: false);
     } else {
       player.addToQueue(t, next: next);
     }
@@ -647,7 +648,7 @@ class JamService extends ChangeNotifier {
         if (t != null && here) await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
         if (here) _send(p, {'t': 'found', 'id': id, 'ok': t != null});
       case 'skip':
-        if (p.joined && allowControl) await player.next();
+        if (p.joined && allowControl) await player.next(picked: false);
       case 'remove':
         final id = m['id'];
         // Anyone may take back their own song; the rest only if allowed.
@@ -671,7 +672,7 @@ class JamService extends ChangeNotifier {
         final at = _upcomingIndex(id);
         if (at == null) return;
         player.move(at, player.index + 1);
-        await player.next();
+        await player.next(picked: false);
       case 'move':
         final id = m['id'], to = m['to'];
         if (!p.joined || !allowControl || id is! String || to is! int) return;

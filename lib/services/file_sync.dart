@@ -36,6 +36,56 @@ class SyncEntry {
   String get folder => path.split('/').first;
 }
 
+/// What sync put under a folder, so a newer version of a song replaces it, but
+/// only while it is still as sync left it.
+class SyncLedger {
+  SyncLedger._(this._file, this._entries);
+  final File _file;
+
+  /// Manifest path → which numbered name it went to, and its digest.
+  final Map<String, (int, String)> _entries;
+  bool _changed = false;
+
+  static Future<SyncLedger> load(String root) async {
+    final file = File(p.join(root, '.arion-synced.json'));
+    final entries = <String, (int, String)>{};
+    try {
+      final j = jsonDecode(await file.readAsString());
+      if (j is Map) {
+        for (final MapEntry(:key, :value) in j.entries) {
+          if (key is String) {
+            if (value case [final int n, final String digest] when n >= 1 && n < 100) entries[key] = (n, digest);
+          }
+        }
+      }
+    } on FileSystemException {
+      // Nothing synced here yet.
+    } on FormatException {
+      // Damaged: nothing is replaced, only added.
+    }
+    return SyncLedger._(file, entries);
+  }
+
+  void _note(String path, int n, String? digest) {
+    if (digest == null || _entries[path] == (n, digest)) return;
+    _entries[path] = (n, digest);
+    _changed = true;
+  }
+
+  void save() {
+    if (!_changed) return;
+    try {
+      _file.parent.createSync(recursive: true);
+      final part = File('${_file.path}.part')
+        ..writeAsStringSync(jsonEncode({for (final MapEntry(:key, value: (n, digest)) in _entries.entries) key: [n, digest]}), flush: true);
+      part.renameSync(_file.path);
+      _changed = false;
+    } on FileSystemException catch (error) {
+      debugPrint('Could not note what was synced: ${error.osError?.errorCode}');
+    }
+  }
+}
+
 /// A file of this device that sync can hand out.
 class HostFile {
   HostFile(this.abs, this.rel, this.size, this.modifiedMs, this.digest);
@@ -340,7 +390,7 @@ class FileSyncClient {
   }
 
   /// A completed copy is reusable only when its contents match the manifest.
-  static Future<bool> has(String root, SyncEntry e) async {
+  static Future<bool> has(String root, SyncEntry e, {SyncLedger? ledger}) async {
     if (e.digest == null) return false;
     try {
       final dest = _checkedDestination(root, e);
@@ -348,7 +398,10 @@ class FileSyncClient {
       for (var n = 1; n < 100; n++) {
         final f = File(_numbered(dest, n));
         if (!await f.exists()) return false;
-        if (await f.length() == e.size && await _digest(f) == e.digest) return true;
+        if (await f.length() == e.size && await _digest(f) == e.digest) {
+          ledger?._note(e.path, n, e.digest);
+          return true;
+        }
       }
       return false;
     } on FileSystemException {
@@ -360,22 +413,30 @@ class FileSyncClient {
 
   static String _numbered(String path, int n) => n == 1 ? path : '${p.withoutExtension(path)} ($n)${p.extension(path)}';
 
-  /// Where [part] can go without replacing a different file; null when this
-  /// very file is there already.
-  static Future<String?> _freePlace(String dest, File part) async {
-    String? mine;
+  /// Where [part] can go without losing anything: over the copy sync put
+  /// there itself, if that is unchanged, else under a name that is free. With
+  /// null, this very file is there already.
+  static Future<(int, String?)> _freePlace(String dest, File part, SyncEntry e, SyncLedger ledger) async {
+    bool isFile(String path) => FileSystemEntity.typeSync(path, followLinks: false) == FileSystemEntityType.file;
+    bool isFree(String path) => FileSystemEntity.typeSync(path, followLinks: false) == FileSystemEntityType.notFound;
+    final mine = await _digest(part);
     for (var n = 1; n < 100; n++) {
-      final f = File(_numbered(dest, n));
-      if (FileSystemEntity.typeSync(f.path, followLinks: false) == FileSystemEntityType.notFound) return f.path;
-      mine ??= await _digest(part);
-      if (FileSystemEntity.typeSync(f.path, followLinks: false) == FileSystemEntityType.file && await _digest(f) == mine) return null;
+      final path = _numbered(dest, n);
+      if (isFile(path) && await _digest(File(path)) == mine) return (n, null);
+    }
+    if (ledger._entries[e.path] case (final n, final digest)) {
+      final path = _numbered(dest, n);
+      if (isFile(path) && await _digest(File(path)) == digest) return (n, path);
+    }
+    for (var n = 1; n < 100; n++) {
+      if (isFree(_numbered(dest, n))) return (n, _numbered(dest, n));
     }
     throw const SyncException('Too many files of that name');
   }
 
   /// Key partial copies by both destination and content so a changed source
   /// starts a fresh transfer. Older hosts without digests always send a full copy.
-  Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled, bool keepBoth = false}) async {
+  Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled, SyncLedger? ledger}) async {
     final dest = _checkedDestination(root, e, create: true);
     final partialKey = sha256.convert(utf8.encode('${e.path}\n${e.digest ?? ''}'));
     final part = File(p.join(p.dirname(dest), '.arion-$partialKey.part'));
@@ -427,13 +488,15 @@ class FileSyncClient {
       throw SyncException(tr('{0} did not arrive completely', [p.basename(dest)]));
     }
     if (cancelled?.call() ?? false) throw const SyncException('cancelled');
-    // With [keepBoth], a different file of that name stays as it is.
-    final target = keepBoth ? await _freePlace(dest, part) : dest;
+    // With a [ledger], a file of that name that isn't sync's own stays.
+    final (n, target) = ledger == null ? (1, dest) : await _freePlace(dest, part, e, ledger);
     if (target == null) {
       part.deleteSync();
+      ledger?._note(e.path, n, e.digest);
       return;
     }
     part.renameSync(target);
+    ledger?._note(e.path, n, e.digest);
     try {
       if (e.modifiedMs > 0) await File(target).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
     } catch (e) {
@@ -464,13 +527,15 @@ class SyncJob extends ChangeNotifier {
     cancelled = false;
     finished = false;
     var next = 0;
+    final ledger = await SyncLedger.load(root);
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => notifyListeners());
     Future<void> worker() async {
       while (!cancelled && error == null) {
         if (next >= items.length) return;
         final e = items[next++];
         try {
-          await client.fetch(e, root, onBytes: (n) => doneBytes += n, cancelled: () => cancelled, keepBoth: true);
+          await client.fetch(e, root, onBytes: (n) => doneBytes += n, cancelled: () => cancelled, ledger: ledger);
+          ledger.save();
           copied.add(e);
           doneFiles++;
         } on FileSystemException catch (x) {

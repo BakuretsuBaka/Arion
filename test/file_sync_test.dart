@@ -136,6 +136,38 @@ void main() {
     expect(await FileSyncClient.has(dest, e), isTrue);
   });
 
+  test('a song changed on the other device replaces the copy sync made', () async {
+    final source = File(p.join(music, 'two.flac'));
+    final mine = File(p.join(dest, 'Music', 'two.flac'));
+    Future<void> sync() async {
+      final e = (await client.manifest()).firstWhere((e) => e.path == 'Music/two.flac');
+      final job = SyncJob(client, dest, [e]);
+      await job.run();
+      expect(job.failed, 0);
+    }
+
+    Future<void> retag(int seed) async {
+      source.writeAsBytesSync(bytes(6000, seed));
+      await server.stop();
+      server = FileSyncServer([music], bindAddress: InternetAddress.loopbackIPv4);
+      await server.start();
+      client.close();
+      client = FileSyncClient('127.0.0.1', server.port, server.token);
+    }
+
+    await sync();
+    await retag(20);
+    await sync();
+    expect(mine.readAsBytesSync(), bytes(6000, 20));
+    expect(mine.parent.listSync(), hasLength(1));
+    // Changed here as well: then both stay.
+    mine.writeAsBytesSync(bytes(80, 5));
+    await retag(21);
+    await sync();
+    expect(mine.readAsBytesSync(), bytes(80, 5));
+    expect(File(p.join(dest, 'Music', 'two (2).flac')).readAsBytesSync(), bytes(6000, 21));
+  });
+
   test('refuses to write through a linked destination directory', () async {
     final e = (await client.manifest()).firstWhere((e) => e.path.endsWith('two.flac'));
     final outside = await Directory(p.join(tmp.path, 'outside')).create();

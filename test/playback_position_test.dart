@@ -98,10 +98,32 @@ void main() {
     expect(shown(), closeTo(target + 20000, 1));
     await tester.pump(const Duration(seconds: 4));
   });
+
+  testWidgets('a held place is let go when another song starts or another seek is made', (tester) async {
+    final player = _Seeking();
+    await tester.pumpWidget(ChangeNotifierProvider<PlayerService>.value(
+      value: player,
+      child: const MaterialApp(home: Scaffold(body: PlaybackSeekBar())),
+    ));
+    double shown() => tester.widget<Slider>(find.byType(Slider)).value;
+    for (final (i, change) in [() => player.turn++, () => player.seekRevision += 2].indexed) {
+      await tester.drag(find.byType(Slider), const Offset(200, 0));
+      await tester.pump();
+      change();
+      player.positionListenable.value = Duration(seconds: 2 + i);
+      await tester.pump();
+      expect(shown(), 2000 + i * 1000);
+    }
+    await tester.pump(const Duration(seconds: 4));
+  });
 }
 
 class _Seeking extends _Playhead {
   Duration? asked;
+  @override
+  int turn = 0;
+  @override
+  int seekRevision = 0;
   @override
   Duration get duration => const Duration(minutes: 3);
   @override

@@ -270,6 +270,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Goes up each time a song starts over or gives way to another, so that
   /// another device can tell this playing of it from the next.
   int _turn = 0;
+  int get turn => _turn;
   bool _loading = false;
   bool _retried = false;
   bool _openingMedia = false;
@@ -653,14 +654,20 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (resume != null && resume > Duration.zero) await _player.seek(resume);
       if (gen != _generation) return;
       // Sought while it opened: the last place asked for is the one.
-      while (_resumeAt != null && _resumeAt != resume) {
-        resume = _resumeAt;
-        await _player.seek(resume!);
-        if (gen != _generation) return;
-      }
-      if (_openingError case final error?) throw StateError(error);
-      if (_pressedWhileOpening) await (_playWhenLoaded ? _player.play() : _player.pause());
-      if (gen != _generation) return;
+      // Again after a press is carried out: a seek can arrive during that too.
+      do {
+        while (_resumeAt != null && _resumeAt != resume) {
+          resume = _resumeAt;
+          await _player.seek(resume!);
+          if (gen != _generation) return;
+        }
+        if (_openingError case final error?) throw StateError(error);
+        if (_pressedWhileOpening) {
+          _pressedWhileOpening = false;
+          await (_playWhenLoaded ? _player.play() : _player.pause());
+          if (gen != _generation) return;
+        }
+      } while (_pressedWhileOpening || (_resumeAt != null && _resumeAt != resume));
       _resumeAt = null;
       _openingMedia = false;
       _loading = false;
@@ -1101,7 +1108,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (tracks.isEmpty) return;
     // Music you didn't pick (the recap's, a Jam you listen along to) doesn't
     // count.
-    if (!preview && !(followingJam?.call() ?? false)) playRequests++;
+    if (!preview) _picked();
     // In someone's Jam, playing a song puts that song into the Jam.
     if (!preview && jamPlay != null) {
       final tapped = start != null ? tracks[start.clamp(0, tracks.length - 1)] : (shuffled ?? _shuffleWanted) ? tracks[Random().nextInt(tracks.length)] : tracks.first;
@@ -1570,8 +1577,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   @override
-  Future<void> next() async {
-    _picked();
+  Future<void> next({bool picked = true}) async {
+    if (picked) _picked();
     await _advance();
   }
 

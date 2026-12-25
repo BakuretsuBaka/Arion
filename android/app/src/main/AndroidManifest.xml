@@ -67,6 +67,8 @@
                 <data android:host="music.apple.com" />
                 <data android:host="spotify.link" />
                 <data android:host="link.deezer.com" />
+                <data android:host="song.link" />
+                <data android:host="album.link" />
             </intent-filter>
             <!-- Only album pages here. Not archive.org: its pages can as well be
                  books or films, so those links are pasted into Arion. -->
