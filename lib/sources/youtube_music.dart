@@ -524,8 +524,10 @@ class YouTubeMusicSource extends OnlineSource {
       if (channel == null) return null;
       id = channel;
     }
-    final header = (await _post('browse', {'browseId': id}))['header'];
-    if (header is! Map) return null;
+    final json = await _post('browse', {'browseId': id});
+    final header = json['header'];
+    // A channel with no music on it isn't an artist.
+    if (header is! Map || (_tracksOf(json).isEmpty && _cards(json).isEmpty)) return null;
     final renderer = header.values.whereType<Map>().firstOrNull;
     final name = [for (final r in renderer?['title']?['runs'] as List? ?? const []) r['text']].join();
     return name.isEmpty ? null : OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: _thumb(header), collectionId: id);
