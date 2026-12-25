@@ -31,7 +31,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions. Home has charts, moods and genres from YouTube Music.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country. Where a feed has them, episodes come with chapters, transcripts, numbers and people, and the show with a support link.
 

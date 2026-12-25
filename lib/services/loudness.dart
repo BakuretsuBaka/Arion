@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/told_loudness.dart';
+
 /// How loud a song is: overall (LUFS) and its highest peak (dB).
 typedef Loudness = ({double lufs, double peak});
 
@@ -41,7 +43,8 @@ class LoudnessService {
   Future<void> _queue = Future.value();
   Timer? _save;
 
-  Loudness? of(String id) => _known[id];
+  /// As measured, else as the song's service says.
+  Loudness? of(String id) => _known[id] ?? ToldLoudness.of(id);
 
   /// How much to turn a song up or down, in dB. A quiet song is only turned up
   /// as far as its peaks allow, so nothing ever clips.

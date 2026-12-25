@@ -1,3 +1,5 @@
+import '../category_page.dart';
+import '../../sources/youtube_music.dart';
 import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -194,6 +196,9 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
                       ],
                     ),
                   ),
+                  if (shelf.items.firstOrNull?.collectionType == 'category')
+                    _Categories(shelf: shelf)
+                  else
                   CardRow(
                     children: [
                       for (final r in shelf.items)
@@ -203,6 +208,8 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
                             queue: queue,
                             from: shelf.title,
                           )
+                        else if (r.kind == ResultKind.artist)
+                          ArtistCard(result: r, source: shelf.source)
                         else
                           CollectionCard(
                             result: r,
@@ -222,6 +229,39 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Moods and genres as chips: one scrolling line on a phone, wrapped where
+/// there is room.
+class _Categories extends StatelessWidget {
+  const _Categories({required this.shelf});
+  final DiscoverShelf shelf;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = shelf.source;
+    final chips = [
+      for (final r in shelf.items)
+        ActionChip(
+          label: Text(r.title),
+          onPressed: source is! YouTubeMusicSource
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CategoryPage(title: r.title, params: r.collectionId!, source: source))),
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, size) => Align(
+        alignment: Alignment.centerLeft,
+        child: size.maxWidth < 600
+            ? SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [for (final c in chips) Padding(padding: const EdgeInsets.only(right: 8), child: c)]),
+              )
+            : Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Wrap(spacing: 8, runSpacing: 8, children: chips)),
+      ),
     );
   }
 }

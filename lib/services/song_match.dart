@@ -1,3 +1,4 @@
+import '../core/isrc.dart';
 import 'dart:async';
 
 import '../core/track.dart';
@@ -102,7 +103,7 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
 /// [within] limits the whole search: when it is up, the best match seen so far
 /// is the answer, so slow sources at the end can't lose what the others had.
 Future<Track?> findSong(String query, List<OnlineSource> sources,
-    {double confident = 0.9, Duration? duration, Duration? within}) async {
+    {double confident = 0.9, Duration? duration, Duration? within, String? isrc}) async {
   final q = query.trim();
   if (q.isEmpty) return null;
   final seen = <Track>[];
@@ -117,6 +118,18 @@ Future<Track?> findSong(String query, List<OnlineSource> sources,
     try {
       final r = await s.search(q).timeout(wait);
       final tracks = [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!];
+      // The very recording, where its code is known; names otherwise.
+      if (isrc != null) {
+        var exact = tracks.where((t) => Isrcs.same(isrc, t.id, duration, t.duration)).firstOrNull;
+        if (exact == null && s is IsrcLookup) {
+          try {
+            exact = await (s as IsrcLookup).byIsrc(isrc, q, duration).timeout(wait);
+          } catch (_) {
+            // Its names may still do.
+          }
+        }
+        if (exact != null) return exact;
+      }
       final best = bestMatch(q, tracks, duration: duration);
       if (best != null && matchScore(q, best, duration: duration) >= confident) return best;
       seen.addAll(tracks);

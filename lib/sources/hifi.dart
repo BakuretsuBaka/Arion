@@ -1,3 +1,4 @@
+import '../core/isrc.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:xml/xml.dart';
 
 import '../core/request_cancellation.dart';
+import '../core/told_loudness.dart';
 import '../core/track.dart';
 import '../services/hls.dart';
 import 'api_host_pool.dart';
@@ -214,6 +216,7 @@ class HifiSource extends OnlineSource {
     final albumId = _id(album['id']);
     final seconds = row['duration'];
     final version = _text(row['version']);
+    Isrcs.remember('$scheme$id', row['isrc']);
     return Track(
       id: '$scheme$id',
       origin: TrackOrigin.hifi,
@@ -403,7 +406,11 @@ class HifiSource extends OnlineSource {
 
     final media = await _playback.read<({String extension, List<Uri> parts, bool lossless})?>(
       _hosts,
-      (host) async => _media(_data(await _playbackResponse(host, id, quality))),
+      (host) async {
+        final data = _data(await _playbackResponse(host, id, quality));
+        ToldLoudness.tidal(track.id, data['trackReplayGain'], data['trackPeakAmplitude']);
+        return _media(data);
+      },
       usable: (media) => media != null,
       // As long as JioSaavn and ListenFree give each server; a queued track is polled each second.
       timeout: const Duration(seconds: 6),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/errors.dart';
+import '../core/song_tags.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/artist_profile.dart';
@@ -10,11 +11,12 @@ import '../services/settings.dart';
 import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
+import 'widgets/tag_chips.dart';
 
 /// The source's name as songs from it say it.
 String _label(String id) => TrackOrigin.values.asNameMap()[id]?.label ?? id;
 
-typedef _About = ({String? text, String from, List<({String label, String url})> links});
+typedef _About = ({String? text, String from, List<({String label, String url})> links, List<String> songs});
 
 Future<void> _sheet(BuildContext context, Widget child) => showModalBottomSheet<void>(
   context: context,
@@ -40,8 +42,9 @@ Future<void> showArtistAbout(
     final data = await page;
     final profile = await saavn;
     final links = profile?.links ?? data.links;
+    final songs = [for (final t in data.topSongs) t.id];
     final own = data.about ?? profile?.about;
-    if (own != null) return (text: own, from: _label(source.id), links: links);
+    if (own != null) return (text: own, from: _label(source.id), links: links, songs: songs);
     final youtube = sources.whereType<YouTubeMusicSource>().firstOrNull;
     final soundcloud = sources.whereType<SoundCloudSource>().firstOrNull;
     final others = <(String, Future<String?> Function())>[
@@ -52,12 +55,12 @@ Future<void> showArtistAbout(
     for (final (label, ask) in others) {
       try {
         final text = await ask().timeout(const Duration(seconds: 12));
-        if (text != null) return (text: text, from: label, links: links);
+        if (text != null) return (text: text, from: label, links: links, songs: songs);
       } catch (e) {
         logError('Could not read about an artist on $label', e);
       }
     }
-    return (text: null, from: '', links: links);
+    return (text: null, from: '', links: links, songs: songs);
   }
 
   final found = find();
@@ -70,6 +73,7 @@ Future<void> showArtistAbout(
         if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError) return Center(child: Text(friendlyError(snapshot.error!), textAlign: TextAlign.center));
         final about = snapshot.data!;
+        final tags = settings?.tagChips ?? false ? SongTags.of(about.songs) : const <String>[];
         return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 32), children: [
           Text(name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
@@ -77,6 +81,10 @@ Future<void> showArtistAbout(
           if (about.text != null) ...[
             const SizedBox(height: 12),
             Text(tr('From {0}', [about.from]), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+          ],
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            TagChips(tags: tags, onPicked: () => Navigator.of(context).pop()),
           ],
           if (about.links.isNotEmpty) ...[
             const SizedBox(height: 16),

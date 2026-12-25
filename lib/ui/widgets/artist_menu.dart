@@ -19,7 +19,10 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.about, this.members, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.about, this.members, this.support, this.offline = false});
+
+  /// The page where the artist sells their music or takes support.
+  final String? Function()? support;
 
   /// Opens what is known about them.
   final VoidCallback? about;
@@ -110,6 +113,8 @@ class ArtistMenu extends StatelessWidget {
         if (about case final open?) item(Icons.info_outline_rounded, tr('About'), open),
         if (members?.call() case final band? when band.isNotEmpty)
           item(Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band)),
+        if (support?.call() case final url?)
+          item(Icons.favorite_border_rounded, tr('Buy or support'), () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
         if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
         for (final l in links?.call() ?? const <({String label, String url})>[])
           item(l.label == 'Website' ? Icons.language_rounded : Icons.open_in_new_rounded, l.label == 'Website' ? tr('Website') : l.label,

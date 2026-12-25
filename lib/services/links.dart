@@ -1,3 +1,4 @@
+import '../core/isrc.dart';
 import 'dart:async';
 
 import 'page_share.dart';
@@ -229,9 +230,10 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
     // The strict, quick match first; then the looser one playlist import uses.
     // For a code, a song saved from a turned-off source doesn't count.
     final mine = user == null ? library?.songLookup() : _lookup(library!, user, (t) => settings.sourceEnabled(t.origin.name));
+    Isrcs.remember(wanted.id, song.isrc);
     final found = mine?.call(song.title, song.artist, song.duration) ??
         await findReplacement(wanted, enabled) ??
-        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25));
+        await findSong('${song.artist} - ${song.title}', enabled, duration: song.duration, within: const Duration(seconds: 25), isrc: song.isrc);
     if (found == null) throw Exception('Not found');
     if (request.dropped) return true;
     await player.playQueue([found], from: found.artist);

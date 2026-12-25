@@ -1,3 +1,4 @@
+import '../core/isrc.dart';
 import 'dart:async';
 
 import '../core/request_cancellation.dart';
@@ -90,6 +91,10 @@ class FlacFirst {
   /// wrong thing, so without both lengths only an exact name counts.
   static Track? sameRecording(Track song, List<Track> candidates) {
     final name = '${Track.primaryArtist(song.rawArtist)} - ${song.rawTitle}';
+    final isrc = Isrcs.of(song.id);
+    for (final c in candidates) {
+      if (Isrcs.same(isrc, c.id, song.duration, c.duration)) return c;
+    }
     Track? best;
     var bestScore = 0.0;
     for (final c in candidates) {

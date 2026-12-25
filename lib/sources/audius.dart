@@ -1,3 +1,4 @@
+import '../core/song_tags.dart';
 import '../core/play_counts.dart';
 import 'dart:convert';
 
@@ -48,6 +49,7 @@ class AudiusSource extends OnlineSource {
     final released = DateTime.tryParse('${j['release_date']}');
     final permalink = j['permalink'] as String?;
     PlayCounts.remember('audius:$id', j['play_count']);
+    SongTags.remember('audius:$id', [j['genre'], j['mood'], j['tags']]);
     return Track(
       id: 'audius:$id',
       title: title,

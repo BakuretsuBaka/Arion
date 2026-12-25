@@ -1,3 +1,4 @@
+import '../core/isrc.dart';
 import 'dart:async';
 
 import '../core/request_cancellation.dart';
@@ -60,8 +61,9 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
             (wanted - track.duration!).abs() > const Duration(seconds: 7)) {
           continue;
         }
-        final score = matchScore(query, track, duration: wanted);
-        if (score >= 0.9 && sameNames(song, track)) fitting.add((track, score, index));
+        final exact = Isrcs.same(Isrcs.of(song.id), track.id, wanted, track.duration);
+        final score = exact ? 2.0 : matchScore(query, track, duration: wanted);
+        if (exact || score >= 0.9 && sameNames(song, track)) fitting.add((track, score, index));
       }
       fitting.sort((a, b) {
         final byScore = b.$2.compareTo(a.$2);

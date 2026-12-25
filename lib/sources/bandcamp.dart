@@ -1,3 +1,4 @@
+import '../core/song_tags.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -138,9 +139,26 @@ class BandcampSource extends OnlineSource {
 
   Future<List<Track>> album(String page) async {
     if (!isPage(page)) return const [];
-    final data = pageData(await getText(Uri.parse(page)));
+    final body = await getText(Uri.parse(page));
+    final data = pageData(body);
     await UploadTitle.check([for (final s in data['trackinfo'] as List? ?? const []) if (s is Map) '${s['title']}']);
-    return tracksOf(data, page);
+    final tracks = tracksOf(data, page);
+    final tags = keywordsOf(body);
+    for (final t in tracks) {
+      SongTags.remember(t.id, [tags]);
+    }
+    return tracks;
+  }
+
+  /// The tags of an album or song page.
+  static List<String> keywordsOf(String body) {
+    try {
+      final script = html.parse(body).querySelector('script[type="application/ld+json"]')?.text;
+      final words = script == null ? null : (jsonDecode(script) as Map)['keywords'];
+      return words is List ? words.whereType<String>().toList() : const [];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// An artist's releases, from their "/music" page.
@@ -185,7 +203,7 @@ class BandcampSource extends OnlineSource {
     final page = artist.collectionId ?? '';
     final body = isPage(page) ? await getText(Uri.parse(page)) : null;
     final found = body == null ? null : parseArtistPage(body, page);
-    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl, merch: body == null ? null : merchPage(body, page), about: body == null ? null : bioOf(body));
+    return ArtistPageData(const [], found?.releases ?? const [], image: artist.artUrl, merch: body == null ? null : merchPage(body, page), support: found == null ? null : (label: null, url: '${Uri.parse(page).resolve('/music')}'), about: body == null ? null : bioOf(body));
   }
 
   /// The text beside the artist's picture, with where they are from.

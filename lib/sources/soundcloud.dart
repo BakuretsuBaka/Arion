@@ -1,3 +1,5 @@
+import '../core/song_tags.dart';
+import '../core/isrc.dart';
 import '../core/play_counts.dart';
 import 'dart:convert';
 
@@ -13,7 +15,7 @@ import 'source.dart';
 
 /// SoundCloud — search and audio both go through yt-dlp, which knows how to
 /// talk to SoundCloud's API.
-class SoundCloudSource extends OnlineSource {
+class SoundCloudSource extends OnlineSource implements IsrcLookup {
   SoundCloudSource(this.ytdlp, {SoundCloudWeb? web}) : web = web ?? SoundCloudWeb();
   final YtDlp ytdlp;
   final SoundCloudWeb web;
@@ -161,6 +163,8 @@ class SoundCloudSource extends OnlineSource {
     final user = j['user'] as Map?;
     final length = (j['full_duration'] ?? j['duration']) as num?;
     PlayCounts.remember('sc:${j['id']}', j['playback_count']);
+    Isrcs.remember('sc:${j['id']}', (j['publisher_metadata'] as Map?)?['isrc']);
+    SongTags.remember('sc:${j['id']}', [j['genre'], SongTags.soundCloud(j['tag_list'])]);
     return _track({
       'id': '${j['id']}',
       'title': j['title'],
@@ -225,6 +229,19 @@ class SoundCloudSource extends OnlineSource {
     }
   }
 
+  /// yt-dlp's search leaves the codes out; SoundCloud's own has them.
+  @override
+  Future<Track?> byIsrc(String isrc, String query, Duration? length) async {
+    final found = await web.get('/search/tracks', {'q': query, 'limit': '10'});
+    final songs = _maps((found as Map)['collection']);
+    await _check(songs);
+    for (final j in songs) {
+      final t = webTrack(j);
+      if (t != null && Isrcs.same(isrc, t.id, length, t.duration)) return t;
+    }
+    return null;
+  }
+
   /// What the verified account called [name] says about itself.
   Future<String?> about(String name) async {
     String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
@@ -273,6 +290,8 @@ class SoundCloudSource extends OnlineSource {
           ].where((v) => v.isNotEmpty).join('\n\n')
         : '';
     await _check(top);
+    // The shop or download page an uploader put on a song.
+    final sold = top.where((t) => '${t['purchase_url']}'.startsWith('https://')).firstOrNull;
     OnlineResult? set(Map<String, dynamic> j, String type) {
       final page = j['permalink_url'];
       if (page is! String) return null;
@@ -291,6 +310,7 @@ class SoundCloudSource extends OnlineSource {
       [for (final j in top) ?webTrack(j)],
       [for (final j in albums) ?set(j, 'album'), for (final j in sets) ?set(j, 'playlist')],
       image: artist.artUrl,
+      support: sold == null ? null : (label: null, url: '${sold['purchase_url']}'),
       merch: merch,
       links: links,
       fans: fans,

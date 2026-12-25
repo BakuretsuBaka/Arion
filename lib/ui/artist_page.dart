@@ -170,6 +170,7 @@ class _ArtistPageState extends State<ArtistPage> {
             final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
             _ => null,
           },
+          support: () => _data?.support?.url,
           merch: () {
             final source = widget.source;
             if (source is YouTubeMusicSource) return () => source.shop(widget.artist.title);

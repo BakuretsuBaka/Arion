@@ -447,6 +447,8 @@ class YouTubeMusicSource extends OnlineSource {
       return one != null && one.startsWith('MPRE') ? album(one) : listed;
     }
     final json = await _post('browse', {'browseId': browseId});
+    _versions[browseId] = otherVersionsOf(json);
+    if (_versions.length > 50) _versions.remove(_versions.keys.first);
     final headers = <Map<String, dynamic>>[];
     _find(json, 'musicResponsiveHeaderRenderer', headers);
     final header = headers.firstOrNull;
@@ -714,6 +716,91 @@ class YouTubeMusicSource extends OnlineSource {
     return id.startsWith('VL') ? playlist(id) : album(id);
   }
 
+  final _versions = <String, List<OnlineResult>>{};
+
+  /// Deluxe, remastered, clean or explicit editions of an album.
+  Future<List<OnlineResult>> otherVersions(String browseId) async {
+    try {
+      return _versions[browseId] ?? (_versions[browseId] = otherVersionsOf(await _post('browse', {'browseId': browseId})));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static String _words(Object? o) => [for (final r in (o is Map ? o['runs'] as List? : null) ?? const []) r['text']].join();
+
+  static List<OnlineResult> otherVersionsOf(Map<String, dynamic> json) {
+    final carousels = <Map<String, dynamic>>[];
+    _find(json, 'musicCarouselShelfRenderer', carousels);
+    return [
+      for (final c in carousels)
+        if (_words(c['header']?['musicCarouselShelfBasicHeaderRenderer']?['title']) == 'Other versions') ..._cards(c['contents']),
+    ];
+  }
+
+  /// The charts page: its playlists, and its artists.
+  static List<({String title, List<OnlineResult> items})> chartsOf(Map<String, dynamic> json) {
+    final carousels = <Map<String, dynamic>>[];
+    _find(json, 'musicCarouselShelfRenderer', carousels);
+    final out = <({String title, List<OnlineResult> items})>[];
+    for (final c in carousels) {
+      var items = _cards(c['contents']);
+      if (items.isEmpty) {
+        final rows = <Map<String, dynamic>>[];
+        _find(c['contents'], 'musicResponsiveListItemRenderer', rows);
+        items = [
+          for (final row in rows)
+            if (row['navigationEndpoint']?['browseEndpoint']?['browseId'] case final String id when id.startsWith('UC'))
+              OnlineResult(
+                title: _runs(row, 0).map((r) => r['text']).join(),
+                subtitle: 'Artist',
+                kind: ResultKind.artist,
+                artUrl: _thumb(row['thumbnail']),
+                collectionId: id,
+                pageUrl: 'https://music.youtube.com/channel/$id',
+              ),
+        ].take(20).toList();
+      }
+      if (items.isNotEmpty) out.add((title: _words(c['header']?['musicCarouselShelfBasicHeaderRenderer']?['title']), items: items));
+    }
+    return out;
+  }
+
+  /// "Moods & moments" and "Genres": buttons, each leading to its playlists.
+  static List<({String title, List<OnlineResult> items})> moodsOf(Map<String, dynamic> json) {
+    final grids = <Map<String, dynamic>>[];
+    _find(json, 'gridRenderer', grids);
+    final out = <({String title, List<OnlineResult> items})>[];
+    for (final grid in grids) {
+      final buttons = <Map<String, dynamic>>[];
+      _find(grid['items'], 'musicNavigationButtonRenderer', buttons);
+      final items = [
+        for (final b in buttons)
+          if (b['clickCommand']?['browseEndpoint']?['params'] case final String params)
+            OnlineResult(title: _words(b['buttonText']), subtitle: '', kind: ResultKind.collection, collectionType: 'category', collectionId: params),
+      ];
+      if (items.isNotEmpty) out.add((title: _words(grid['header']?['gridHeaderRenderer']?['title']), items: items));
+    }
+    return out;
+  }
+
+  /// The playlists of one mood or genre.
+  Future<List<DiscoverShelf>> category(String params) async {
+    final json = await _post('browse', {'browseId': 'FEmusic_moods_and_genres_category', 'params': params});
+    final sections = <Map<String, dynamic>>[];
+    _find(json, 'musicCarouselShelfRenderer', sections);
+    _find(json, 'gridRenderer', sections);
+    return [
+      for (final s in sections)
+        if (_cards(s) case final items when items.isNotEmpty)
+          DiscoverShelf(
+            _words(s['header']?['musicCarouselShelfBasicHeaderRenderer']?['title'] ?? s['header']?['gridHeaderRenderer']?['title']),
+            items,
+            this,
+          ),
+    ];
+  }
+
   /// Albums / playlists from a browse page's two-row cards.
   static List<OnlineResult> _cards(Object? json) {
     final cards = <Map<String, dynamic>>[];
@@ -753,6 +840,11 @@ class YouTubeMusicSource extends OnlineSource {
       final items = _cards(c['contents']);
       if (items.length >= 3) shelves.add(DiscoverShelf(title, items, this));
     }
+    // Extra pages: the rest of Discover does without one that fails.
+    Future<List<({String title, List<OnlineResult> items})>> extra(String id, List<({String title, List<OnlineResult> items})> Function(Map<String, dynamic>) read) =>
+        _post('browse', {'browseId': id}).then(read).catchError((Object _) => <({String title, List<OnlineResult> items})>[]);
+    final (charts, moods) = await (extra('FEmusic_charts', chartsOf), extra('FEmusic_moods_and_genres', moodsOf)).wait;
+    shelves.addAll([for (final s in [...charts, ...moods]) DiscoverShelf(s.title, s.items, this)]);
     return shelves;
   }
 }

@@ -1,4 +1,10 @@
+import 'package:arion/core/isrc.dart';
 import 'package:arion/core/play_counts.dart';
+import 'package:arion/core/song_tags.dart';
+import 'package:arion/core/told_loudness.dart';
+import 'package:arion/services/loudness.dart';
+import 'package:arion/sources/source.dart';
+import 'package:arion/sources/youtube_music.dart';
 import 'package:arion/services/album_details.dart';
 import 'package:arion/services/artist_profile.dart';
 import 'package:arion/services/lyrics.dart';
@@ -105,6 +111,53 @@ lines:
     expect(facts.copyright, 'All Rights Reserved');
     expect(AlbumDetails.fromSaavn({'more_info': {'release_date': '2024-03-27', 'label': 'Label', 'copyright_text': '© Label'}}).label, 'Label');
     expect(BandcampSource.bioOf('<p id="band-name-location"><span class="location">Town</span></p><p id="bio-text">We play.<span class="peekaboo-link">more</span></p>'), 'Town\n\nWe play.');
+  });
+
+  test('codes match one recording, and lengths still count', () {
+    Isrcs.remember('a', 'us-abc-12-34567');
+    Isrcs.remember('b', 'not a code');
+    expect(Isrcs.of('a'), 'USABC1234567');
+    expect(Isrcs.of('b'), isNull);
+    const long = Duration(minutes: 3);
+    expect(Isrcs.same('USABC1234567', 'a', long, long), isTrue);
+    expect(Isrcs.same('USABC1234567', 'a', long, const Duration(minutes: 5)), isFalse);
+    expect(Isrcs.same(null, 'a', long, long), isFalse);
+  });
+
+  test("HiFi's loudness counts until a song is measured", () {
+    ToldLoudness.tidal('hifi:1', -6, 1.0);
+    ToldLoudness.tidal('hifi:2', 'loud', 1.0);
+    expect(ToldLoudness.of('hifi:1'), (lufs: -12.0, peak: 0.0));
+    expect(ToldLoudness.of('hifi:2'), isNull);
+    expect(LoudnessService.decibels(ToldLoudness.of('hifi:1')), -2.0);
+  });
+
+  test('tags are unpacked and ranked', () {
+    SongTags.remember('t1', ['Dreampop', SongTags.soundCloud('chill "late night" key:value dreampop')]);
+    SongTags.remember('t2', ['chill, rain', ['Chill']]);
+    expect(SongTags.of(['t1', 't2']), ['chill', 'Dreampop', 'late night', 'rain']);
+    expect(BandcampSource.keywordsOf('<script type="application/ld+json">{"keywords":["ambient","Town"]}</script>'), ['ambient', 'Town']);
+  });
+
+  test('other versions, charts and moods are read from their pages', () {
+    Map<String, dynamic> runs(String t) => {'runs': [{'text': t}]};
+    Map<String, dynamic> card(String id, String title) => {'musicTwoRowItemRenderer': {'title': runs(title), 'navigationEndpoint': {'browseEndpoint': {'browseId': id}}}};
+    Map<String, dynamic> shelf(String title, List<Object> items) => {'musicCarouselShelfRenderer': {'header': {'musicCarouselShelfBasicHeaderRenderer': {'title': runs(title)}}, 'contents': items}};
+    final album = {'a': [shelf('Other versions', [card('MPREb_1', 'Deluxe')]), shelf('Releases for you', [card('MPREb_2', 'Else')])]};
+    expect(YouTubeMusicSource.otherVersionsOf(album).map((r) => r.title), ['Deluxe']);
+    final artist = {'musicResponsiveListItemRenderer': {
+      'flexColumns': [{'musicResponsiveListItemFlexColumnRenderer': {'text': runs('Somebody')}}],
+      'navigationEndpoint': {'browseEndpoint': {'browseId': 'UC123'}},
+    }};
+    final charts = YouTubeMusicSource.chartsOf({'a': [shelf('Video charts', [card('VLPL1', 'Top')]), shelf('Top artists', [artist])]});
+    expect(charts.map((s) => s.title), ['Video charts', 'Top artists']);
+    expect(charts.last.items.single.kind, ResultKind.artist);
+    final moods = YouTubeMusicSource.moodsOf({'gridRenderer': {
+      'header': {'gridHeaderRenderer': {'title': runs('Genres')}},
+      'items': [{'musicNavigationButtonRenderer': {'buttonText': runs('Jazz'), 'clickCommand': {'browseEndpoint': {'params': 'abc'}}}}],
+    }});
+    expect(moods.single.title, 'Genres');
+    expect((moods.single.items.single.title, moods.single.items.single.collectionId), ('Jazz', 'abc'));
   });
 
   test('play counts are short', () {

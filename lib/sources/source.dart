@@ -216,13 +216,16 @@ class DiscoverShelf {
 typedef Audience = ({String? monthly, String? subscribers, List<OnlineResult> fans});
 
 class ArtistPageData {
-  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience, this.fans = const [], this.about, this.followers, this.members = const []});
+  ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience, this.fans = const [], this.about, this.followers, this.support, this.members = const []});
 
   /// What the source itself says about the artist.
   final String? about;
 
   /// How many follow this very account or page, when the source counts.
   final int? followers;
+
+  /// Where the artist says to buy or support them.
+  final ({String? label, String url})? support;
 
   /// Who is or was in the band, grouped as the source groups them.
   final List<({String group, String name, String years})> members;
@@ -336,4 +339,9 @@ String? albumLink(List<Track> tracks) {
 
 extension _Let<T extends Object> on T? {
   R? let<R>(R Function(T) f) => this == null ? null : f(this as T);
+}
+
+/// A source that can be asked for one exact recording.
+abstract interface class IsrcLookup {
+  Future<Track?> byIsrc(String isrc, String query, Duration? length);
 }
