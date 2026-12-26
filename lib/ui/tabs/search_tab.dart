@@ -115,6 +115,10 @@ class _SearchTabState extends State<SearchTab>
   /// "Searching…" until it has actually answered.
   final Map<String, int> _outstanding = {};
 
+  /// The sources the shown search went to: one source's chip asks only that
+  /// one, the other views all of those the normal search includes.
+  Set<String> _asked = {};
+
   List<OnlineSource> get _sources {
     final settings = context.read<SettingsService>();
     if (settings.offlineMode) return const [];
@@ -152,13 +156,15 @@ class _SearchTabState extends State<SearchTab>
 
   void _select(SearchFilter f) {
     setState(() => _filter = f);
+    if (_query.isEmpty || f == SearchFilter.podcasts) return;
     final id = _sourceOf(f);
-    if (id == null ||
-        _query.isEmpty ||
-        _defaultSources.any((s) => s.id == id) ||
-        _extra.containsKey(id)) {
+    if (id == null) {
+      // Only one source was asked so far: now the others are wanted too.
+      final wanted = {for (final s in _defaultSources) s.id};
+      if (_asked.length != wanted.length || !_asked.containsAll(wanted)) _run(_query, force: true);
       return;
     }
+    if (_asked.contains(id) || _extra.containsKey(id)) return;
     final src = _sources.where((s) => s.id == id).firstOrNull;
     if (src != null) _searchExtra(src, _query, _generation);
   }
@@ -275,7 +281,7 @@ class _SearchTabState extends State<SearchTab>
     });
   }
 
-  /// Searches one source that the normal search skips.
+  /// Searches one more source for the query shown.
   Future<void> _searchExtra(
     OnlineSource source,
     String query,
@@ -448,6 +454,7 @@ class _SearchTabState extends State<SearchTab>
     _extra.clear();
     _outstanding.clear();
     if (q.isEmpty || context.read<SettingsService>().offlineMode) {
+      _asked = {};
       setState(() {
         _loading = false;
         _songs = [];
@@ -468,17 +475,17 @@ class _SearchTabState extends State<SearchTab>
       _errors.clear();
     });
 
-    final sources = _defaultSources;
+    final chip = _filterEnabled(_filter, listen: false) ? _sourceOf(_filter) : null;
+    final sources = chip != null
+        ? _sources.where((s) => s.id == chip).toList()
+        : _filter == SearchFilter.podcasts
+        ? const <OnlineSource>[]
+        : _defaultSources;
+    _asked = {for (final s in sources) s.id};
     final key = (
       q,
       sources.map((source) => '${source.id}:${source.configKey}').join(','),
     );
-    // Searching from a chip of a source the normal search skips: ask it too.
-    final chipSource = _sourceOf(_filter);
-    if (chipSource != null && !sources.any((s) => s.id == chipSource)) {
-      final src = _sources.where((s) => s.id == chipSource).firstOrNull;
-      if (src != null) _searchExtra(src, q, gen);
-    }
 
     // What these keep can change with a download or a year learnt: filtered
     // afresh from the sources' kept answers.
@@ -804,13 +811,12 @@ class _SearchTabState extends State<SearchTab>
   }
 
   /// Source chips only for sources that are switched on.
-  bool _filterEnabled(SearchFilter f) {
-    if (f == SearchFilter.podcasts) {
-      return context.select<SettingsService, bool>((s) => s.podcasts);
-    }
+  bool _filterEnabled(SearchFilter f, {bool listen = true}) {
+    bool setting(bool Function(SettingsService) read) =>
+        listen ? context.select<SettingsService, bool>(read) : read(context.read<SettingsService>());
+    if (f == SearchFilter.podcasts) return setting((s) => s.podcasts);
     final id = _sourceOf(f);
-    return id == null ||
-        context.select<SettingsService, bool>((s) => s.sourceEnabled(id));
+    return id == null || setting((s) => s.sourceEnabled(id));
   }
 
   // ---------- empty state ----------

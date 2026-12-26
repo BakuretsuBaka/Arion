@@ -195,4 +195,48 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a source’s chip searches that source only; All then asks the rest', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-only');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final saavn = _CollectionsSource('saavn'), musify = _CollectionsSource('musify');
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [saavn, musify]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab(initialQuery: 'first'))),
+    ));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await tester.pump();
+    for (final source in [saavn, musify]) {
+      source.pending['first']!.complete(const []);
+    }
+    await settle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Saavn'));
+    await settle();
+    await tester.enterText(find.byType(EditableText), 'second');
+    await settle();
+    expect(saavn.pending.keys, contains('second'));
+    expect(musify.pending.keys, isNot(contains('second')));
+    saavn.pending['second']!.complete(const []);
+    await settle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await settle();
+    expect(musify.pending.keys, contains('second'));
+    musify.pending['second']!.complete(const []);
+    await settle();
+    await tester.pumpWidget(const SizedBox());
+  });
 }
