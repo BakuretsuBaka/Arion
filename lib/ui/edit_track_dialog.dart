@@ -77,6 +77,19 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       _saving = true;
       _error = null;
     });
+    if (track.remix != null) {
+      // A remix is Arion's own: its tags change in it, never in the original.
+      final updated = (user.stored(track.id) ?? track).copyWith(
+        title: title,
+        artist: artist,
+        album: album,
+        genres: genresChanged ? genres : null,
+      );
+      user.saveRemix(updated);
+      player.refreshTrack(user.resolve(updated));
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     if (widget.appOnly) {
       user.editInApp(track.id, title: title, artist: artist, album: album, genres: genres, was: track);
       player.refreshTrack(user.resolve(track.copyWith(title: title, artist: artist, album: album, genres: genres)));

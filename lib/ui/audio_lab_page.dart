@@ -336,7 +336,8 @@ class _RemixEditorState extends State<RemixEditor> {
       album: details.album,
       artUrl: (existing ?? original).artUrl,
       duration: length == Duration.zero ? null : _fx.lengthOf(length),
-      genres: original.genres,
+      // Genres given to a saved remix stay with it.
+      genres: existing?.genres ?? original.genres,
       explicit: original.explicit,
       remix: Remix(original.duration == null && length > Duration.zero ? original.copyWith(duration: length) : original, _fx),
     );

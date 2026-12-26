@@ -18,6 +18,7 @@ import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/ui/audio_lab_page.dart';
+import 'package:arion/ui/edit_track_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
@@ -156,6 +157,38 @@ void main() {
     final again = await UserLibrary.load(directory: dir);
     addTearDown(again.dispose);
     expect(LibraryService(again).tracks.single.id, 'remix:abc123');
+  });
+
+  testWidgets('a remix’s tags are edited in Arion, not in its original', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = Directory.systemTemp.createTempSync('arion_remix_tags');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Engine()));
+    final remix = remixOf(original('one'));
+    user.saveRemix(remix);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<UserLibrary>.value(value: user),
+        ChangeNotifierProvider<LibraryService>.value(value: LibraryService(user)),
+      ],
+      child: MaterialApp(home: Builder(builder: (c) => TextButton(onPressed: () => editTrackMetadata(c, remix, ''), child: const Text('edit')))),
+    ));
+    await tester.tap(find.text('edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'Renamed');
+    await tester.enterText(find.byType(TextFormField).at(3), 'Phonk');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = user.remixes.single;
+    expect((saved.title, saved.remix!.fx, saved.remix!.source.title), ('Renamed', fx, 'one'));
+    expect(saved.genres, ['Phonk']);
+    await tester.pumpWidget(const SizedBox());
+    player.dispose();
+    await tester.pump(const Duration(minutes: 1));
   });
 
   test('a remix is never taken for its original', () async {

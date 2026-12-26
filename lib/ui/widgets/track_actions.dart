@@ -482,7 +482,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (!track.isPodcast && !hasCover(context, track))
         _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track)),
       // Offered for every file, so a format that can't be written says so.
-      if (file != null)
+      if (user.hasRemix(track.id))
+        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, ''))
+      else if (file != null)
         _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () {
           if (TrackMetadata.editable(file)) {
             editTrackMetadata(context, track, file);
