@@ -495,6 +495,15 @@ class MusifySource extends OnlineSource {
   }
 
   /// The songs of a release (album page).
+  /// The songs the home page lists under "Charts".
+  static List<OnlineResult> chartSongs(dom.Document home) => [
+        for (final t in parseTracks(home))
+          // The English page links to "/en/track/…": shared, the song goes by
+          // the address Arion opens.
+          if (t.copyWith(pageUrl: t.pageUrl?.replaceFirst('$base/en/', '$base/')) case final song)
+            OnlineResult(title: song.title, subtitle: song.artist, kind: ResultKind.track, artUrl: song.artUrl, duration: song.duration, pageUrl: song.pageUrl, track: song),
+      ];
+
   /// The releases in one of the home page's rows.
   static List<OnlineResult> releaseRow(dom.Document doc, String row) => _releasesIn(doc.querySelectorAll('$row article.release-thumbnail'));
 
@@ -544,7 +553,8 @@ class MusifySource extends OnlineSource {
     if (pages[0] case final home?) {
       add(tr('New releases'), releaseRow(home, '.releases-grid[aria-label="New releases this week"]'));
       add(tr('Popular albums'), releaseRow(home, '#topAlbums'));
-      add(tr('Charts'), [_list(tr('Top 100 of the week'), '/hits/top100week'), _list(tr('Top 100 of the month'), '/hits/top100month')]);
+      final chart = chartSongs(home);
+      if (chart.isNotEmpty) shelves.add(DiscoverShelf(tr('Charts'), chart, this));
     }
     if (pages[1] case final themes?) add(tr('Playlists'), parsePlaylists(themes));
     for (final (i, (mood, _)) in moods.indexed) {

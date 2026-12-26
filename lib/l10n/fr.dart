@@ -195,8 +195,6 @@ const Map<String, String> fr = {
   'Artist pages ask every source that counts followers (Audius, Deezer, JioSaavn, SoundCloud and YouTube Music) and show the total.': 'Les pages d’artiste interrogent chaque source qui compte les abonnés (Audius, Deezer, JioSaavn, SoundCloud et YouTube Music) et affichent le total.',
   'Popular albums': 'Albums populaires',
   'Charts': 'Classements',
-  'Top 100 of the week': 'Top 100 de la semaine',
-  'Top 100 of the month': 'Top 100 du mois',
   'Workout': 'Sport',
   'Relax': 'Détente',
   'Sleep': 'Sommeil',

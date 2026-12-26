@@ -37,6 +37,14 @@ void main() {
     expect(MusifySource.releaseRow(home, '#topAlbums').single.collectionId, '/release/kites-2026-5');
   });
 
+  test('the chart songs on Musify’s home page are songs, with addresses Arion opens', () {
+    final home = html.parse('<div class="playlist__item" data-song-id="7" data-name="One" data-artist="A">'
+        '<div class="tracklist__title"><a href="/en/track/a-one-7">One</a></div></div>');
+    final song = MusifySource.chartSongs(home).single;
+    expect((song.kind, song.track!.title, song.pageUrl), (ResultKind.track, 'One', 'https://musify.club/track/a-one-7'));
+    expect(MusicLink.parse(song.track!.pageUrl!)?.kind, LinkKind.song);
+  });
+
   test('a Musify chart’s songs are not filed as one album', () {
     final doc = html.parse('<h1>Top 100</h1><div><div class="playlist__item" data-song-id="1" data-name="One" data-artist="A"></div></div>');
     final chart = OnlineResult(title: 'Top 100', subtitle: '', kind: ResultKind.collection, collectionType: 'playlist', collectionId: '/hits/top100week');
