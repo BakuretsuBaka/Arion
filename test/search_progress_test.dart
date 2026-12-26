@@ -5,6 +5,8 @@ import 'package:arion/core/request_cancellation.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/core/track_query.dart';
 import 'package:arion/services/library.dart';
+import 'package:arion/services/podcast_library.dart';
+import 'package:arion/sources/podcasts.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/source.dart';
@@ -239,4 +241,85 @@ void main() {
     await settle();
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a kind’s chip asks for that kind, Podcasts for no music at all', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-kinds');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    // Wide enough for every chip to be there at once.
+    tester.view
+      ..physicalSize = const Size(4000, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = _Counting();
+    SharedPreferences.setMockInitialValues({'podcasts': true, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [source]),
+        Provider<PodcastSource>.value(value: _NoShows()),
+        ChangeNotifierProvider.value(value: PodcastLibrary(File('${directory.path}/podcasts.json'))),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab(initialQuery: 'first'))),
+    ));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> type(String q, String chip) async {
+      final found = find.widgetWithText(ChoiceChip, chip);
+      await tester.ensureVisible(found);
+      await tester.tap(found);
+      await settle();
+      source.asked.clear();
+      await tester.enterText(find.byType(EditableText), q);
+      await settle();
+    }
+
+    await settle();
+    await type('second', 'Songs');
+    expect(source.asked, ['songs:second']);
+    await type('third', 'Albums');
+    expect(source.asked, ['albums:third']);
+    await type('fourth', 'Playlists');
+    expect(source.asked, ['playlists:fourth']);
+    await type('fifth', 'Podcasts');
+    expect(source.asked, isEmpty);
+    // All then asks for everything.
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'All'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await settle();
+    expect(source.asked.toSet(), {'songs:fifth', 'albums:fifth', 'artists:fifth', 'playlists:fifth'});
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+  });
+}
+
+class _Counting extends _CollectionsSource {
+  _Counting() : super('saavn');
+  final asked = <String>[];
+  Future<List<OnlineResult>> _ask(String kind, String query) async {
+    asked.add('$kind:$query');
+    return const [];
+  }
+
+  @override
+  Future<List<OnlineResult>> search(String query) => _ask('songs', query);
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) => _ask('albums', query);
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) => _ask('artists', query);
+  @override
+  Future<List<OnlineResult>> searchPlaylists(String query) => _ask('playlists', query);
+}
+
+class _NoShows extends PodcastSource {
+  @override
+  Future<List<PodcastShow>> search(String query) async => const [];
 }

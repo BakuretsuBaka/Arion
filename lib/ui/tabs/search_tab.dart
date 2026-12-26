@@ -119,6 +119,16 @@ class _SearchTabState extends State<SearchTab>
   /// one, the other views all of those the normal search includes.
   Set<String> _asked = {};
 
+  /// What it asked them for: the Songs, Albums and Playlists chips only theirs.
+  Set<String> _askedKinds = {};
+
+  static Set<String> _kindsFor(SearchFilter f) => switch (f) {
+    SearchFilter.songs => const {'songs'},
+    SearchFilter.albums => const {'albums'},
+    SearchFilter.playlists => const {'playlists'},
+    _ => const {'songs', 'albums', 'artists', 'playlists'},
+  };
+
   List<OnlineSource> get _sources {
     final settings = context.read<SettingsService>();
     if (settings.offlineMode) return const [];
@@ -159,12 +169,18 @@ class _SearchTabState extends State<SearchTab>
     if (_query.isEmpty || f == SearchFilter.podcasts) return;
     final id = _sourceOf(f);
     if (id == null) {
-      // Only one source was asked so far: now the others are wanted too.
+      // Less was asked so far than this view shows: the rest is wanted too.
       final wanted = {for (final s in _defaultSources) s.id};
-      if (_asked.length != wanted.length || !_asked.containsAll(wanted)) _run(_query, force: true);
+      if (_asked.length != wanted.length || !_asked.containsAll(wanted) || !_askedKinds.containsAll(_kindsFor(f))) {
+        _run(_query, force: true);
+      }
       return;
     }
-    if (_asked.contains(id) || _extra.containsKey(id)) return;
+    if (_extra.containsKey(id)) return;
+    if (_asked.contains(id)) {
+      if (!_askedKinds.containsAll(_kindsFor(f))) _run(_query, force: true);
+      return;
+    }
     final src = _sources.where((s) => s.id == id).firstOrNull;
     if (src != null) _searchExtra(src, _query, _generation);
   }
@@ -455,6 +471,7 @@ class _SearchTabState extends State<SearchTab>
     _outstanding.clear();
     if (q.isEmpty || context.read<SettingsService>().offlineMode) {
       _asked = {};
+      _askedKinds = {};
       setState(() {
         _loading = false;
         _songs = [];
@@ -482,9 +499,10 @@ class _SearchTabState extends State<SearchTab>
         ? const <OnlineSource>[]
         : _defaultSources;
     _asked = {for (final s in sources) s.id};
+    final kinds = _askedKinds = _kindsFor(_filter);
     final key = (
       q,
-      sources.map((source) => '${source.id}:${source.configKey}').join(','),
+      '${sources.map((source) => '${source.id}:${source.configKey}').join(',')}|${kinds.join(',')}',
     );
 
     // What these keep can change with a download or a year learnt: filtered
@@ -505,7 +523,7 @@ class _SearchTabState extends State<SearchTab>
 
     _outstanding
       ..removeWhere((id, _) => !_extra.containsKey(id))
-      ..addAll({for (final s in sources) s.id: 4});
+      ..addAll({for (final s in sources) s.id: kinds.length});
     // One slot per source and kind; null until that source answers.
     final songSlots = List<List<Track>?>.filled(sources.length, null);
     final albumSlots = List<List<_AlbumHit>?>.filled(sources.length, null);
@@ -595,52 +613,25 @@ class _SearchTabState extends State<SearchTab>
     List<_AlbumHit> hits(OnlineSource s, List<OnlineResult> r) => [
       for (final x in r) _AlbumHit(x, s),
     ];
+    Future<void> collections(int i, String kind, List<List<_AlbumHit>?> slots) =>
+        fill(sources[i], _request(sources[i], q, kind, gen).then((r) => hits(sources[i], r)), slots, i);
     await Future.wait([
       for (var i = 0; i < sources.length; i++) ...[
-        fill(
-          sources[i],
-          _request(sources[i], q, 'songs', gen).then(
-            (r) => [
-              for (final x in r)
-                if (x.kind == ResultKind.track && x.track != null) x.track!,
-            ],
+        if (kinds.contains('songs'))
+          fill(
+            sources[i],
+            _request(sources[i], q, 'songs', gen).then(
+              (r) => [
+                for (final x in r)
+                  if (x.kind == ResultKind.track && x.track != null) x.track!,
+              ],
+            ),
+            songSlots,
+            i,
           ),
-          songSlots,
-          i,
-        ),
-        fill(
-          sources[i],
-          _request(
-            sources[i],
-            q,
-            'albums',
-            gen,
-          ).then((r) => hits(sources[i], r)),
-          albumSlots,
-          i,
-        ),
-        fill(
-          sources[i],
-          _request(
-            sources[i],
-            q,
-            'artists',
-            gen,
-          ).then((r) => hits(sources[i], r)),
-          artistSlots,
-          i,
-        ),
-        fill(
-          sources[i],
-          _request(
-            sources[i],
-            q,
-            'playlists',
-            gen,
-          ).then((r) => hits(sources[i], r)),
-          playlistSlots,
-          i,
-        ),
+        if (kinds.contains('albums')) collections(i, 'albums', albumSlots),
+        if (kinds.contains('artists')) collections(i, 'artists', artistSlots),
+        if (kinds.contains('playlists')) collections(i, 'playlists', playlistSlots),
       ],
     ]);
     pendingPublish?.cancel();

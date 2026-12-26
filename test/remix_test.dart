@@ -114,6 +114,11 @@ void main() {
     expect(audioFilterGraph(fx: const RemixFx()), '');
     final graph = audioFilterGraph(eq: [3, 0, 0, 0, 0], fx: fx);
     expect(graph, contains('asetrate='));
+    // The engine's clock stays on the original: the times are moved the other
+    // way before the rate moves them.
+    expect(graph, matches(RegExp(r'asetpts=PTS\*([0-9.]+),asetrate=(\d+),')));
+    final moved = RegExp(r'PTS\*([0-9.]+),asetrate=(\d+),').firstMatch(graph)!;
+    expect(48000 * double.parse(moved[1]!), closeTo(int.parse(moved[2]!), 1));
     expect(graph, contains('equalizer=f=60:'));
     expect(graph, contains('equalizer=f=100:t=o:w=2:g=6'));
     expect(graph, contains('aecho='));

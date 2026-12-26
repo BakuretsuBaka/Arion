@@ -75,7 +75,9 @@ class RemixFx {
     final ratio = pow(2, pitch / 12).toDouble();
     return [
       // Played as if recorded at another rate, then stretched back to length.
-      if (pitch != 0) ...['asetrate=${(48000 * ratio).round()}', 'aresample=48000', 'atempo=${(1 / ratio).toStringAsFixed(6)}'],
+      // The other rate also moves the times each piece of sound carries, which
+      // the engine's clock goes by: moved the opposite way first, they stay.
+      if (pitch != 0) ...['asetpts=PTS*${ratio.toStringAsFixed(6)}', 'asetrate=${(48000 * ratio).round()}', 'aresample=48000', 'atempo=${(1 / ratio).toStringAsFixed(6)}'],
       ...eq,
       if (bass != 0) 'equalizer=f=100:t=o:w=2:g=$bass',
       if (treble != 0) 'equalizer=f=8000:t=o:w=2:g=$treble',

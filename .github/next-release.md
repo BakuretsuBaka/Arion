@@ -32,12 +32,14 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Fixed
+- With the pitch shifted in Audio Lab, the seek bar and trim keep the right time.
 - In Audio Lab, tapping the selected preset again removes it.
 - Audio Lab has the player at the bottom.
 - “Watch music video” says none was found instead of opening a video that names neither the song nor the artist.
 - A downloaded song is no longer given up on over one bad spot in its file, and a download set aside earlier plays again when the song can’t be had online.
 - A Musify artist’s page keeps Musify’s picture instead of changing to an album cover and a smaller photo while loading.
-- With a source’s chip selected, searching asks only that source.
+- With a source’s chip selected, searching asks only that source; the Songs, Albums and Playlists chips ask only for theirs, and Podcasts asks no music source.
+- Switching a source on no longer reloads Discover’s other sources.
 - After changing how long upload links last, sharing no longer hands out an older link made to last differently.
 - Syncing files between devices never replaces a file that appears while its namesake is arriving.
 - Restoring a podcast backup no longer makes a finished episode resume again.

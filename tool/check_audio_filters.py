@@ -21,7 +21,7 @@ EQ = 'format=format=floatp:srate=48000,lavfi=[equalizer=f=230:t=o:w=1.5:g=12]'
 # for its figures: log lines only reach one player in a process.
 # "verbose", not "quiet", which ffmpeg before 6 (Ubuntu 22.04) refuses.
 # A remix in Audio Lab: higher by four semitones, more bass, and reverb.
-REMIX = ('format=format=floatp:srate=48000,lavfi=[asetrate=60476,aresample=48000,atempo=0.793701,'
+REMIX = ('format=format=floatp:srate=48000,lavfi=[asetpts=PTS*1.259921,asetrate=60476,aresample=48000,atempo=0.793701,'
          'equalizer=f=100:t=o:w=2:g=6,aecho=0.750:0.9:35|56|85|124|179|253|352:0.250|0.181|0.131|0.095|0.069|0.050|0.036]')
 NORMALIZE = '@meter:lavfi=[ebur128=peak=sample:metadata=1:framelog=verbose]'
 
@@ -133,7 +133,7 @@ def writes_flac(mpv, source):
 def main():
     if sys.argv[1] == '--names':
         data = open(sys.argv[2], 'rb').read()
-        missing = [n for n in (b'ebur128', b'equalizer', b'asetrate', b'atempo', b'aecho', b'afade') if n not in data]
+        missing = [n for n in (b'ebur128', b'equalizer', b'asetpts', b'asetrate', b'atempo', b'aecho', b'afade') if n not in data]
         sys.exit(f'missing filters: {missing}' if missing else 0)
     mpv = load(sys.argv[1])
     mpv.mpv_create.restype = ctypes.c_void_p

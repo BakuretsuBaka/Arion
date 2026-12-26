@@ -58,7 +58,9 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// Asks every source that is on, or with [only], just those: what the others
+  /// sent stays.
+  Future<void> _load({Set<String>? only}) async {
     if (_request != null) return;
     final request = RequestCancellation();
     final settings = context.read<SettingsService>();
@@ -68,17 +70,22 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
         .toList();
     setState(() {
       _request = request;
-      _asked = {for (final s in sources) s.id};
-      _errors.clear();
+      _asked = {if (only != null) ...?_asked, for (final s in sources) s.id};
+      if (only == null) {
+        _errors.clear();
+      } else {
+        _errors.removeWhere((name, _) => sources.any((s) => s.name == name && only.contains(s.id)));
+      }
     });
-    final perSource = [for (final source in sources) source.cachedDiscover];
+    bool wanted(OnlineSource s) => only == null || only.contains(s.id);
+    final perSource = [for (final s in sources) wanted(s) ? s.cachedDiscover : _found?[s.id] ?? const <DiscoverShelf>[]];
     Map<String, List<DiscoverShelf>> found() => {for (final (i, s) in sources.indexed) s.id: perSource[i]};
     if (_found == null && perSource.any((shelves) => shelves.isNotEmpty)) {
       setState(() => _found = found());
     }
     await Future.wait([
       for (final (index, source) in sources.indexed)
-        () async {
+        if (wanted(source)) () async {
           try {
             perSource[index] = await request
                 .run(source.discover)
@@ -109,10 +116,13 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
     ).split(',');
     // One switched on since they were asked: ask again.
     final asked = _asked;
-    if (asked != null && _request == null && TickerMode.valuesOf(context).enabled && on.any((id) => id.isNotEmpty && !asked.contains(id))) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load();
-      });
+    if (asked != null && _request == null && TickerMode.valuesOf(context).enabled) {
+      final added = {for (final id in on) if (id.isNotEmpty && !asked.contains(id)) id};
+      if (added.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _load(only: added);
+        });
+      }
     }
     final found = _found;
     final shelves = found == null ? null : interleave([for (final id in on) found[id] ?? const <DiscoverShelf>[]]);
