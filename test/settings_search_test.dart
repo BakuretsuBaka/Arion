@@ -16,4 +16,17 @@ void main() {
     expect(searchSettings(all, 'auto back'), [backup, auto]);
     expect(searchSettings(all, 'nothing'), isEmpty);
   });
+
+  test('words under a title are found, also above a row of choices', () {
+    final waveform = ListTile(
+      title: const Text('Waveform seek bar'),
+      subtitle: Column(children: [
+        const Text('Shows how loud each part is'),
+        const SizedBox(height: 8),
+        SegmentedButton<int>(segments: const [ButtonSegment(value: 0, label: Text('Everywhere'))], selected: const {0}),
+      ]),
+    );
+    expect(searchSettings([waveform], 'loud'), [waveform]);
+    expect(searchSettings([waveform], 'everywhere'), [waveform]);
+  });
 }

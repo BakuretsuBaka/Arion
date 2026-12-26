@@ -21,6 +21,7 @@ import '../../services/player.dart';
 import '../../services/recent_item.dart';
 import '../../services/user_library.dart';
 import '../../services/settings.dart';
+import '../../sources/podcasts.dart';
 import '../../sources/source.dart';
 import '../../sources/saavn.dart';
 import '../artist_page.dart';
@@ -343,11 +344,19 @@ class _SearchTabState extends State<SearchTab>
     }
   }
 
+  int _reloads = 0;
+
   /// ⌘R: the same search again, asking the sources rather than the cache.
   void _reload() {
     if (_query.isEmpty) return;
     _cache.removeWhere((key, _) => key.$1 == _query);
     _sourceCache.removeWhere((key, _) => key.$2 == _query);
+    for (final source in _sources) {
+      source.forget();
+    }
+    context.read<PodcastSource?>()?.forgetSearches();
+    // The podcast results are widgets of their own: new ones ask again.
+    _reloads++;
     _run(_query, force: true);
   }
 
@@ -959,7 +968,7 @@ class _SearchTabState extends State<SearchTab>
       );
       // A show's name may match no song at all.
       if (filter == SearchFilter.all && _podcastsInAll) {
-        return ListView(children: [PodcastSearchRow(query: _query, onOpen: _opened, heading: _heading(tr('Podcasts')), orElse: SizedBox(height: 240, child: none))]);
+        return ListView(children: [PodcastSearchRow(key: ValueKey(_reloads), query: _query, onOpen: _opened, heading: _heading(tr('Podcasts')), orElse: SizedBox(height: 240, child: none))]);
       }
       return none;
     }
@@ -983,7 +992,7 @@ class _SearchTabState extends State<SearchTab>
             : _loading
             ? _searching()
             : Center(child: Text(tr('No playlists found'))),
-      SearchFilter.podcasts => PodcastSearchResults(query: _query, onOpen: _opened),
+      SearchFilter.podcasts => PodcastSearchResults(key: ValueKey(_reloads), query: _query, onOpen: _opened),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
       SearchFilter.soundcloud ||
@@ -1245,6 +1254,7 @@ class _SearchTabState extends State<SearchTab>
         ],
         if (_podcastsInAll && FieldQuery(_query).isEmpty)
           PodcastSearchRow(
+            key: ValueKey(_reloads),
             query: _query,
             onOpen: _opened,
             heading: _heading(tr('Podcasts'), onMore: () => setState(() => _filter = SearchFilter.podcasts)),

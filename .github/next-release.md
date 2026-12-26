@@ -48,3 +48,7 @@
 - Renaming an album, or editing several songs at once, now changes remixes themselves, so their tags can be edited again afterwards.
 - A Jam guest’s queue menu acts on the song it was opened for, even if the queue has moved on.
 - Switching a source off also takes its shelves out of Discover.
+- Reloading a search also asks the Internet Archive and the podcast directories again.
+- The recap only takes the plain arrow keys: Tab and keyboard shortcuts work there.
+- Radio country names that failed to load are fetched again on reload or when you come back to the tab.
+- Settings search also finds the text under settings with more than a title and a line, like the waveform seek bar.

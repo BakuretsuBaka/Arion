@@ -22,7 +22,15 @@ class SettingsWords extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-String _text(Widget? w) => w is Text ? w.data ?? '' : '';
+/// The words a tile shows, also where its subtitle holds more than one line or
+/// a row of choices.
+String _text(Widget? w) => switch (w) {
+  Text() => w.data ?? '',
+  Flex() => w.children.map(_text).join(' '),
+  Padding() => _text(w.child),
+  SegmentedButton() => w.segments.map((s) => _text(s.label)).join(' '),
+  _ => '',
+};
 
 String? _about(Widget w) => switch (w) {
   SettingsWords() => w.words.join(' '),

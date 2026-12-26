@@ -45,6 +45,12 @@ class ArchiveSource extends OnlineSource {
   /// search() and searchAlbums() run together for the same query; share one request.
   (String, Future<List<OnlineResult>>)? _last;
 
+  @override
+  void forget() {
+    _last = null;
+    _podcastSearches.clear();
+  }
+
   Future<List<OnlineResult>> _items(String query) {
     final asked = queryFor(query, podcasts ? null : false);
     if (_last case (final q, final f) when q == asked) return f;

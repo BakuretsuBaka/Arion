@@ -213,6 +213,9 @@ class PodcastSource {
   // The same search is shown in All and under its own chip.
   final _searches = <String, Future<List<PodcastShow>>>{};
 
+  /// Drops the remembered searches, so a reload asks again.
+  void forgetSearches() => _searches.clear();
+
   Future<List<PodcastShow>> search(String query) {
     final cached = _searches[query];
     if (cached != null) return cached;

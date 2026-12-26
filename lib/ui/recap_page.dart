@@ -239,8 +239,17 @@ class _RecapPageState extends State<RecapPage> {
                 autofocus: true,
                 onKeyEvent: (_, event) {
                   if (event is! KeyDownEvent) return KeyEventResult.ignored;
-                  if (event.logicalKey == LogicalKeyboardKey.arrowRight) _go(_page + 1, slides.length);
-                  if (event.logicalKey == LogicalKeyboardKey.arrowLeft) _go(_page - 1, slides.length);
+                  // Only the plain arrows are the slides': Tab moves on, and
+                  // with ⌘ or Ctrl they stay the app's own shortcuts.
+                  final keys = HardwareKeyboard.instance;
+                  if (keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed) return KeyEventResult.ignored;
+                  final step = switch (event.logicalKey) {
+                    LogicalKeyboardKey.arrowRight => 1,
+                    LogicalKeyboardKey.arrowLeft => -1,
+                    _ => 0,
+                  };
+                  if (step == 0) return KeyEventResult.ignored;
+                  _go(_page + step, slides.length);
                   return KeyEventResult.handled;
                 },
                 child: Stack(children: [

@@ -64,6 +64,8 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   void _reload() {
     if (context.read<SettingsService>().offlineMode) return;
     final radio = context.read<RadioBrowser>();
+    // The country names, if they never arrived.
+    _loadCountries().ignore();
     setState(() {
       if (_country case final country?) _popular = radio.popular(country);
       if (_query.isNotEmpty) _results = radio.search(_query);
@@ -109,6 +111,8 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   Widget build(BuildContext context) {
     super.build(context);
     final selectedCountry = context.select((SettingsService s) => s.radioCountry);
+    // Coming back to the tab tries again for names that never arrived.
+    if (!TickerMode.valuesOf(context).enabled && _countries == null) _requestedCountries = false;
     if (TickerMode.valuesOf(context).enabled) {
       if (!_requestedCountries) {
         _requestedCountries = true;

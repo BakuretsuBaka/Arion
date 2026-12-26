@@ -72,6 +72,9 @@ abstract class OnlineSource {
   /// are asked for again.
   Object? get configKey => null;
 
+  /// Drops results it remembers itself, so a reload asks again.
+  void forget() {}
+
   /// Album / collection search. Defaults to none.
   Future<List<OnlineResult>> searchAlbums(String query) async => const [];
 

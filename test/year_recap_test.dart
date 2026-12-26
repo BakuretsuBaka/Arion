@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:arion/services/waveform.dart';
 import 'dart:io';
 
@@ -19,6 +18,7 @@ import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:arion/services/user_library.dart';
 import 'package:arion/ui/recap_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -202,6 +202,16 @@ void main() {
     }
     expect(find.text('Your Top Songs 2026'), findsOneWidget);
     expect(find.text('Play top songs'), findsOneWidget);
+    // The plain arrows turn the slides. Other keys are left to the app.
+    final keys = tester.widgetList<Focus>(find.byType(Focus)).firstWhere((f) => f.autofocus && f.onKeyEvent != null);
+    KeyEventResult press(LogicalKeyboardKey key) => keys.onKeyEvent!(
+        keys.focusNode!, KeyDownEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: key, timeStamp: Duration.zero));
+    expect(press(LogicalKeyboardKey.tab), KeyEventResult.ignored);
+    expect(press(LogicalKeyboardKey.arrowLeft), KeyEventResult.handled);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    expect(press(LogicalKeyboardKey.arrowRight), KeyEventResult.ignored);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump(const Duration(milliseconds: 400));
     // Leaving puts the quiet back.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
