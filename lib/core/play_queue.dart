@@ -29,6 +29,78 @@ class PlayQueue {
   /// What started it, where more of its songs can be asked for.
   Object? owner;
 
+  /// Songs smart shuffle put in: not part of the album or playlist, so
+  /// leaving shuffle takes them out again.
+  final Set<String> _suggested = {};
+
+  bool isSuggested(int i) => i >= 0 && i < _order.length && !_queued[i] && _suggested.contains(_order[i].id);
+
+  int get suggestionsAhead => [for (var i = index + 1; i < _order.length; i++) if (isSuggested(i)) i].length;
+
+  static String nameKey(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+
+  /// Puts songs of [found] that aren't there yet one after every [every] songs
+  /// still to come. False when none found a place.
+  bool suggest(List<Track> found, {int every = 3}) {
+    if (current == null) return false;
+    final ids = {for (final t in _order) t.id, for (final t in _original) t.id};
+    final names = {for (final t in _order) nameKey(t), for (final t in _original) nameKey(t)};
+    final add = [
+      for (final t in found)
+        if (ids.add(t.id) && names.add(nameKey(t))) t,
+    ];
+    var placed = 0, songs = 0;
+    var i = index + 1 + queuedCount;
+    while (i < _order.length && placed < add.length) {
+      if (isSuggested(i)) {
+        songs = 0;
+      } else if (!_queued[i] && ++songs == every && !isSuggested(i + 1)) {
+        _insertSuggestion(++i, add[placed++]);
+        songs = 0;
+      }
+      i++;
+    }
+    // A short list still gets one, at its end.
+    if (placed < add.length && suggestionsAhead == 0 && upNextCount > queuedCount) {
+      _insertSuggestion(_order.length, add[placed++]);
+    }
+    return placed > 0;
+  }
+
+  void _insertSuggestion(int at, Track t) {
+    _suggested.add(t.id);
+    _order.insert(at, t);
+    _queued.insert(at, false);
+  }
+
+  /// The suggestions still to come, placed again every [every] songs. Those
+  /// with no place left are dropped.
+  void respaceSuggestions(int every) {
+    final ahead = [for (var i = index + 1; i < _order.length; i++) if (isSuggested(i)) _order[i]];
+    for (var i = _order.length - 1; i > index; i--) {
+      if (!isSuggested(i)) continue;
+      _order.removeAt(i);
+      _queued.removeAt(i);
+    }
+    _suggested.removeAll([for (final t in ahead) t.id]);
+    suggest(ahead, every: every);
+  }
+
+  /// Takes out the suggestions, but not the one playing.
+  void removeSuggestions() {
+    for (var i = _order.length - 1; i >= 0; i--) {
+      if (i == index || !isSuggested(i)) continue;
+      _order.removeAt(i);
+      _queued.removeAt(i);
+      if (i < index) index--;
+    }
+  }
+
+  /// A suggestion you added to the list is one of its songs from here on.
+  void keepSuggestion(Track t) {
+    if (_suggested.remove(t.id)) _original = [..._original, t];
+  }
+
   void _another() {
     serial++;
     owner = null;
@@ -97,6 +169,7 @@ class PlayQueue {
     _another();
     _original = original;
     _order = order;
+    _suggested.clear();
     _queued = List.filled(order.length, false, growable: true);
     // The old place means nothing in the new queue.
     index = -1;
@@ -207,6 +280,8 @@ class PlayQueue {
     final cur = current;
     if (cur == null) return false;
     final curQueued = _queued[index];
+    // The playing song isn't one of the list's: queued by you, or suggested.
+    final aside = curQueued || isSuggested(index);
     // Not only those right after the current song: going back to an earlier
     // one leaves songs of the album in between.
     final queued = waiting;
@@ -219,11 +294,11 @@ class PlayQueue {
     } else {
       // From one you queued, the album goes on after its song before that.
       var last = index;
-      while (last >= 0 && _queued[last]) {
+      while (last >= 0 && (_queued[last] || isSuggested(last))) {
         last--;
       }
       final i = last < 0 ? -1 : _original.indexOf(_order[last]);
-      before = i < 0 ? const [] : _original.sublist(0, curQueued ? i + 1 : i);
+      before = i < 0 ? const [] : _original.sublist(0, aside ? i + 1 : i);
       after = i < 0 ? [..._original] : _original.sublist(i + 1);
     }
     _order = [...before, cur, ...queued, ...after];
@@ -242,7 +317,7 @@ class PlayQueue {
   /// end; songs already there (by id, or title and artist) are left out.
   bool mixIn(List<Track> more, {required bool shuffle, Random? random}) {
     if (current == null) return false;
-    String key(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+    const key = nameKey;
     final ids = {for (final t in _order) t.id, for (final t in _original) t.id};
     final names = {for (final t in _order) key(t), for (final t in _original) key(t)};
     final add = [
@@ -275,6 +350,7 @@ class PlayQueue {
       for (var i = 0; i < _queued.length; i++)
         if (_queued[i]) i,
     ],
+    if (_suggested.isNotEmpty) 'suggested': _suggested.toList(),
   };
 
   /// A saved queue ([toJson], with its 'index') without the files of a Jam's
@@ -306,6 +382,7 @@ class PlayQueue {
 
   /// Puts [next] wherever the song [id] is queued.
   void swap(String id, Track next) {
+    if (_suggested.remove(id)) _suggested.add(next.id);
     for (final list in [_order, _original]) {
       for (var i = 0; i < list.length; i++) {
         if (list[i].id == id) list[i] = next;
@@ -316,8 +393,11 @@ class PlayQueue {
   /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
   /// that aren't in [order] are dropped; without any, every song not added
   /// to the queue counts as the original.
-  void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index}) {
+  void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index, Iterable<Object?> suggested = const []}) {
     _another();
+    _suggested
+      ..clear()
+      ..addAll([for (final id in suggested) '$id']);
     final byId = {for (final t in order) t.id: t};
     _order = order;
     _original = [for (final id in originalIds) ?byId['$id']];
@@ -325,7 +405,7 @@ class PlayQueue {
     if (_original.isEmpty) {
       _original = [
         for (var k = 0; k < order.length; k++)
-          if (!queued.contains(k)) order[k],
+          if (!queued.contains(k) && !_suggested.contains(order[k].id)) order[k],
       ];
     }
     this.index = index;

@@ -230,6 +230,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void setOfflineMode(bool value) {
     if (_offlineMode == value) return;
     _offlineMode = value;
+    if (value) _setSmart(false);
     if (value) _cancelStreamRequests();
     if (!value && lastError == _unavailableOffline) lastError = null;
     final track = current;
@@ -759,6 +760,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     // A song that failed hasn't had its turn yet.
     i = _goTo(i, keep: lastError != null);
+    // Past the last suggestion, more are looked for.
+    if (smartShuffle && _queue.suggestionsAhead == 0 && _queue.upNextCount - _queue.queuedCount >= 1) unawaited(_suggest());
     if (_afterPrank case (final song, final at) when identical(_order[i], song)) {
       _resumeAt ??= at;
       _afterPrank = null;
@@ -1366,6 +1369,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     playingFrom = from;
     playingContext = context;
     shuffle = shuffled;
+    smartShuffle = shuffled && _smartWanted && !preview && canSmartShuffle;
     _alone = alone;
     // Songs added with "Add to queue" stay next, like Spotify (the recap's
     // background music doesn't take them along).
@@ -2019,32 +2023,160 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
+  // ---------- smart shuffle ----------
+
+  /// Shuffle's third state: songs like the list's are mixed into it.
+  bool smartShuffle = false;
+  bool _smartWanted = false;
+  bool _smartEnabled = false;
+
+  /// Chosen in Settings: without it the shuffle button is only on or off.
+  set smartShuffleEnabled(bool value) {
+    if (_smartEnabled == value) return;
+    _smartEnabled = value;
+    if (!value) _setSmart(false);
+    notifyListeners();
+  }
+
+  int _smartEvery = 3;
+
+  /// How many of the list's songs play between two suggestions (Settings).
+  set smartShuffleEvery(int value) {
+    if (_smartEvery == value) return;
+    _smartEvery = value;
+    if (!smartShuffle) return;
+    _queue.respaceSuggestions(value);
+    _savedQueue = null;
+    _prefetch();
+    _saveSession();
+    notifyListeners();
+    // Closer together, there is room for more than were found.
+    unawaited(_suggest());
+  }
+
+  /// Not offline, where nothing could be suggested, nor in a Jam.
+  bool get smartShuffleAvailable => _smartEnabled && !_offlineMode && !(inJam?.call() ?? false);
+
+  /// The playing queue can have it: one of your playlists, or Liked Songs.
+  bool get canSmartShuffle =>
+      smartShuffleAvailable && !previewing && const ['playlist', 'liked'].contains(playingContext?.kind);
+
+  /// Songs like [seed], for smart shuffle.
+  Future<List<Track>> Function(Track seed)? similarTo;
+
+  /// Suggestions you turned down, per list.
+  Set<String> Function(String list)? turnedDown;
+  void Function(String list, String song)? onTurnedDown;
+
+  bool isSuggested(int queueIndex) => _queue.isSuggested(queueIndex);
+
+  void _setSmart(bool on) {
+    if (on == smartShuffle) return;
+    smartShuffle = on;
+    if (on) {
+      unawaited(_suggest());
+    } else {
+      _queue.removeSuggestions();
+      _savedQueue = null;
+      _prefetch();
+    }
+    _saveSession();
+    notifyListeners();
+  }
+
+  int? _suggesting;
+
+  /// Looks up songs like a few of the list's and mixes them in as they come.
+  Future<void> _suggest() async {
+    final serial = _queue.serial, ask = similarTo, list = playingContext?.key;
+    if (ask == null || list == null || _suggesting == serial) return;
+    _suggesting = serial;
+    bool over() => !smartShuffle || _queue.serial != serial;
+    try {
+      final seeds = [..._queue.original]..shuffle(Random());
+      for (final seed in seeds.take(5)) {
+        if (over()) return;
+        final List<Track> found;
+        try {
+          found = await ask(seed);
+        } catch (e) {
+          debugPrint('No suggestions from a song: ${e.runtimeType}');
+          continue;
+        }
+        if (over()) return;
+        final no = turnedDown?.call(list) ?? const <String>{};
+        final fits = [
+          for (final t in found.map(user.resolveForDisplay))
+            if (!user.blocks(t) && canPlay(t) && !no.contains(PlayQueue.nameKey(t))) t,
+        ]..shuffle(Random());
+        if (!_queue.suggest(fits.take(6).toList(), every: _smartEvery)) continue;
+        _savedQueue = null;
+        _prefetch();
+        _saveSession();
+        notifyListeners();
+      }
+    } finally {
+      if (_suggesting == serial) _suggesting = null;
+    }
+  }
+
+  /// The suggestion was added to the list: it stays.
+  void keepSuggestion(Track t) {
+    _queue.keepSuggestion(t);
+    _savedQueue = null;
+    _saveSession();
+    notifyListeners();
+  }
+
+  /// Takes a suggestion out and doesn't offer it for this list again.
+  Future<void> turnDown(int queueIndex) async {
+    if (!isSuggested(queueIndex)) return;
+    final song = _queue.trackAt(queueIndex);
+    if (playingContext?.key case final list?) onTurnedDown?.call(list, PlayQueue.nameKey(song));
+    if (queueIndex != index) return removeAt(queueIndex);
+    await next();
+    final left = _order.indexWhere((t) => identical(t, song));
+    if (left >= 0 && left != index) removeAt(left);
+  }
+
   /// The setting playlists follow, shown by their shuffle button.
   bool get shuffleSetting => _shuffleWanted;
 
   /// A playlist page's shuffle button: changes the setting, and the playing
   /// queue with it.
-  void toggleShuffleSetting() {
-    if (shuffle == _shuffleWanted) {
-      toggleShuffle();
-      return;
-    }
-    // The queue already is what the setting is about to become.
-    _shuffleWanted = !_shuffleWanted;
+  /// [smart]: the page is a playlist or Liked Songs, where the button has
+  /// smart shuffle as its third state.
+  void toggleShuffleSetting({bool smart = false}) {
+    final offered = smart && smartShuffleAvailable;
+    final mix = offered && _shuffleWanted && !_smartWanted;
+    final on = mix || !_shuffleWanted;
+    if (shuffle != on) toggleQueueShuffle();
+    _shuffleWanted = on;
+    _smartWanted = mix;
+    _setSmart(mix && canSmartShuffle);
     _saveSession();
     notifyListeners();
   }
 
+  bool get smartShuffleSetting => _shuffleWanted && _smartWanted && smartShuffleAvailable;
+
   /// The player's shuffle button.
   void toggleShuffle() {
+    if (shuffle && !smartShuffle && canSmartShuffle) {
+      _smartWanted = true;
+      _setSmart(true);
+      return;
+    }
     toggleQueueShuffle();
     _shuffleWanted = shuffle;
+    _smartWanted = false;
   }
 
   /// Shuffles the songs after the current one (or restores their order),
   /// without changing the setting.
   void toggleQueueShuffle() {
     shuffle = !shuffle;
+    if (!shuffle) smartShuffle = false;
     // Songs added to the queue stay next, in their order; only the
     // album/playlist part is shuffled or put back in order.
     if (_queue.reorder(shuffle: shuffle)) {
@@ -2084,6 +2216,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       'context': playingContext?.toJson(),
       'shuffle': shuffle,
       'shuffleWanted': _shuffleWanted,
+      'smart': smartShuffle,
+      'smartWanted': _smartWanted,
       'repeat': repeat.name,
     };
     if (queueChanged) {
@@ -2172,6 +2306,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       originalIds: j['original'] as List? ?? const [],
       queued: {for (final k in (j['queued'] as List? ?? const [])) k as int},
       index: i,
+      suggested: j['suggested'] as List? ?? const [],
     );
     _savedQueue = null;
     playingFrom = j['from'] as String?;
@@ -2181,6 +2316,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     };
     shuffle = j['shuffle'] as bool? ?? false;
     _shuffleWanted = j['shuffleWanted'] as bool? ?? shuffle;
+    _smartWanted = j['smartWanted'] as bool? ?? false;
+    smartShuffle = shuffle && j['smart'] == true && canSmartShuffle;
+    if (!smartShuffle) _queue.removeSuggestions();
     // By name; sessions saved by older versions hold the position.
     repeat = switch (j['repeat']) {
       final String name => LoopMode.values.asNameMap()[name] ?? LoopMode.off,
@@ -2304,6 +2442,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       'context': playingContext?.toJson(),
       'shuffle': shuffle,
       'shuffleWanted': _shuffleWanted,
+      'smart': smartShuffle,
+      'smartWanted': _smartWanted,
       'repeat': repeat.name,
       'play': _turn,
     };

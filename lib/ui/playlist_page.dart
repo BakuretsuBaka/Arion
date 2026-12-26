@@ -83,6 +83,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
     final playRow = PlayRow(
                     playFirst: table,
+                    smart: true,
                     onPlay: playable.isEmpty
                         ? null
                         : () => player.playQueue(

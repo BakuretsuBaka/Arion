@@ -29,6 +29,7 @@ import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
 import 'widgets/pointer_popup.dart';
+import 'widgets/shuffle_icon.dart';
 
 /// An album or artist opened from the player replaces it, so Back goes to
 /// where you were before, not into the player again (as in Spotify).
@@ -230,7 +231,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 IconButton(
                   tooltip: tr('Shuffle'),
                   onPressed: player.toggleShuffle,
-                  icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : null),
+                  icon: ShuffleIcon(smart: player.smartShuffle, color: player.shuffle ? scheme.primary : null),
                 ),
                 const SizedBox(width: 12),
                 if (t.isPodcast) ...[

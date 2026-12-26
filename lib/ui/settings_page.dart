@@ -269,6 +269,25 @@ class _SettingsPageState extends State<SettingsPage> {
 
         SettingsHeader(tr('Playback')),
         SwitchListTile(
+          secondary: const Icon(Icons.auto_awesome_rounded),
+          title: Text(tr('Smart shuffle')),
+          subtitle: Text(tr('Press shuffle twice on a playlist or Liked Songs to mix in similar songs. Looks them up online, so it isn’t available offline.')),
+          value: s.smartShuffle,
+          onChanged: (v) => s.smartShuffle = v,
+        ),
+        if (s.smartShuffle)
+          SubSetting([tr('Smart shuffle')], ListTile(
+            leading: const Icon(Icons.format_list_numbered_rounded),
+            title: Text(tr('Songs between suggestions')),
+            subtitle: Text(tr('A suggestion follows after this many songs of your list.')),
+            trailing: DropdownButton<int>(
+              value: s.smartShuffleEvery,
+              underline: const SizedBox.shrink(),
+              items: [for (var n = 1; n <= SettingsService.smartShuffleMost; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+              onChanged: (v) => s.smartShuffleEvery = v ?? 3,
+            ),
+          )),
+        SwitchListTile(
           title: Text(tr('Offline mode')),
           subtitle: Text(tr('Play music stored on this device')),
           value: s.offlineMode,

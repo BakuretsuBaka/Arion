@@ -620,6 +620,7 @@ class _CollectionPageState extends State<CollectionPage> {
     );
     final playRow = PlayRow(
                   playFirst: table,
+                  smart: widget.isLikedSongs,
                   shuffleOn: widget.isAlbum ? albumShuffle : null,
                   onToggleShuffle: widget.isAlbum
                       ? () {

@@ -5,6 +5,7 @@ import '../core/queue_summary.dart';
 import '../core/track.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
+import '../services/user_library.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
@@ -12,6 +13,35 @@ import '../l10n/tr.dart';
 /// Now playing + up next, with drag to reorder and remove.
 class QueuePage extends StatelessWidget {
   const QueuePage({super.key});
+
+  /// The mark of a smart shuffle suggestion, and the choice to keep it.
+  List<Widget> _suggestion(BuildContext context, PlayerService player, int at) {
+    final song = player.trackAt(at);
+    final color = Theme.of(context).colorScheme.primary;
+    return [
+      Tooltip(message: tr('Suggested by smart shuffle'), child: Icon(Icons.auto_awesome_rounded, size: 18, color: color)),
+      IconButton(
+        tooltip: player.playingContext?.kind == 'liked' ? tr('Add to Liked Songs') : tr('Add to this playlist'),
+        icon: const Icon(Icons.add_circle_outline_rounded),
+        onPressed: () {
+          final user = context.read<UserLibrary>();
+          if (player.playingContext?.kind == 'liked') {
+            if (!user.isLiked(song)) user.toggleLike(song);
+          } else {
+            final list = user.playlists.where((p) => p.id == player.playingContext?.playlistId).firstOrNull;
+            if (list == null) return;
+            user.addToPlaylist(list, song);
+          }
+          player.keepSuggestion(song);
+        },
+      ),
+      IconButton(
+        tooltip: tr('Don’t suggest this'),
+        icon: const Icon(Icons.remove_circle_outline_rounded),
+        onPressed: () => player.turnDown(at),
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +70,14 @@ class QueuePage extends StatelessWidget {
                   swipeToQueue: false,
                   onTap: () => player.jumpTo(first + i),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                      tooltip: tr('Remove from queue'),
-                      icon: const Icon(Icons.remove_circle_outline_rounded),
-                      onPressed: () => player.removeAt(first + i),
-                    ),
+                    if (player.isSuggested(first + i))
+                      ..._suggestion(context, player, first + i)
+                    else
+                      IconButton(
+                        tooltip: tr('Remove from queue'),
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                        onPressed: () => player.removeAt(first + i),
+                      ),
                     ReorderableDragStartListener(
                       index: i,
                       child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded)),
@@ -114,7 +147,15 @@ class QueuePage extends StatelessWidget {
       appBar: AppBar(title: Text(tr('Queue')), centerTitle: true),
       body: CustomScrollView(slivers: [
         if (current != null) ...[
-          SliverToBoxAdapter(child: heading(tr('Now playing'), beside: timeLeft())),
+          SliverToBoxAdapter(
+            child: heading(
+              tr('Now playing'),
+              beside: timeLeft(),
+              trailing: player.isSuggested(player.index)
+                  ? Row(mainAxisSize: MainAxisSize.min, children: _suggestion(context, player, player.index))
+                  : null,
+            ),
+          ),
           SliverToBoxAdapter(
             child: TrackTile(
               track: current,

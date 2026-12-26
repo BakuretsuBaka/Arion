@@ -48,6 +48,7 @@ import '../../l10n/tr.dart';
 import 'sleep_timer.dart';
 import '../song_code_dialog.dart';
 import 'audio_lab_icon.dart';
+import 'shuffle_icon.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -744,7 +745,10 @@ Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackActio
 /// start unshuffled).
 
 class PlayRow extends StatelessWidget {
-  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle, this.playFirst = false});
+  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle, this.playFirst = false, this.smart = false});
+
+  /// A playlist or Liked Songs, where shuffle can also be smart.
+  final bool smart;
 
   /// Play before shuffle, for the left end of a wide window's action row.
   final bool playFirst;
@@ -757,12 +761,16 @@ class PlayRow extends StatelessWidget {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
     final on = shuffleOn ?? context.select<PlayerService, bool>((player) => player.shuffleSetting);
+    // (Watched, not read: going offline takes the third state away.)
+    final (mixed, offered) = smart
+        ? context.select<PlayerService, (bool, bool)>((player) => (player.smartShuffleSetting, player.smartShuffleAvailable))
+        : (false, false);
     final shuffle = IconButton(
-        tooltip: on ? tr('Disable shuffle') : tr('Enable shuffle'),
+        tooltip: mixed || on && !offered ? tr('Disable shuffle') : on ? tr('Enable smart shuffle') : tr('Enable shuffle'),
         iconSize: 28,
-        onPressed: onToggleShuffle ?? player.toggleShuffleSetting,
+        onPressed: onToggleShuffle ?? () => player.toggleShuffleSetting(smart: smart),
         icon: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.shuffle_rounded, color: on ? scheme.primary : scheme.onSurfaceVariant),
+          ShuffleIcon(smart: mixed, color: on ? scheme.primary : scheme.onSurfaceVariant),
           // Spotify's little dot under an active shuffle.
           Container(
             width: 4,

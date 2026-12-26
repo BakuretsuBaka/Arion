@@ -18,6 +18,7 @@ import 'artist_links.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 import '../../l10n/tr.dart';
+import 'shuffle_icon.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
 /// Spotify-desktop style bar (controls, seek bar, volume, queue) on wide windows.
@@ -48,7 +49,7 @@ class MiniPlayer extends StatelessWidget {
       if (current == null) return null;
       return (
         identityHashCode(current), p.playing, p.buffering, p.liveTitle,
-        wide ? (p.volume, p.shuffle, p.repeat) : null,
+        wide ? (p.volume, p.shuffle, p.smartShuffle, p.canSmartShuffle, p.repeat) : null,
       );
     });
     final t = player.current;
@@ -266,10 +267,12 @@ class _PlayerBar extends StatelessWidget {
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
-          tooltip: player.shuffle ? tr('Disable shuffle') : tr('Enable shuffle'),
+          tooltip: !player.shuffle
+              ? tr('Enable shuffle')
+              : !player.smartShuffle && player.canSmartShuffle ? tr('Enable smart shuffle') : tr('Disable shuffle'),
           iconSize: 20,
           onPressed: player.toggleShuffle,
-          icon: Icon(Icons.shuffle_rounded, color: player.shuffle ? scheme.primary : scheme.onSurfaceVariant),
+          icon: ShuffleIcon(smart: player.smartShuffle, color: player.shuffle ? scheme.primary : scheme.onSurfaceVariant),
         ),
         IconButton(tooltip: tr('Previous'), onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
         const SizedBox(width: 4),

@@ -683,6 +683,19 @@ Future<void> main(List<String> args) async {
     ]);
     return [for (final t in songs.skip(1)) user.resolve(t)];
   };
+  player.smartShuffleEnabled = settings.smartShuffle;
+  watch(() => settings.smartShuffle, (v) => player.smartShuffleEnabled = v);
+  player.smartShuffleEvery = settings.smartShuffleEvery;
+  watch(() => settings.smartShuffleEvery, (v) => player.smartShuffleEvery = v);
+  player.turnedDown = settings.turnedDown;
+  player.onTurnedDown = settings.turnDown;
+  player.similarTo = (seed) async {
+    final songs = await buildSongRadio(seed, [
+      for (final s in onlineSources)
+        if (settings.sourceEnabled(s.id)) s,
+    ]);
+    return [for (final t in songs.skip(1)) user.resolve(t)];
+  };
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
   watch(() => settings.podcastsOtherDirectories, (v) => podcastSource.otherDirectories = v);

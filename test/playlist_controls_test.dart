@@ -32,6 +32,10 @@ class _RecordingPlayer extends ChangeNotifier implements PlayerService {
   @override
   bool get shuffleSetting => false;
   @override
+  bool get smartShuffleSetting => false;
+  @override
+  bool get smartShuffleAvailable => false;
+  @override
   bool canPlay(Track track) => track.isPlayable;
   @override
   void toggleShuffle() {}
