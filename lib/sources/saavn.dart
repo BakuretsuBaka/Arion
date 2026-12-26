@@ -68,7 +68,9 @@ class SaavnSource extends OnlineSource {
   @override
   String get name => 'Saavn';
   @override
-  String get description => tr('JioSaavn via {0}', [host]);
+  // The built-in instances are several, so they go by the API's name; a server
+  // of your own by its address.
+  String get description => tr('JioSaavn via {0}', [apiBase == _apiBase(defaultHost) ? 'saavn-api' : host]);
   @override
   IconData get icon => Icons.graphic_eq_rounded;
 
