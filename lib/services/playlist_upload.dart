@@ -16,9 +16,10 @@ import 'settings.dart';
 class PlaylistUpload {
   static bool isLink(String text) => LocalUpload.isLink(text.trim()) && text.trim().toLowerCase().endsWith('.json');
 
-  /// The link of this very file, when it was uploaded before and still works.
+  /// The link of this very file, when it was uploaded before, still works and
+  /// lasts as long as links are now set to.
   static String? known(SettingsService settings, List<int> bytes) =>
-      settings.playlistLink('${sha256.convert(bytes)}', forGood: settings.linkHours < 0);
+      settings.playlistLink('${sha256.convert(bytes)}', lifetime: settings.linkHours);
 
   static Future<String> upload(SettingsService settings, List<int> bytes, {http.Client? client, Directory? folder}) async {
     final directory = await (folder ?? await getTemporaryDirectory()).createTemp('playlist');
@@ -28,7 +29,7 @@ class PlaylistUpload {
       // Counted from before the upload, so a link is never thought to last longer.
       final expires = hours < 0 ? null : DateTime.now().add(Duration(hours: hours));
       final link = await LocalUpload.upload(file, hours, client: client);
-      settings.notePlaylistLink('${sha256.convert(bytes)}', link, expires: expires);
+      settings.notePlaylistLink('${sha256.convert(bytes)}', link, expires: expires, hours: hours);
       return link;
     } finally {
       await directory.delete(recursive: true);

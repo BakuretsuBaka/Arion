@@ -224,6 +224,21 @@ void main() {
     expect(await status('/etc/passwd$k'), 404);
     h.close(force: true);
   });
+
+  test('a file that appears under the name while one arrives is left alone', () async {
+    final e = (await client.manifest()).firstWhere((e) => e.path.endsWith('two.flac'));
+    final there = File(FileSyncClient.destination(dest, e));
+    var made = false;
+    final put = await client.fetch(e, dest, keepExisting: true, onBytes: (_) {
+      if (made) return;
+      made = true;
+      there.writeAsStringSync('mine');
+    });
+    expect(there.readAsStringSync(), 'mine');
+    expect(put, isNot(there.path));
+    expect(put, endsWith('two (2).flac'));
+    expect(File(put).lengthSync(), 5000);
+  });
 }
 
 void digestCacheTests() {

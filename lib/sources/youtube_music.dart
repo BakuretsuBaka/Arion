@@ -246,6 +246,13 @@ class YouTubeMusicSource extends OnlineSource {
     ];
   }
 
+  /// Whether [videoId] is a video with pictures of its own, not one of the
+  /// audio tracks YouTube Music makes from a release.
+  Future<bool> isVideo(String videoId) async {
+    final details = (await _post('player', {'videoId': videoId}))['videoDetails'];
+    return details is! Map || details['musicVideoType'] != 'MUSIC_VIDEO_TYPE_ATV';
+  }
+
   /// The videos a search for [query] turns up.
   Future<List<VideoHit>> videos(String query) async => parseVideos(await _post('search', {'query': query, 'params': _videosFilter}));
 

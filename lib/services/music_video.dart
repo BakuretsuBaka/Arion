@@ -6,20 +6,47 @@ import '../sources/musify.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 
-/// Whether there is somewhere to look for [t]'s music video: its own Musify
-/// page, or YouTube.
+/// Whether there is a video to open for [t] or somewhere to look for one: the
+/// video link it came from, its own Musify page, or YouTube.
 bool canFindVideo(Track t, {required bool youtube}) =>
-    !t.isPodcast && !t.isRadio && t.remix == null && (youtube || _musifyPage(t) != null);
+    !t.isPodcast && !t.isRadio && t.remix == null && (youtube || _linkedVideo(t) != null || _youtubeId(t) != null || _musifyPage(t) != null);
+
+const _videoSites = ['youtube.com', 'youtu.be', 'vimeo.com', 'odysee.com', 'dailymotion.com', 'dai.ly', 'twitch.tv', 'rumble.com', 'bilibili.com', 'nicovideo.jp', 'tiktok.com'];
+
+/// The page of a video site [t] was added from by its link.
+String? _linkedVideo(Track t) {
+  if (t.origin != TrackOrigin.site && t.origin != TrackOrigin.link) return null;
+  final page = t.pageUrl ?? t.uri?.replaceFirst('ytdlp:', '');
+  final host = Uri.tryParse(page ?? '')?.host.toLowerCase() ?? '';
+  return _videoSites.any((site) => host == site || host.endsWith('.$site')) ? page : null;
+}
+
+String? _youtubeId(Track t) {
+  if (t.origin != TrackOrigin.youtube) return null;
+  return RegExp(r'^yt:([A-Za-z0-9_-]{11})$').firstMatch(t.id)?.group(1);
+}
 
 String? _musifyPage(Track t) {
   final page = t.pageUrl;
   return t.origin == TrackOrigin.musify && page != null && page.startsWith('${MusifySource.base}/') ? page : null;
 }
 
-/// The address of [t]'s music video on YouTube, asked for when you want it:
-/// the one its Musify page embeds, else the best YouTube has. Null when
-/// neither has any.
+/// The address of [t]'s video, asked for when you want it. A song that is a
+/// video itself (a link from YouTube, Vimeo, Odysee, …) opens that one; else
+/// the one its Musify page embeds, else the best YouTube has. Null when there
+/// is none.
 Future<String?> findMusicVideo(Track t, {YouTubeMusicSource? youtube, Future<String> Function(Uri) get = getText}) async {
+  if (_linkedVideo(t) case final page?) return page;
+  if (_youtubeId(t) case final own?) {
+    var isVideo = true;
+    try {
+      isVideo = youtube == null || await youtube.isVideo(own);
+    } catch (_) {
+      // Its own page, when that can't be told.
+    }
+    // Not so for YouTube Music's audio tracks, which only show the cover.
+    if (isVideo) return 'https://www.youtube.com/watch?v=$own';
+  }
   String? id;
   if (_musifyPage(t) case final page?) {
     try {

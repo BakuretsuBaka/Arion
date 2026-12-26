@@ -413,24 +413,28 @@ class SettingsService extends ChangeNotifier {
   bool get playlistUploads => _prefs.getBool('playlistUploads') ?? false;
   set playlistUploads(bool v) => _set(() => _prefs.setBool('playlistUploads', v));
 
-  /// The link a playlist file (by its hash) was uploaded to.
-  /// The link a playlist with this [hash] was uploaded to, while it works. With
-  /// [forGood], only one that stays.
-  String? playlistLink(String hash, {bool forGood = false, DateTime? now}) {
+  /// The link a playlist with this [hash] was uploaded to, while it works and
+  /// lasts as long as asked for: [lifetime] in hours, below 0 for good.
+  String? playlistLink(String hash, {required int lifetime, DateTime? now}) {
     for (final line in _prefs.getStringList('playlistLinks') ?? const <String>[]) {
-      // "hash link", and when the link ends if it does.
+      // "hash link", then when the link ends and for how long it was made, if
+      // it does end.
       final parts = line.split(' ');
       if (parts.length < 2 || parts[0] != hash) continue;
       final expires = parts.length > 2 ? int.tryParse(parts[2]) : null;
-      if (expires == null) return parts[1];
+      if (expires == null) {
+        if (lifetime < 0) return parts[1];
+        continue;
+      }
       final left = expires - (now ?? DateTime.now()).millisecondsSinceEpoch;
-      if (!forGood && left >= const Duration(minutes: 2).inMilliseconds) return parts[1];
+      final hours = parts.length > 3 ? int.tryParse(parts[3]) : null;
+      if (hours == lifetime && left >= const Duration(minutes: 2).inMilliseconds) return parts[1];
     }
     return null;
   }
 
-  void notePlaylistLink(String hash, String link, {DateTime? expires}) => _prefs.setStringList('playlistLinks', [
-        [hash, link, if (expires != null) '${expires.millisecondsSinceEpoch}'].join(' '),
+  void notePlaylistLink(String hash, String link, {DateTime? expires, int? hours}) => _prefs.setStringList('playlistLinks', [
+        [hash, link, if (expires != null) '${expires.millisecondsSinceEpoch}', if (expires != null && hours != null) '$hours'].join(' '),
         ...(_prefs.getStringList('playlistLinks') ?? const <String>[]).where((line) => !line.startsWith('$hash ')).take(99),
       ]).ignore();
 

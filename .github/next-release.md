@@ -29,9 +29,13 @@
 - Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
 
 - Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods).
-- “Watch music video” in a song’s menu opens its video on YouTube. Can be turned off in Settings.
+- “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Fixed
+- After changing how long upload links last, sharing no longer hands out an older link made to last differently.
+- Syncing files between devices never replaces a file that appears while its namesake is arriving.
+- Restoring a podcast backup no longer makes a finished episode resume again.
+- The automatic backup is made again when only another device’s backups are in the folder.
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.
 - Shuffling an artist keeps adding songs when you skip, and never adds them to another queue or a preview.
 - A saved or downloaded remix is never made from a recording of another length, and SponsorBlock times aren’t applied to a different one.

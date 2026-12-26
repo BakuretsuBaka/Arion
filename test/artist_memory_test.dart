@@ -76,7 +76,7 @@ class _Other extends OnlineSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true}) async {
+Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true, List<OnlineSource> sources = const []}) async {
   SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true, if (!combine) 'combineFollowers': false});
   final settings = SettingsService(await SharedPreferences.getInstance());
   final dir = Directory.systemTemp.createTempSync('arion-artist-memory');
@@ -90,7 +90,7 @@ Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool
       ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
       ChangeNotifierProvider<PlayerService>.value(value: _Player()),
       ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
-      Provider<List<OnlineSource>>.value(value: const []),
+      Provider<List<OnlineSource>>.value(value: sources),
     ],
     child: MaterialApp(home: home),
   ));
@@ -168,6 +168,18 @@ void main() {
     ArtistMemory(null).merge('nonsense');
   });
 
+  test('a backup fills what wasn’t loaded here, and what was stays', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    final other = ArtistMemory(null)
+      ..note('musify', _page('The Paper Kites Club', 'artist/paper-9'), ['Northbound'], const ArtistFacts(counts: {'musify': 250}));
+    other.merge(jsonDecode(jsonEncode(memory.toBackup())));
+    final carried = other.carried('The Paper Kites Club', ['Northbound']);
+    expect(carried.members.single.name, 'Sam Singer');
+    expect(carried.about, 'A made-up band.');
+    expect(carried.counts, {'musify': 250});
+  });
+
   test('switched off, nothing is shown', () {
     final memory = ArtistMemory(null);
     _seen(memory);
@@ -221,6 +233,9 @@ void main() {
       _seen(memory);
       final songs = [Track(id: 'a', title: 'Northbound', artist: 'The Paper Kites Club', uri: 'https://example.com/a', origin: TrackOrigin.saavn)];
       await _pump(tester, CollectionPage(title: 'The Paper Kites Club', subtitle: '', tracks: songs, artistName: 'The Paper Kites Club'), offline: offline);
+      expect(find.text('100 followers'), findsOneWidget);
+      // Their similar artists open online pages: not offered offline.
+      expect(find.text('Fans also like'), findsNothing);
       await _openMenu(tester);
       expect(find.text('About'), findsOneWidget);
       expect(find.text('Merch'), findsOneWidget);
@@ -231,4 +246,15 @@ void main() {
       expect(find.byIcon(Icons.chevron_right_rounded), offline ? findsNothing : findsOneWidget);
     });
   }
+
+  testWidgets('your own artist page shows remembered similar artists', (tester) async {
+    final memory = ArtistMemory.shared = ArtistMemory(null);
+    memory.note('audius', _page('The Paper Kites Club', 'u1'), ['Northbound'],
+        ArtistFacts(fans: [_page('The Glass Harbours', 'u2')], monthly: '1.2K'));
+    final songs = [Track(id: 'a', title: 'Northbound', artist: 'The Paper Kites Club', uri: 'https://example.com/a', origin: TrackOrigin.saavn)];
+    await _pump(tester, CollectionPage(title: 'The Paper Kites Club', subtitle: '', tracks: songs, artistName: 'The Paper Kites Club'), sources: [_Other()]);
+    expect(find.text('Fans also like'), findsOneWidget);
+    expect(find.text('The Glass Harbours'), findsOneWidget);
+    expect(find.textContaining('1.2K monthly listeners'), findsOneWidget);
+  });
 }

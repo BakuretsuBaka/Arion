@@ -434,9 +434,28 @@ class FileSyncClient {
     throw const SyncException('Too many files of that name');
   }
 
+  /// [wanted], or a numbered name beside it, made ours by creating it: no file
+  /// that is there, or appears now, is written over.
+  static String _claim(String wanted) {
+    final ext = p.extension(wanted), stem = wanted.substring(0, wanted.length - ext.length);
+    for (var n = 1; n < 100; n++) {
+      final path = n == 1 ? wanted : '$stem ($n)$ext';
+      try {
+        File(path).createSync(exclusive: true);
+        return path;
+      } on FileSystemException {
+        if (FileSystemEntity.typeSync(path) == FileSystemEntityType.notFound) rethrow;
+      }
+    }
+    throw const SyncException('No free file name');
+  }
+
   /// Key partial copies by both destination and content so a changed source
   /// starts a fresh transfer. Older hosts without digests always send a full copy.
-  Future<void> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled, SyncLedger? ledger}) async {
+  ///
+  /// With [keepExisting], a file that has appeared at the destination stays and
+  /// this one gets a numbered name. Returns where it was put.
+  Future<String> fetch(SyncEntry e, String root, {void Function(int bytes)? onBytes, bool Function()? cancelled, SyncLedger? ledger, bool keepExisting = false}) async {
     final dest = _checkedDestination(root, e, create: true);
     final partialKey = sha256.convert(utf8.encode('${e.path}\n${e.digest ?? ''}'));
     final part = File(p.join(p.dirname(dest), '.arion-$partialKey.part'));
@@ -493,15 +512,23 @@ class FileSyncClient {
     if (target == null) {
       part.deleteSync();
       ledger?._note(e.path, n, e.digest);
-      return;
+      return dest;
     }
-    part.renameSync(target);
+    final put = keepExisting ? _claim(target) : target;
+    try {
+      part.renameSync(put);
+    } catch (_) {
+      // Not the empty file that only held the name.
+      if (keepExisting) File(put).deleteSync();
+      rethrow;
+    }
     ledger?._note(e.path, n, e.digest);
     try {
-      if (e.modifiedMs > 0) await File(target).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
+      if (e.modifiedMs > 0) await File(put).setLastModified(DateTime.fromMillisecondsSinceEpoch(e.modifiedMs));
     } catch (e) {
       debugPrint('Could not keep the date of a file: $e');
     }
+    return put;
   }
 }
 

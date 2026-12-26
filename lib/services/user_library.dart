@@ -440,15 +440,19 @@ class UserLibrary extends ChangeNotifier {
   /// (0 never) and the size the file had. Never shown to anyone by itself.
   final _uploads = <String, (String, int, int)>{};
 
-  /// The link from an earlier upload of [id] that still works, or null. With
-  /// [forGood], only one that doesn't expire.
-  String? uploadLink(String id, {int? size, bool forGood = false, DateTime? now}) {
+  /// For how many hours each expiring link in [_uploads] was made.
+  final _uploadHours = <String, int>{};
+
+  /// The link from an earlier upload of [id] that still works, or null. With a
+  /// [lifetime] (in hours, below 0 for good), only one made to last that long.
+  String? uploadLink(String id, {int? size, int? lifetime, DateTime? now}) {
     final found = _uploads[id];
     if (found == null || (size != null && found.$3 != size) || _replaced(id, found.$3)) return null;
     final (link, expires, _) = found;
+    if (lifetime != null && (expires == 0 ? lifetime >= 0 : _uploadHours[link] != lifetime)) return null;
     if (expires == 0) return link;
     final left = expires - (now ?? DateTime.now()).millisecondsSinceEpoch;
-    return forGood || left < const Duration(minutes: 2).inMilliseconds ? null : link;
+    return left < const Duration(minutes: 2).inMilliseconds ? null : link;
   }
 
   /// When each uploaded file was last written, as of its upload.
@@ -499,8 +503,9 @@ class UserLibrary extends ChangeNotifier {
     };
   }
 
-  void noteUpload(String id, String link, {required DateTime? expires, required int size}) {
+  void noteUpload(String id, String link, {required DateTime? expires, required int size, int? hours}) {
     _uploads[id] = (link, expires?.millisecondsSinceEpoch ?? 0, size);
+    if (expires != null && hours != null) _uploadHours[link] = hours;
     _stamp(id, size);
     _changed(tracksChanged: false);
   }
@@ -981,6 +986,11 @@ class UserLibrary extends ChangeNotifier {
             if (v case [final String link, final int expires, final int size]) lib._uploads[k] = (link, expires, size);
           }),
         );
+        part(
+          () => ((j!['uploadHours'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is int) lib._uploadHours[k] = v;
+          }),
+        );
         for (final MapEntry(:key, value: (_, _, size)) in lib._uploads.entries) {
           if (!lib._uploadStamps.containsKey(key)) lib._stamp(key, size);
         }
@@ -1149,6 +1159,7 @@ class UserLibrary extends ChangeNotifier {
           if (_keptCopies.isNotEmpty) 'keptCopies': {for (final MapEntry(:key, value: (copy, digest)) in _keptCopies.entries) key: [copy, ?digest]},
           if (_uploadStamps.isNotEmpty) 'uploadStamps': {..._uploadStamps},
           if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
+          if (_uploadHours.isNotEmpty) 'uploadHours': {for (final (link, _, _) in _uploads.values) link: ?_uploadHours[link]},
           if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},
           'offline': _offline.toList(),

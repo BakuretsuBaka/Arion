@@ -109,6 +109,7 @@ extension UserLibrarySync on UserLibrary {
         'own': ?ownLink(id),
         'copy': ?_ownCopy(id)?.toPortableJson(),
         if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'up': [upload.$1, upload.$2, upload.$3],
+        if (upload != null && upload.$2 > now) 'hours': ?_uploadHours[upload.$1],
       };
       if (data.isNotEmpty) state['links:$sent'] = data;
     }
@@ -374,7 +375,8 @@ extension UserLibrarySync on UserLibrary {
         final mine = _uploads[id];
         final now = DateTime.now().millisecondsSinceEpoch;
         if (mine == null || (mine.$2 != 0 && mine.$2 < now)) {
-          noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size);
+          final hours = data['hours'];
+          noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size, hours: hours is int ? hours : null);
         }
       }
     }

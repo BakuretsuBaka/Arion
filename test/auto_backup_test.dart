@@ -44,4 +44,20 @@ void main() {
     expect(await backup.run(force: true), isFalse);
     expect(backup.failed, isTrue);
   });
+
+  test('another device’s backup in the folder doesn’t stand in for yours', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_backup');
+    addTearDown(() => dir.delete(recursive: true));
+    settings.autoBackupFolder = dir.path;
+    var now = DateTime(2026, 3, 1, 12);
+    final backup = AutoBackup(settings, () async => {'n': 1}, now: () => now);
+    await backup.run();
+    final mine = File(p.join(dir.path, 'arion-auto-backup-2026-03-01-${settings.backupTag}.json'));
+    mine.renameSync(p.join(dir.path, 'arion-auto-backup-2026-03-01-zzzz.json'));
+    now = now.add(const Duration(days: 1));
+    await backup.run();
+    expect(File(p.join(dir.path, 'arion-auto-backup-2026-03-02-${settings.backupTag}.json')).existsSync(), isTrue);
+  });
 }

@@ -14,6 +14,12 @@ Track _song({TrackOrigin origin = TrackOrigin.saavn, String? pageUrl}) =>
     Track(id: 'x', title: 'Glass Harbour', artist: 'Paper Kites Club', uri: 'https://example.com/x', origin: origin, pageUrl: pageUrl);
 
 class _YouTube extends YouTubeMusicSource {
+  _YouTube({this.video = true});
+  final bool video;
+
+  @override
+  Future<bool> isVideo(String videoId) async => video;
+
   @override
   Future<List<VideoHit>> videos(String query) async => [_hit('dQw4w9WgXcQ', 'Glass Harbour', 'Paper Kites Club')];
 }
@@ -82,5 +88,22 @@ void main() {
     expect(canFindVideo(song, youtube: false), isTrue);
     expect(canFindVideo(_song(), youtube: false), isFalse);
     expect(canFindVideo(_song(), youtube: true), isTrue);
+  });
+
+  test('a song added from a video link opens that video', () async {
+    Track linked(String page, [TrackOrigin origin = TrackOrigin.site]) =>
+        _song(origin: origin, pageUrl: page);
+    Future<String> none(Uri _) async => throw StateError('nothing to ask');
+    for (final page in ['https://vimeo.com/123', 'https://odysee.com/@a:1/b:2', 'https://www.dailymotion.com/video/x1']) {
+      expect(canFindVideo(linked(page), youtube: false), isTrue);
+      expect(await findMusicVideo(linked(page), get: none), page);
+    }
+    // A page that isn't a video site is searched for like any song.
+    expect(canFindVideo(linked('https://example.com/song'), youtube: false), isFalse);
+    final own = Track(id: 'yt:aaaaaaaaaaa', title: 'Glass', artist: 'Someone', origin: TrackOrigin.youtube);
+    expect(await findMusicVideo(own, get: none), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+    expect(await findMusicVideo(own, youtube: _YouTube(video: true), get: none), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+    // YouTube Music's audio track of a release: its video is looked for.
+    expect(await findMusicVideo(own, youtube: _YouTube(video: false), get: none), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   });
 }

@@ -45,7 +45,7 @@ class AutoBackup extends ChangeNotifier {
     try {
       final content = await data();
       final hash = sha256.convert(utf8.encode(jsonEncode(content))).toString();
-      if (force || hash != settings.autoBackupHash || _backups(folder).isEmpty) {
+      if (force || hash != settings.autoBackupHash || _mine(folder).isEmpty) {
         String two(int n) => n.toString().padLeft(2, '0');
         final file = p.join(folder, 'arion-auto-backup-${now.year}-${two(now.month)}-${two(now.day)}-${settings.backupTag}.json');
         final part = File('$file.part');
@@ -55,7 +55,7 @@ class AutoBackup extends ChangeNotifier {
         );
         await part.rename(file);
         // Only this device's: the folder may be shared with another one.
-        final all = [for (final f in _backups(folder)) if (p.basename(f.path).endsWith('-${settings.backupTag}.json')) f];
+        final all = _mine(folder);
         for (final old in all.take(all.length > keep ? all.length - keep : 0)) {
           await old.delete();
         }
@@ -70,6 +70,8 @@ class AutoBackup extends ChangeNotifier {
       return false;
     }
   }
+
+  List<File> _mine(String folder) => [for (final f in _backups(folder)) if (p.basename(f.path).endsWith('-${settings.backupTag}.json')) f];
 
   /// Oldest first; the date is in the name.
   List<File> _backups(String folder) {

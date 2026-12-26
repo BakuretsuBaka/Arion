@@ -109,15 +109,33 @@ void main() {
     final now = DateTime(2026, 1, 1);
     user.noteUpload('a', 'temp', expires: now.add(const Duration(hours: 1)), size: 3);
     expect(user.uploadLink('a', size: 3, now: now), 'temp');
-    expect(user.uploadLink('a', size: 3, forGood: true, now: now), isNull);
+    expect(user.uploadLink('a', size: 3, lifetime: -1, now: now), isNull);
     expect(user.uploadLink('a', size: 4, now: now), isNull);
     expect(user.uploadLink('a', size: 3, now: now.add(const Duration(hours: 1))), isNull);
     user.noteUpload('a', 'kept', expires: null, size: 3);
     await Future<void>.delayed(const Duration(milliseconds: 700));
     final again = await UserLibrary.load(directory: folder);
-    expect(again.uploadLink('a', size: 3, forGood: true), 'kept');
+    expect(again.uploadLink('a', size: 3, lifetime: -1), 'kept');
+    expect(again.uploadLink('a', size: 3, lifetime: 1), isNull);
     // It is not the file's link: nothing else hands it out.
     expect(again.ownLink('a'), isNull);
     await Future<void>.delayed(const Duration(milliseconds: 700));
+  });
+
+  test('a link made to last differently than now asked isn’t handed out', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_lifetime');
+    addTearDown(() => dir.delete(recursive: true));
+    final user = await UserLibrary.load(directory: dir);
+    final now = DateTime(2026, 1, 1);
+    user.noteUpload('a', 'long', expires: now.add(const Duration(hours: 72)), size: 3, hours: 72);
+    expect(user.uploadLink('a', size: 3, lifetime: 72, now: now), 'long');
+    expect(user.uploadLink('a', size: 3, lifetime: 1, now: now), isNull);
+    expect(user.uploadLink('a', size: 3, lifetime: -1, now: now), isNull);
+    await user.flush();
+    final again = await UserLibrary.load(directory: dir);
+    expect(again.uploadLink('a', size: 3, lifetime: 72, now: now), 'long');
+    again.noteUpload('a', 'kept', expires: null, size: 3);
+    expect(again.uploadLink('a', size: 3, lifetime: 1, now: now), isNull);
+    expect(again.uploadLink('a', size: 3, now: now), 'kept');
   });
 }

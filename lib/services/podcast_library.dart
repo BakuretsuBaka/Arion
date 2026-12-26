@@ -90,6 +90,9 @@ class PodcastLibrary extends ChangeNotifier {
     final added = <String, Object?>{};
     for (final MapEntry(:key, :value) in backup.entries.toList().reversed) {
       if (key is! String || current.containsKey(key)) continue;
+      // Where you are and having heard it are one state: what is here stays.
+      final episode = key.substring(key.indexOf(':') + 1);
+      if (!key.startsWith('show:') && (current.containsKey('pos:$episode') || current.containsKey('heard:$episode'))) continue;
       if (key.startsWith('show:')) {
         if (PodcastShow.fromJson(value) case final show? when 'show:${show.feedUrl}' == key) added[key] = value;
       } else if (key.startsWith('heard:') && value == true) {
@@ -127,7 +130,19 @@ class PodcastLibrary extends ChangeNotifier {
       }
       changed = true;
     }
+    if (_finishedIsDone()) changed = true;
     if (changed) _changed();
+  }
+
+  /// A heard episode has no place to resume from. Two devices, or an old
+  /// backup, could say both.
+  bool _finishedIsDone() {
+    final both = [for (final id in _positions.keys) if (_played.contains(id)) id];
+    for (final id in both) {
+      _positions.remove(id);
+      _started.remove(id);
+    }
+    return both.isNotEmpty;
   }
 
   bool isFollowing(String feedUrl) => _shows.any((s) => s.feedUrl == feedUrl);

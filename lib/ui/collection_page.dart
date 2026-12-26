@@ -1,3 +1,4 @@
+import 'widgets/result_cards.dart';
 import 'widgets/copyable.dart';
 import 'widgets/album_extras.dart';
 import 'widgets/album_footer.dart';
@@ -393,13 +394,49 @@ class _CollectionPageState extends State<CollectionPage> {
     }
   }
 
-  /// The ⋯ menu of your own artist page, with what online pages told about
-  /// them. Reading it asks nobody, so it works in Offline mode.
-  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline) {
+  /// What online pages told about the artist of your own artist page. Reading
+  /// it asks nobody, so it works in Offline mode.
+  CarriedFacts _seenArtist(BuildContext context, String artist, List<Track> list) {
     final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
     final order = context.read<SettingsService?>()?.inSourceOrder(sources, (s) => s.id) ?? sources;
-    CarriedFacts seen() =>
-        ArtistMemory.shared?.carried(artist, [for (final t in list) ...[t.title, t.album]], order: [for (final s in order) s.id]) ?? const CarriedFacts();
+    return ArtistMemory.shared?.carried(artist, [for (final t in list) ...[t.title, t.album]], order: [for (final s in order) s.id]) ?? const CarriedFacts();
+  }
+
+  /// Their remembered listeners and followers, as their online pages show
+  /// them; empty when none were seen.
+  String _artistNumbers(BuildContext context, CarriedFacts seen) {
+    final counts = seen.counts;
+    final combine = context.select<SettingsService?, bool>((s) => s?.combineFollowers ?? true);
+    // Without adding up: one count, picked as an online page picks it.
+    final count = counts.isEmpty
+        ? null
+        : combine
+        ? counts.values.reduce((a, b) => a + b)
+        : counts['deezer'] ?? counts['soundcloud'] ?? counts.values.first;
+    return [
+      if (seen.monthly case final monthly?) tr('{0} monthly listeners', [monthly]),
+      if (count != null) followerCountText(count),
+    ].join(' • ');
+  }
+
+  /// "Fans also like", where it was seen. Not offline: the cards open online
+  /// pages.
+  Widget _artistFans(BuildContext context, CarriedFacts seen) {
+    final from = context.read<List<OnlineSource>?>()?.where((s) => s.id == seen.fansFrom).firstOrNull;
+    if (from == null || seen.fans.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+        child: Text(tr('Fans also like'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+      ),
+      CardRow(children: [for (final fan in seen.fans) ArtistCard(result: fan, source: from)]),
+    ]);
+  }
+
+  /// The ⋯ menu of your own artist page, with what online pages told about them.
+  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline) {
+    final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
+    CarriedFacts seen() => _seenArtist(context, artist, list);
     void open(String id, OnlineResult page) {
       final source = sources.where((s) => s.id == id).firstOrNull;
       if (source != null) openOnce(Navigator.of(context), artistPageKey(page.title), (_) => ArtistPage(artist: page, source: source));
@@ -521,6 +558,10 @@ class _CollectionPageState extends State<CollectionPage> {
         : null;
     final saveKey = _saveKey(list);
     final saved = saveKey == null ? null : _saved(user, saveKey);
+    // Your own page of an artist, not a list that was saved or made for you.
+    final ownArtist = saveKey == null && !widget.generated ? widget.artistName : null;
+    final seen = ownArtist == null ? null : _seenArtist(context, ownArtist, list);
+    final numbers = seen == null ? '' : _artistNumbers(context, seen);
     final totalDuration = _totalDuration;
     // Lists are tables on wide windows, like Spotify.
     final table = TrackColumns.fits(context);
@@ -679,6 +720,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         ].where((s) => s.isNotEmpty).join(' • '),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
+                      if (numbers.isNotEmpty) Text(numbers, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ],
                   ),
                 ),
@@ -977,6 +1019,7 @@ class _CollectionPageState extends State<CollectionPage> {
         if (widget.isAlbum && !loading && !offline && !episodes && (context.watch<SettingsService?>()?.albumDetails ?? false))
           SliverToBoxAdapter(child: AlbumFooter(album: title, tracks: playable)),
         if (widget.isAlbum && !loading && !offline && !episodes) SliverToBoxAdapter(child: AlbumExtras(tracks: playable)),
+        if (seen != null && !offline && !loading) SliverToBoxAdapter(child: _artistFans(context, seen)),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     ));

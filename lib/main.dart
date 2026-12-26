@@ -732,6 +732,7 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
   AppShutdown.register(podcasts.flush);
+  AppShutdown.register(artists.flush);
   AppShutdown.register(deviceSync.stop);
   runApp(
     MultiProvider(

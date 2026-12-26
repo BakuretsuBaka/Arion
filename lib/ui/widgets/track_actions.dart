@@ -869,7 +869,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
     toastAnywhere(tr('This file can’t be read'));
     return;
   }
-  final known = user.uploadLink(t.id, size: size, forGood: hours < 0);
+  final known = user.uploadLink(t.id, size: size, lifetime: hours);
   if (known != null && !again) {
     await _handOut(known, t, settings);
     return;
@@ -937,7 +937,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
     // Counted from before the upload, so a link is never thought to last longer.
     final expires = hours < 0 ? null : DateTime.now().add(Duration(hours: hours));
     final link = await LocalUpload.upload(file, hours);
-    user.noteUpload(t.id, link, expires: expires, size: size);
+    user.noteUpload(t.id, link, expires: expires, size: size, hours: hours);
     messenger?.hideCurrentSnackBar();
     await _handOut(link, t, settings);
   } catch (e) {

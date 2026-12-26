@@ -285,11 +285,20 @@ class ArtistMemory {
       }
       mine.titles.addAll(other.titles);
       for (final e in other.pages.entries) {
-        mine.pages.putIfAbsent(e.key, () => e.value);
+        final had = mine.pages[e.key];
+        if (had == null) {
+          mine.pages[e.key] = e.value;
+        } else if (_pageId(had.page) == _pageId(e.value.page)) {
+          // The backup fills what wasn't loaded here; what was stays.
+          mine.pages[e.key] = (page: had.page, facts: e.value.facts.plus(had.facts));
+        }
       }
     }
     _save();
   }
+
+  /// For leaving the app: what was noted last is on disk.
+  Future<void> flush() => _writer.idle;
 
   Future<void> load() async {
     final file = _file;

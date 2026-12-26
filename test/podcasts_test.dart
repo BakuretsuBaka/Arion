@@ -108,4 +108,18 @@ void main() {
     }
     expect(PodcastSource.parseDuration('NaN'), isNull);
   });
+
+  test('restoring a backup keeps one state per episode', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_restore');
+    addTearDown(() => dir.delete(recursive: true));
+    final lib = await PodcastLibrary.load(dir);
+    lib.applySync({}, {'heard:done': true, 'pos:part': {'ms': 90000, 'track': null}});
+    lib.restore({'pos:done': {'ms': 60000}, 'heard:part': true, 'heard:other': true});
+    expect(lib.syncState().keys.toSet(), {'heard:done', 'pos:part', 'heard:other'});
+    // A backup that says both of one episode: it was heard.
+    lib.restore({'pos:both': {'ms': 60000}, 'heard:both': true});
+    expect(lib.syncState().keys, contains('heard:both'));
+    expect(lib.syncState().keys, isNot(contains('pos:both')));
+    await lib.flush();
+  });
 }

@@ -634,8 +634,9 @@ class DeviceSyncService extends ChangeNotifier {
         if (await File(FileSyncClient.destination(under, entry)).exists()) continue;
         try {
           Directory(under).createSync(recursive: true);
-          await client.fetch(entry, under);
-          _ids![FileSyncClient.destination(under, entry)] = file;
+          final put = await client.fetch(entry, under, keepExisting: true);
+          final planned = FileSyncClient.destination(under, entry);
+          _ids![p.join(p.dirname(planned), p.basename(put))] = file;
           base.seen.add(file);
           copied++;
         } catch (e) {

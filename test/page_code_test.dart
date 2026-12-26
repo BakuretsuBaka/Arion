@@ -71,8 +71,21 @@ void main() {
     expect(PlaylistUpload.known(settings, bytes), link);
     // Gone once it has ended, and not enough when you want one that stays.
     final hash = '${sha256.convert(bytes)}';
-    expect(settings.playlistLink(hash, now: DateTime.now().add(const Duration(hours: 13))), isNull);
+    expect(settings.playlistLink(hash, lifetime: settings.linkHours, now: DateTime.now().add(const Duration(hours: 13))), isNull);
     settings.linkHours = -1;
     expect(PlaylistUpload.known(settings, bytes), isNull);
+  });
+
+  test('a remembered playlist link must last as long as links are set to', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final now = DateTime(2026, 1, 1);
+    settings.notePlaylistLink('h', 'long', expires: now.add(const Duration(hours: 72)), hours: 72);
+    expect(settings.playlistLink('h', lifetime: 72, now: now), 'long');
+    expect(settings.playlistLink('h', lifetime: 1, now: now), isNull);
+    expect(settings.playlistLink('h', lifetime: -1, now: now), isNull);
+    settings.notePlaylistLink('h', 'kept');
+    expect(settings.playlistLink('h', lifetime: -1, now: now), 'kept');
+    expect(settings.playlistLink('h', lifetime: 12, now: now), isNull);
   });
 }
