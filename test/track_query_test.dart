@@ -92,4 +92,22 @@ void main() {
     expect([for (final t in all.where(trackMatcher('year:2001', yearOf: (t) => t.title == 'Undated' ? 2001 : t.year))) t.title], ['Undated']);
     expect(FieldQuery('title:new year:2018 live').plain, 'new live');
   });
+
+  test('console: keeps game soundtracks of that console, however it is written', () {
+    final fields = FieldQuery('hover racer console:"super nintendo"');
+    expect(fields.plain, 'hover racer');
+    expect(fields.isEmpty, isFalse);
+    expect(fields.console('Nintendo SNES (SPC)'), isTrue);
+    expect(fields.console('Nintendo 64'), isFalse);
+    expect(fields.console(null), isFalse);
+    expect(FieldQuery('console:ps').console('PS2'), isTrue);
+    expect(FieldQuery('console:playstation').console('PS2'), isFalse);
+    expect(FieldQuery('console:gba').console('Windows, GBA'), isTrue);
+    expect(FieldQuery('console:').console(null), isTrue);
+
+    Track rip(String? console) => Track(id: 'k:$console', title: 'Theme', artist: 'x', origin: TrackOrigin.khinsider, gameRipPlatform: console);
+    final matches = trackMatcher('theme console:snes');
+    expect([matches(rip('snes')), matches(rip('n64')), matches(rip(null))], [true, false, false]);
+  });
 }
+

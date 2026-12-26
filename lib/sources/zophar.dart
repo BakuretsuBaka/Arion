@@ -127,6 +127,7 @@ class ZopharSource extends OnlineSource {
       )?.toString().replaceFirst('/thumbs_small/', '/thumbs_large/'),
       collectionId: page.toString(),
       pageUrl: page.toString(),
+      console: platform,
     );
   }
 

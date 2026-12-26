@@ -1,3 +1,4 @@
+import 'game_soundtrack.dart';
 import 'track.dart';
 
 /// Other things people type for a source.
@@ -11,9 +12,9 @@ const _aliases = {
 String _flat(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
 /// One word of a search, or artist:"two words" kept together.
-final _tokens = RegExp(r'(?:artist|album|title):"[^"]*"?|\S+', caseSensitive: false);
+final _tokens = RegExp(r'(?:artist|album|title|console):"[^"]*"?|\S+', caseSensitive: false);
 
-final _label = RegExp(r'^(artist|album|title|year|length|explicit|format):', caseSensitive: false);
+final _label = RegExp(r'^(artist|album|title|year|length|explicit|format|console):', caseSensitive: false);
 
 String _spaced(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
@@ -52,6 +53,7 @@ class FieldQuery {
     final plain = <String>[], artists = <String>[], albums = <String>[], titles = <String>[], formats = <String>[];
     final years = <(int, int)>[], lengths = <(int, int)>[];
     final explicit = <bool>{};
+    final consoles = <String>[];
     for (final match in _tokens.allMatches(query.trim())) {
       final token = match[0]!;
       final label = _label.firstMatch(token);
@@ -66,6 +68,8 @@ class FieldQuery {
           if (_spaced(value).isEmpty) continue;
           plain.add(value);
           (kind == 'artist' ? artists : kind == 'album' ? albums : titles).add(_spaced(value));
+        case 'console':
+          if (_spaced(value).isNotEmpty) consoles.add(_spaced(value));
         case 'year':
           if (_range(value, _year) case final range?) years.add(range);
         case 'length':
@@ -78,28 +82,43 @@ class FieldQuery {
           if (v.isNotEmpty) formats.add(v);
       }
     }
-    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats);
+    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats, consoles);
   }
-  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats);
+  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats, this.consoles);
 
   /// The file [Track] is kept in, a download included: set at startup, since
   /// a downloaded song doesn't carry its file itself.
   static String? Function(Track)? fileOf;
 
   final String plain;
-  final List<String> artists, albums, titles, formats;
+  final List<String> artists, albums, titles, formats, consoles;
   final List<(int, int)> years, lengths;
   final Set<bool> explicit;
 
   /// Words only a song can answer, not an album or artist by its name.
   bool get songOnly => titles.isNotEmpty || years.isNotEmpty || lengths.isNotEmpty || explicit.isNotEmpty || formats.isNotEmpty;
-  bool get isEmpty => artists.isEmpty && albums.isEmpty && !songOnly;
+  bool get isEmpty => artists.isEmpty && albums.isEmpty && consoles.isEmpty && !songOnly;
+
+  /// Whether the console [name] is one asked for, however either is written:
+  /// "console:ps" is every PlayStation, "console:playstation" the first.
+  bool console(String? name) {
+    if (consoles.isEmpty) return true;
+    if (name == null || name.isEmpty) return false;
+    // A soundtrack can name several.
+    return name.split(',').any((one) {
+      final own = gamePlatform(one) ?? soundtrackName(one);
+      return consoles.any((w) => switch (gamePlatform(w)) {
+            final known? => own == known,
+            null => _has(own, w),
+          });
+    });
+  }
 
   bool artist(String credit) => artists.isEmpty || artists.any((w) => _has(credit, w));
   bool album(String name) => albums.isEmpty || albums.any((w) => _has(name, w));
 
   bool track(Track t, {int? Function(Track)? yearOf}) {
-    if (!artist(t.credit) || !album(t.album)) return false;
+    if (!artist(t.credit) || !album(t.album) || !console(t.gameRipPlatform)) return false;
     if (titles.isNotEmpty && !titles.any((w) => _has(t.title, w))) return false;
     if (years.isNotEmpty) {
       final year = yearOf == null ? t.year : yearOf(t);
@@ -123,7 +142,8 @@ class FieldQuery {
 /// the title, artist or album, "source:musify" to keep only songs from a
 /// source, and "genre:pop" for a genre ("genre:hiphop" finds Hip-Hop/Rap).
 /// "artist:", "album:" and "title:" look in that field only, and "year:",
-/// "length:", "explicit:" and "format:" filter by those, see [FieldQuery].
+/// "length:", "explicit:", "format:" and "console:" filter by those, see
+/// [FieldQuery].
 /// Several of one kind keep songs matching any of them. [genresOf] says the genres of a song; its own by default.
 bool Function(Track) trackMatcher(String query, {List<String> Function(Track)? genresOf, int? Function(Track)? yearOf}) {
   final words = <String>[];

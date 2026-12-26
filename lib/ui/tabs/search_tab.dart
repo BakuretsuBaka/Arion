@@ -238,8 +238,8 @@ class _SearchTabState extends State<SearchTab>
     return [
       for (final r in results)
         if (switch (kind) {
-          'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle),
-          'artists' => !fields.songOnly && fields.albums.isEmpty && fields.artist(r.title),
+          'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle) && fields.console(r.console),
+          'artists' => !fields.songOnly && fields.albums.isEmpty && fields.consoles.isEmpty && fields.artist(r.title),
           'playlists' => false,
           _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor),
         })

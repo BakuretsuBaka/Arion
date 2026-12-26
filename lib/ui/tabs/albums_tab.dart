@@ -34,7 +34,7 @@ class AlbumsTab extends StatelessWidget {
     bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
     // What only a song can answer keeps those with a song that does.
     if (fields.years.isNotEmpty) YearLookup.shared?.want(lib.tracks);
-    bool hasSong(List<Track> songs) => !fields.songOnly || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor));
+    bool hasSong(List<Track> songs) => !fields.songOnly && fields.consoles.isEmpty || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor));
     bool artistShown(String name, List<Track> songs) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name) && hasSong(songs);
     bool albumShown(String name, String artist, List<Track> songs) =>
         fields.isEmpty ? matches(name, artist) : fields.album(name) && fields.artist(artist) && hasSong(songs);

@@ -1,6 +1,7 @@
 **Happy New Year! 🎆** Thank you for using Arion. I wish you a wonderful 2027 full of good music.
 
 ## New
+- **Search by console:** `console:snes` keeps only game soundtracks of that console.
 - **Recent searches** now keeps what you open or play from the results, with its cover, like Spotify.
 - **Shuffling an artist page** now reaches their other songs, not only the popular ones.
 - **Save file as… for remixes:** a remix can be saved as a FLAC file with its effects in it.

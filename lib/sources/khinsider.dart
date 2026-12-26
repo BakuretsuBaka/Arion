@@ -73,8 +73,21 @@ class KhinsiderSource extends OnlineSource {
           artUrl: (i['icon'] as String?)?.replaceFirst('/thumbs_small/', '/thumbs/'),
           collectionId: i['url'] as String?,
           pageUrl: i['url'] as String?,
+          console: _console(i),
         ),
     ];
+  }
+
+  /// The consoles of a search result: the ones it names, else the one a
+  /// game rip's address ends with.
+  static String? _console(Map<String, dynamic> item) {
+    final named = switch (item['platforms']) {
+      final List platforms => platforms.whereType<String>().join(', '),
+      _ => '',
+    };
+    if (named.isNotEmpty) return named;
+    if (item['albumType'] != 'Gamerip') return null;
+    return khinsiderGamePlatform('${item['title']}', item['url'] as String?);
   }
 
   @override

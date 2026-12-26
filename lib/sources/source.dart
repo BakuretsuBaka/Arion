@@ -36,7 +36,11 @@ class OnlineResult {
     this.collectionType = 'album',
     this.podcast = false,
     this.author = '',
+    this.console,
   });
+
+  /// The console of a game soundtrack, as its source writes it.
+  final String? console;
 
   /// A collection that is a podcast: it opens as a show, which can be followed.
   final bool podcast;
