@@ -132,4 +132,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ferry'), findsNothing);
   });
+
+  testWidgets('offline, downloaded songs stay listed; switched off, podcasts are left out', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-recent-offline');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final file = File('${directory.path}/a.mp3')..writeAsStringSync('x');
+    user
+      ..like(_song())
+      ..markDownloaded(_song(), file.path);
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final settings = await settingsWith({'searchCategories': false, 'podcasts': true});
+    settings
+      ..addRecentItem(RecentItem.page('made-up', OnlineResult(title: 'My Show', subtitle: 'Host', kind: ResultKind.collection, podcast: true, pageUrl: 'https://a.invalid/feed', collectionId: 's')))
+      ..addRecentItem(RecentItem.song(_song()))
+      ..addRecentItem(RecentItem.song(Track(id: 'saavn:2', title: 'Elsewhere', origin: TrackOrigin.saavn, uri: 'https://a.invalid/y')));
+    final player = _Player();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [_Source()]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('My Show'), findsOneWidget);
+    settings.podcasts = false;
+    await tester.pumpAndSettle();
+    expect(find.text('My Show'), findsNothing);
+    expect(find.text('Ferry'), findsOneWidget);
+    settings.podcasts = true;
+    await tester.pumpAndSettle();
+    expect(find.text('My Show'), findsOneWidget);
+    settings.offlineMode = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Ferry'), findsOneWidget);
+    expect(find.text('Elsewhere'), findsNothing);
+    expect(find.text('My Show'), findsNothing);
+    await tester.tap(find.text('Ferry'));
+    await tester.pumpAndSettle();
+    expect(player.played, ['saavn:1']);
+    settings.clearRecentSearches();
+    await tester.pumpAndSettle();
+    expect(find.text('Ferry'), findsNothing);
+    // The search bar's hint, and the page's.
+    expect(find.text('Search your library'), findsNWidgets(2));
+  });
 }

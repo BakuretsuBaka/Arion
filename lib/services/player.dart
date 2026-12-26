@@ -348,8 +348,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (i == null) return null;
     final next = _order[i];
     // A remix needs its effects set before it starts.
-    return next.isRadio || next.isPodcast || song.remix != null || next.remix != null ? null : next;
+    return next.isRadio || next.isPodcast || song.remix != null || next.remix != null || _unsizedWholeFile(next) ? null : next;
   }
+
+  /// Whether getting [t] ready ahead could mean fetching a whole file of
+  /// unknown size: HiFi songs come in pieces, joined before anything plays,
+  /// and no limit reaches that.
+  bool _unsizedWholeFile(Track t) =>
+      t.duration == null &&
+      user.playableFile(t) == null &&
+      (_source(t).origin == TrackOrigin.hifi || (flac?.wants(t) ?? false) || (explicit?.wants(t) ?? false));
 
   /// How long a downloaded file is, to tell a remix's recording from another.
   Future<Duration?> Function(String path) fileLength = audioFileLength;
@@ -375,6 +383,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // yt-dlp can't be told to stop at a size, and what has no length may be a
     // stream without an end.
     if (next.duration == null && StreamResolver.usesYtDlp(_source(next))) return null;
+    if (_unsizedWholeFile(next)) return null;
     return (next.duration ?? Duration.zero) > _preloadLimit ? null : next;
   }
 
@@ -858,7 +867,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (track != null && track.id == _backgroundResolution?.$1) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
-    if (_offlineMode || track == null || !(resolver.needsResolve(_source(track)) || (flac?.wants(track) ?? false) || (explicit?.wants(track) ?? false))) return;
+    if (_offlineMode || track == null || _unsizedWholeFile(track) || !(resolver.needsResolve(_source(track)) || (flac?.wants(track) ?? false) || (explicit?.wants(track) ?? false))) return;
     final cancellation = RequestCancellation();
     final done = _media(track, cancellation: cancellation).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
       cancellation.cancel();

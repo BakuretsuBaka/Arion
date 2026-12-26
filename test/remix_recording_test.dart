@@ -52,6 +52,18 @@ class _Engine extends PlatformPlayer {
   }
 }
 
+class _Counting extends StreamResolver {
+  _Counting() : super(MusifySource(), YtDlp(), KhinsiderSource());
+  final asked = <String>[];
+  @override
+  bool needsResolve(Track t) => true;
+  @override
+  Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
+    asked.add(t.id);
+    return ResolvedStream('https://example.invalid/${t.id}.mp3');
+  }
+}
+
 Track song(String n, {int seconds = 200, bool explicit = false}) => Track(id: 'saavn:$n', title: 'Ferry', artist: 'Paper Ferries', album: 'Crossing', duration: Duration(seconds: seconds), origin: TrackOrigin.saavn, uri: 'https://example.invalid/$n.mp3', explicit: explicit);
 
 Track remixOf(Track t) => Track(id: '${Remix.prefix}r', title: 'Ferry slow', artist: 'Paper Ferries', album: 'Remixes', duration: t.duration, origin: TrackOrigin.remix, remix: Remix(t, const RemixFx(bass: 3)));
@@ -117,6 +129,19 @@ void main() {
     user.like(remix);
     return remix;
   }
+
+  test('a HiFi song of unknown length isn’t fetched before it is wanted', () async {
+    final resolver = _Counting();
+    final other = PlayerService(user, resolver, player: Player(platformPlayer: _Engine()))..gapless = true;
+    addTearDown(other.dispose);
+    final unsized = Track(id: 'hifi:2', title: 'Long', origin: TrackOrigin.hifi, uri: 'hifi://2');
+    await other.playQueue([song('first'), unsized], shuffled: false);
+    await settle();
+    expect(resolver.asked, ['saavn:first']);
+    await other.playQueue([song('first'), unsized.copyWith(duration: const Duration(seconds: 100))], shuffled: false);
+    await settle();
+    expect(resolver.asked, contains('hifi:2'));
+  });
 
   test('the length of a file is read from it', () async {
     expect(await audioFileLength(wav(dir, 'a', 3).path), const Duration(seconds: 3));

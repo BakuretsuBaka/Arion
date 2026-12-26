@@ -778,16 +778,10 @@ class _SearchTabState extends State<SearchTab>
         // Keyed by filter so each view starts at the top.
         Expanded(
           child: offline
-              ? (local.isEmpty
-                    ? Center(
-                        child: Text(
-                          tr(
-                            _query.isEmpty
-                                ? 'Search your library'
-                                : 'No songs found',
-                          ),
-                        ),
-                      )
+              ? (_query.isEmpty
+                    ? _beforeSearching(context)
+                    : local.isEmpty
+                    ? Center(child: Text(tr('No songs found')))
                     : _songList(local))
               : KeyedSubtree(
                   key: ValueKey(filter),
@@ -828,16 +822,24 @@ class _SearchTabState extends State<SearchTab>
     final settings = context.watch<SettingsService>();
     final recent = settings.recentSearches;
     var opened = settings.recentItems;
-    // Offline, only the songs that are on this device.
-    if (settings.offlineMode) {
-      final user = context.read<UserLibrary?>();
+    // Switched off, podcasts stay in the history but aren't shown.
+    if (!settings.podcasts) {
       opened = [
         for (final i in opened)
-          if (i.track case final t? when RecentItemTile.current(context, t).isLocal || user?.downloadedPath(t) != null) i,
+          if (!(i.result?.podcast ?? false) && !(i.track?.isPodcast ?? false)) i,
+      ];
+    }
+    // Offline, only the songs that are on this device.
+    if (settings.offlineMode) {
+      final user = context.watch<UserLibrary?>();
+      opened = [
+        for (final i in opened)
+          if (i.track case final t? when user?.playableFileForDisplay(RecentItemTile.current(context, t)) != null) i,
       ];
     }
     final scheme = Theme.of(context).colorScheme;
     if (recent.isEmpty && opened.isEmpty) {
+      if (settings.offlineMode) return Center(child: Text(tr('Search your library')));
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
