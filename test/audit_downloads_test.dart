@@ -79,6 +79,16 @@ void main() {
     expect(looked, 1);
   });
 
+  test('a stand-in for a remix’s original has to be as long as it', () async {
+    final gone = Track(id: 'saavn:2', title: 'Ferry', artist: 'Paper Ferries', duration: const Duration(seconds: 200), origin: TrackOrigin.saavn, uri: 'http://127.0.0.1:1/gone.mp3');
+    var length = 205;
+    downloads.findReplacements = (_) => Stream.value(song().copyWith(duration: Duration(seconds: length)));
+    await expectLater(downloads.fetchCopy(gone, Directory('${dir.path}/other'), exact: true), throwsA(anything));
+    expect((await downloads.fetchCopy(gone, Directory('${dir.path}/usual'))).path, endsWith('.mp3'));
+    length = 201;
+    expect((await downloads.fetchCopy(gone, Directory('${dir.path}/same'), exact: true)).path, endsWith('.mp3'));
+  });
+
   test('Wi-Fi only stops what is fetched ahead when Wi-Fi goes, or is switched on away from it', () async {
     stall = true;
     downloads.onAndroid = true;

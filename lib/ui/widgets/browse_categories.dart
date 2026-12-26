@@ -18,7 +18,7 @@ class BrowseCategories extends StatefulWidget {
 }
 
 class _BrowseCategoriesState extends State<BrowseCategories> {
-  List<DiscoverShelf> _shelves = const [];
+  late List<DiscoverShelf> _shelves = widget.source.knownCategories ?? const [];
 
   @override
   void initState() {

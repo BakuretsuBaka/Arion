@@ -390,14 +390,14 @@ bool offlineLink(BuildContext context, [String? link]) {
   return true;
 }
 
-/// How many links have been opened, so only the latest one's message is taken
-/// down when it is dropped.
 /// The same code again is the same remix; another title, artist or effects
 /// make it another.
 @visibleForTesting
 String codeRemixId(String song, String title, String? artist, RemixFx fx) =>
     sha256.convert(utf8.encode('$song\n$title\n${artist ?? ''}\n${jsonEncode(fx.toJson())}')).toString().substring(0, 12);
 
+/// How many links have been opened, so only the latest one's message is taken
+/// down when it is dropped.
 var _opened = 0;
 
 /// A link being opened. Looking it up can take long: once something else has

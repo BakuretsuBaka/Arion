@@ -812,7 +812,7 @@ class _SearchTabState extends State<SearchTab>
   Widget _beforeSearching(BuildContext context) {
     // The bar stays clicked while something in this list is.
     final recent = TextFieldTapRegion(child: _browse(context));
-    final shown = context.select<SettingsService, bool>((s) => s.searchCategories && s.sourceEnabled('youtube'));
+    final shown = context.select<SettingsService, bool>((s) => s.searchCategories && !s.offlineMode && s.sourceEnabled('youtube'));
     final youtube = context.read<List<OnlineSource>>().whereType<YouTubeMusicSource>().firstOrNull;
     if (!shown || youtube == null) return recent;
     return ListenableBuilder(

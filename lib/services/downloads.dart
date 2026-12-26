@@ -20,6 +20,7 @@ import 'genre_lookup.dart';
 import 'artwork_cache.dart';
 import 'direct_download.dart';
 import 'mp4_defragment.dart';
+import 'non_music_skips.dart';
 import 'song_details.dart';
 import 'square_cover.dart';
 import 'track_metadata.dart';
@@ -530,14 +531,13 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
-  /// Fetches [track] into [staging] for a one-off copy: nothing is added to
-  /// the library or the download list. The caller moves the file and removes
-  /// [staging].
   /// Whether a download of [Track] is only for remixes made from it: their
   /// cuts fit its own recording, not another version you otherwise prefer.
   bool Function(Track track)? exactOnly;
 
-  /// With [exact], that recording, whatever version you prefer.
+  /// Fetches [track] into [staging] for a one-off copy: nothing is added to
+  /// the library or the download list. The caller moves the file and removes
+  /// [staging]. With [exact], that recording, whatever version you prefer.
   Future<File> fetchCopy(Track track, Directory staging, {bool exact = false}) async {
     if (offline || !track.isDownloadable) {
       throw const SocketException('This song can’t be downloaded right now');
@@ -549,7 +549,7 @@ class DownloadService extends ChangeNotifier {
       return await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
     } catch (error) {
       if (error is FileSystemException) rethrow;
-      final replacement = await _fetchElsewhere(track, staging, job, cancellation);
+      final replacement = await _fetchElsewhere(track, staging, job, cancellation, exact: exact);
       if (replacement == null) rethrow;
       return replacement;
     } finally {
@@ -586,9 +586,10 @@ class DownloadService extends ChangeNotifier {
       network = _stopOnMetered(cancellation);
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
+      final exact = exactOnly?.call(track) ?? false;
       File staged;
       try {
-        staged = await _fetchWithRetries(track, staging, job, cancellation, exact: exactOnly?.call(track) ?? false);
+        staged = await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
       } catch (error) {
         // Not for a full disk, nor while it may still work out on its own.
         if (cancellation.isCancelled ||
@@ -596,7 +597,7 @@ class DownloadService extends ChangeNotifier {
             _triesLater(job, error)) {
           rethrow;
         }
-        final replacement = await _fetchElsewhere(track, staging, job, cancellation);
+        final replacement = await _fetchElsewhere(track, staging, job, cancellation, exact: exact);
         if (replacement == null) rethrow;
         staged = replacement;
       }
@@ -702,12 +703,15 @@ class DownloadService extends ChangeNotifier {
 
   bool _triesLater(DownloadJob job, Object error) => _retryable(error, delayed: true) && job._deferredAttempts < _maxDeferredAttempts;
 
+  /// With [exact], only a stand-in as long as [track]: a remix's cuts would
+  /// land elsewhere in a longer or shorter one.
   Future<File?> _fetchElsewhere(
     Track track,
     Directory staging,
     DownloadJob job,
-    RequestCancellation cancellation,
-  ) async {
+    RequestCancellation cancellation, {
+    bool exact = false,
+  }) async {
     if (track.isLocal || track.isRadio || track.isPodcast) return null;
     final matches = findReplacements?.call(track);
     if (matches == null) return null;
@@ -719,10 +723,14 @@ class DownloadService extends ChangeNotifier {
         candidates.moveNext().timeout(timeout),
         cancellation.signal.then((_) => false),
       ])) {
+        if (exact) {
+          final wanted = track.duration, length = candidates.current.duration;
+          if (wanted == null || length == null || (length - wanted).abs() > NonMusicSkips.maxLengthDifference) continue;
+        }
         try {
           job.progress = 0;
           return await _fetchWithRetries(
-            candidates.current, await _otherStaging(staging), job, cancellation,
+            candidates.current, await _otherStaging(staging), job, cancellation, exact: exact,
           );
         } on FileSystemException {
           rethrow;

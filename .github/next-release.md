@@ -22,7 +22,7 @@
 ## Fixed
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.
 - Shuffling an artist keeps adding songs when you skip, and never adds them to another queue or a preview.
-- A saved remix uses the same recording you heard, and SponsorBlock times aren’t applied to a different one.
+- A saved or downloaded remix is never made from a recording of another length, and SponsorBlock times aren’t applied to a different one.
 - On Android, fetching the next song stops when Wi-Fi drops, with “Download on Wi-Fi only” on.
 - Saving a large file needs far less memory.
 - Adding many songs to a playlist at once is faster.

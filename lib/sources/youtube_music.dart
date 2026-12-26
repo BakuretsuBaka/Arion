@@ -824,11 +824,11 @@ class YouTubeMusicSource extends OnlineSource {
     return out;
   }
 
-  /// "Moods & moments" and "Genres": buttons, each leading to its playlists.
   /// The colour (ARGB) YouTube Music marks each mood and genre with, by what
   /// opens it.
   static final categoryColors = <String, int>{};
 
+  /// "Moods & moments" and "Genres": buttons, each leading to its playlists.
   static List<({String title, List<OnlineResult> items})> moodsOf(Map<String, dynamic> json) {
     final grids = <Map<String, dynamic>>[];
     _find(json, 'gridRenderer', grids);
@@ -916,6 +916,9 @@ class YouTubeMusicSource extends OnlineSource {
   }
 
   List<DiscoverShelf>? _categories;
+
+  /// Those already read, to show without a wait.
+  List<DiscoverShelf>? get knownCategories => _categories;
 
   /// Moods and genres, for the Search page; asked for once a run.
   Future<List<DiscoverShelf>> categories() async => _categories ??= [

@@ -90,11 +90,11 @@ class LibraryService extends ChangeNotifier {
     yield* _local;
   }
 
-  /// The files you have yourself: not the copies Arion downloaded, which
-  /// belong to the songs they were downloaded for.
   /// Every file in your folders, downloads too, as its own tags have it.
   Iterable<Track> get files => _local;
 
+  /// The files you have yourself: not the copies Arion downloaded, which
+  /// belong to the songs they were downloaded for.
   Iterable<Track> get ownFiles {
     final downloaded = user.downloadedPaths;
     return _local.where((t) => !downloaded.contains(t.path));
