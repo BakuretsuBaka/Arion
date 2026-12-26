@@ -1,6 +1,7 @@
 **Happy New Year! 🎆** Thank you for using Arion. I wish you a wonderful 2027 full of good music.
 
 ## New
+- **Real covers for pasted uploads:** a lyric video or other upload you paste gets the song’s own cover, when it can be found. You can switch this off in Settings.
 - **Search by console:** `console:snes` keeps only game soundtracks of that console.
 - **Recent searches** now keeps what you open or play from the results, with its cover, like Spotify.
 - **Shuffling an artist page** now reaches their other songs, not only the popular ones.

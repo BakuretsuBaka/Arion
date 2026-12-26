@@ -100,6 +100,8 @@ const Map<String, String> ru = {
   'Looks up a photo for artists that have none. Sends the artist’s name.': 'Ищет фото артистов без фото. Отправляет имя артиста.',
   'Check artist names online': 'Проверять имена артистов онлайн',
   'Finds out whether “A & B” is one artist or two, with Deezer, or Apple when Deezer is down.': 'Определяет через Deezer, один ли артист «A & B» или два, а если Deezer недоступен — через Apple.',
+  'Real covers for pasted uploads': 'Настоящие обложки для вставленных загрузок',
+  'When a pasted video is someone’s upload, finds the song’s cover instead of the video’s picture. Sends the artist and title to Deezer and Apple.': 'Если вставленное видео загружено кем-то самостоятельно, ищет обложку песни вместо картинки из видео. Отправляет исполнителя и название в Deezer и Apple.',
   'Find covers for songs without one': 'Искать обложки для песен без обложки',
   'Includes your own files. Sends the song’s artist and title to Deezer and Apple, and can pick the wrong album.': 'Включая ваши файлы. Отправляет исполнителя и название в Deezer и Apple, возможен выбор не того альбома.',
   'Musify covers': 'Обложки Musify',

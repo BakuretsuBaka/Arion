@@ -386,6 +386,11 @@ class SettingsService extends ChangeNotifier {
   bool get lookupArtistNames => _prefs.getBool('lookupArtistNames') ?? true;
   set lookupArtistNames(bool v) => _set(() => _prefs.setBool('lookupArtistNames', v));
 
+  /// A pasted upload named from its title, with only a video frame for a
+  /// picture, gets the song's cover looked up.
+  bool get uploadCovers => _prefs.getBool('uploadCovers') ?? true;
+  set uploadCovers(bool v) => _set(() => _prefs.setBool('uploadCovers', v));
+
   /// Songs with no cover of their own, including your files, are looked up
   /// online. Off: it sends their names out.
   bool get lookupCovers => _prefs.getBool('lookupCovers') ?? false;
@@ -606,7 +611,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -650,7 +655,7 @@ class SettingsService extends ChangeNotifier {
     for (final k in const [
       'autoUpdate', 'wifiOnlyDownloads', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'downloadLiked', 'copyLikedFiles', 'autoEmbedCovers',
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
-      'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup',
+      'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'songLinkLookup',
       'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads',
       'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'podcastExtras', 'tagChips',
     ])

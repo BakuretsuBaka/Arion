@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../core/track.dart';
+import '../core/upload_title.dart';
 import '../sources/musify.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
@@ -102,6 +103,34 @@ class SongDetails {
         return null;
       }
     }();
+  }
+
+  /// Whether [url] is no cover: nothing, or a picture taken from a video.
+  static bool videoFrame(String? url) {
+    if (url == null) return true;
+    final u = Uri.tryParse(url);
+    if (u == null) return false;
+    bool on(String host) => u.host == host || u.host.endsWith('.$host');
+    return on('ytimg.com') || on('dmcdn.net') || on('vimeocdn.com') && u.path.startsWith('/video/');
+  }
+
+  /// [t] with its song's real cover, when it is an upload Arion named from its
+  /// title that only has a picture of the video. As it is when none is found
+  /// soon enough.
+  Future<Track> withUploadCover(Track t, {Duration wait = const Duration(seconds: 6)}) async {
+    if (UploadTitle.renamed[t] != true || !videoFrame(t.artUrl) || t.artist == 'Unknown artist') return t;
+    // Without the picture: a match of another length still gives its cover.
+    final bare = Track(id: t.id, title: t.title, artist: t.artist, album: t.album, origin: t.origin, duration: t.duration);
+    try {
+      final url = await () async {
+        return (await _deezer.albumOf(bare))?.cover ?? await _appleCover(bare);
+      }()
+          .timeout(wait);
+      return url == null ? t : t.copyWith(artUrl: url);
+    } catch (e) {
+      debugPrint('No cover for this upload: ${e.runtimeType}');
+      return t;
+    }
   }
 
   Future<String?> _appleCover(Track t) async {

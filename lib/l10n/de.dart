@@ -99,6 +99,8 @@ const Map<String, String> de = {
   'Looks up a photo for artists that have none. Sends the artist’s name.': 'Sucht ein Foto für Künstler ohne Foto. Sendet den Namen des Künstlers.',
   'Check artist names online': 'Künstlernamen online prüfen',
   'Finds out whether “A & B” is one artist or two, with Deezer, or Apple when Deezer is down.': 'Findet mit Deezer heraus, ob „A & B“ ein Künstler oder zwei sind, oder mit Apple, wenn Deezer nicht erreichbar ist.',
+  'Real covers for pasted uploads': 'Echte Cover für eingefügte Uploads',
+  'When a pasted video is someone’s upload, finds the song’s cover instead of the video’s picture. Sends the artist and title to Deezer and Apple.': 'Ist ein eingefügtes Video ein Upload von irgendwem, wird statt des Videobilds das Cover des Songs gesucht. Sendet Interpret und Titel an Deezer und Apple.',
   'Find covers for songs without one': 'Cover für Songs ohne Cover suchen',
   'Includes your own files. Sends the song’s artist and title to Deezer and Apple, and can pick the wrong album.': 'Auch für deine eigenen Dateien. Sendet Interpret und Titel an Deezer und Apple und kann das falsche Album wählen.',
   'Musify covers': 'Musify-Cover',

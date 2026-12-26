@@ -66,6 +66,7 @@ class SiteLink {
     final given = text(info['artist']) ?? text(info['creator']);
     final account = text(info['uploader']) ?? text(info['channel']);
     var artist = given ?? account;
+    final asGiven = (artist, title);
     // As for YouTube and SoundCloud uploads. Not for a song the site names
     // itself, nor a page merely searched: its title is often "Page - Site".
     if (track == null) {
@@ -76,7 +77,7 @@ class SiteLink {
       if (named != null) (artist, title) = named;
       title = UploadTitle.clean(title);
     }
-    return Track(
+    final song = Track(
       id: 'site:$site:$id',
       title: title,
       artist: artist == null ? 'Unknown artist' : UploadTitle.spelled(artist),
@@ -89,5 +90,7 @@ class SiteLink {
       pageUrl: page,
       downloadExtension: 'm4a',
     );
+    if (track == null && (artist, title) != asGiven) UploadTitle.renamed[song] = true;
+    return song;
   }
 }

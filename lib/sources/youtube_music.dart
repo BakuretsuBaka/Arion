@@ -489,17 +489,21 @@ class YouTubeMusicSource extends OnlineSource {
     // Someone's own upload is named after its uploader; its title often says
     // who the song is really by. Official ones come with proper names.
     final kind = d['musicVideoType'];
-    if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
+    final upload = kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC';
+    final given = (artist, title);
+    if (upload) {
       await UploadTitle.check([title]);
       (artist, title) = _fromTitle(title, artist);
     }
-    return track(
+    final song = track(
       videoId: videoId,
       title: UploadTitle.clean(title),
       artist: artist,
       art: thumbs.isEmpty ? null : thumbs.last['url'] as String?,
       duration: secs == null ? null : Duration(seconds: secs),
     );
+    if (upload && (song.artist, song.title) != given) UploadTitle.renamed[song] = true;
+    return song;
   }
 
   /// The tracks of an album (browse id `MPREb_…`).

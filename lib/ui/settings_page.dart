@@ -912,6 +912,13 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lookupCovers,
           onChanged: (v) => s.lookupCovers = v,
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.wallpaper_rounded),
+          title: Text(tr('Real covers for pasted uploads')),
+          subtitle: Text(tr('When a pasted video is someone’s upload, finds the song’s cover instead of the video’s picture. Sends the artist and title to Deezer and Apple.')),
+          value: s.uploadCovers,
+          onChanged: (v) => s.uploadCovers = v,
+        ),
         ListTile(
           leading: const Icon(Icons.album_outlined),
           title: Text(tr('Musify covers')),

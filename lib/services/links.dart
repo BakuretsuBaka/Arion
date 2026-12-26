@@ -9,6 +9,7 @@ import 'playlist_upload.dart';
 import '../core/link_text.dart';
 import '../ui/playlist_import_page.dart';
 import 'settings.dart';
+import 'song_details.dart';
 import 'library.dart';
 import 'page_songs.dart';
 import '../ui/page_list_page.dart';
@@ -561,9 +562,10 @@ Future<bool> _playPage(BuildContext context, String link, _Request request) asyn
   final ytdlp = context.read<YtDlp?>();
   if (ytdlp == null) return false;
   final navigator = Navigator.of(context);
+  final settings = context.read<SettingsService?>();
   openingToast(context);
   try {
-    final t = await SiteLink.load(ytdlp, link);
+    final t = await _withCover(await SiteLink.load(ytdlp, link), settings);
     if (request.dropped) return true;
     await request.play(t);
     request.done();
@@ -676,6 +678,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         _ => null,
       };
       final ytdlp = context.read<YtDlp?>();
+      final settings = context.read<SettingsService?>();
       Future<Track?> fromSource() async => switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
         HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
@@ -691,7 +694,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
-      final t = known?.isPlayable == true ? known! : await songOrFallback(fromSource, ytdlp, text);
+      final t = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
       if (wanted.dropped) return true;
       await wanted.play(t);
       wanted.done();
@@ -804,6 +807,10 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
   }
 }
 
+/// A pasted upload's real cover in place of its video frame, if wanted.
+Future<Track> _withCover(Track t, SettingsService? settings) async =>
+    settings?.uploadCovers ?? false ? await SongDetails.shared.withUploadCover(t) : t;
+
 /// The song a source finds for its link; when it can't, what yt-dlp makes of
 /// the same address. The source's own reason is the one reported.
 Future<Track> songOrFallback(Future<Track?> Function() fromSource, YtDlp? ytdlp, String link) async {
@@ -875,7 +882,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
       }
       return;
     }
-    final t = await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null);
+    final t = await _withCover(await SiteLink.load(ytdlp, text, openedAny: settings.genericLinks ? settings.trustPage : null), settings);
     if (request.dropped) return;
     await player.playQueue([t], from: t.artist);
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();

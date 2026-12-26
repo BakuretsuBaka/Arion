@@ -16,6 +16,9 @@ class UploadTitle {
   /// Set from the settings.
   static bool enabled = true;
 
+  /// Songs from someone's upload that were named anew from its title.
+  static final renamed = Expando<bool>();
+
   /// Artists the listener follows, and the artist credits in their library,
   /// each with whether it comes from a catalogue rather than someone's upload.
   static Iterable<String> Function() followed = () => const [];
