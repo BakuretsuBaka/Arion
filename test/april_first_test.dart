@@ -160,4 +160,31 @@ void main() {
     expect(player.current!.id, 'local:b');
     expect(april.due, isTrue);
   });
+
+  test('offline only with a copy you downloaded, from whichever source', () async {
+    final (player, april, user, song, _) = await setup();
+    player.setOfflineMode(true);
+    await player.playQueue([song('a')]);
+    await pumpEventQueue();
+    expect([player.current!.id, april.due], ['local:a', true]);
+    final file = File(song('a').uri!);
+    final mine = Track(id: 'saavn:r', title: 'Never Gonna Give You Up', artist: 'Rick Astley', origin: TrackOrigin.saavn, uri: 'https://example.invalid/r');
+    // Downloads are of songs you liked or keep offline.
+    user.toggleLike(mine);
+    user.markDownloaded(mine, file.path);
+    await player.playQueue([song('a')]);
+    await pumpEventQueue();
+    expect(player.queue.map((t) => t.id), ['saavn:r', 'local:a']);
+    expect(player.isPrank(player.current!), isTrue);
+    // Your own entry of it is not the joke.
+    expect(player.isPrank(user.downloadedTracksForDisplay.single), isFalse);
+    expect(april.due, isFalse);
+  });
+
+  test('other versions are not taken for it', () {
+    Track named(String title, [String artist = 'Rick Astley']) => Track(id: title, title: title, artist: artist, origin: TrackOrigin.saavn);
+    expect(AprilFirst.isIt(named('Never Gonna Give You Up (2022 Remaster)')), isTrue);
+    expect(AprilFirst.isIt(named('Never Gonna Give You Up (Instrumental)')), isFalse);
+    expect(AprilFirst.isIt(named('Never Gonna Give You Up', 'A Tribute Band')), isFalse);
+  });
 }

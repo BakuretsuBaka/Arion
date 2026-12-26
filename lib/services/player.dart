@@ -513,11 +513,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// The song to put in front of [next], when today is the day for it.
   Track? _prankFor(Track next) {
     final april = aprilFirst;
-    if (april == null || !april.due || _offlineMode || previewing || _takingOver || jamOn || (followingJam?.call() ?? false)) return null;
+    if (april == null || !april.due || previewing || _takingOver || jamOn || (followingJam?.call() ?? false)) return null;
     if (next.isRadio || next.isPodcast || next.fromJamHost) return null;
-    final song = april.song();
+    // A copy you downloaded goes first, and is what plays offline. (A copy of
+    // the entry: told apart from your own by being another object.)
+    final song = user.downloadedTracksForDisplay.where(AprilFirst.isIt).firstOrNull?.copyWith() ?? april.song();
     // Playing it yourself is no surprise, and a blocked artist stays unheard.
-    if (next.id == song.id || !canPlay(song)) return null;
+    if (AprilFirst.isIt(next) || !canPlay(song)) return null;
     return _prank = song;
   }
 

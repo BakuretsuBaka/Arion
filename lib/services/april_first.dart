@@ -17,6 +17,14 @@ class AprilFirst {
     return today.month == DateTime.april && today.day == 1 && _prefs.getInt(_key) != today.year;
   }
 
+  /// Whether [t] is that song, from whichever source.
+  static bool isIt(Track t) =>
+      t.remix == null &&
+      t.title.toLowerCase().startsWith('never gonna give you up') &&
+      !_another.hasMatch(t.title) &&
+      t.artist.toLowerCase().contains('rick astley');
+  static final _another = RegExp(r'instrumental|karaoke|remix|cover|live|piano|acoustic', caseSensitive: false);
+
   /// It has started: not again until next year.
   void done() => _prefs.setInt(_key, _now().year);
 
