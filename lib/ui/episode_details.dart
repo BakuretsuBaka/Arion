@@ -76,7 +76,9 @@ class _EpisodeDetailsState extends State<EpisodeDetails> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(friendlyError(snapshot.error!), textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton.tonal(onPressed: () => setState(() => _details = _load()), child: Text(tr('Try again'))),
+              FilledButton.tonal(onPressed: () => setState(() {
+                _details = _load();
+              }), child: Text(tr('Try again'))),
             ]),
           );
         }

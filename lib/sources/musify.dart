@@ -410,8 +410,10 @@ class MusifySource extends OnlineSource {
     return release == null ? t : t.copyWith(album: release.title, albumId: release.href);
   }
 
-  final _releases = <String, Future<Track>>{};
-  final _named = <String, Track>{};
+  // Only the release is remembered, never a song: the same one is asked about
+  // as a search row, a download or with a title you changed.
+  final _releases = <String, Future<({String href, String title})?>>{};
+  final _named = <String, ({String href, String title})>{};
 
   /// When a page named no album, to ask again later: it may have been a
   /// passing error page.
@@ -420,32 +422,35 @@ class MusifySource extends OnlineSource {
   /// A long list asks for many pages; only a couple at once.
   final _releaseSlots = TaskSlots(2);
 
+  static Track _onto(Track t, ({String href, String title}) release) => t.copyWith(album: release.title, albumId: release.href);
+
   /// [t] with the album already found for it, else as it is.
   Track named(Track t) {
     final found = _named[t.id];
-    return found == null || !t.albumIsPlaceholder ? t : t.copyWith(album: found.album, albumId: found.albumId);
+    return found == null || !t.albumIsPlaceholder ? t : _onto(t, found);
   }
 
   /// [t] with its real album, asked once; as it is when that can't be told.
-  Future<Track> withRelease(Track t) {
+  Future<Track> withRelease(Track t) async {
     final page = t.pageUrl;
-    if (!t.albumIsPlaceholder || page == null) return Future.value(t);
+    if (!t.albumIsPlaceholder || page == null) return t;
     if (_none[t.id] case final at? when DateTime.now().difference(at) > const Duration(minutes: 10)) {
       _none.remove(t.id);
       _releases.remove(t.id);
     }
-    return _releases[t.id] ??= () async {
+    final release = await (_releases[t.id] ??= () async {
       try {
         final body = await _releaseSlots.run(() => getText(Uri.parse(page)).timeout(const Duration(seconds: 15)));
-        final full = onRelease(t, html.parse(body));
-        identical(full, t) ? _none[t.id] = DateTime.now() : _named[t.id] = full;
-        return full;
+        final found = releaseOn(html.parse(body));
+        found == null ? _none[t.id] = DateTime.now() : _named[t.id] = found;
+        return found;
       } catch (_) {
         // Asked again the next time.
         _releases.remove(t.id);
-        return t;
+        return null;
       }
-    }();
+    }());
+    return release == null ? t : _onto(t, release);
   }
 
   /// The whole album a song belongs to (search results only carry the song).

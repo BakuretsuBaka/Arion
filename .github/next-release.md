@@ -41,3 +41,8 @@
 - While a playlist is imported, the dolphin’s two pools show how many songs are left and how many were found.
 - A clean version of a song no longer shares the explicit version’s downloaded file, or the other way round.
 - Albums of your own files in Recently played now sync with the songs each device has, instead of the other device’s file paths.
+- Musify songs keep your title and cover in lists and the queue after their album has been looked up.
+- The lyrics screen's play button now shows whether the song is paused.
+- Renaming an album, or editing several songs at once, now changes remixes themselves, so their tags can be edited again afterwards.
+- A Jam guest’s queue menu acts on the song it was opened for, even if the queue has moved on.
+- Switching a source off also takes its shelves out of Discover.

@@ -466,27 +466,23 @@ class _GuestState extends State<_Guest> {
         tile(
           t,
           trailing: jam.hostAllowsControl
-              ? PopupMenuButton<String>(
+              // Each entry holds on to its own song: the row the menu hangs
+              // on shows the next one once the queue moves.
+              ? PopupMenuButton<void>(
                   tooltip: tr('More'),
-                  onSelected: (v) {
-                    final i = jam.upNext.indexOf(t);
-                    switch (v) {
-                      case 'now':
-                        jam.playNow(t);
-                      case 'up':
-                        jam.moveSong(t, i - 1);
-                      case 'down':
-                        jam.moveSong(t, i + 1);
-                      case 'remove':
-                        jam.removeSong(t);
+                  itemBuilder: (_) {
+                    void move(int by) {
+                      final i = jam.upNext.indexWhere((x) => x.id == t.id);
+                      if (i >= 0) jam.moveSong(t, i + by);
                     }
+
+                    return [
+                      PopupMenuItem(onTap: () => jam.playNow(t), child: Text(tr('Play now'))),
+                      PopupMenuItem(onTap: () => move(-1), child: Text(tr('Move up'))),
+                      PopupMenuItem(onTap: () => move(1), child: Text(tr('Move down'))),
+                      PopupMenuItem(onTap: () => jam.removeSong(t), child: Text(tr('Remove'))),
+                    ];
                   },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: 'now', child: Text(tr('Play now'))),
-                    PopupMenuItem(value: 'up', child: Text(tr('Move up'))),
-                    PopupMenuItem(value: 'down', child: Text(tr('Move down'))),
-                    PopupMenuItem(value: 'remove', child: Text(tr('Remove'))),
-                  ],
                 )
               : jam.mine.contains(t.id)
                   ? IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => jam.removeSong(t))

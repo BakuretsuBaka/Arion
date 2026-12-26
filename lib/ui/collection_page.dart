@@ -371,7 +371,9 @@ class _CollectionPageState extends State<CollectionPage> {
   void _loadFullAlbum(Track ref) {
     final loader = fullAlbumLoader(context.read<List<OnlineSource>>(), ref);
     if (loader == null || context.read<SettingsService>().offlineMode) return;
-    setState(() => _future = loader());
+    setState(() {
+      _future = loader();
+    });
   }
 
   /// An online list is fetched again; one made of your own songs follows
@@ -379,7 +381,9 @@ class _CollectionPageState extends State<CollectionPage> {
   void _reload() {
     final loader = widget.loader;
     if (loader != null && !context.read<SettingsService>().offlineMode) {
-      setState(() => _future = loader());
+      setState(() {
+        _future = loader();
+      });
     } else {
       rescanLibrary(context);
     }

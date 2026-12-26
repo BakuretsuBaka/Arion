@@ -79,12 +79,15 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
     });
     if (track.remix != null) {
       // A remix is Arion's own: its tags change in it, never in the original.
+      // Changes an earlier version kept beside it would hide these.
+      final beside = user.hasAppEdit(track.id);
       final updated = (user.stored(track.id) ?? track).copyWith(
         title: title,
         artist: artist,
         album: album,
-        genres: genresChanged ? genres : null,
+        genres: genresChanged || beside ? genres : null,
       );
+      if (beside) user.undoAppEdit(track.id);
       user.saveRemix(updated);
       player.refreshTrack(user.resolve(updated));
       if (mounted) Navigator.pop(context);
@@ -492,6 +495,15 @@ class _Saver {
     final done = <String>{};
     for (final (:track, :path, :artist, :album, :genres) in songs) {
       final changed = track.copyWith(artist: artist, album: album, genres: genres);
+      if (track.remix != null) {
+        // A remix is Arion's own: its tags change in it, never in the original.
+        final updated = (user.stored(track.id) ?? track).copyWith(title: track.rawTitle, artist: artist, album: album, genres: genres ?? track.genres);
+        user.undoAppEdit(track.id);
+        user.saveRemix(updated);
+        player.refreshTrack(user.resolve(updated));
+        done.add(track.id);
+        continue;
+      }
       if (!TrackMetadata.editable(path)) {
         user.editInApp(track.id, title: track.rawTitle, artist: artist, album: album, genres: genres ?? track.genres, was: track);
         player.refreshTrack(user.resolve(changed));

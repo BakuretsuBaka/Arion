@@ -234,6 +234,7 @@ class _LyricsPageState extends State<LyricsPage> {
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
     context.select((PlayerService p) => identityHashCode(p.current));
+    final playing = context.select((PlayerService p) => p.playing);
     final t = player.current;
     final lyrics = currentLyrics(context);
     final loading =
@@ -410,14 +411,14 @@ class _LyricsPageState extends State<LyricsPage> {
                     ),
                     const SizedBox(width: 12),
                     IconButton.filled(
-                      tooltip: player.playing ? tr('Pause') : tr('Play'),
+                      tooltip: playing ? tr('Pause') : tr('Play'),
                       style: IconButton.styleFrom(
                         backgroundColor: fg,
                         foregroundColor: bg,
                       ),
                       onPressed: player.toggle,
                       icon: Icon(
-                        player.playing
+                        playing
                             ? Icons.pause_rounded
                             : Icons.play_arrow_rounded,
                       ),

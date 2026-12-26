@@ -151,8 +151,8 @@ class TrackTile extends StatelessWidget {
     if (musify == null || context.read<SettingsService?>()?.offlineMode == true) return dimmed(_row(context, track));
     return FutureBuilder<Track>(
       future: musify.withRelease(track),
-      initialData: musify.named(track),
-      builder: (context, found) => _row(context, found.data ?? track),
+      // Read from [track] as it is now; the wait only says when to look again.
+      builder: (context, _) => _row(context, musify.named(track)),
     );
   }
 

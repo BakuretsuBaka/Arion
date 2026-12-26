@@ -69,7 +69,9 @@ class _PodcastPageState extends State<PodcastPage> {
     return feed.preferArt(widget.show.artUrl);
   }
 
-  void _retry() => setState(() => _feed = _load());
+  void _retry() => setState(() {
+    _feed = _load();
+  });
 
   @override
   Widget build(BuildContext context) {

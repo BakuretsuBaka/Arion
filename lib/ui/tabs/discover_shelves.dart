@@ -27,7 +27,12 @@ class DiscoverShelves extends StatefulWidget {
 }
 
 class _DiscoverShelvesState extends State<DiscoverShelves> {
-  List<DiscoverShelf>? _shelves;
+  /// What each source that was asked came back with, by its id: a shelf can
+  /// carry another source's name, when that one stood in.
+  Map<String, List<DiscoverShelf>>? _found;
+
+  /// The sources last asked; null before the first time.
+  Set<String>? _asked;
   final Map<String, String> _errors = {};
   RequestCancellation? _request;
   bool _started = false;
@@ -56,18 +61,20 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
   Future<void> _load() async {
     if (_request != null) return;
     final request = RequestCancellation();
-    setState(() {
-      _request = request;
-      _errors.clear();
-    });
     final settings = context.read<SettingsService>();
     final sources = context
         .read<List<OnlineSource>>()
         .where((s) => settings.sourceEnabled(s.id))
         .toList();
+    setState(() {
+      _request = request;
+      _asked = {for (final s in sources) s.id};
+      _errors.clear();
+    });
     final perSource = [for (final source in sources) source.cachedDiscover];
-    if (_shelves == null && perSource.any((shelves) => shelves.isNotEmpty)) {
-      setState(() => _shelves = interleave(perSource));
+    Map<String, List<DiscoverShelf>> found() => {for (final (i, s) in sources.indexed) s.id: perSource[i]};
+    if (_found == null && perSource.any((shelves) => shelves.isNotEmpty)) {
+      setState(() => _found = found());
     }
     await Future.wait([
       for (final (index, source) in sources.indexed)
@@ -81,14 +88,13 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
             _errors[source.name] = friendlyError(error);
           }
           if (!mounted || request.isCancelled) return;
-          final available = interleave(perSource);
-          if (available.isNotEmpty) setState(() => _shelves = available);
+          if (perSource.any((shelves) => shelves.isNotEmpty)) setState(() => _found = found());
         }(),
     ]);
     request.cancel();
     if (!mounted) return;
     setState(() {
-      _shelves = interleave(perSource);
+      _found = found();
       _request = null;
     });
   }
@@ -97,7 +103,20 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
   Widget build(BuildContext context) => Reloadable(onReload: _load, child: _shelvesView(context));
 
   Widget _shelvesView(BuildContext context) {
-    final shelves = _shelves;
+    final sources = context.read<List<OnlineSource>>();
+    final on = context.select<SettingsService, String>(
+      (s) => [for (final x in sources) if (s.sourceEnabled(x.id)) x.id].join(','),
+    ).split(',');
+    // One switched on since they were asked: ask again.
+    final asked = _asked;
+    if (asked != null && _request == null && TickerMode.valuesOf(context).enabled && on.any((id) => id.isNotEmpty && !asked.contains(id))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
+    final found = _found;
+    final shelves = found == null ? null : interleave([for (final id in on) found[id] ?? const <DiscoverShelf>[]]);
+    final off = {for (final x in sources) if (!on.contains(x.id)) x.name};
     final scheme = Theme.of(context).colorScheme;
     return SliverMainAxisGroup(
       slivers: [
@@ -219,7 +238,7 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
           ),
         SliverToBoxAdapter(
           child: SourceErrors(
-            errors: Map.of(_errors),
+            errors: {for (final e in _errors.entries) if (!off.contains(e.key)) e.key: e.value},
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
           ),
         ),
