@@ -13,6 +13,7 @@ import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
+import 'package:arion/sources/soundcloud.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/artist_page.dart';
 import 'package:arion/ui/collection_page.dart';
@@ -77,6 +78,28 @@ class _Other extends OnlineSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _SoundCloud extends SoundCloudSource {
+  _SoundCloud() : super(YtDlp());
+
+  int asked = 0;
+  bool down = false;
+  @override
+  Future<int?> followers(String name) async {
+    asked++;
+    if (down) throw const SocketException('down');
+    return 1000;
+  }
+
+  @override
+  Future<List<OnlineResult>> related(String name) async => const [];
+}
+
+class _NoCount extends _Other {
+  @override
+  Future<ArtistPageData> artist(OnlineResult r) async =>
+      ArtistPageData([Track(id: 'x', title: 'Northbound', artist: r.title, uri: 'https://example.com/x', origin: TrackOrigin.audius)], const []);
+}
+
 class _Musify extends MusifySource {
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async => ArtistPageData([], [], image: 'https://musify.example/large.jpg');
@@ -87,8 +110,8 @@ class _SomePhoto extends _NoPhotos {
   String? cachedPathFor(String name) => '/nowhere/small.jpg';
 }
 
-Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true, List<OnlineSource> sources = const [], ArtistImageService? images}) async {
-  SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true, if (!combine) 'combineFollowers': false});
+Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true, List<OnlineSource> sources = const [], List<String> off = const [], ArtistImageService? images}) async {
+  SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true, if (!combine) 'combineFollowers': false, if (off.isNotEmpty) 'disabledSources': off});
   final settings = SettingsService(await SharedPreferences.getInstance());
   final dir = Directory.systemTemp.createTempSync('arion-artist-memory');
   addTearDown(() => dir.deleteSync(recursive: true));
@@ -289,5 +312,38 @@ void main() {
     await _pump(tester, ArtistPage(artist: _page('Glass Harbours', '/en/artist/x-1'), source: _Musify()), images: images);
     final shown = tester.widgetList<Artwork>(find.byType(Artwork)).map((a) => a.url);
     expect(shown, contains('https://musify.example/large.jpg'));
+  });
+
+  for (final combine in [true, false]) {
+    testWidgets('numbers looked up in full are kept, not asked again (adding up: $combine)', (tester) async {
+      ArtistMemory.shared = ArtistMemory(null);
+      final soundcloud = _SoundCloud()..down = true;
+      // A page with no count of its own, so it is looked up either way.
+      Future<void> visit() async {
+        await tester.pumpWidget(const SizedBox());
+        await _pump(tester, ArtistPage(artist: _page('The Paper Kites Club', 'u1'), source: _NoCount()), combine: combine, sources: [soundcloud], off: ['saavn', 'youtube']);
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      // Not answered: not kept.
+      await visit();
+      soundcloud.down = false;
+      await visit();
+      expect(soundcloud.asked, 2);
+      expect(find.textContaining('1,000 followers'), findsOneWidget);
+      await visit();
+      expect(soundcloud.asked, 2);
+      expect(find.textContaining('1,000 followers'), findsOneWidget);
+    });
+  }
+
+  test('kept numbers travel in backups, and miss a source switched on since', () {
+    final page = _page('The Paper Kites Club', 'u1');
+    final memory = ArtistMemory(null)
+      ..keepTally('audius', page, ['Northbound'], const ArtistTally(asked: {'combined', 'deezer'}, counts: {'deezer': 7}, monthly: '1.2K'));
+    final other = ArtistMemory(null)..merge(jsonDecode(jsonEncode(memory.toBackup())));
+    final kept = other.tally('audius', page, ['Northbound'], {'combined', 'deezer'})!;
+    expect([kept.counts, kept.monthly], [{'deezer': 7}, '1.2K']);
+    expect(other.tally('audius', page, ['Northbound'], {'combined', 'deezer', 'soundcloud'}), isNull);
   });
 }

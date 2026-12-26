@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'widgets/copyable.dart';
 import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
@@ -62,7 +63,48 @@ class _ArtistPageState extends State<ArtistPage> {
     if (widget.source is YouTubeMusicSource) return (await _future).audience;
     final youtube = context.read<List<OnlineSource>?>()?.whereType<YouTubeMusicSource>().firstOrNull;
     final ask = context.read<SettingsService?>()?.sourceEnabled('youtube') ?? false;
+    final saved = await _saved;
+    if (saved != null) return (monthly: saved.monthly, subscribers: saved.subscribers, fans: const <OnlineResult>[]);
     return ask ? youtube?.audience(widget.artist.title) : null;
+  }
+
+  /// The numbers kept from an earlier visit, so they aren't asked for again.
+  /// Reloading the page asks anew.
+  late Future<ArtistTally?> _saved = _findSaved();
+  bool _askAnew = false;
+
+  /// What a full look-up asks, with the settings as they are.
+  Set<String> _wanted() {
+    final settings = context.read<SettingsService?>();
+    return {
+      (settings?.combineFollowers ?? true) ? 'combined' : 'single',
+      if (ArtistNames.shared != null) 'deezer',
+      for (final id in ['saavn', 'soundcloud', 'audius', 'youtube'])
+        if (settings?.sourceEnabled(id) ?? false) id,
+    };
+  }
+
+  Future<ArtistTally?> _findSaved() async {
+    if (_askAnew) return null;
+    final wanted = _wanted();
+    try {
+      final data = await _future;
+      return ArtistMemory.shared?.tally(widget.source.id, widget.artist, _titles(data), wanted);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Keeps the numbers once every place asked has answered.
+  Future<void> _keep(Set<String> asked, Map<String, int> counts) async {
+    try {
+      final data = await _future;
+      final audience = await _audience;
+      ArtistMemory.shared?.keepTally(widget.source.id, widget.artist, _titles(data),
+          ArtistTally(asked: asked, counts: counts, monthly: audience?.monthly, subscribers: audience?.subscribers));
+    } catch (_) {
+      // Asked again next time.
+    }
   }
   /// JioSaavn's own word on a page from JioSaavn.
   late Future<SaavnProfile?> _saavn = _ownSaavn();
@@ -159,6 +201,7 @@ class _ArtistPageState extends State<ArtistPage> {
     final soundcloud = _source<SoundCloudSource>(), audius = _source<AudiusSource>();
     bool enabled(String id) => settings?.sourceEnabled(id) ?? false;
     final name = widget.artist.title;
+    final wanted = _wanted();
     int? own;
     String? youtubes;
     try {
@@ -168,38 +211,54 @@ class _ArtistPageState extends State<ArtistPage> {
     } catch (_) {
       // The page says what went wrong.
     }
+    var failed = false;
     Future<(String, int?)> ask(String from, Future<int?> Function() count) async {
       try {
         return (from, await count().timeout(const Duration(seconds: 10)));
       } catch (_) {
+        failed = true;
         return (from, null);
       }
     }
 
+    final saved = await _saved;
+
     if (!(settings?.combineFollowers ?? true)) {
       // One count: the page's own, else Deezer's, else SoundCloud's.
       own ??= widget.source.id == 'saavn' ? (await _saavn)?.followers : null;
-      if (own != null) return {widget.source.id: own};
-      // YouTube's own, written short, is shown in their place.
-      if (youtubes != null) return const {};
-      if (await ArtistNames.shared?.followers(name) case final n?) return {'deezer': n};
-      final n = enabled('soundcloud') ? await soundcloud?.followers(name) : null;
-      return {'soundcloud': ?n};
+      Map<String, int> one;
+      if (own != null) {
+        one = {widget.source.id: own};
+      } else if ((youtubes ?? saved?.subscribers) != null) {
+        // YouTube's own, written short, is shown in their place.
+        one = const {};
+      } else if (saved != null) {
+        return saved.counts;
+      } else {
+        var (from, n) = await ask('deezer', () async => ArtistNames.shared?.followers(name));
+        if (n == null && enabled('soundcloud')) (from, n) = await ask('soundcloud', () async => soundcloud?.followers(name));
+        one = {from: ?n};
+      }
+      if (saved == null && !failed) unawaited(_keep(wanted, one));
+      return one;
     }
+    if (saved != null) return {...saved.counts, widget.source.id: ?own};
 
     final found = await Future.wait([
       if (widget.source.id == 'saavn')
-        ask('saavn', () async => (await _saavn)?.followers)
+        ask('saavn', () async => (await SaavnProfiles.shared.lookUp(name, id: widget.artist.catalogId ?? widget.artist.collectionId))?.followers)
       else if (enabled('saavn'))
-        ask('saavn', () async => (await SaavnProfiles.shared.of(name))?.followers),
+        ask('saavn', () async => (await SaavnProfiles.shared.lookUp(name))?.followers),
       if (ArtistNames.shared case final deezer?) ask('deezer', () => deezer.followers(name)),
       if (soundcloud != null && enabled('soundcloud') && !(own != null && widget.source.id == 'soundcloud')) ask('soundcloud', () => soundcloud.followers(name)),
       if (audius != null && enabled('audius') && !(own != null && widget.source.id == 'audius')) ask('audius', () => audius.followers(name)),
     ]);
-    return {
+    final counts = {
       for (final (from, count) in found) from: ?count,
       widget.source.id: ?own,
     };
+    if (!failed) unawaited(_keep(wanted, counts));
+    return counts;
   }
 
   OnlineSource? _sourceById(String? id) => context.read<List<OnlineSource>?>()?.where((s) => s.id == id).firstOrNull;
@@ -301,6 +360,8 @@ class _ArtistPageState extends State<ArtistPage> {
     return Copyable(onCopy: () => () => menu.copy(context), child: Reloadable(onReload: () => setState(() {
       _future = widget.source.artist(widget.artist);
       _saavn = _ownSaavn();
+      _askAnew = true;
+      _saved = _findSaved();
       _followers = _countFollowers();
       _audience = _countAudience();
       _related = _findRelated();

@@ -791,13 +791,9 @@ class YouTubeMusicSource extends OnlineSource {
 
   /// The numbers of the artist called [name], for a page from another source.
   Future<Audience?> audience(String name) async {
-    try {
-      String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-      final hit = (await searchArtists(name)).where((a) => plain(a.title) == plain(name)).firstOrNull;
-      return hit == null ? null : audienceOf(await _post('browse', {'browseId': hit.collectionId}));
-    } catch (_) {
-      return null;
-    }
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    final hit = (await searchArtists(name)).where((a) => plain(a.title) == plain(name)).firstOrNull;
+    return hit == null ? null : audienceOf(await _post('browse', {'browseId': hit.collectionId}));
   }
 
   @override

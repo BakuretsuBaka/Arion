@@ -254,13 +254,9 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
   /// How many follow the verified account of this very name; null without one.
   Future<int?> followers(String name) async {
     String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-    try {
-      final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
-      for (final u in users) {
-        if (u['verified'] == true && plain(u['username']) == plain(name)) return (u['followers_count'] as num?)?.toInt();
-      }
-    } catch (_) {
-      // No count, then.
+    final users = _maps(((await web.get('/search/users', {'q': name, 'limit': '10'})) as Map)['collection']);
+    for (final u in users) {
+      if (u['verified'] == true && plain(u['username']) == plain(name)) return (u['followers_count'] as num?)?.toInt();
     }
     return null;
   }

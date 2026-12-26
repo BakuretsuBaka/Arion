@@ -548,7 +548,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.rememberArtists, (v) => artists.enabled = v);
   ArtistMemory.shared = artists;
   // Deezer lists odd strings as artists too, followed by next to nobody.
-  UploadTitle.exists = (name) async => ((await names.followers(name)) ?? 0) >= 50;
+  UploadTitle.exists = (name) async => ((await names.followers(name).catchError((Object _) => null)) ?? 0) >= 50;
   names.enabled = settings.lookupArtistNames;
   watch(() => settings.lookupArtistNames, (v) => names.enabled = v);
   names.addListener(library.artistNamesChanged);

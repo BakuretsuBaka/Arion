@@ -76,11 +76,37 @@ class ArtistFacts {
       );
 }
 
+/// An artist's numbers as last looked up in full, kept so they aren't asked
+/// for again.
+class ArtistTally {
+  const ArtistTally({required this.asked, this.counts = const {}, this.monthly, this.subscribers});
+
+  /// What was asked: a source switched on since needs asking.
+  final Set<String> asked;
+  final Map<String, int> counts;
+  final String? monthly, subscribers;
+
+  Map<String, dynamic> toJson() => {
+        'asked': [...asked],
+        if (counts.isNotEmpty) 'counts': counts,
+        'monthly': ?monthly,
+        'subscribers': ?subscribers,
+      };
+
+  static ArtistTally fromJson(Map<String, dynamic> j) => ArtistTally(
+        asked: {...(j['asked'] as List).cast<String>()},
+        counts: (j['counts'] as Map?)?.cast<String, int>() ?? const {},
+        monthly: j['monthly'] as String?,
+        subscribers: j['subscribers'] as String?,
+      );
+}
+
 /// One artist as seen on one or more sources.
 class _Artist {
   _Artist(this.name);
   final String name;
   int seen = 0;
+  ArtistTally? tally;
 
   /// Their songs and releases, to tell them from others of the same name.
   final titles = <String>{};
@@ -91,6 +117,7 @@ class _Artist {
   Map<String, dynamic> toJson() => {
         'name': name,
         'seen': seen,
+        'tally': ?tally?.toJson(),
         'titles': [...titles],
         'pages': {
           for (final e in pages.entries) e.key: {'page': RecentItem.page(e.key, e.value.page).encode(), 'facts': e.value.facts.toJson(e.key)},
@@ -102,7 +129,8 @@ class _Artist {
       final j = json as Map<String, dynamic>;
       final artist = _Artist(j['name'] as String)
         ..seen = j['seen'] as int
-        ..titles.addAll((j['titles'] as List).cast<String>());
+        ..titles.addAll((j['titles'] as List).cast<String>())
+        ..tally = j['tally'] is Map ? ArtistTally.fromJson((j['tally'] as Map).cast()) : null;
       for (final MapEntry(:key, :value) in (j['pages'] as Map<String, dynamic>).entries) {
         final page = RecentItem.decode((value as Map)['page'] as String)?.result;
         if (page != null) artist.pages[key] = (page: page, facts: ArtistFacts.fromJson((value['facts'] as Map).cast()));
@@ -183,6 +211,7 @@ class ArtistMemory {
     final before = found.firstOrNull == null ? null : jsonEncode(artist.toJson()..remove('seen'));
     // Pages told apart until now turn out to be one artist's.
     for (final other in found.skip(1)) {
+      artist.tally ??= other.tally;
       artist.titles.addAll(other.titles);
       for (final e in other.pages.entries) {
         artist.pages.putIfAbsent(e.key, () => e.value);
@@ -197,6 +226,21 @@ class ArtistMemory {
     artist.pages[source] = (page: page, facts: same ? had.facts.plus(facts) : facts);
     artist.seen = (now ?? DateTime.now()).millisecondsSinceEpoch;
     if (before != jsonEncode(artist.toJson()..remove('seen'))) _save();
+  }
+
+  /// The kept numbers of this artist, if everything in [wanted] was asked.
+  ArtistTally? tally(String source, OnlineResult page, Iterable<String> titles, Set<String> wanted) {
+    if (!enabled) return null;
+    return [for (final a in _find(source, page, _plain(titles))) ?a.tally].where((t) => t.asked.containsAll(wanted)).firstOrNull;
+  }
+
+  void keepTally(String source, OnlineResult page, Iterable<String> titles, ArtistTally tally) {
+    if (!enabled) return;
+    note(source, page, titles, const ArtistFacts());
+    final artist = _find(source, page, _plain(titles)).firstOrNull;
+    if (artist == null) return;
+    artist.tally = tally;
+    _save();
   }
 
   /// What [from] told on [source]'s page of an artist, where that page had

@@ -23,13 +23,16 @@ class SaavnProfiles {
 
   /// The profile of the artist with JioSaavn's number [id], else of the one
   /// called exactly [name]. Null when there is none or it can't be asked.
-  Future<SaavnProfile?> of(String name, {String? id}) {
+  Future<SaavnProfile?> of(String name, {String? id}) => lookUp(name, id: id).then<SaavnProfile?>((p) => p, onError: (Object _) => null);
+
+  /// As [of], but failing when JioSaavn can't be asked.
+  Future<SaavnProfile?> lookUp(String name, {String? id}) {
     final number = id != null && RegExp(r'^\d+$').hasMatch(id) ? id : null;
     final key = number ?? _plain(name);
     if (_known.length >= 50) _known.remove(_known.keys.first);
-    return _known[key] ??= _load(name, number).catchError((Object _) {
+    return _known[key] ??= _load(name, number).then<SaavnProfile?>((p) => p, onError: (Object e, StackTrace at) {
       _known.remove(key);
-      return null;
+      return Future<SaavnProfile?>.error(e, at);
     });
   }
 
