@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 
+import '../l10n/tr.dart';
 import '../core/track.dart';
 import '../core/task_slots.dart';
 import 'resolver.dart';
@@ -219,12 +220,15 @@ class MusifySource extends OnlineSource {
   }
 
   /// The releases (albums, singles) on an artist page.
-  static List<OnlineResult> parseReleases(dom.Document doc) {
+  static List<OnlineResult> parseReleases(dom.Document doc) => _releasesIn(doc.querySelectorAll('article.release-thumbnail'));
+
+  static List<OnlineResult> _releasesIn(Iterable<dom.Element> cards) {
     final out = <OnlineResult>[];
     final seen = <String>{};
-    for (final r in doc.querySelectorAll('article.release-thumbnail')) {
+    for (final r in cards) {
       final a = r.querySelector('.release-thumbnail__title a');
-      final href = a?.attributes['href'];
+      // The English pages link to "/en/release/…": the same release.
+      final href = a?.attributes['href']?.replaceFirst(RegExp(r'^/en/'), '/');
       if (a == null || href == null || !seen.add(href)) continue;
       out.add(
         OnlineResult(
@@ -491,6 +495,65 @@ class MusifySource extends OnlineSource {
   }
 
   /// The songs of a release (album page).
+  /// The releases in one of the home page's rows.
+  static List<OnlineResult> releaseRow(dom.Document doc, String row) => _releasesIn(doc.querySelectorAll('$row article.release-thumbnail'));
+
+  /// The playlists on the site's "Playlists" page.
+  static List<OnlineResult> parsePlaylists(dom.Document doc) {
+    final out = <OnlineResult>[];
+    final seen = <String>{};
+    for (final a in doc.querySelectorAll('h3 a[href*="/playlist/"]')) {
+      final href = a.attributes['href']!.replaceFirst(RegExp(r'^/en/'), '/');
+      final card = a.parent?.parent?.parent;
+      if (a.text.trim().isEmpty || !seen.add(href)) continue;
+      out.add(_list(a.text.trim(), href, art: _art(card?.querySelector('img')?.attributes['src'])));
+    }
+    return out;
+  }
+
+  static OnlineResult _list(String title, String path, {String? art}) => OnlineResult(
+        title: title,
+        subtitle: 'Musify',
+        kind: ResultKind.collection,
+        collectionType: 'playlist',
+        artUrl: art,
+        collectionId: path,
+        pageUrl: _abs(path),
+      );
+
+  /// New releases, charts, playlists and a few moods.
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    Object? failure;
+    Future<dom.Document?> read(String path) async {
+      try {
+        return html.parse(await getText(Uri.parse('$base/en$path')));
+      } catch (e) {
+        failure = e;
+        return null;
+      }
+    }
+
+    const moods = [('Workout', 'workout-1'), ('Relax', 'relax-3'), ('Sleep', 'sleep-2')];
+    final pages = await Future.wait([read(''), read('/theme'), for (final (_, tag) in moods) read('/tag/$tag')]);
+    final shelves = <DiscoverShelf>[];
+    void add(String title, List<OnlineResult> items) {
+      if (items.isNotEmpty) shelves.add(DiscoverShelf(title, items.take(24).toList(), this));
+    }
+
+    if (pages[0] case final home?) {
+      add(tr('New releases'), releaseRow(home, '.releases-grid[aria-label="New releases this week"]'));
+      add(tr('Popular albums'), releaseRow(home, '#topAlbums'));
+      add(tr('Charts'), [_list(tr('Top 100 of the week'), '/hits/top100week'), _list(tr('Top 100 of the month'), '/hits/top100month')]);
+    }
+    if (pages[1] case final themes?) add(tr('Playlists'), parsePlaylists(themes));
+    for (final (i, (mood, _)) in moods.indexed) {
+      if (pages[i + 2] case final page?) add(tr(mood), parseReleases(page));
+    }
+    if (shelves.isEmpty && failure != null) throw failure!;
+    return shelves;
+  }
+
   @override
   Future<List<Track>> expand(OnlineResult result) async {
     final doc = html.parse(
@@ -500,6 +563,8 @@ class MusifySource extends OnlineSource {
   }
 
   static List<Track> parseReleaseTracks(dom.Document doc, OnlineResult result) {
+    // A chart or playlist is no album: its songs keep their own names.
+    if (result.collectionType == 'playlist') return parseTracks(doc, firstListOnly: true);
     final cover =
         result.artUrl ??
         _art(

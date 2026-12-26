@@ -279,7 +279,8 @@ class _SongCard extends StatelessWidget {
               start: queue.indexOf(track),
               from: from,
             ),
-            child: Artwork(url: track.artUrl, radius: 16),
+            // With the song, so one without a cover of its own gets one looked up.
+            child: Artwork(url: track.artUrl, track: track, radius: 16),
           ),
           const SizedBox(height: 8),
           Text(

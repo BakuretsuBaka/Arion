@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../services/music_video.dart';
 import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
@@ -526,6 +527,8 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
       if (track.album != 'Unknown album' && !track.isPodcast)
         _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
+      if (!offline && (context.read<SettingsService>().musicVideoButton) && canFindVideo(track, youtube: youtube != null))
+        _TrackAction(Icons.ondemand_video_rounded, tr('Watch music video'), () => watchMusicVideo(context, track, youtube)),
       if (!offline && CreditsLookup.canAsk(track, youtube: youtube != null))
         _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
     ],
@@ -551,6 +554,22 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
     ],
   ].where((g) => g.isNotEmpty).toList();
+}
+
+/// Looks for [track]'s music video and opens it in the browser or YouTube.
+Future<void> watchMusicVideo(BuildContext context, Track track, YouTubeMusicSource? youtube) async {
+  toast(context, tr('Looking for the music video…'));
+  try {
+    final video = await findMusicVideo(track, youtube: youtube).timeout(const Duration(seconds: 25));
+    if (video == null) {
+      toastAnywhere(tr('No music video found'));
+    } else {
+      await launchUrl(Uri.parse(video), mode: LaunchMode.externalApplication);
+    }
+  } catch (e) {
+    logError('Could not look for a music video', e);
+    toastAnywhere(tr('Couldn’t open link: {0}', [friendlyError(e)]));
+  }
 }
 
 Future<void> confirmDeleteRemix(BuildContext context, Track track) async {

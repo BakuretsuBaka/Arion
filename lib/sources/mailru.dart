@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/task_slots.dart';
 import '../core/track.dart';
+import '../l10n/tr.dart';
 import '../services/deezer_catalog.dart';
 import 'source.dart';
 
@@ -289,6 +290,66 @@ class MailRuSource extends OnlineSource {
       image: avatarOnPage(main) ?? avatarOnPage(top) ?? artist.artUrl,
       fans: similarOnPage(main),
     );
+  }
+
+  /// The playlists a front or genre page lists.
+  static List<OnlineResult> playlistsOn(String page) {
+    final out = <OnlineResult>[];
+    final seen = <String>{};
+    String text(String raw) {
+      try {
+        return _text(jsonDecode('"$raw"'));
+      } catch (_) {
+        return _text(raw);
+      }
+    }
+
+    for (final m in RegExp(r'"playlistURL":"/music/playlists/((?:[^"\\/]|\\.)+)","displayedName":"((?:[^"\\]|\\.)*)"(?:,"displayedCoverURL__2x":"([^"]*)")?').allMatches(page)) {
+      final slug = _segment(m[1]!), name = text(m[2]!);
+      if (name.isEmpty || !seen.add(slug)) continue;
+      out.add(OnlineResult(
+        title: name,
+        subtitle: 'Mail.ru',
+        kind: ResultKind.collection,
+        collectionType: 'playlist',
+        artUrl: secureUrl(m[3]),
+        collectionId: 'playlists/$slug',
+        pageUrl: Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', 'playlists', slug]).toString(),
+      ));
+    }
+    return out;
+  }
+
+  /// Recommended songs, the newest playlists and a few moods.
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    Object? failure;
+    Future<String> read(List<String> path) async {
+      try {
+        return await getText(Uri(scheme: 'https', host: 'my.mail.ru', pathSegments: ['music', ...path]));
+      } catch (e) {
+        failure = e;
+        return '';
+      }
+    }
+
+    const moods = [('Relax', 'relax'), ('Romantic', 'romantic'), ('Holiday', 'holiday')];
+    final pages = await Future.wait([read(['recommendations']), read(const []), for (final (_, genre) in moods) read(['genre', genre])]);
+    final shelves = <DiscoverShelf>[];
+    void add(String title, List<OnlineResult> items) {
+      if (items.isNotEmpty) shelves.add(DiscoverShelf(title, items.take(24).toList(), this));
+    }
+
+    add(tr('Recommended songs'), [
+      for (final t in listOnPage(pages[0], album: false).$2)
+        OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t),
+    ]);
+    add(tr('New playlists'), playlistsOn(pages[1]));
+    for (final (i, (mood, _)) in moods.indexed) {
+      add(tr(mood), playlistsOn(pages[i + 2]));
+    }
+    if (shelves.isEmpty && failure != null) throw failure!;
+    return shelves;
   }
 
   @override

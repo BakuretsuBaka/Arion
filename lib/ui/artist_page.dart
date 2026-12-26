@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
 import '../services/artist_shuffle.dart';
+import '../sources/audius.dart';
 import '../sources/bandcamp.dart';
 import '../services/page_share.dart';
 import '../services/user_library.dart';
@@ -49,8 +50,9 @@ class ArtistPage extends StatefulWidget {
 class _ArtistPageState extends State<ArtistPage> {
   late Future<ArtistPageData> _future = widget.source.artist(widget.artist);
 
-  /// The follower count this page finds, and who counted.
-  late Future<({String from, int count})?> _followers = _countFollowers();
+  /// The follower counts found for this artist, by who counted. YouTube's
+  /// comes with [_audience].
+  late Future<Map<String, int>> _followers = _countFollowers();
 
   /// YouTube Music's numbers: the page's own there, else looked up by name.
   late Future<Audience?> _audience = _countAudience();
@@ -142,22 +144,54 @@ class _ArtistPageState extends State<ArtistPage> {
 
   /// The page's own count, else Deezer's, else the one of their verified
   /// SoundCloud account.
-  Future<({String from, int count})?> _countFollowers() async {
-    final soundcloud = _source<SoundCloudSource>();
-    final ask = context.read<SettingsService?>()?.sourceEnabled('soundcloud') ?? false;
+  /// Everyone who counts is asked: the page's own source for its own number,
+  /// the others you use by the artist's name, and Deezer.
+  Future<Map<String, int>> _countFollowers() async {
+    final settings = context.read<SettingsService?>();
+    final soundcloud = _source<SoundCloudSource>(), audius = _source<AudiusSource>();
+    bool enabled(String id) => settings?.sourceEnabled(id) ?? false;
+    final name = widget.artist.title;
+    int? own;
+    String? youtubes;
     try {
       final data = await _future;
-      if (data.followers case final own?) return (from: widget.source.id, count: own);
-      if ((await _saavn)?.followers case final own?) return (from: 'saavn', count: own);
-      // YouTube's own count (it says subscribers) is shown in their place.
-      if (data.audience?.subscribers != null) return null;
+      own = data.followers;
+      youtubes = data.audience?.subscribers;
     } catch (_) {
       // The page says what went wrong.
     }
-    final name = widget.artist.title;
-    if (await ArtistNames.shared?.followers(name) case final n?) return (from: 'deezer', count: n);
-    final n = ask ? await soundcloud?.followers(name) : null;
-    return n == null ? null : (from: 'soundcloud', count: n);
+    Future<(String, int?)> ask(String from, Future<int?> Function() count) async {
+      try {
+        return (from, await count().timeout(const Duration(seconds: 10)));
+      } catch (_) {
+        return (from, null);
+      }
+    }
+
+    if (!(settings?.combineFollowers ?? true)) {
+      // One count: the page's own, else Deezer's, else SoundCloud's.
+      own ??= widget.source.id == 'saavn' ? (await _saavn)?.followers : null;
+      if (own != null) return {widget.source.id: own};
+      // YouTube's own, written short, is shown in their place.
+      if (youtubes != null) return const {};
+      if (await ArtistNames.shared?.followers(name) case final n?) return {'deezer': n};
+      final n = enabled('soundcloud') ? await soundcloud?.followers(name) : null;
+      return {'soundcloud': ?n};
+    }
+
+    final found = await Future.wait([
+      if (widget.source.id == 'saavn')
+        ask('saavn', () async => (await _saavn)?.followers)
+      else if (enabled('saavn'))
+        ask('saavn', () async => (await SaavnProfiles.shared.of(name))?.followers),
+      if (ArtistNames.shared case final deezer?) ask('deezer', () => deezer.followers(name)),
+      if (soundcloud != null && enabled('soundcloud') && !(own != null && widget.source.id == 'soundcloud')) ask('soundcloud', () => soundcloud.followers(name)),
+      if (audius != null && enabled('audius') && !(own != null && widget.source.id == 'audius')) ask('audius', () => audius.followers(name)),
+    ]);
+    return {
+      for (final (from, count) in found) from: ?count,
+      widget.source.id: ?own,
+    };
   }
 
   OnlineSource? _sourceById(String? id) => context.read<List<OnlineSource>?>()?.where((s) => s.id == id).firstOrNull;
@@ -199,7 +233,7 @@ class _ArtistPageState extends State<ArtistPage> {
       if (profile != null) note(ArtistFacts(about: profile.about, links: profile.links, fans: profile.similar, counts: {'saavn': ?profile.followers}));
     }).ignore();
     _followers.then((found) {
-      if (found != null) note(ArtistFacts(counts: {found.from: found.count}));
+      if (found.isNotEmpty) note(ArtistFacts(counts: found));
     }).ignore();
     _audience.then((audience) {
       if (audience != null) note(ArtistFacts(monthly: audience.monthly, counts: {'youtube': ?ArtistMemory.parseCount(audience.subscribers)}));
@@ -388,6 +422,7 @@ class _ArtistPageState extends State<ArtistPage> {
     _remember(data);
     _saavn.then((profile) => _profile = profile).ignore();
     final carried = _carried(data);
+    final combine = context.select<SettingsService?, bool>((s) => s?.combineFollowers ?? true);
     final songs = data.topSongs.where((t) => t.isPlayable).toList();
     final shown = _allSongs ? songs : songs.take(5).toList();
     final byType = <String, List<OnlineResult>>{};
@@ -424,21 +459,18 @@ class _ArtistPageState extends State<ArtistPage> {
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
       Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: FutureBuilder<({String from, int count})?>(
+        child: FutureBuilder<Map<String, int>>(
           future: _followers,
           builder: (context, snap) => FutureBuilder<Audience?>(
             future: _audience,
             builder: (context, audience) {
-              final found = snap.data;
               final monthly = audience.data?.monthly ?? carried.monthly;
               final subscribers = audience.data?.subscribers;
               // Every count there is for them, added up: this page's, and what
               // other pages showed earlier.
-              final counts = {
-                ...carried.counts,
-                if (found != null) found.from: found.count,
-                'youtube': ?ArtistMemory.parseCount(subscribers),
-              };
+              final counts = combine
+                  ? {...carried.counts, ...?snap.data, 'youtube': ?ArtistMemory.parseCount(subscribers)}
+                  : snap.data ?? const <String, int>{};
               // None before this page's own count has answered, then the sum,
               // else the source's own line.
               final waiting = snap.connectionState == ConnectionState.waiting;

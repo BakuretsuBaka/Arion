@@ -957,6 +957,20 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.albumDetails = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.ondemand_video_rounded),
+          title: Text(tr('“Watch music video” in song menus')),
+          subtitle: Text(tr('Opens the song’s video on YouTube, in your browser or the YouTube app. It is looked for only when you choose it.')),
+          value: s.musicVideoButton,
+          onChanged: (v) => s.musicVideoButton = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.functions_rounded),
+          title: Text(tr('Add up followers from all sources')),
+          subtitle: Text(tr('Artist pages ask every source that counts followers (Audius, Deezer, JioSaavn, SoundCloud and YouTube Music) and show the total.')),
+          value: s.combineFollowers,
+          onChanged: (v) => s.combineFollowers = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.history_edu_rounded),
           title: Text(tr('Remember artist details')),
           subtitle: Text(tr('Shop and support links, band members, About and follower counts seen on one source’s artist page also show on the others. Kept on this device and in backups.')),

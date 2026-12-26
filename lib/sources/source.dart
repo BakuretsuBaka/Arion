@@ -222,6 +222,10 @@ class DiscoverShelf {
 /// the artists their fans also like.
 typedef Audience = ({String? monthly, String? subscribers, List<OnlineResult> fans});
 
+/// A video YouTube's search found. [official]: its music video, not someone's
+/// upload.
+typedef VideoHit = ({String id, String title, String channel, bool official});
+
 /// Someone in a band, in the source's [group] for them. With the [picture] and
 /// their own [artist] page where the source has either.
 typedef BandMember = ({String group, String name, String years, String? picture, OnlineResult? artist});

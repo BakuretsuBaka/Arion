@@ -174,6 +174,8 @@ class MusicLink {
           'track' when RegExp(r'-\d+$').hasMatch(seg[1]) => MusicLink('musify', LinkKind.song, '${MusifySource.base}/track/${seg[1]}'),
           'release' => MusicLink('musify', LinkKind.album, '/release/${seg[1]}'),
           'artist' => MusicLink('musify', LinkKind.artist, '/artist/${seg[1]}'),
+          'playlist' => MusicLink('musify', LinkKind.playlist, '/playlist/${seg[1]}'),
+          'hits' when seg[1] == 'top100week' || seg[1] == 'top100month' => MusicLink('musify', LinkKind.playlist, '/hits/${seg[1]}'),
           _ => null,
         };
       case 'listenfree.in':
@@ -748,7 +750,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
           const [],
       'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
       'zophar' => await src<ZopharSource>()?.album(link.id) ?? const [],
-      'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionId: link.id)) ?? const [],
+      'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionType: link.kind == LinkKind.playlist ? 'playlist' : 'album', collectionId: link.id)) ?? const [],
       _ => const [],
     };
     if (tracks.isEmpty) throw Exception('Nothing playable there');

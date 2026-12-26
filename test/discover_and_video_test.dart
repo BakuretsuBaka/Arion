@@ -1,0 +1,78 @@
+import 'package:arion/core/track.dart';
+import 'package:arion/services/links.dart';
+import 'package:arion/services/music_video.dart';
+import 'package:arion/sources/mailru.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/source.dart';
+import 'package:arion/sources/youtube_music.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html;
+
+VideoHit _hit(String id, String title, String channel, {bool official = false}) => (id: id, title: title, channel: channel, official: official);
+
+Track _song({TrackOrigin origin = TrackOrigin.saavn, String? pageUrl}) =>
+    Track(id: 'x', title: 'Glass Harbour', artist: 'Paper Kites Club', uri: 'https://example.com/x', origin: origin, pageUrl: pageUrl);
+
+class _YouTube extends YouTubeMusicSource {
+  @override
+  Future<List<VideoHit>> videos(String query) async => [_hit('dQw4w9WgXcQ', 'Glass Harbour', 'Paper Kites Club')];
+}
+
+void main() {
+  test('other songs, and Musify pages without a video, are searched on YouTube', () async {
+    Future<String> page(Uri _) async => '<div></div>';
+    const found = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    expect(await findMusicVideo(_song(), youtube: _YouTube(), get: page), found);
+    expect(await findMusicVideo(_song(origin: TrackOrigin.musify, pageUrl: 'https://musify.club/track/glass-1'), youtube: _YouTube(), get: page), found);
+  });
+
+  test('Musify playlists and releases are read off its English pages', () {
+    final themes = html.parse('<div><a href="/en/playlist/night-7"><img src="https://41s.musify.club/a.jpg"></a>'
+        '<div><h3><a href="/en/playlist/night-7">Night</a></h3></div></div>');
+    final playlist = MusifySource.parsePlaylists(themes).single;
+    expect((playlist.title, playlist.collectionId, playlist.collectionType), ('Night', '/playlist/night-7', 'playlist'));
+    expect(playlist.artUrl, isNotNull);
+    final home = html.parse('<div id="topAlbums"><article class="release-thumbnail"><h3 class="release-thumbnail__title">'
+        '<a href="/en/release/kites-2026-5">Kites</a></h3></article></div>');
+    expect(MusifySource.releaseRow(home, '#topAlbums').single.collectionId, '/release/kites-2026-5');
+  });
+
+  test('a Musify chart’s songs are not filed as one album', () {
+    final doc = html.parse('<h1>Top 100</h1><div><div class="playlist__item" data-song-id="1" data-name="One" data-artist="A"></div></div>');
+    final chart = OnlineResult(title: 'Top 100', subtitle: '', kind: ResultKind.collection, collectionType: 'playlist', collectionId: '/hits/top100week');
+    expect(MusifySource.parseReleaseTracks(doc, chart).single.album, 'One');
+    expect(MusicLink.parse('https://musify.club/hits/top100week')?.kind, LinkKind.playlist);
+    expect(MusicLink.parse('https://musify.club/playlist/night-7')?.id, '/playlist/night-7');
+  });
+
+  test('Mail.ru playlists are read off the data in its pages', () {
+    final found = MailRuSource.playlistsOn('"playlistURL":"/music/playlists/night-30","displayedName":"Night \\"Drive\\"",'
+        '"displayedCoverURL__2x":"https://filed4-19.my.mail.ru/pic?a=1"}'
+        ',"playlistURL":"/music/playlists/night-30","displayedName":"Night"');
+    expect(found.single.title, 'Night "Drive"');
+    expect(found.single.collectionId, 'playlists/night-30');
+    expect(found.single.artUrl, startsWith('https://'));
+  });
+
+  test('the artist’s own video goes first, then an official one, else the first', () {
+    String? pick(List<VideoHit> hits) => pickVideo(hits, artist: 'Paper Kites Club', title: 'Glass Harbour')?.id;
+    expect(pick([_hit('a', 'Glass Harbour cover', 'Someone'), _hit('b', 'Glass Harbour', 'Paper Kites Club')]), 'b');
+    expect(pick([_hit('a', 'Glass Harbour live', 'Someone'), _hit('b', 'Glass Harbour (Official Music Video)', 'A Label')]), 'b');
+    expect(pick([_hit('a', 'Glass Harbour live', 'Someone'), _hit('b', 'Glass Harbour lyrics', 'Other')]), 'a');
+    // Their channel's other song is not this one.
+    expect(pick([_hit('a', 'Northbound', 'Paper Kites Club', official: true), _hit('b', 'Glass Harbour', 'Someone')]), 'b');
+    expect(pick([_hit('a', 'Something', 'Someone')]), 'a');
+    expect(pick([]), isNull);
+  });
+
+  test('a Musify song opens the video its own page plays', () async {
+    final song = _song(origin: TrackOrigin.musify, pageUrl: 'https://musify.club/track/glass-1');
+    Future<String> page(Uri _) async => '<div data-video-key="S4ccWigfEA0"></div>';
+    expect(await findMusicVideo(song, get: page), 'https://www.youtube.com/watch?v=S4ccWigfEA0');
+    expect(await findMusicVideo(song, get: (_) async => '<div></div>'), isNull);
+    expect(videoOnMusify('<div data-video-key="../x"></div>'), isNull);
+    expect(canFindVideo(song, youtube: false), isTrue);
+    expect(canFindVideo(_song(), youtube: false), isFalse);
+    expect(canFindVideo(_song(), youtube: true), isTrue);
+  });
+}

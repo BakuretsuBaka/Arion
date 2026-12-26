@@ -26,7 +26,10 @@
 - The time slider for upload links now also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 - What one source’s artist page showed now appears on that artist’s page on other sources and on your own artist page: shop and support links, websites, band members, “Member of …”, About, similar artists and follower counts. Nothing extra is looked up, and it can be turned off in Settings.
-- Follower counts from several places are added up.
+- Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
+
+- Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods).
+- “Watch music video” in a song’s menu opens its video on YouTube. Can be turned off in Settings.
 
 ## Fixed
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.

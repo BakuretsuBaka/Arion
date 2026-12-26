@@ -128,6 +128,20 @@ class AudiusSource extends OnlineSource {
     }
   }
 
+  /// How many follow [name] here; only a verified account of exactly that
+  /// name counts. Null when there is none or it can't be asked.
+  Future<int?> followers(String name) async {
+    String plain(Object? s) => '$s'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+    try {
+      for (final u in await _get('/users/search', {'query': name})) {
+        if (u['is_verified'] == true && plain(u['name']) == plain(name)) return (u['follower_count'] as num?)?.toInt();
+      }
+    } catch (_) {
+      // No count, then.
+    }
+    return null;
+  }
+
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final id = artist.collectionId ?? '';

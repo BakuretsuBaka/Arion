@@ -76,8 +76,8 @@ class _Other extends OnlineSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false}) async {
-  SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true});
+Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true}) async {
+  SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true, if (!combine) 'combineFollowers': false});
   final settings = SettingsService(await SharedPreferences.getInstance());
   final dir = Directory.systemTemp.createTempSync('arion-artist-memory');
   addTearDown(() => dir.deleteSync(recursive: true));
@@ -194,6 +194,14 @@ void main() {
     // The page's own links, and the same address from Musify only once.
     expect(find.text('Website'), findsOneWidget);
     expect(find.text('Mastodon'), findsOneWidget);
+  });
+
+  testWidgets('with adding up switched off, a page shows its own count', (tester) async {
+    final memory = ArtistMemory.shared = ArtistMemory(null);
+    _seen(memory);
+    await _pump(tester, ArtistPage(artist: _page('The Paper Kites Club', 'u1'), source: _Other()), combine: false);
+    expect(find.textContaining('23 followers'), findsOneWidget);
+    expect(find.textContaining('123 followers'), findsNothing);
   });
 
   testWidgets('a namesake with no song in common gets none of it', (tester) async {

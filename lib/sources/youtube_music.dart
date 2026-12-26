@@ -246,6 +246,32 @@ class YouTubeMusicSource extends OnlineSource {
     ];
   }
 
+  /// The videos a search for [query] turns up.
+  Future<List<VideoHit>> videos(String query) async => parseVideos(await _post('search', {'query': query, 'params': _videosFilter}));
+
+  static const _videosFilter = 'EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D';
+
+  static List<VideoHit> parseVideos(Map<String, dynamic> json) {
+    final out = <VideoHit>[];
+    for (final item in _items(json)) {
+      final videoId = item['playlistItemData']?['videoId'] as String? ??
+          _runs(item, 0).firstOrNull?['navigationEndpoint']?['watchEndpoint']?['videoId'] as String?;
+      if (videoId == null || !RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(videoId)) continue;
+      final meta = _runs(item, 1);
+      // The channel is the linked name; an unlinked one leads the line.
+      final linked = meta.where((r) => const ['MUSIC_PAGE_TYPE_ARTIST', 'MUSIC_PAGE_TYPE_USER_CHANNEL'].contains(_pageType(r))).firstOrNull;
+      final kinds = <Map<String, dynamic>>[];
+      _find(item, 'watchEndpointMusicConfig', kinds);
+      out.add((
+        id: videoId,
+        title: _runs(item, 0).map((r) => r['text']).join(),
+        channel: '${(linked ?? meta.firstOrNull)?['text'] ?? ''}',
+        official: kinds.any((k) => const ['MUSIC_VIDEO_TYPE_OMV', 'MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC'].contains(k['musicVideoType'])),
+      ));
+    }
+    return out;
+  }
+
   @override
   Future<List<OnlineResult>> search(String query) async {
     final json = await _post('search', {'query': query, 'params': _songsFilter});
