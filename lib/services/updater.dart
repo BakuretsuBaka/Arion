@@ -30,9 +30,21 @@ class AppRelease {
 
 enum UpdateState { idle, checking, upToDate, available, downloading, installing, failed }
 
-/// Checks GitHub Releases for a newer Arion and installs it.
+/// Checks GitHub Releases for a newer Arion and installs it. When GitHub
+/// can't be reached, the copies of the releases on GitLab are checked.
 class UpdateService extends ChangeNotifier {
+  UpdateService({Future<http.Response> Function(Uri uri, Map<String, String> headers)? get}) : _get = get ?? _request;
+
   static const repo = 'BakuretsuBaka/Arion';
+  static const gitlabProject = 'bakuretsubaka/Arion';
+
+  final Future<http.Response> Function(Uri uri, Map<String, String> headers) _get;
+
+  static Future<http.Response> _request(Uri uri, Map<String, String> headers) =>
+      httpClient.bufferedRequest('GET', uri, headers: headers);
+
+  Future<http.Response> _fetch(Uri uri, [Map<String, String> headers = const {}]) =>
+      _get(uri, {'User-Agent': userAgent, ...headers}).timeout(const Duration(seconds: 20));
 
   UpdateState state = UpdateState.idle;
   String currentVersion = '';
@@ -90,32 +102,87 @@ class UpdateService extends ChangeNotifier {
     notifyListeners();
     try {
       currentVersion = (await PackageInfo.fromPlatform()).version;
-      final res = await httpClient.bufferedRequest('GET', Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
-          headers: {'User-Agent': userAgent, 'Accept': 'application/vnd.github+json'});
-      if (res.statusCode == 404) {
-        state = UpdateState.upToDate;
-        return;
+      AppRelease? found;
+      Object? failure;
+      try {
+        found = await _fromGitHub();
+      } catch (e) {
+        failure = e;
       }
-      if (res.statusCode != 200) throw Exception('GitHub returned HTTP ${res.statusCode}');
-      final json = jsonDecode(res.body) as Map<String, dynamic>;
-      final tag = json['tag_name'] as String? ?? '';
-      final asset = pickAsset(((json['assets'] as List?) ?? const []).cast<Map<String, dynamic>>(), assetsForPlatform);
-      latest = AppRelease(
-        tag.replaceFirst(RegExp(r'^v'), ''),
-        plainNotes(json['body'] as String? ?? ''),
-        json['html_url'] as String? ?? 'https://github.com/$repo/releases',
-        asset?['name'] as String?,
-        asset?['browser_download_url'] as String?,
-        assetSha256: sha256FromGitHubDigest(asset?['digest']),
-        assetSize: asset?['size'] is int ? asset!['size'] as int : null,
-      );
-      state = isNewer(tag, currentVersion) ? UpdateState.available : UpdateState.upToDate;
+      // No answer, or no release there at all (as for a closed account).
+      if (found == null) {
+        try {
+          final other = await _fromGitLab();
+          if (other != null && isNewer(other.version, currentVersion)) found = other;
+        } catch (_) {
+          // GitHub's own failure is the one to tell of.
+        }
+        if (found == null) {
+          if (failure != null) throw failure;
+          state = UpdateState.upToDate;
+          return;
+        }
+      }
+      latest = found;
+      state = isNewer(found.version, currentVersion) ? UpdateState.available : UpdateState.upToDate;
     } catch (e) {
       error = friendlyError(e);
       state = UpdateState.failed;
     } finally {
       notifyListeners();
     }
+  }
+
+  /// GitHub's latest release, null when it has none.
+  Future<AppRelease?> _fromGitHub() async {
+    final res = await _fetch(Uri.parse('https://api.github.com/repos/$repo/releases/latest'), {'Accept': 'application/vnd.github+json'});
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw Exception('GitHub returned HTTP ${res.statusCode}');
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    final tag = json['tag_name'] as String? ?? '';
+    final asset = pickAsset(((json['assets'] as List?) ?? const []).cast<Map<String, dynamic>>(), assetsForPlatform);
+    return AppRelease(
+      tag.replaceFirst(RegExp(r'^v'), ''),
+      plainNotes(json['body'] as String? ?? ''),
+      json['html_url'] as String? ?? 'https://github.com/$repo/releases',
+      asset?['name'] as String?,
+      asset?['browser_download_url'] as String?,
+      assetSha256: sha256FromGitHubDigest(asset?['digest']),
+      assetSize: asset?['size'] is int ? asset!['size'] as int : null,
+    );
+  }
+
+  Future<AppRelease?> _fromGitLab() async {
+    final res = await _fetch(Uri.parse(
+        'https://gitlab.com/api/v4/projects/${Uri.encodeComponent(gitlabProject)}/releases?per_page=5'));
+    if (res.statusCode != 200) return null;
+    final json = (jsonDecode(utf8.decode(res.bodyBytes)) as List)
+        .whereType<Map<String, dynamic>>()
+        .where((r) => r['upcoming_release'] != true)
+        .firstOrNull;
+    if (json == null) return null;
+    final tag = json['tag_name'] as String? ?? '';
+    // Only files GitLab itself holds.
+    final links = [
+      for (final link in ((json['assets'] as Map?)?['links'] as List? ?? const []).whereType<Map<String, dynamic>>())
+        if ('${link['url']}'.startsWith('https://gitlab.com/')) link,
+    ];
+    final asset = pickAsset(links, assetsForPlatform);
+    // GitLab says no checksums itself: the release carries a list of them.
+    String? sha256;
+    final sums = pickAsset(links, const ['SHA256SUMS']);
+    if (asset != null && sums != null) {
+      final list = await _fetch(Uri.parse(sums['url'] as String));
+      if (list.statusCode == 200) sha256 = sha256FromList(list.body, asset['name'] as String);
+    }
+    return AppRelease(
+      tag.replaceFirst(RegExp(r'^v'), ''),
+      plainNotes(json['description'] as String? ?? ''),
+      'https://gitlab.com/$gitlabProject/-/releases/$tag',
+      asset?['name'] as String?,
+      asset?['url'] as String?,
+      assetSha256: sha256,
+    );
   }
 
   Future<void> install() async {

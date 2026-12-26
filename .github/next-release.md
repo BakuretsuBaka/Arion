@@ -1,6 +1,7 @@
 **Happy New Year! 🎆** Thank you for using Arion. I wish you a wonderful 2027 full of good music.
 
 ## New
+- If GitHub can’t be reached, Arion’s updater gets new versions from GitLab instead.
 - **Recap season:** in December Arion tells you once when your Yearly Recap is ready and gives it a box on Home; after you’ve been through it, the box holds your Top Songs playlist, which now gets its own cover.
 - **Real covers for pasted uploads:** a lyric video or other upload you paste gets the song’s own cover, when it can be found. You can switch this off in Settings.
 - **Search by console:** `console:snes` keeps only game soundtracks of that console.

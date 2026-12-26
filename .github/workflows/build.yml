@@ -322,3 +322,20 @@ jobs:
             if (( wait > 0 && wait <= 18000 )); then sleep "$wait"; fi
           fi
           gh release edit "$tag" --draft=false --verify-tag
+      # The same release on GitLab, where the updater looks when GitHub can't
+      # be reached. Without the token this does nothing.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: source
+          fetch-depth: 0
+      - name: Copy the release to GitLab
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          if [[ -z "$GITLAB_TOKEN" ]]; then
+            echo "::warning::GITLAB_TOKEN is not set: this release was not copied to GitLab."
+            exit 0
+          fi
+          cd source && tool/gitlab_release.sh "$GITHUB_REF_NAME" ../dist

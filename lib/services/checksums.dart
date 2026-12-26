@@ -32,6 +32,15 @@ String? sha256FromGitHubDigest(Object? digest) {
   return RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) ? hex : null;
 }
 
+/// The checksum of [name] in a `sha256sum` list.
+String? sha256FromList(String list, String name) {
+  for (final line in list.split('\n')) {
+    final match = RegExp(r'^([0-9a-fA-F]{64}) [ *](.+)$').firstMatch(line.trimRight());
+    if (match != null && match[2] == name) return match[1]!.toLowerCase();
+  }
+  return null;
+}
+
 /// Throws unless [file] has [expected] bytes (when known) and hashes to
 /// [expectedSha256].
 Future<void> verifyDownload(File file, {int? expectedBytes, required String expectedSha256}) async {

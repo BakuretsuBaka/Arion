@@ -212,7 +212,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 - **LRCLIB** gets the artist and title of a song to find lyrics.
 - **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years, release details, larger Musify covers and similar artists. **JioSaavn**, when on, is also asked about artists other sources say little about.
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
-- **GitHub** is asked for updates to Arion and yt-dlp.
+- **GitHub** is asked for updates to Arion and yt-dlp. If it can’t be reached, **GitLab** is asked for updates to Arion.
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.
 - **ListenBrainz**, if you connect it, receives the artist, title and album of what you play.
 - **SponsorBlock**, if you turn on skipping non-music parts, is sent a short code made from the video's id.
