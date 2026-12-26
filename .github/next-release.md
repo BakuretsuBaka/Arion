@@ -40,3 +40,4 @@
 - A cover that fails to load keeps its small picture.
 - While a playlist is imported, the dolphin’s two pools show how many songs are left and how many were found.
 - A clean version of a song no longer shares the explicit version’s downloaded file, or the other way round.
+- Albums of your own files in Recently played now sync with the songs each device has, instead of the other device’s file paths.

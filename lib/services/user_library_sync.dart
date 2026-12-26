@@ -118,11 +118,14 @@ extension UserLibrarySync on UserLibrary {
       if (item.track case final t?) {
         sent = t.isLocal ? out(t.id) : t.toPortableJson();
       } else if (context != null) {
+        final ids = [
+          for (final id in context.trackIds)
+            ?out(id),
+        ];
+        // 'tracks' is what a PlayContext reads; 'trackIds' tells it from a song.
         sent = context.toJson()
-          ..['trackIds'] = [
-            for (final id in context.trackIds)
-              ?out(id),
-          ];
+          ..['tracks'] = ids
+          ..['trackIds'] = ids;
         context.trackIds.forEach(song);
       }
       final key = item.track != null && item.track!.isLocal ? 'song:${out(item.track!.id)}' : item.key;
@@ -434,7 +437,7 @@ extension UserLibrarySync on UserLibrary {
             final json = after['track:$id'];
             if (!_tracks.containsKey(id) && json is Map) _historyTracks[id] = Track.fromJson(json.cast());
           }
-          item = RecentItem.from(PlayContext.fromJson({...data.cast<String, dynamic>(), 'trackIds': ids}));
+          item = RecentItem.from(PlayContext.fromJson({...data.cast<String, dynamic>(), 'tracks': ids}));
         } else if (data is Map) {
           item = RecentItem.song(Track.fromJson(data.cast()));
         }
