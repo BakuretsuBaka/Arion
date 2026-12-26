@@ -46,6 +46,9 @@ class DownloadJob {
   bool get done => path != null;
   int _deferredAttempts = 0;
   bool retryScheduled = false;
+
+  /// Given up on beyond this many bytes; null without a limit.
+  int? maxBytes;
 }
 
 class DownloadService extends ChangeNotifier {
@@ -106,7 +109,7 @@ class DownloadService extends ChangeNotifier {
     if (_offline == value) return;
     _offline = value;
     if (value) {
-      for (final cancellation in _active.values) {
+      for (final cancellation in [..._active.values, ..._ahead]) {
         cancellation.cancel();
       }
     } else {
@@ -130,7 +133,14 @@ class DownloadService extends ChangeNotifier {
     _ahead.add(cancellation);
     final network = _stopOnMetered(cancellation);
     try {
-      return await _fetchWithRetries(track, folder, DownloadJob(track), cancellation);
+      // Asked again now that changes are heard: the network may have changed
+      // between the first look and the listening.
+      if (offline || !await mayFetchNow()) {
+        cancellation.cancel();
+        throw const SocketException('Download paused');
+      }
+      final job = DownloadJob(track)..maxBytes = track.duration == null ? unknownLengthLimit : null;
+      return await _fetchWithRetries(track, folder, job, cancellation);
     } finally {
       unawaited(network?.cancel());
       _ahead.remove(cancellation);
@@ -138,6 +148,10 @@ class DownloadService extends ChangeNotifier {
   }
 
   final _ahead = <RequestCancellation>{};
+
+  /// The most fetched ahead of a song of unknown length, which may be hours
+  /// long: enough for twenty minutes of MP3.
+  static const unknownLengthLimit = 50 * 1000 * 1000;
 
   /// Wi-Fi can drop halfway: stops [cancellation] then, where only Wi-Fi may
   /// be used.
@@ -535,6 +549,10 @@ class DownloadService extends ChangeNotifier {
   /// cuts fit its own recording, not another version you otherwise prefer.
   bool Function(Track track)? exactOnly;
 
+  /// Whether remixes are made from [Track]: a stand-in for it, when its own
+  /// source fails for good, then has to be as long as it.
+  bool Function(Track track)? hasRemix;
+
   /// Fetches [track] into [staging] for a one-off copy: nothing is added to
   /// the library or the download list. The caller moves the file and removes
   /// [staging]. With [exact], that recording, whatever version you prefer.
@@ -584,6 +602,11 @@ class DownloadService extends ChangeNotifier {
       await _waitForWifi(job, cancellation);
       // Stopped if Wi-Fi drops, and goes on when it is back.
       network = _stopOnMetered(cancellation);
+      // The network may have changed before that was listening.
+      if (!await mayFetchNow()) {
+        cancellation.cancel();
+        throw const SocketException('Download paused');
+      }
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
       final exact = exactOnly?.call(track) ?? false;
@@ -597,7 +620,7 @@ class DownloadService extends ChangeNotifier {
             _triesLater(job, error)) {
           rethrow;
         }
-        final replacement = await _fetchElsewhere(track, staging, job, cancellation, exact: exact);
+        final replacement = await _fetchElsewhere(track, staging, job, cancellation, exact: exact || (hasRemix?.call(track) ?? false));
         if (replacement == null) rethrow;
         staged = replacement;
       }
@@ -952,7 +975,7 @@ class DownloadService extends ChangeNotifier {
       final started = job.progress == 0 && value > 0;
       job.progress = value;
       if (started) _notify();
-    });
+    }, maxBytes: job.maxBytes);
   }
 
   @override

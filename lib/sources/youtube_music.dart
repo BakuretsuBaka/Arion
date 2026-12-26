@@ -921,7 +921,20 @@ class YouTubeMusicSource extends OnlineSource {
   List<DiscoverShelf>? get knownCategories => _categories;
 
   /// Moods and genres, for the Search page; asked for once a run.
-  Future<List<DiscoverShelf>> categories() async => _categories ??= [
-    for (final s in moodsOf(await _post('browse', {'browseId': 'FEmusic_moods_and_genres'}))) DiscoverShelf(s.title, s.items, this),
-  ];
+  Future<List<DiscoverShelf>> categories() => _askedCategories ??= _askCategories();
+
+  /// Kept while it is under way too, so two askers share one request.
+  Future<List<DiscoverShelf>>? _askedCategories;
+
+  Future<List<DiscoverShelf>> _askCategories() async {
+    try {
+      return _categories = [
+        for (final s in moodsOf(await _post('browse', {'browseId': 'FEmusic_moods_and_genres'}))) DiscoverShelf(s.title, s.items, this),
+      ];
+    } catch (_) {
+      // Asked again next time.
+      _askedCategories = null;
+      rethrow;
+    }
+  }
 }

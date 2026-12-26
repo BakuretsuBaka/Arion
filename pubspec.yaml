@@ -46,6 +46,8 @@ dependencies:
   zxing2: ^0.2.4
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4
+  file_selector: ^1.1.0
+  file_selector_platform_interface: ^2.6.2
 dependency_overrides:
   # Without its Android half, which needs Google's closed ML Kit.
   mobile_scanner:

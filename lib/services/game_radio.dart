@@ -88,7 +88,9 @@ Future<List<Track>?> gameRadio(Track seed, List<OnlineSource> sources,
   }
 
   final found = await Future.any([unlessEmpty(own, standIn), unlessEmpty(standIn, own)]);
-  var rest = [...found, ...await others];
+  // With the game's songs in hand, a slow search for its series isn't waited
+  // out; without them it is all there is.
+  var rest = [...found, ...await (found.isEmpty ? others : others.timeout(headStart, onTimeout: () => const []))];
   rest.shuffle(chance);
   return rest.isEmpty ? null : [seed, ...rest];
 }

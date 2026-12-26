@@ -208,6 +208,9 @@ class UserLibrary extends ChangeNotifier {
   bool onlyForRemixes(Track t) =>
       !_liked.containsKey(t.id) && !_offlineTrackIds.contains(t.id) && (_likedSources.contains(t.id) || _offlineSources.contains(t.id));
 
+  /// Whether a remix you liked or keep offline is made from [t].
+  bool isRemixOriginal(Track t) => _likedSources.contains(t.id) || _offlineSources.contains(t.id);
+
   /// A remix no longer liked doesn't hold on to its original's download.
   void _releaseSource(Track t) {
     if (t.remix?.source case final source? when !_wanted(source.id)) {
@@ -2329,12 +2332,17 @@ class UserLibrary extends ChangeNotifier {
     final song = _tracks[t.id] ?? t;
     final old = _downloads[t.id];
     final repaired = old != null && old != path && _unreadableDownloads.contains(old);
-    // The other copies that were waiting for this file.
-    final others = [
+    // The other copies that were waiting for this file, also the originals of
+    // remixes, which may not be songs of yours themselves.
+    final sources = {
       for (final id in {..._liked.keys, ..._offlineTrackIds})
-        if (_tracks[id] case final other? when id != t.id &&
+        ?_tracks[id]?.remix?.source.id: ?_tracks[id]?.remix?.source,
+    };
+    final others = [
+      for (final id in {..._liked.keys, ..._offlineTrackIds, ...sources.keys})
+        if (_tracks[id] ?? sources[id] case final other? when id != t.id &&
             ((repaired && _downloads[id] == old) ||
-             (!_downloads.containsKey(id) && sameSong(song, other)))) id,
+             (!_downloads.containsKey(id) && sameSong(song, other)))) other,
     ];
     final wanted = _wanted(t.id);
     if (!wanted && others.isEmpty) {
@@ -2350,8 +2358,12 @@ class UserLibrary extends ChangeNotifier {
       });
       _downloads[t.id] = path;
     }
-    for (final id in others) {
-      _downloads[id] = path;
+    for (final other in others) {
+      _tracks.putIfAbsent(other.id, () {
+        _trackSnapshot = null;
+        return other;
+      });
+      _downloads[other.id] = path;
     }
     if (repaired && !_downloads.containsValue(old)) {
       _unreadableDownloads.remove(old);

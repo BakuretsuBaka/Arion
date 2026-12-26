@@ -127,16 +127,44 @@ class AppActivity : AudioServiceActivity() {
             return
         }
         pool.execute {
+            // What a file you chose to replace held, put back if the copy fails.
+            var before: File? = null
+            var opened = false
             try {
-                contentResolver.openOutputStream(uri, "wt")!!.use { output ->
-                    File(path).inputStream().use { it.copyTo(output) }
+                // The new audio first: without it the chosen file isn't touched.
+                File(path).inputStream().use { input ->
+                    before = keepContent(uri)
+                    contentResolver.openOutputStream(uri, "wt")!!.use { output ->
+                        opened = true
+                        input.copyTo(output)
+                    }
                 }
+                before?.delete()
                 main.post { result.success(true) }
             } catch (e: Exception) {
-                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                val kept = before
+                if (kept != null) {
+                    // Kept on until it is back in place.
+                    runCatching {
+                        contentResolver.openOutputStream(uri, "wt")!!.use { output -> kept.inputStream().use { it.copyTo(output) } }
+                        kept.delete()
+                    }
+                } else if (opened || runCatching { contentResolver.openInputStream(uri)!!.use { it.read() } == -1 }.getOrDefault(false)) {
+                    // Only the file the dialog made just now, or what is left of ours.
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                }
                 main.post { result.error("save", e.message, null) }
             }
         }
+    }
+
+    // A copy of what is at [uri] already, or null when it is new or empty.
+    private fun keepContent(uri: Uri): File? {
+        val copy = File(cacheDir, "save-before")
+        val length = contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } }
+        if (length != null && length > 0) return copy
+        copy.delete()
+        return null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

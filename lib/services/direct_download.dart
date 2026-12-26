@@ -23,6 +23,12 @@ class DownloadHttpException implements Exception {
   String toString() => 'HTTP $status';
 }
 
+/// The server has more than the caller was willing to fetch.
+class DownloadTooLargeException implements Exception {
+  @override
+  String toString() => 'The file is too large';
+}
+
 /// Transfers one audio resource into a stable, private staging directory.
 Future<File> downloadDirect(
   ResolvedStream stream,
@@ -31,6 +37,7 @@ Future<File> downloadDirect(
   RequestCancellation cancellation,
   void Function(double) progress, {
   http.Client? client,
+  int? maxBytes,
 }) async {
   final complete = File(p.join(staging.path, 'audio.$extension'));
   if (await complete.exists()) return complete;
@@ -136,6 +143,10 @@ Future<File> downloadDirect(
         );
       }
     }
+    if (maxBytes != null && total != null && total > maxBytes) {
+      await response.stream.listen(null).cancel();
+      throw DownloadTooLargeException();
+    }
     var received = offset;
     final output = await part.open(mode: FileMode.append);
     final sinceUpdate = Stopwatch()..start();
@@ -151,6 +162,7 @@ Future<File> downloadDirect(
         if (total != null && received > total) {
           throw const HttpException('Audio exceeds the advertised size');
         }
+        if (maxBytes != null && received > maxBytes) throw DownloadTooLargeException();
         await output.writeFrom(chunk);
         if (total != null &&
             total > 0 &&

@@ -24,6 +24,10 @@
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.
 - Shuffling an artist keeps adding songs when you skip, and never adds them to another queue or a preview.
 - A saved or downloaded remix is never made from a recording of another length, and SponsorBlock times aren’t applied to a different one.
+- A remix no longer plays the explicit, HiFi or other version found for its original when that one is another length, and its broken download is fetched again.
+- **Save file as…** replaces an existing file only once the new copy is complete.
+- Offline mode and “Wi-Fi only” also stop the next song being fetched ahead, and songs of unknown length are no longer fetched ahead without limit.
+- Game radio starts without waiting out a slow search for the game’s series.
 - On Android, fetching the next song stops when Wi-Fi drops, with “Download on Wi-Fi only” on.
 - Saving a large file needs far less memory.
 - Adding many songs to a playlist at once is faster.

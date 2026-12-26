@@ -12,6 +12,7 @@ import '../../services/save_as.dart';
 import '../../services/downloads.dart';
 import '../../services/export_track_identity.dart';
 import '../../services/mp4_defragment.dart';
+import '../../services/recording_length.dart';
 import '../../services/remix_render.dart';
 import '../../services/user_library.dart';
 import 'track_actions.dart' show toast;
@@ -84,7 +85,7 @@ Future<void> _saveRemix(BuildContext context, Track track, Track original, Remix
     say(tr('Getting “{0}”…', [track.title]));
     staging = await Directory.systemTemp.createTemp('arion-save-');
     var input = original.isLocal ? original.path : user.downloadedPath(original);
-    if (input == null || !await File(input).exists()) {
+    if (input == null || !await File(input).exists() || (!original.isLocal && !await fileFits(input, original.duration))) {
       // The recording the remix was made from, as it plays: not another version.
       input = await finishAudioFile((await downloads.fetchCopy(original, staging, exact: true)).path);
     }
@@ -108,6 +109,6 @@ Future<void> _saveRemix(BuildContext context, Track track, Track original, Remix
 /// The system's save dialog for [file].
 Future<void> _handOver(Track track, String file, String name, String extension, void Function(String) say) async {
   final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
-  final saved = await saveFileAs(file, name: '$safe$extension', title: tr('Save “{0}”', [track.title]));
+  final saved = await saveFileAs(file, name: '$safe$extension');
   if (saved) say(tr('Saved “{0}”', [track.title]));
 }

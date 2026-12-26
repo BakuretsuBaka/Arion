@@ -422,7 +422,6 @@ const Map<String, String> es = {
   'Explicit': 'Explícito',
   'Save file as…': 'Guardar archivo como…',
   'Getting “{0}”…': 'Obteniendo «{0}»…',
-  'Save “{0}”': 'Guardar «{0}»',
   'Saved “{0}”': '«{0}» guardado',
   'Couldn’t save the file: {0}': 'No se pudo guardar el archivo: {0}',
   'Arion looks in: {0}': 'Arion busca en: {0}',

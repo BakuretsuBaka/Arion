@@ -1,26 +1,32 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
-/// Asks where to save, and copies [file] there a piece at a time: the picker's
-/// own way takes the whole file in memory. False when you close the dialog.
-///
-/// [file] must not be the user's own: on computers the chosen file is emptied
-/// before it is copied.
-Future<bool> saveFileAs(String file, {required String name, required String title, @visibleForTesting bool? android}) async {
+/// Asks where to save, and copies [file] there a piece at a time. False when
+/// you close the dialog. A file already there is only replaced by a whole copy.
+Future<bool> saveFileAs(String file, {required String name, @visibleForTesting bool? android}) async {
   if (android ?? Platform.isAndroid) {
     return await const MethodChannel('arion/save').invokeMethod<bool>('save', {'path': file, 'name': name}) ?? false;
   }
-  final chosen = await FilePicker.saveFile(dialogTitle: title, fileName: name, bytes: Uint8List(0));
+  // Only asks for the place: the other picker writes there itself, emptying a
+  // file you meant to replace before there is anything to put in it.
+  final type = p.extension(name).replaceFirst('.', '');
+  final chosen = await FileSelectorPlatform.instance.getSaveLocation(
+    // The type, so that a name typed without its ending still gets one.
+    acceptedTypeGroups: [if (type.isNotEmpty) XTypeGroup(label: type.toUpperCase(), extensions: [type])],
+    options: SaveDialogOptions(suggestedName: name),
+  );
   if (chosen == null) return false;
-  final target = File(chosen.toFilePath());
+  // Beside it, so that the last step is a rename.
+  final part = File(p.join(p.dirname(chosen.path), '.arion-save-${DateTime.now().microsecondsSinceEpoch}.part'));
   try {
-    await File(file).copy(target.path);
+    await File(file).copy(part.path);
+    await part.rename(chosen.path);
   } catch (_) {
-    // No empty or half file is left behind.
-    if (await target.exists()) await target.delete();
+    if (await part.exists()) await part.delete();
     rethrow;
   }
   return true;

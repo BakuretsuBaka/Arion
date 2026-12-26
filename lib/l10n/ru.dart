@@ -422,7 +422,6 @@ const Map<String, String> ru = {
   'Explicit': 'Нецензурно',
   'Save file as…': 'Сохранить файл как…',
   'Getting “{0}”…': 'Загрузка «{0}»…',
-  'Save “{0}”': 'Сохранить «{0}»',
   'Saved “{0}”': '«{0}» сохранён',
   'Couldn’t save the file: {0}': 'Не удалось сохранить файл: {0}',
   'Arion looks in: {0}': 'Arion ищет в: {0}',

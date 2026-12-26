@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'explicit_first.dart';
 import 'flac_first.dart';
 import 'next_preload.dart';
+import 'recording_length.dart';
 import '../core/play_context.dart';
 import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
@@ -350,6 +351,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return next.isRadio || next.isPodcast || song.remix != null || next.remix != null ? null : next;
   }
 
+  /// How long a downloaded file is, to tell a remix's recording from another.
+  Future<Duration?> Function(String path) fileLength = audioFileLength;
+
   NextPreload? _preload;
   set preload(NextPreload value) {
     _preload = value..onReady = _useFile;
@@ -368,6 +372,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (i == null) return null;
     final next = _order[i];
     if (next.isRadio || next.isPodcast || next.remix != null || next.openedFile != null || user.playableFile(next) != null) return null;
+    // yt-dlp can't be told to stop at a size, and what has no length may be a
+    // stream without an end.
+    if (next.duration == null && StreamResolver.usesYtDlp(_source(next))) return null;
     return (next.duration ?? Duration.zero) > _preloadLimit ? null : next;
   }
 
@@ -464,6 +471,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _openHeaders = appended.$2.httpHeaders;
     _playingFormat = appended.$3;
     _playingFilePath = user.playableFile(track);
+    _keepFileOf(appended.$2);
     _playingFile = _playingFilePath != null;
     _stopFallbacks();
     _retried = false;
@@ -521,6 +529,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   final _explicitIds = <String>{};
   (String, StreamIterator<Track>)? _fallbacks;
   Track _source(Track t) => _replacements[t.id] ?? t;
+
+  /// A download that was passed over isn't what is playing.
+  void _keepFileOf(Media media) {
+    final path = _playingFilePath;
+    if (path == null || media.uri == Media(path).uri) return;
+    _playingFilePath = null;
+    _playingFile = false;
+  }
 
   void _stopFallbacks() {
     final active = _fallbacks;
@@ -583,7 +599,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       // effects: they belong to the remix.
       return _media(_replacements[t.id] ?? user.sourceOf(t), cancellation: cancellation, fresh: fresh, excludeFormat: excludeFormat, plain: true);
     }
-    final file = user.playableFile(t);
+    var file = user.playableFile(t);
+    // A remix's cuts don't fit a download of another length. Without a network
+    // it is still better than nothing.
+    if (file != null && plain && !t.isLocal && !_offlineMode && !await fileFits(file, t.duration, fileLength)) file = null;
     if (file != null) return (Media(file), null);
     if (t.openedFile != null) {
       throw const FileSystemException('The opened file is missing.');
@@ -597,8 +616,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       t = original;
     }
-    // Fetched ahead of time. A retry goes back to the network.
-    if (!fresh && excludeFormat == null) {
+    // Fetched ahead of time. A retry goes back to the network. Not for a
+    // remix: the file may be the version you prefer, not its recording.
+    if (!plain && !fresh && excludeFormat == null) {
       if (_preload?.fileFor(t.id) case final ready?) return (Media(ready), null);
     }
     if (_flacIds.contains(t.id) && !(flac?.wants(t) ?? false)) {
@@ -633,7 +653,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         return (media, null);
       }
     }
-    t = _source(t);
+    // Likewise what was found for the song itself. A remix's own stand-in was
+    // already taken, above.
+    if (!plain) t = _source(t);
     final cached = _links[t.id];
     if (!fresh && cached != null && DateTime.now().isBefore(cached.$3)) {
       return (cached.$1, cached.$2);
@@ -737,6 +759,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       final (media, formatId) = resolved;
       if (gen != _generation) return;
+      _keepFileOf(media);
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
@@ -1029,7 +1052,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   int _failuresInARow = 0;
 
-  Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track, bool Function()) borrow, Track? previous) async* {
+  Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track, bool Function()) borrow, Track? previous, {bool forRemix = false}) async* {
     if (online != null) {
       final choices = StreamIterator(online);
       try {
@@ -1044,7 +1067,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     // A whole file may be on its way, so it gets far longer than a search.
     final copy = await borrow(track, () => _borrowFor != _generation);
-    if (copy != null && copy.uri != previous?.uri) yield copy;
+    if (copy == null || copy.uri == previous?.uri) return;
+    final file = copy.path ?? copy.uri;
+    if (forRemix && file != null && !await fileFits(file, track.duration, fileLength)) return;
+    yield copy;
   }
 
   /// Before giving up on a song: play it from another source. True when that
@@ -1057,13 +1083,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final previous = _replacements.remove(track.id);
     if (_fallbacks?.$1 != track.id) {
       _stopFallbacks();
+      // For a remix, another copy of the recording it was made from.
+      final original = track.remix == null ? null : user.sourceOf(track);
       var choices = (track.isRadio
               ? findRadioAlternatives?.call(track)
-              : findReplacements?.call(track.remix == null ? track : user.sourceOf(track)))
-          ?.where((choice) => choice.uri != previous?.uri)
+              : findReplacements?.call(original ?? track))
+          ?.where((choice) => choice.uri != previous?.uri && (original == null || sameLength(original.duration, choice.duration)))
           .take(3);
       final borrow = track.isRadio ? null : borrowFromPaired;
-      if (borrow != null) choices = _thenBorrowed(choices, track, borrow, previous);
+      if (borrow != null) choices = _thenBorrowed(choices, original ?? track, borrow, previous, forRemix: original != null);
       if (choices == null) return false;
       _fallbacks = (track.id, StreamIterator(choices));
     }
@@ -1105,8 +1133,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         !_unreadableAudio.hasMatch(error)) {
       return false;
     }
-    final original = user.stored(track.id);
-    if (original == null || !user.markDownloadUnreadable(track, path)) return false;
+    // A remix plays its original's download.
+    final song = track.remix == null ? track : user.sourceOf(track);
+    final original = user.stored(song.id);
+    if (original == null || !user.markDownloadUnreadable(song, path)) return false;
     if (_offlineMode) return false;
     onUnreadableDownload?.call(original);
     _retried = false;
@@ -1801,6 +1831,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Jumps over a part that isn't the song when the song reaches it.
   void _skipNonMusic(Duration at) {
     if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil) || !_skipsFit) return;
+    // Another upload playing in the video's place has other parts, however long it is.
+    if (current case final song? when (_replacements[song.id]?.id ?? song.id) != song.id) return;
     for (final s in _skips) {
       if (at >= s.start && at < s.end - const Duration(milliseconds: 300)) {
         _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));
