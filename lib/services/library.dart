@@ -350,6 +350,22 @@ class LibraryService extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
+  /// The sources your songs by [artist] come from, the one with most of them
+  /// first. Files of your own and remixes come from none.
+  List<String> sourcesOf(String artist) {
+    final wanted = normalizeName(artist);
+    final counts = <TrackOrigin, int>{};
+    for (final a in artists) {
+      if (normalizeName(a.name) != wanted) continue;
+      for (final t in a.tracks) {
+        if (t.origin == TrackOrigin.local || t.origin == TrackOrigin.remix) continue;
+        counts[t.origin] = (counts[t.origin] ?? 0) + 1;
+      }
+    }
+    final found = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return [for (final origin in found) origin.name];
+  }
+
   List<Track> sorted(SongSort sort, {bool reverse = false}) =>
       _sorted.putIfAbsent(
         (sort, reverse),

@@ -509,6 +509,8 @@ Future<void> main(List<String> args) async {
     ZopharSource(preferFlac: () => settings.preferFlac),
     hifi,
   ];
+  artistImages.allSources = () => onlineSources;
+  artistImages.yourSources = library.sourcesOf;
   artistImages.sources = () => [
     for (final s in onlineSources)
       if (settings.sourceEnabled(s.id)) s,

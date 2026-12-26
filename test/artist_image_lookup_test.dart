@@ -129,11 +129,11 @@ void main() {
         _Artists('good', () async => [_artist('tyler the creator', 'https://x/tyler.jpg')]),
         _Artists('late', () async => [_artist('Tyler, The Creator', 'https://x/late.jpg')]),
       ];
-    expect(await s.lookups.last('Tyler, The Creator'), 'https://x/tyler.jpg');
+    expect(await s.lookupsFor('Tyler, The Creator').last('Tyler, The Creator'), 'https://x/tyler.jpg');
     s.sources = () => [_Artists('one', () async => throw Exception('blocked')), _Artists('two', () async => const [])];
-    expect(await s.lookups.last('Nobody'), isNull);
+    expect(await s.lookupsFor('Nobody').last('Nobody'), isNull);
     s.sources = () => [_Artists('one', () async => throw Exception('blocked')), _Artists('two', () async => throw Exception('blocked'))];
-    await expectLater(s.lookups.last('Nobody'), throwsException);
+    await expectLater(s.lookupsFor('Nobody').last('Nobody'), throwsException);
   });
 
   ArtistImageService service(List<Future<String?> Function(String)> lookups) => ArtistImageService(YouTubeMusicSource(), lookups: lookups);

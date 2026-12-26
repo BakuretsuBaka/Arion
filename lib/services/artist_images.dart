@@ -29,13 +29,35 @@ class ArtistImageService extends ChangeNotifier {
   /// The online sources to ask for an artist picture last, in order.
   List<OnlineSource> Function() sources = () => const [];
 
-  /// YouTube Music, then Deezer, then every source with an artist search.
-  List<Future<String?> Function(String name)> get lookups =>
-      _lookups ?? [youtube.artistImage, (name) async => await ArtistNames.shared?.picture(name), _fromSources];
+  /// The ids of the sources your songs by an artist come from, the one with
+  /// most of them first. Those are asked for the picture before anyone else.
+  List<String> Function(String name) yourSources = (_) => const [];
+
+  /// Every source, those switched off included: one you have songs from is
+  /// still asked about its own artists.
+  List<OnlineSource> Function() allSources = () => const [];
+
+  /// Who to ask for [name]'s picture, in turn: your songs' sources, then
+  /// YouTube Music, Deezer, and every other source with an artist search.
+  List<Future<String?> Function(String name)> lookupsFor(String name) {
+    if (_lookups case final given?) return given;
+    final all = {for (final s in allSources()) s.id: s};
+    final asked = <String>{};
+    return [
+      for (final id in yourSources(name))
+        if (id == youtube.id && asked.add(id))
+          youtube.artistImage
+        else if (all[id] case final source? when asked.add(id))
+          (String name) => _from([source], name),
+      if (!asked.contains(youtube.id)) youtube.artistImage,
+      (name) async => await ArtistNames.shared?.picture(name),
+      (name) => _from([for (final s in sources()) if (s.id != youtube.id && !asked.contains(s.id)) s], name),
+    ];
+  }
 
   /// The picture of an artist with exactly this name, from the first source
   /// (in order) that has one. All are asked at once.
-  Future<String?> _fromSources(String name) async {
+  Future<String?> _from(List<OnlineSource> among, String name) async {
     final key = normalizeName(name);
     Future<String?> ask(OnlineSource source) async {
       final hits = await source.searchArtists(name).timeout(const Duration(seconds: 10));
@@ -47,7 +69,7 @@ class ArtistImageService extends ChangeNotifier {
     }
 
     // Started together so the slowest doesn't hold up the rest.
-    final asked = [for (final s in sources()) if (s.id != youtube.id) ask(s).then<(String?, Object?)>((u) => (u, null), onError: (Object e) => (null, e))];
+    final asked = [for (final s in among) ask(s).then<(String?, Object?)>((u) => (u, null), onError: (Object e) => (null, e))];
     Object? failure;
     var answered = 0;
     for (final answer in asked) {
@@ -71,7 +93,7 @@ class ArtistImageService extends ChangeNotifier {
   @visibleForTesting
   Future<String?> findUrl(String name) async {
     Object? failure;
-    for (final lookup in lookups) {
+    for (final lookup in lookupsFor(name)) {
       try {
         final url = await lookup(name);
         if (url != null && url.isNotEmpty) return url;
@@ -88,7 +110,7 @@ class ArtistImageService extends ChangeNotifier {
   /// when none had one and one failed.
   Future<List<int>?> _findPhoto(String name) async {
     Object? failure;
-    for (final lookup in lookups) {
+    for (final lookup in lookupsFor(name)) {
       try {
         final url = await lookup(name);
         if (url == null || url.isEmpty) continue;
