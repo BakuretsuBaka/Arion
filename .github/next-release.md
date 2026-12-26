@@ -9,6 +9,10 @@
 - **A countdown of the playing song** beside “Now playing”, with queue totals on.
 - **⌘/Ctrl+C** copies the link of the page you are on, or of the playing song.
 - **Edit metadata** works on remixes.
+- What one source’s artist page showed now appears on that artist’s page on other sources and on your own artist page: shop and support links, websites, band members, “Member of …”, About, similar artists and follower counts. Nothing extra is looked up, and it can be turned off in Settings.
+- Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
+- Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods), and from Audius (trending, underground, playlists), SoundCloud (trending, curated playlists) and Bandcamp (best sellers).
+- “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
 - Moods and genres moved from Home to Search, where they show until you click the search bar. You can turn them off in Settings.
@@ -18,18 +22,12 @@
 - Audio Lab shows the waveform even with the waveform seek bar off.
 - A file you uploaded for a link has that link in its Arion code.
 - Covers found for a song also show on search rows.
-- Artist pages say “monthly listeners”, without naming where the counts come from.
+- Artist pages say “monthly listeners” instead of “monthly audience”, and neither that nor the follower count names its source.
 - On computers, more menus open by the mouse, like on a right-click: the ⋯ and ⋮ buttons, playlist and folder menus, playback speed, the sleep timer, Add to playlist and Devices.
 - The large player on computers has no lyrics button any more: click the lyrics card instead.
 - Band members on Musify artist pages show their pictures, open their own artist page where they have one, and are listed once with all their years.
 - Searching Settings also shows the options that belong to what it finds, such as all the lyrics options under Lyrics.
 - The time slider for upload links now also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
-
-- What one source’s artist page showed now appears on that artist’s page on other sources and on your own artist page: shop and support links, websites, band members, “Member of …”, About, similar artists and follower counts. Nothing extra is looked up, and it can be turned off in Settings.
-- Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
-
-- Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods), and from Audius (trending, underground, playlists), SoundCloud (trending, curated playlists) and Bandcamp (best sellers).
-- “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Fixed
 - With the pitch shifted in Audio Lab, the seek bar and trim keep the right time.
