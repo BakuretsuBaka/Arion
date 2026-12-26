@@ -13,7 +13,10 @@ import '../sources/zophar.dart';
 /// comes first. When KHInsider's mirror doesn't answer, Zophar's games of the
 /// series stand in. Null when [seed] isn't such a song or nothing was found.
 Future<List<Track>?> gameRadio(Track seed, List<OnlineSource> sources,
-    {Duration wait = const Duration(seconds: 20), Duration seriesWait = const Duration(seconds: 10), Random? random}) async {
+    {Duration wait = const Duration(seconds: 20),
+    Duration seriesWait = const Duration(seconds: 10),
+    Duration headStart = const Duration(seconds: 4),
+    Random? random}) async {
   final OnlineSource? source = switch (seed.origin) {
     TrackOrigin.zophar => sources.whereType<ZopharSource>().firstOrNull,
     TrackOrigin.khinsider => sources.whereType<KhinsiderSource>().firstOrNull,
@@ -70,10 +73,22 @@ Future<List<Track>?> gameRadio(Track seed, List<OnlineSource> sources,
     }
   }
 
-  final found = await Future.wait([ownGame(), series(source)]);
-  var rest = [...found[0], ...found[1]];
+  final own = ownGame();
+  final others = series(source);
   final zophar = sources.whereType<ZopharSource>().firstOrNull;
-  if (rest.isEmpty && source is KhinsiderSource && zophar != null) rest = await series(zophar, own: true);
+  // KHInsider's mirror can be slow or away: Zophar is asked without waiting
+  // out its time once the game hasn't come.
+  final standIn = source is KhinsiderSource && zophar != null
+      ? own.timeout(headStart, onTimeout: () => const []).then((songs) => songs.isEmpty ? series(zophar, own: true) : Future.value(<Track>[]))
+      : Future.value(<Track>[]);
+  // The game itself, or else whatever stands in for it, whichever comes first.
+  Future<List<Track>> unlessEmpty(Future<List<Track>> first, Future<List<Track>> otherwise) async {
+    final songs = await first;
+    return songs.isNotEmpty ? songs : await otherwise;
+  }
+
+  final found = await Future.any([unlessEmpty(own, standIn), unlessEmpty(standIn, own)]);
+  var rest = [...found, ...await others];
   rest.shuffle(chance);
   return rest.isEmpty ? null : [seed, ...rest];
 }

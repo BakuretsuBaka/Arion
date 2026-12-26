@@ -22,6 +22,18 @@ class PlayQueue {
   /// The current song's position in [order]; -1 when nothing is loaded.
   int index = -1;
 
+  /// Goes up each time the queue becomes another one, so that songs still
+  /// being looked up for it can tell.
+  int serial = 0;
+
+  /// What started it, where more of its songs can be asked for.
+  Object? owner;
+
+  void _another() {
+    serial++;
+    owner = null;
+  }
+
   List<Track> get order => _order;
   List<Track> get original => _original;
   List<bool> get queued => _queued;
@@ -82,6 +94,7 @@ class PlayQueue {
   /// song at [after]. [index] is -1 until the caller sets it, when the song
   /// actually starts.
   void replace(List<Track> order, List<Track> original, {List<Track> waiting = const [], int after = 0}) {
+    _another();
     _original = original;
     _order = order;
     _queued = List.filled(order.length, false, growable: true);
@@ -165,6 +178,8 @@ class PlayQueue {
   /// Removes the rest of the album/playlist; songs added to the queue stay.
   bool clearUpNext() {
     if (index < 0) return false;
+    // Cleared songs aren't to come back.
+    _another();
     final keep = index + 1 + queuedCount;
     _order = _order.sublist(0, keep);
     _queued = _queued.sublist(0, keep);
@@ -294,6 +309,7 @@ class PlayQueue {
   /// that aren't in [order] are dropped; without any, every song not added
   /// to the queue counts as the original.
   void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index}) {
+    _another();
     final byId = {for (final t in order) t.id: t};
     _order = order;
     _original = [for (final id in originalIds) ?byId['$id']];

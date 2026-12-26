@@ -276,20 +276,32 @@ class _ArtistPageState extends State<ArtistPage> {
   /// in as they are read.
   Future<void> _play(List<Track> songs, ArtistPageData data) async {
     final player = context.read<PlayerService>();
-    final name = widget.artist.title;
     var first = songs;
     if (first.isEmpty) {
+      // Anything else you start while the release is read stays.
+      final asked = (player.playRequests, player.queueSerial);
       try {
         first = await widget.source.moreByArtist(widget.artist, data).firstWhere((found) => found.isNotEmpty, orElse: () => const []);
       } catch (e) {
         if (mounted) toast(context, tr('Could not load: {0}', [friendlyError(e)]));
       }
-      if (first.isEmpty || !mounted) return;
+      if (first.isEmpty || !mounted || asked != (player.playRequests, player.queueSerial)) return;
     }
-    player.playQueue(first, from: name).ignore();
-    if (player.shuffleSetting || songs.isEmpty) {
-      mixInArtist(player, widget.source, widget.artist, data, request: player.playRequests).ignore();
+    if (_playArtist(first) && (player.shuffleSetting || songs.isEmpty)) {
+      mixInArtist(player, widget.source, widget.artist, data).ignore();
     }
+  }
+
+  /// Plays [songs] as this artist's; false when none of them could be, and the
+  /// queue is as it was.
+  bool _playArtist(List<Track> songs, {int? start}) {
+    final player = context.read<PlayerService>();
+    final before = player.queueSerial;
+    // The queue is replaced at once; only opening the song takes time.
+    player.playQueue(songs, start: start, from: widget.artist.title).ignore();
+    if (player.queueSerial == before) return false;
+    player.queueOwner = artistQueue(widget.source, widget.artist);
+    return true;
   }
 
   Widget _body(BuildContext context, ArtistPageData data) {
@@ -373,8 +385,8 @@ class _ArtistPageState extends State<ArtistPage> {
                 onToggleShuffle: () {
                   player.toggleShuffleSetting();
                   // Switched on while these play: the rest joins them.
-                  if (player.shuffleSetting && player.playingFrom == widget.artist.title) {
-                    mixInArtist(player, widget.source, widget.artist, data, request: player.playRequests).ignore();
+                  if (player.shuffleSetting && player.queueOwner == artistQueue(widget.source, widget.artist)) {
+                    mixInArtist(player, widget.source, widget.artist, data).ignore();
                   }
                 },
               ),
@@ -384,7 +396,7 @@ class _ArtistPageState extends State<ArtistPage> {
       _youLiked(context, image, tracks: data.topSongs, albumCoverUrl: albumCoverUrl),
       if (songs.isNotEmpty) ...[
         _heading(tr('Popular')),
-        for (final t in shown) TrackTile(track: t, onTap: () => player.playQueue(songs, start: songs.indexOf(t), from: widget.artist.title)),
+        for (final t in shown) TrackTile(track: t, onTap: () => _playArtist(songs, start: songs.indexOf(t))),
         if (songs.length > 5)
           Center(
             child: TextButton(

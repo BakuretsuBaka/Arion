@@ -3,15 +3,20 @@ import 'package:flutter/foundation.dart';
 import '../sources/source.dart';
 import 'player.dart';
 
-/// Reads the artist's other songs and mixes them into what [player] is playing
-/// since the pick numbered [request], until [most] have been looked at.
+/// Which artist a queue was started from: their source's own id, as two can
+/// share a name.
+String artistQueue(OnlineSource source, OnlineResult artist) => 'artist:${source.id}:${artist.collectionId ?? artist.pageUrl ?? artist.title}';
+
+/// Reads the artist's other songs and mixes them into the queue [player] has
+/// now, until [most] have been looked at.
 Future<void> mixInArtist(PlayerService player, OnlineSource source, OnlineResult artist, ArtistPageData page,
-    {required int request, int most = 200}) async {
+    {int most = 200}) async {
+  final queue = player.queueSerial;
   var seen = 0;
   try {
     await for (final songs in source.moreByArtist(artist, page)) {
-      if (player.playRequests != request) return;
-      player.mixIn(songs.take(most - seen).toList(), request: request);
+      if (player.queueSerial != queue) return;
+      player.mixIn(songs.take(most - seen).toList(), queue: queue);
       seen += songs.length;
       if (seen >= most) return;
     }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -38,6 +39,22 @@ class NonMusicSkips {
 
   static const _category = 'music_offtopic';
   static const keepFor = Duration(days: 3);
+
+  /// Answers older than [keepFor] stand in while the service is down, but not
+  /// for ever, and not without number.
+  static const forgetAfter = Duration(days: 30);
+  static const mostKept = 1000;
+
+  void _forgetOld() {
+    final oldest = _now().subtract(forgetAfter).millisecondsSinceEpoch;
+    _kept.removeWhere((_, kept) => kept.at < oldest);
+    if (_kept.length <= mostKept) return;
+    final byAge = _kept.keys.toList()..sort((a, b) => _kept[a]!.at.compareTo(_kept[b]!.at));
+    byAge.take(_kept.length - mostKept).forEach(_kept.remove);
+  }
+
+  @visibleForTesting
+  int get kept => _kept.length;
   static final _videoId = RegExp(r'^yt:([A-Za-z0-9_-]{11})$');
 
   /// Longest a song may differ from the video the segments were made for.
@@ -66,6 +83,7 @@ class NonMusicSkips {
     } catch (_) {
       // Asked again when needed.
     }
+    _forgetOld();
   }
 
   static double _d(Object? v) => v is num ? v.toDouble() : 0;
@@ -99,6 +117,7 @@ class NonMusicSkips {
       if (body == null) return kept?.segments ?? const [];
       final found = parse(body, id);
       _kept[id] = (at: _now().millisecondsSinceEpoch, segments: found);
+      _forgetOld();
       unawaited(_writer.saveLatestJson(_file, {
         for (final e in _kept.entries)
           e.key: {

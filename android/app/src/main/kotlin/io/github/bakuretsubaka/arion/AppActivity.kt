@@ -1,5 +1,6 @@
 package io.github.bakuretsubaka.arion
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.media.MediaRouter2
@@ -11,6 +12,7 @@ import android.os.Handler
 import android.provider.OpenableColumns
 import java.io.File
 import android.os.Looper
+import android.provider.DocumentsContract
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -49,6 +51,8 @@ class AppActivity : AudioServiceActivity() {
         // The library removes the old yt-dlp file before installing an update.
         // Regular requests can run together, but never during replacement.
         private val binaryLock = ReentrantReadWriteLock(true)
+
+        private const val SAVE_REQUEST = 7311
 
         @Synchronized
         private fun init(activity: FlutterActivity) {
@@ -108,6 +112,33 @@ class AppActivity : AudioServiceActivity() {
         }
     }
 
+    private var pendingSave: Pair<String, MethodChannel.Result>? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != SAVE_REQUEST) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val (path, result) = pendingSave ?: return
+        pendingSave = null
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            result.success(false)
+            return
+        }
+        pool.execute {
+            try {
+                contentResolver.openOutputStream(uri, "wt")!!.use { output ->
+                    File(path).inputStream().use { it.copyTo(output) }
+                }
+                main.post { result.success(true) }
+            } catch (e: Exception) {
+                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                main.post { result.error("save", e.message, null) }
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/icon").setMethodCallHandler { call, result ->
@@ -137,6 +168,32 @@ class AppActivity : AudioServiceActivity() {
         // The player's devices button.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/output").setMethodCallHandler { call, result ->
             if (call.method == "show") result.success(showOutputs()) else result.notImplemented()
+        }
+        // "Save file as": the file is copied a piece at a time to the place chosen.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/save").setMethodCallHandler { call, result ->
+            val path = call.argument<String>("path")
+            val name = call.argument<String>("name")
+            if (call.method != "save" || path == null || name == null) {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            if (pendingSave != null) {
+                result.error("save", "A save dialog is already open", null)
+                return@setMethodCallHandler
+            }
+            pendingSave = path to result
+            try {
+                startActivityForResult(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_TITLE, name),
+                    SAVE_REQUEST,
+                )
+            } catch (e: Exception) {
+                pendingSave = null
+                result.error("save", e.message, null)
+            }
         }
         // Audio files opened from other apps arrive as content: links that only
         // Android can read; copy one to the cache for Dart.

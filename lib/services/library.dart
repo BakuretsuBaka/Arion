@@ -242,12 +242,21 @@ class LibraryService extends ChangeNotifier {
 
   final _fingerprints = <String, String>{};
 
+  /// Your files by fingerprint, made again after a scan finds changes.
+  Map<String, Track>? _byPrint;
+  List<Track>? _printed;
+
   /// Your scanned file behind a [Remix.fingerprint].
   Track? _byFingerprint(String wanted) {
-    for (final t in _local) {
-      if ((_fingerprints[t.id] ??= Remix.fingerprint(t.id)) == wanted) return user.withOwnEdits(t);
+    if (_byPrint == null || !identical(_printed, _local)) {
+      _printed = _local;
+      _byPrint = {};
+      for (final t in _local) {
+        _byPrint!.putIfAbsent(_fingerprints[t.id] ??= Remix.fingerprint(t.id), () => t);
+      }
     }
-    return null;
+    final found = _byPrint![wanted];
+    return found == null ? null : user.withOwnEdits(found);
   }
 
   List<Track> get tracks => _merged ??= () {

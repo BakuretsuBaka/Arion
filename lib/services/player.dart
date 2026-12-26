@@ -1287,11 +1287,18 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> playOne(Track t) => playQueue([t]);
 
-  /// Adds to what was started by the [request]th pick (see [playRequests])
-  /// songs of the same, found since. Nothing once you have picked something
-  /// else, or in a Jam.
-  void mixIn(List<Track> more, {required int request}) {
-    if (playRequests != request || jamPlay != null) return;
+  /// Which queue this is: skipping within it keeps the number, anything that
+  /// puts another in its place changes it (the recap's music included).
+  int get queueSerial => _queue.serial;
+
+  /// What started the queue, set by who did; null for any other queue.
+  Object? get queueOwner => _queue.owner;
+  set queueOwner(Object? owner) => _queue.owner = owner;
+
+  /// Adds to the queue numbered [queue] songs of the same, found since.
+  /// Nothing once another has taken its place, or in a Jam.
+  void mixIn(List<Track> more, {required int queue}) {
+    if (queueSerial != queue || previewing || jamPlay != null) return;
     final add = more.map(user.resolveForDisplay).where((t) => !user.blocks(t) && canPlay(t)).toList();
     if (!_queue.mixIn(add, shuffle: shuffle)) return;
     _savedQueue = null;
@@ -1757,12 +1764,25 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Where [t] is to start: after a part at its very beginning that isn't the
   /// song, so that none of it is heard. Null without one, or not known yet.
   Duration? _introEnd(Track t) {
-    if (t.remix != null) return null;
+    if (t.remix != null || _maybeAnotherRecording(t)) return null;
     final first = nonMusic?.known(t)?.firstOrNull;
     if (first == null || first.start > const Duration(seconds: 1)) return null;
     final length = t.duration;
     // All of it: left to the usual skipping, which goes on to the next song.
     return length != null && first.end >= length - const Duration(seconds: 1) ? null : first.end;
+  }
+
+  /// Whether what plays for [t] may not be its video: another version found in
+  /// its place, or a file fetched while another version is preferred. Then
+  /// nothing is skipped before the length of what plays is known.
+  bool _maybeAnotherRecording(Track t) =>
+      (_replacements[t.id]?.id ?? t.id) != t.id ||
+      (user.playableFile(t) != null || _preload?.fileFor(t.id) != null) && ((explicit?.wants(t) ?? false) || (flac?.wants(t) ?? false));
+
+  /// The times are a video's own: not for what is longer or shorter than it.
+  bool get _skipsFit {
+    final expected = current?.duration;
+    return expected == null || duration <= Duration.zero || (duration - expected).abs() <= NonMusicSkips.maxLengthDifference;
   }
 
   Future<void> _loadSkips(Track t, int gen) async {
@@ -1780,7 +1800,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Jumps over a part that isn't the song when the song reaches it.
   void _skipNonMusic(Duration at) {
-    if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil)) return;
+    if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil) || !_skipsFit) return;
     for (final s in _skips) {
       if (at >= s.start && at < s.end - const Duration(milliseconds: 300)) {
         _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));

@@ -392,6 +392,12 @@ bool offlineLink(BuildContext context, [String? link]) {
 
 /// How many links have been opened, so only the latest one's message is taken
 /// down when it is dropped.
+/// The same code again is the same remix; another title, artist or effects
+/// make it another.
+@visibleForTesting
+String codeRemixId(String song, String title, String? artist, RemixFx fx) =>
+    sha256.convert(utf8.encode('$song\n$title\n${artist ?? ''}\n${jsonEncode(fx.toJson())}')).toString().substring(0, 12);
+
 var _opened = 0;
 
 /// A link being opened. Looking it up can take long: once something else has
@@ -424,8 +430,7 @@ class _Request {
     _otherLength = trimmed && length != null && was != null && (length - was).abs() > const Duration(milliseconds: 2500);
     if (length != null && used.trimStart >= length) used = used.copyWith(trimStart: Duration.zero, trimEnd: () => null);
     final title = code.remixTitle ?? '${code.title} (Remix)';
-    // The same code again is the same remix.
-    final id = sha256.convert(utf8.encode('${song.id}\n$title\n${jsonEncode(used.toJson())}')).toString().substring(0, 12);
+    final id = codeRemixId(song.id, title, code.remixArtist, used);
     return Track(
       id: '${Remix.prefix}$id',
       origin: TrackOrigin.remix,

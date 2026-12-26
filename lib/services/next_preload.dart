@@ -25,7 +25,7 @@ class NextPreload {
   /// Called when the file for a song is there.
   void Function(String id)? onReady;
 
-  final _files = <String, File>{};
+  final _files = <String, ({File file, Directory folder})>{};
   String? _wanted;
   RequestCancellation? _running;
   Timer? _timer;
@@ -33,7 +33,7 @@ class NextPreload {
   var _count = 0;
 
   String? fileFor(String id) {
-    final file = _files[id];
+    final file = _files[id]?.file;
     return file != null && file.existsSync() ? file.path : null;
   }
 
@@ -41,7 +41,7 @@ class NextPreload {
   /// whose file must stay.
   void want(Track? next, {String? id, String? current}) {
     for (final old in [..._files.keys]) {
-      if (old != id && old != current) _delete(_files.remove(old)!.parent);
+      if (old != id && old != current) _delete(_files.remove(old)!.folder);
     }
     if (id == _wanted) return;
     _wanted = id;
@@ -56,7 +56,12 @@ class NextPreload {
     final cancellation = _running = RequestCancellation();
     Directory? own;
     try {
-      if (!await _allowed() || cancellation.isCancelled) return;
+      if (!await _allowed()) {
+        // Asked again when it is next wanted: you may be on Wi-Fi by then.
+        if (identical(_running, cancellation)) _wanted = null;
+        return;
+      }
+      if (cancellation.isCancelled) return;
       // What an earlier run of the app left behind goes first.
       final root = await (_root ??= _folder().then((folder) async {
         if (await folder.exists()) await folder.delete(recursive: true);
@@ -65,12 +70,14 @@ class NextPreload {
       own = await Directory(p.join(root.path, '${_count++}')).create(recursive: true);
       final file = await _fetch(track, own, cancellation);
       if (cancellation.isCancelled) return _delete(own);
-      _files[id] = file;
+      _files[id] = (file: file, folder: own);
       onReady?.call(id);
     } catch (error) {
       // It is streamed as before.
       if (own != null) _delete(own);
-      // A failed one isn't asked for again while it stays next.
+      // A failed one isn't asked for again while it stays next; one stopped
+      // for the network's sake is.
+      if (identical(_running, cancellation) && cancellation.isCancelled) _wanted = null;
     }
   }
 

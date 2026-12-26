@@ -214,6 +214,7 @@ Future<void> main(List<String> args) async {
     ..onRecorded = user.flushed
     ..shouldRestore = user.wantsDownload
     ..indexArtwork = library.indexDownloadArtwork
+    ..exactOnly = user.onlyForRemixes
     ..shouldRecoverMissing = (track) => user.requestsOfflineDownload(
       track,
       includeLiked: settings.downloadLiked,

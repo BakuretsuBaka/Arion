@@ -189,11 +189,32 @@ class UserLibrary extends ChangeNotifier {
   /// [t], or for a remix the song to download so it plays offline.
   Track toDownload(Track t) => t.remix == null ? t : sourceOf(t);
 
-  /// The originals of the remixes you want kept offline.
-  Set<String> get _remixSources => {
-    for (final id in _remixIds)
-      if (_liked.containsKey(id) || _offlineTrackIds.contains(id)) ?_tracks[id]?.remix?.source.id,
-  };
+  /// The originals of the remixes among your liked songs, and of those in
+  /// offline playlists: needed offline as much as the remixes themselves,
+  /// however a remix got there.
+  Set<String>? _likedSourcesCache, _offlineSourcesCache;
+  Set<String> get _likedSources => _likedSourcesCache ??= _sourcesOf(_liked.keys);
+  Set<String> get _offlineSources => _offlineSourcesCache ??= _sourcesOf(_offlineTrackIds);
+  Set<String> _sourcesOf(Iterable<String> ids) => {for (final id in ids) ?_tracks[id]?.remix?.source.id};
+
+  /// Forgets what is needed offline, after likes or offline playlists change.
+  void _forgetDemand() {
+    _offlineTrackIdsCache = null;
+    _likedSourcesCache = null;
+    _offlineSourcesCache = null;
+  }
+
+  /// [t] is wanted offline for remixes made from it, not for itself.
+  bool onlyForRemixes(Track t) =>
+      !_liked.containsKey(t.id) && !_offlineTrackIds.contains(t.id) && (_likedSources.contains(t.id) || _offlineSources.contains(t.id));
+
+  /// A remix no longer liked doesn't hold on to its original's download.
+  void _releaseSource(Track t) {
+    if (t.remix?.source case final source? when !_wanted(source.id)) {
+      _deleteDownload(source.id);
+      onUnliked?.call(_tracks[source.id] ?? source);
+    }
+  }
 
   /// Playlist folders, oldest first.
   final List<PlaylistFolder> folders = [];
@@ -273,7 +294,7 @@ class UserLibrary extends ChangeNotifier {
   }
 
   void keepNewEpisode(Track t) {
-    if (_offline.add(newEpisodes.id)) _offlineTrackIdsCache = null;
+    if (_offline.add(newEpisodes.id)) _forgetDemand();
     addToPlaylist(newEpisodes, t);
   }
 
@@ -1082,7 +1103,7 @@ class UserLibrary extends ChangeNotifier {
   Map<String, Track>? _trackSnapshot;
 
   void _changed({bool tracksChanged = true}) {
-    _offlineTrackIdsCache = null;
+    _forgetDemand();
     _likedIndex = null;
     if (tracksChanged) {
       _tracksRevision++;
@@ -1700,15 +1721,18 @@ class UserLibrary extends ChangeNotifier {
     for (final id in copies.isEmpty ? [t.id] : copies) {
       final song = _tracks[id] ?? t;
       _liked.remove(id);
+      _forgetDemand();
       if (!_wanted(id)) _deleteDownload(id);
       onUnliked?.call(song);
+      _releaseSource(song);
     }
     _changed();
   }
 
-  /// A download is kept while the song is liked or in an offline playlist.
+  /// A download is kept while the song is liked or in an offline playlist, or
+  /// a remix that is, was made from it.
   bool _wanted(String id) =>
-      _liked.containsKey(id) || _offlineTrackIds.contains(id) || _remixSources.contains(id);
+      _liked.containsKey(id) || _offlineTrackIds.contains(id) || _likedSources.contains(id) || _offlineSources.contains(id);
 
   /// Every song in an offline playlist or album. Built once and reused
   /// until the library changes, so checking a song costs one lookup
@@ -1720,7 +1744,7 @@ class UserLibrary extends ChangeNotifier {
   };
 
   void _prune() {
-    _offlineTrackIdsCache = null;
+    _forgetDemand();
     for (final id in _downloads.keys.toList()) {
       if (!_wanted(id)) {
         _deleteDownload(id);
@@ -1730,15 +1754,15 @@ class UserLibrary extends ChangeNotifier {
   }
 
   // ---- downloaded Liked Songs ----
-  bool _inOfflineCollection(String id) => _offlineTrackIds.contains(id);
+  bool _inOfflineCollection(String id) => _offlineTrackIds.contains(id) || _offlineSources.contains(id);
 
   /// Liked songs downloaded only because they're liked (not also kept by an
   /// offline playlist or album).
   List<String> get likedOnlyDownloads {
     // A file an offline playlist or album shares stays too.
-    final kept = {for (final id in _offlineTrackIds) ?_downloads[id]};
+    final kept = {for (final id in {..._offlineTrackIds, ..._offlineSources}) ?_downloads[id]};
     return [
-      for (final id in _liked.keys)
+      for (final id in {..._liked.keys, ..._likedSources})
         if (_pathForDisplay(_downloads[id]) != null && !_inOfflineCollection(id) && !kept.contains(_downloads[id])) id,
     ];
   }
@@ -1780,13 +1804,13 @@ class UserLibrary extends ChangeNotifier {
   }
 
   bool requestsOfflineDownload(Track track, {required bool includeLiked}) =>
-      (includeLiked && isLiked(track)) || _inOfflineCollection(track.id);
+      (includeLiked && (isLiked(track) || _likedSources.contains(track.id))) || _inOfflineCollection(track.id);
 
   // ---- offline playlists ----
   bool isOffline(Playlist pl) => _offline.contains(pl.id);
 
   void setOffline(Playlist pl, bool offline) {
-    _offlineTrackIdsCache = null;
+    _forgetDemand();
     if (offline) {
       _offline.add(pl.id);
       _changed();
@@ -1868,8 +1892,10 @@ class UserLibrary extends ChangeNotifier {
     }
     for (final MapEntry(key: id, value: song) in songs.entries) {
       _liked.remove(id);
+      _forgetDemand();
       if (!_wanted(id)) _deleteDownload(id);
       onUnliked?.call(song);
+      _releaseSource(song);
     }
     _changed();
   }
@@ -2598,7 +2624,9 @@ class UserLibrary extends ChangeNotifier {
     return true;
   }
 
-  Future<bool>? _addSong(Playlist pl, Track t, {required bool notify}) {
+  /// [present] is the playlist's songs, when many are added at once: the
+  /// caller tells listeners once, after the last.
+  Future<bool>? _addSong(Playlist pl, Track t, {required bool notify, Set<String>? present}) {
     t = hostCopy(t.id) ?? t;
     if (t.fromJamHost) {
       final order = _placing[pl] ??= [...pl.trackIds];
@@ -2607,10 +2635,11 @@ class UserLibrary extends ChangeNotifier {
       return _placeCopy(pl, t, notify: notify);
     }
     _remember(t);
-    if (pl.trackIds.contains(t.id)) return null;
+    if (present == null ? pl.trackIds.contains(t.id) : !present.add(t.id)) return null;
     pl.trackIds.add(t.id);
     _placing[pl]?.add(t.id);
     pl.added[t.id] = DateTime.now().millisecondsSinceEpoch;
+    if (present != null) return Future.value(true);
     _changed();
     if (isOffline(pl)) onWantOffline?.call([t]);
     return Future.value(true);
@@ -2619,8 +2648,15 @@ class UserLibrary extends ChangeNotifier {
   /// Reserve positions immediately, but count a host file only when saved.
   Future<int> addSongsToPlaylist(Playlist pl, Iterable<Track> tracks) async {
     final pending = <Future<bool>>[];
+    final present = pl.trackIds.toSet();
+    final before = pl.trackIds.length;
     for (final t in tracks) {
-      if (_addSong(pl, t, notify: false) case final task?) pending.add(task);
+      if (_addSong(pl, t, notify: false, present: present) case final task?) pending.add(task);
+    }
+    if (pl.trackIds.length > before) {
+      final added = [for (final id in pl.trackIds.skip(before)) ?_tracks[id]];
+      _changed();
+      if (isOffline(pl)) onWantOffline?.call(added);
     }
     return (await Future.wait(pending)).where((added) => added).length;
   }

@@ -1,3 +1,5 @@
+// The stand-in engine is driven from the test.
+// ignore_for_file: invalid_use_of_protected_member
 import 'dart:convert';
 import 'dart:io';
 
@@ -102,6 +104,37 @@ void main() {
     await player.playQueue([song('aaaaaaaaaaa'), song('bbbbbbbbbbb')]);
     await pumpEventQueue();
     expect(engine.added!.start, const Duration(seconds: 20));
+    player.dispose();
+    await skips.idle;
+    await user.flush();
+  });
+
+  test('nothing is skipped in another recording than the video', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('nm-other');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    final video = Track(id: 'yt:bbbbbbbbbbb', title: 'Song', artist: 'Band', origin: TrackOrigin.youtube, uri: file.path, openedFile: file.path, duration: const Duration(seconds: 200));
+    final user = await UserLibrary.load(directory: dir);
+    final engine = _Engine();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+    final skips = NonMusicSkips(File('${dir.path}/s.json'), get: (u) async => answer('bbbbbbbbbbb', [seg(100, 120, 5)]));
+    player.nonMusic = skips;
+    await player.playQueue([video]);
+    await pumpEventQueue();
+    engine.playingController.add(true);
+    // What plays is half a minute longer than the video the times are for.
+    engine.durationController.add(const Duration(seconds: 230));
+    await pumpEventQueue();
+    engine.positionController.add(const Duration(seconds: 101));
+    await pumpEventQueue();
+    expect(engine.seeks, isNot(contains(const Duration(seconds: 120))));
+    engine.durationController.add(const Duration(seconds: 200));
+    await pumpEventQueue();
+    engine.positionController.add(const Duration(seconds: 102));
+    await pumpEventQueue();
+    expect(engine.seeks, contains(const Duration(seconds: 120)));
     player.dispose();
     await skips.idle;
     await user.flush();

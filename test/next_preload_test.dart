@@ -48,4 +48,24 @@ void main() {
     await settle();
     expect([asked, failing.fileFor('b')], [1, null]);
   });
+
+  test('a nested file goes with its whole folder, and a spared network is asked again', () async {
+    var allowed = false;
+    final preload = NextPreload((track, folder, _) async {
+      final inner = await Directory('${folder.path}/explicit/flac').create(recursive: true);
+      return File('${inner.path}/audio.flac').writeAsString(track.id);
+    }, () async => Directory('${temp.path}/next'), allowed: () async => allowed, delay: Duration.zero);
+    preload.want(_song('b'), id: 'b');
+    await settle();
+    expect(preload.fileFor('b'), isNull);
+    // Back on Wi-Fi.
+    allowed = true;
+    preload.want(_song('b'), id: 'b');
+    await settle();
+    expect(preload.fileFor('b'), isNotNull);
+    preload.want(null);
+    await settle();
+    expect(Directory('${temp.path}/next').listSync(), isEmpty);
+    preload.dispose();
+  });
 }

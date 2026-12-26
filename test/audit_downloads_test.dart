@@ -1,0 +1,107 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:arion/core/request_cancellation.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/flac_first.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/sources/source.dart';
+// The plugin's own seam for tests.
+// ignore: depend_on_referenced_packages
+import 'package:connectivity_plus_platform_interface/connectivity_plus_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Network extends ConnectivityPlatform {
+  var now = [ConnectivityResult.wifi];
+  final changes = StreamController<List<ConnectivityResult>>.broadcast();
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => now;
+
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged => changes.stream;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory dir;
+  late HttpServer server;
+  late DownloadService downloads;
+  late _Network network;
+  var stall = false;
+  Track song() => Track(id: 'saavn:1', title: 'Ferry', artist: 'Paper Ferries', duration: const Duration(seconds: 200), origin: TrackOrigin.saavn, uri: 'http://127.0.0.1:${server.port}/own.mp3');
+
+  setUp(() async {
+    // Real requests to the server below.
+    HttpOverrides.global = null;
+    stall = false;
+    ConnectivityPlatform.instance = network = _Network();
+    dir = await Directory.systemTemp.createTemp('arion-audit');
+    server = await HttpServer.bind('127.0.0.1', 0);
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType('audio', request.uri.path.endsWith('.flac') ? 'flac' : 'mpeg');
+      request.response.add([...(request.uri.path.endsWith('.flac') ? 'fLaC' : 'ID3').codeUnits, ...List.filled(2000, 0)]);
+      if (stall) {
+        await request.response.flush();
+        return;
+      }
+      await request.response.close();
+    });
+    downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
+  });
+
+  tearDown(() async {
+    downloads.dispose();
+    await server.close(force: true);
+    await dir.delete(recursive: true);
+  });
+
+  test('a remix’s original is fetched as it is, whatever version you prefer', () async {
+    var looked = 0;
+    final hifi = Track(id: 'hifi:7', title: 'Ferry', artist: 'Paper Ferries', duration: const Duration(seconds: 200), origin: TrackOrigin.hifi, uri: 'hifi:7');
+    downloads.flac = FlacFirst(
+      enabled: () => true,
+      search: (_) async {
+        looked++;
+        return [OnlineResult(title: 'Ferry', subtitle: 'Paper Ferries', kind: ResultKind.track, track: hifi)];
+      },
+      stream: (_) async => ResolvedStream.withExtension('http://127.0.0.1:${server.port}/a.flac', 'flac', lossless: true),
+    );
+    final plain = await downloads.fetchCopy(song(), Directory('${dir.path}/exact'), exact: true);
+    expect(looked, 0);
+    expect(plain.path, endsWith('.mp3'));
+    await downloads.fetchCopy(song(), Directory('${dir.path}/usual'));
+    expect(looked, 1);
+  });
+
+  test('Wi-Fi only stops what is fetched ahead when Wi-Fi goes, or is switched on away from it', () async {
+    stall = true;
+    downloads.onAndroid = true;
+    for (final (i, leave) in [
+      () {
+        downloads.wifiOnly = true;
+        network.changes.add([ConnectivityResult.mobile]);
+      },
+      () {
+        network.now = [ConnectivityResult.mobile];
+        downloads.wifiOnly = true;
+      },
+    ].indexed) {
+      network.now = [ConnectivityResult.wifi];
+      downloads.wifiOnly = i == 0;
+      final cancellation = RequestCancellation();
+      final ahead = downloads.fetchAhead(song(), await Directory('${dir.path}/$i').create(), cancellation);
+      unawaited(ahead.then<void>((_) {}, onError: (Object _) {}));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(cancellation.isCancelled, isFalse);
+      leave();
+      await expectLater(ahead.timeout(const Duration(seconds: 5)), throwsA(isNot(isA<TimeoutException>())));
+      expect(cancellation.isCancelled, isTrue);
+    }
+  });
+}

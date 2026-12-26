@@ -10,6 +10,8 @@
 - **Edit metadata** works on remixes.
 
 ## Changed
+- Moods and genres moved from Home to Search, where they show until you click the search bar. You can turn them off in Settings.
+- Home no longer shows YouTube’s video charts.
 - A single’s album name is cleaned up like its title.
 - SponsorBlock’s parts are fetched before the next song starts, so a talking intro is skipped from the first second.
 - Audio Lab shows the waveform even with the waveform seek bar off.
@@ -18,6 +20,13 @@
 - Artist pages say “monthly listeners”, without naming where the counts come from.
 
 ## Fixed
+- Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.
+- Shuffling an artist keeps adding songs when you skip, and never adds them to another queue or a preview.
+- A saved remix uses the same recording you heard, and SponsorBlock times aren’t applied to a different one.
+- On Android, fetching the next song stops when Wi-Fi drops, with “Download on Wi-Fi only” on.
+- Saving a large file needs far less memory.
+- Adding many songs to a playlist at once is faster.
+- Game soundtrack radio starts sooner when KHInsider’s mirror is slow.
 - Song radio works for Zophar’s Domain and KHInsider songs.
 - “Artist - Song” uploads in YouTube radios and playlists are named properly.
 - Remixes have their “Listen to this song” button on Discord.

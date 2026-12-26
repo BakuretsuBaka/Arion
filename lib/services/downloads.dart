@@ -78,13 +78,20 @@ class DownloadService extends ChangeNotifier {
 
   final Map<String, DownloadJob> jobs = {};
 
+  /// Mobile networks, and "only over Wi-Fi", are Android's.
+  @visibleForTesting
+  bool onAndroid = Platform.isAndroid;
+
   /// Android: only download over Wi-Fi (or a cable); wait otherwise.
   bool _wifiOnly = false;
   bool get wifiOnly => _wifiOnly;
   set wifiOnly(bool value) {
     if (_wifiOnly == value) return;
     _wifiOnly = value;
-    if (value) return;
+    if (value) {
+      unawaited(_stopIfMetered());
+      return;
+    }
     // Those waiting for Wi-Fi no longer have to.
     final waiting = _anyNetwork;
     _anyNetwork = Completer<void>();
@@ -114,18 +121,51 @@ class DownloadService extends ChangeNotifier {
 
   /// False when "Download on Wi-Fi only" says not to use this network.
   Future<bool> mayFetchNow() async =>
-      !wifiOnly || !Platform.isAndroid || _unmetered(await Connectivity().checkConnectivity());
+      !wifiOnly || !onAndroid || _unmetered(await Connectivity().checkConnectivity());
 
   /// [track]'s audio as a file in [folder], fetched the way a download is but
   /// kept out of the library: for the player to have the next song ready.
-  Future<File> fetchAhead(Track track, Directory folder, RequestCancellation cancellation) =>
-      _fetchWithRetries(track, folder, DownloadJob(track), cancellation);
+  Future<File> fetchAhead(Track track, Directory folder, RequestCancellation cancellation) async {
+    _ahead.add(cancellation);
+    final network = _stopOnMetered(cancellation);
+    try {
+      return await _fetchWithRetries(track, folder, DownloadJob(track), cancellation);
+    } finally {
+      unawaited(network?.cancel());
+      _ahead.remove(cancellation);
+    }
+  }
+
+  final _ahead = <RequestCancellation>{};
+
+  /// Wi-Fi can drop halfway: stops [cancellation] then, where only Wi-Fi may
+  /// be used.
+  StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation) => !onAndroid
+      ? null
+      : Connectivity().onConnectivityChanged.listen(
+          (results) {
+            if (wifiOnly && !_unmetered(results)) cancellation.cancel();
+          },
+          onError: (Object _) {},
+        );
+
+  /// "Wi-Fi only" switched on away from Wi-Fi: what is under way stops.
+  Future<void> _stopIfMetered() async {
+    try {
+      if (await mayFetchNow()) return;
+    } catch (_) {
+      return;
+    }
+    for (final cancellation in [..._active.values, ..._ahead]) {
+      cancellation.cancel();
+    }
+  }
 
   Future<void> _waitForWifi(
     DownloadJob job,
     RequestCancellation cancellation,
   ) async {
-    if (!wifiOnly || !Platform.isAndroid) return;
+    if (!wifiOnly || !onAndroid) return;
     final allowed = _anyNetwork.future;
     final connectivity = Connectivity();
     if (_unmetered(await connectivity.checkConnectivity()) ||
@@ -493,7 +533,12 @@ class DownloadService extends ChangeNotifier {
   /// Fetches [track] into [staging] for a one-off copy: nothing is added to
   /// the library or the download list. The caller moves the file and removes
   /// [staging].
-  Future<File> fetchCopy(Track track, Directory staging) async {
+  /// Whether a download of [Track] is only for remixes made from it: their
+  /// cuts fit its own recording, not another version you otherwise prefer.
+  bool Function(Track track)? exactOnly;
+
+  /// With [exact], that recording, whatever version you prefer.
+  Future<File> fetchCopy(Track track, Directory staging, {bool exact = false}) async {
     if (offline || !track.isDownloadable) {
       throw const SocketException('This song can’t be downloaded right now');
     }
@@ -501,7 +546,7 @@ class DownloadService extends ChangeNotifier {
     final cancellation = RequestCancellation();
     final job = DownloadJob(track);
     try {
-      return await _fetchWithRetries(track, staging, job, cancellation);
+      return await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
     } catch (error) {
       if (error is FileSystemException) rethrow;
       final replacement = await _fetchElsewhere(track, staging, job, cancellation);
@@ -537,20 +582,13 @@ class DownloadService extends ChangeNotifier {
       final staging = Directory(p.join(folder, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
       await _waitForWifi(job, cancellation);
-      // Wi-Fi can drop halfway: stop then, and go on when it is back.
-      if (Platform.isAndroid) {
-        network = Connectivity().onConnectivityChanged.listen(
-          (results) {
-            if (wifiOnly && !_unmetered(results)) cancellation.cancel();
-          },
-          onError: (Object _) {},
-        );
-      }
+      // Stopped if Wi-Fi drops, and goes on when it is back.
+      network = _stopOnMetered(cancellation);
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
       File staged;
       try {
-        staged = await _fetchWithRetries(track, staging, job, cancellation);
+        staged = await _fetchWithRetries(track, staging, job, cancellation, exact: exactOnly?.call(track) ?? false);
       } catch (error) {
         // Not for a full disk, nor while it may still work out on its own.
         if (cancellation.isCancelled ||
@@ -607,8 +645,8 @@ class DownloadService extends ChangeNotifier {
   }
 
   /// One source's audio, asking again twice after a passing error.
-  Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation) async {
-    final uncensored = await explicit?.find(source, cancellation);
+  Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation, {bool exact = false}) async {
+    final uncensored = exact ? null : await explicit?.find(source, cancellation);
     if (uncensored != null) {
       try {
         // Its own folder: a half file of one version isn't finished with the other.
@@ -628,7 +666,7 @@ class DownloadService extends ChangeNotifier {
         }
         try {
           return await cancellation.run(
-            () async => audioOnly(await _fetchFlac(source, staging, job, cancellation) ??
+            () async => audioOnly((exact ? null : await _fetchFlac(source, staging, job, cancellation)) ??
                 (isYtDlp ? await _fetchYtDlp(source, staging) : await _fetch(source, staging, job, cancellation))),
           );
         } catch (error) {

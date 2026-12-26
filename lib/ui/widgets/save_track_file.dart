@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -9,6 +8,7 @@ import '../../core/errors.dart';
 import '../../core/remix.dart';
 import '../../core/track.dart';
 import '../../l10n/tr.dart';
+import '../../services/save_as.dart';
 import '../../services/downloads.dart';
 import '../../services/export_track_identity.dart';
 import '../../services/mp4_defragment.dart';
@@ -85,7 +85,8 @@ Future<void> _saveRemix(BuildContext context, Track track, Track original, Remix
     staging = await Directory.systemTemp.createTemp('arion-save-');
     var input = original.isLocal ? original.path : user.downloadedPath(original);
     if (input == null || !await File(input).exists()) {
-      input = await finishAudioFile((await downloads.fetchCopy(original, staging)).path);
+      // The recording the remix was made from, as it plays: not another version.
+      input = await finishAudioFile((await downloads.fetchCopy(original, staging, exact: true)).path);
     }
     final output = p.join(staging.path, 'remix.flac');
     await RemixRender.render(input, output, fx);
@@ -107,10 +108,6 @@ Future<void> _saveRemix(BuildContext context, Track track, Track original, Remix
 /// The system's save dialog for [file].
 Future<void> _handOver(Track track, String file, String name, String extension, void Function(String) say) async {
   final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
-  final saved = await FilePicker.saveFile(
-    dialogTitle: tr('Save “{0}”', [track.title]),
-    fileName: '$safe$extension',
-    bytes: await File(file).readAsBytes(),
-  );
-  if (saved != null) say(tr('Saved “{0}”', [track.title]));
+  final saved = await saveFileAs(file, name: '$safe$extension', title: tr('Save “{0}”', [track.title]));
+  if (saved) say(tr('Saved “{0}”', [track.title]));
 }
