@@ -12,14 +12,14 @@ import '../core/remix.dart';
 import 'player.dart' show audioFilterGraph;
 
 /// Writes a remix into an audio file: mpv plays the original with the remix's
-/// effects into a FLAC instead of the speakers. Computers only, and only where
-/// the library can write one.
+/// effects into a FLAC instead of the speakers. Only where the library can
+/// write one.
 class RemixRender {
   static bool available = false;
 
   /// Asks the library whether it can write FLAC; sets [available].
   static Future<void> check() async {
-    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) return;
+    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux || Platform.isAndroid)) return;
     try {
       final library = NativeLibrary.path;
       available = await Isolate.run(() => _canWrite(library));

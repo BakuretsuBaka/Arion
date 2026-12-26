@@ -133,7 +133,7 @@ def writes_flac(mpv, source):
 def main():
     if sys.argv[1] == '--names':
         data = open(sys.argv[2], 'rb').read()
-        missing = [n for n in (b'ebur128', b'equalizer', b'asetrate', b'atempo', b'aecho') if n not in data]
+        missing = [n for n in (b'ebur128', b'equalizer', b'asetrate', b'atempo', b'aecho', b'afade') if n not in data]
         sys.exit(f'missing filters: {missing}' if missing else 0)
     mpv = load(sys.argv[1])
     mpv.mpv_create.restype = ctypes.c_void_p
