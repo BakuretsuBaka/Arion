@@ -1,0 +1,83 @@
+name: New Year release
+
+# Releases whatever is on main, to be published at midnight (German time) as
+# 2027 begins, with the notes in .github/next-release.md.
+on:
+  schedule:
+    # From 22:17 German time, leaving time to build; GitHub may start late or
+    # skip one, so there are three. Only the first to arrive releases.
+    - cron: '17 21 31 12 *'
+    - cron: '47 21 31 12 *'
+    - cron: '17 22 31 12 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show the version and notes it would release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: scheduled-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag the release and start its build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" != true ]]; then
+            # A cron has no year.
+            now=$(date -u +%Y%m%d)
+            if [[ "$now" != 20261231 && "$now" != 20270101 ]]; then
+              echo "Not New Year 2027."
+              exit 0
+            fi
+          fi
+          if git log --format=%s | grep -x 'Release .* for New Year 2027' >/dev/null; then
+            echo "Already released."
+            exit 0
+          fi
+          previous=$(git describe --tags --abbrev=0 --match 'v*')
+          if [[ $(git rev-list --count "$previous..HEAD") == 0 ]]; then
+            echo "Nothing new since $previous."
+            exit 0
+          fi
+          current=$(sed -n 's/^version: //p' pubspec.yaml)
+          IFS=.+ read -r major minor patch build <<< "$current"
+          version="$major.$((minor + 1)).0"
+          {
+            cat .github/next-release.md
+            echo
+            echo "[Full changelog](https://github.com/$GITHUB_REPOSITORY/compare/$previous...v$version)"
+            echo
+            echo '**Support Arion**'
+            echo
+            echo 'I develop Arion in my free time, without ads or subscriptions. If you enjoy using Arion and would like to support its continued development, please consider a small donation via Buy Me a Coffee. You can find the donation button under **Settings → About**.'
+            echo
+            echo 'Every contribution is greatly appreciated. Thank you for using Arion!'
+          } > "$RUNNER_TEMP/notes.md"
+          echo "Version $version+$((build + 1)), after $previous"
+          cat "$RUNNER_TEMP/notes.md"
+          if [[ "$DRY_RUN" == true ]]; then exit 0; fi
+
+          sed -i "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "Release $version for New Year 2027"
+          git tag "v$version"
+          git push --atomic origin HEAD:main "v$version"
+          # The build's release job fills and publishes this draft.
+          gh release create "v$version" --draft --verify-tag --title "Arion $version" --notes-file "$RUNNER_TEMP/notes.md"
+          # A tag pushed from here starts nothing by itself.
+          gh workflow run build.yml --ref "v$version" -f publish_at=2026-12-31T23:00:00Z

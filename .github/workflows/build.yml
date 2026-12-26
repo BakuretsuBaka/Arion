@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_at:
+        description: For a tag, hold the release as a draft until this time (ISO 8601, at most 5 hours ahead)
+        required: false
 
 env:
   FLUTTER_VERSION: '3.50.2'
@@ -274,6 +278,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PUBLISH_AT: ${{ inputs.publish_at }}
         run: |
           assets=(
             dist/Arion-android-universal.apk
@@ -311,4 +316,8 @@ jobs:
               exit 1
             fi
           done
+          if [[ -n "$PUBLISH_AT" ]]; then
+            wait=$(( $(date -u -d "$PUBLISH_AT" +%s) - $(date -u +%s) ))
+            if (( wait > 0 && wait <= 18000 )); then sleep "$wait"; fi
+          fi
           gh release edit "$tag" --draft=false --verify-tag
