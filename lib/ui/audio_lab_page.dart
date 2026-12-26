@@ -19,6 +19,7 @@ import 'widgets/playback_position.dart';
 import 'widgets/track_actions.dart' show LikeButton, showAddToPlaylist, toast;
 import 'widgets/track_tile.dart';
 import 'widgets/audio_lab_icon.dart';
+import 'widgets/mini_player.dart';
 
 /// Whether [t] is a song Audio Lab can work from.
 bool canRemix(Track t) => !t.isRadio && !t.isPodcast && !t.fromJamHost && t.openedFile == null && t.isPlayable;
@@ -65,6 +66,7 @@ class AudioLabPage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(tr('Audio Lab'))),
+      bottomNavigationBar: const MiniPlayer(),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [

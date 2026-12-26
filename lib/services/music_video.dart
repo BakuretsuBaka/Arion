@@ -69,8 +69,12 @@ String? videoOnMusify(String body) {
   return key != null && RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(key) ? key : null;
 }
 
-/// The one of [hits] to open: of those naming the song, one from the artist's
-/// own channel before one calling itself the official video, else the first.
+/// Uploads that are only the sound, the words or another performance.
+final _notTheVideo = RegExp(r'\b(lyrics?|audio|visuali[sz]er|karaoke|instrumental|cover|reaction|live|slowed|sped up|nightcore|8d|1 ?hour|loop|teaser|trailer|behind the scenes)\b');
+
+/// The one of [hits] to open: of those naming the song, the one most surely
+/// its music video (marked or titled as one, and from the artist), else the
+/// first.
 /// Failing that, the first naming the artist. A video naming neither is not
 /// opened.
 VideoHit? pickVideo(List<VideoHit> hits, {required String artist, required String title}) {
@@ -83,10 +87,13 @@ VideoHit? pickVideo(List<VideoHit> hits, {required String artist, required Strin
   int score(VideoHit h) {
     final channel = plain(h.channel);
     final theirs = who.isNotEmpty && (channel == who || channel == '${who}vevo' || channel == '${who}official');
-    final name = h.title.toLowerCase();
-    return (theirs ? 8 : 0) +
-        (h.official ? 4 : 0) +
-        (name.contains('official music video') ? 2 : name.contains('official video') ? 1 : 0);
+    var name = h.title.toLowerCase();
+    final video = name.contains('official music video') ? 6 : name.contains('music video') || name.contains('official video') || RegExp(r'\bm/?v\b').hasMatch(name) ? 4 : 0;
+    // The song's own words say nothing about the upload ("Live and Let Die").
+    for (final word in title.toLowerCase().split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))) {
+      if (word.isNotEmpty) name = name.replaceAll(RegExp('\\b${RegExp.escape(word)}\\b'), ' ');
+    }
+    return (h.official ? 8 : 0) + video + (theirs ? 5 : 0) - (_notTheVideo.hasMatch(name) ? 12 : 0);
   }
 
   VideoHit? best;

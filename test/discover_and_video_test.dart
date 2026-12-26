@@ -68,7 +68,7 @@ void main() {
     expect(found.single.artUrl, startsWith('https://'));
   });
 
-  test('the artist’s own video goes first, then an official one, else one naming them', () {
+  test('the surest music video is picked, else one naming the artist', () {
     String? pick(List<VideoHit> hits) => pickVideo(hits, artist: 'Paper Kites Club', title: 'Glass Harbour')?.id;
     expect(pick([_hit('a', 'Glass Harbour cover', 'Someone'), _hit('b', 'Glass Harbour', 'Paper Kites Club')]), 'b');
     expect(pick([_hit('a', 'Glass Harbour live', 'Someone'), _hit('b', 'Glass Harbour (Official Music Video)', 'A Label')]), 'b');
@@ -79,6 +79,12 @@ void main() {
     expect(pick([_hit('a', 'Something', 'Someone'), _hit('b', 'Paper Kites Club - fan edit', 'A Fan')]), 'b');
     expect(pick([_hit('a', 'Something', 'Someone')]), isNull);
     expect(pickVideo([_hit('a', 'Glass Harbour', 'Someone')], artist: 'Paper Kites Club', title: 'Glass Harbour (Remastered) [feat. X]')?.id, 'a');
+    // A music video goes before the artist's own audio or lyric upload.
+    expect(pick([_hit('a', 'Glass Harbour (Official Audio)', 'Paper Kites Club'), _hit('b', 'Glass Harbour (Lyric Video)', 'Paper Kites Club'), _hit('c', 'Glass Harbour - Music Video', 'A Fan')]), 'c');
+    expect(pick([_hit('a', 'Glass Harbour (Visualizer)', 'Paper Kites Club'), _hit('b', 'Glass Harbour', 'Someone')]), 'b');
+    expect(pick([_hit('a', 'Glass Harbour', 'Someone'), _hit('b', 'Glass Harbour MV', 'Someone')]), 'b');
+    // Words of the song itself don't count against a video.
+    expect(pickVideo([_hit('a', 'Live Wire', 'Someone'), _hit('b', 'Live Wire (lyrics)', 'Someone')], artist: 'Paper Kites Club', title: 'Live Wire')?.id, 'a');
     expect(pick([]), isNull);
   });
 
