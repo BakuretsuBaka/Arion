@@ -194,7 +194,7 @@ void main() {
     expect(player.current?.id, 'saavn:11');
     expect(user.recent, isEmpty);
     for (var i = 0; i < 7; i++) {
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right_rounded));
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       // The top artist's slide shows the artist, not one of their covers.
@@ -212,6 +212,24 @@ void main() {
     expect(press(LogicalKeyboardKey.arrowRight), KeyEventResult.ignored);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump(const Duration(milliseconds: 400));
+    // Here, on Android, they are swiped up and down.
+    double page() => tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+    expect(tester.widget<PageView>(find.byType(PageView)).scrollDirection, Axis.vertical);
+    final before = page();
+    await tester.fling(find.byType(PageView), const Offset(0, 400), 1500);
+    await tester.pumpAndSettle();
+    expect(page(), before - 1);
+    // Also from a slide too tall for the screen, once at its end.
+    tester.view.physicalSize = const Size(800, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    final at = page();
+    for (var i = 0; i < 4 && page() == at; i++) {
+      await tester.drag(find.byType(PageView), const Offset(0, -250));
+      await tester.pumpAndSettle();
+    }
+    expect(page(), at + 1);
     // Leaving puts the quiet back.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -260,7 +278,7 @@ void main() {
     waveforms.waiting.complete();
     for (var i = 0; i < 2; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.chevron_right_rounded));
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
     }

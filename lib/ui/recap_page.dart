@@ -175,6 +175,11 @@ class _RecapPageState extends State<RecapPage> {
     super.dispose();
   }
 
+  static bool _upward(BuildContext context) => Theme.of(context).platform == TargetPlatform.android;
+
+  /// How far the current pull has gone past a tall slide's end.
+  double _pulled = 0;
+
   void _go(int page, int count) {
     if (page < 0 || page >= count) return;
     _pages.animateToPage(page, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
@@ -194,6 +199,8 @@ class _RecapPageState extends State<RecapPage> {
     final slides = shown == null ? const <Widget>[] : _slides(context, shown);
     _syncMusic(shown, year);
     final dark = Theme.of(context).copyWith(brightness: Brightness.dark);
+    // On Android the pages follow one another from the bottom, as in TikTok.
+    final upward = _upward(context);
     return Theme(
       data: dark,
       child: Scaffold(
@@ -253,7 +260,29 @@ class _RecapPageState extends State<RecapPage> {
                   return KeyEventResult.handled;
                 },
                 child: Stack(children: [
-                  PageView(controller: _pages, onPageChanged: (i) => setState(() => _page = i), children: slides),
+                  // A slide too tall for the screen scrolls first; pulled past
+                  // its end, it turns the page.
+                  NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (!upward || n.depth == 0) return false;
+                      if (n is ScrollStartNotification) _pulled = 0;
+                      if (n is OverscrollNotification && n.dragDetails != null && !_pulled.isNaN) {
+                        _pulled += n.overscroll;
+                        if (_pulled.abs() > 48) {
+                          _go(_page + (_pulled > 0 ? 1 : -1), slides.length);
+                          // One page for each pull.
+                          _pulled = double.nan;
+                        }
+                      }
+                      return false;
+                    },
+                    child: PageView(
+                      controller: _pages,
+                      scrollDirection: upward ? Axis.vertical : Axis.horizontal,
+                      onPageChanged: (i) => setState(() => _page = i),
+                      children: slides,
+                    ),
+                  ),
                   Positioned(
                     left: 0,
                     right: 0,
@@ -264,7 +293,7 @@ class _RecapPageState extends State<RecapPage> {
                           tooltip: tr('Back'),
                           color: Colors.white,
                           onPressed: _page == 0 ? null : () => _go(_page - 1, slides.length),
-                          icon: const Icon(Icons.chevron_left_rounded),
+                          icon: Icon(upward ? Icons.keyboard_arrow_up_rounded : Icons.chevron_left_rounded),
                         ),
                         for (var i = 0; i < slides.length; i++)
                           Container(
@@ -280,7 +309,7 @@ class _RecapPageState extends State<RecapPage> {
                           tooltip: tr('Next'),
                           color: Colors.white,
                           onPressed: _page == slides.length - 1 ? null : () => _go(_page + 1, slides.length),
-                          icon: const Icon(Icons.chevron_right_rounded),
+                          icon: Icon(upward ? Icons.keyboard_arrow_down_rounded : Icons.chevron_right_rounded),
                         ),
                       ]),
                     ),
