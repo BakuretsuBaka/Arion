@@ -76,7 +76,8 @@ class ArtistMenu extends StatelessWidget {
     }
   }
 
-  Future<void> _copy(BuildContext context) async {
+  /// The "Copy link" entry, also on ⌘C.
+  Future<void> copy(BuildContext context) async {
     var page = link;
     if (page == null && !offline) page = await findArtistLink(context, name);
     if (!context.mounted) return;
@@ -107,7 +108,7 @@ class ArtistMenu extends StatelessWidget {
           toast(context, blocked ? tr('{0} can be played again', [name]) : tr('{0} won’t be played', [name]));
         }),
         if (!blocked && !offline) item(Icons.radio_rounded, tr('Start artist radio'), () => _radio(context)),
-        item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copy(context)),
+        item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => copy(context)),
         item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
             code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
         if (about case final open?) item(Icons.info_outline_rounded, tr('About'), open),

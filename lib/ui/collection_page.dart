@@ -1,3 +1,4 @@
+import 'widgets/copyable.dart';
 import 'widgets/album_extras.dart';
 import 'widgets/album_footer.dart';
 import 'edit_track_dialog.dart';
@@ -122,6 +123,9 @@ class CollectionPage extends StatefulWidget {
 final _songCount = RegExp(r'^\d+\s+(songs?|tracks?)$', caseSensitive: false);
 
 class _CollectionPageState extends State<CollectionPage> {
+  /// What the link button does, for ⌘C too.
+  VoidCallback? _copyLink;
+
   Future<List<Track>>? _future;
 
   /// The album's name after it was changed here.
@@ -383,7 +387,7 @@ class _CollectionPageState extends State<CollectionPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Reloadable(onReload: _reload, child: Scaffold(
+    return Copyable(onCopy: () => _copyLink, child: Reloadable(onReload: _reload, child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: _future == null
@@ -415,7 +419,7 @@ class _CollectionPageState extends State<CollectionPage> {
                 );
               },
             ),
-    ));
+    )));
   }
 
   Widget _body(
@@ -496,6 +500,11 @@ class _CollectionPageState extends State<CollectionPage> {
     final code = loading || widget.isLikedSongs || widget.generated && widget.artistName == null
         ? null
         : pageCode(codeKind, title: codeTitle, subtitle: codeSubtitle, link: page);
+    _copyLink = link == null
+        ? null
+        : () => context.read<SettingsService>().shareArionLinks && code != null
+              ? shareText(context, code, copied: tr('Link copied'))
+              : shareText(context, link, copied: widget.isAlbum ? tr('Album link copied') : tr('Link copied'));
     // An album's artists are links on their own line: when the page already
     // names them, and when it was opened with only a year (or nothing).
     final lead = widget.isAlbum && !loading ? albumArtists(list) : null;
@@ -818,15 +827,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           icon: Icon(
                             isPhone ? Icons.share_rounded : Icons.link_rounded,
                           ),
-                          onPressed: () => context.read<SettingsService>().shareArionLinks && code != null
-                              ? shareText(context, code, copied: tr('Link copied'))
-                              : shareText(
-                                  context,
-                                  link,
-                                  copied: widget.isAlbum
-                                      ? tr('Album link copied')
-                                      : tr('Link copied'),
-                                ),
+                          onPressed: _copyLink,
                         ),
                       // An artist's page has these in its ⋯ menu.
                       if (code != null && (widget.artistName == null || widget.generated))

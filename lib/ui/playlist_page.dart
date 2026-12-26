@@ -1,3 +1,5 @@
+import '../services/sharing.dart';
+import 'widgets/copyable.dart';
 import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -96,7 +98,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       onChanged: (value) => setState(() => _view = value),
     );
 
-    return Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
+    return Copyable(onCopy: () => tracks.isEmpty ? null : () => sharePlaylist(context, playlist, tracks), child: Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
       body: SongSelection(tracks: visible, playlist: playlist, child: CustomScrollView(
@@ -252,7 +254,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
             ),
         ],
       )),
-    ));
+    )));
   }
 }
 

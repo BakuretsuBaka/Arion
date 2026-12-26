@@ -1,3 +1,4 @@
+import 'widgets/copyable.dart';
 import 'saved_episodes.dart';
 import 'widgets/reload.dart';
 import 'dart:io';
@@ -73,7 +74,7 @@ class _PodcastPageState extends State<PodcastPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Reloadable(onReload: _retry, child: Scaffold(
+    return Copyable(onCopy: () => () => sharePodcast(context, feedUrl: widget.show.feedUrl, title: widget.show.title), child: Reloadable(onReload: _retry, child: Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(actions: [
         IconButton(
@@ -223,7 +224,7 @@ class _PodcastPageState extends State<PodcastPage> {
           );
         },
       ),
-    ));
+    )));
   }
 }
 

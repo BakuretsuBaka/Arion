@@ -194,6 +194,7 @@ You can also scrobble to **ListenBrainz** by pasting your user token in Settings
 | Ctrl/⌘ + → / ← | Next / previous song |
 | Ctrl/⌘ + ↑ / ↓ | Volume up / down |
 | Ctrl/⌘ + F | Search |
+| Ctrl/⌘ + C | Copy the page's or the playing song's link |
 | Ctrl/⌘ + R | Reload the page |
 | Ctrl/⌘ + Z | Undo removing songs from a playlist |
 | Ctrl/⌘ + click, Shift + click | Pick several songs |

@@ -1,3 +1,4 @@
+import 'widgets/copyable.dart';
 import 'widgets/findable.dart';
 import 'widgets/reload.dart';
 import 'dart:async';
@@ -31,7 +32,7 @@ import 'tabs/radio_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
-import 'widgets/track_actions.dart' show askName, toast;
+import 'widgets/track_actions.dart' show askName, shareAction, toast;
 import 'playlist_actions.dart' show newPlaylistFolder;
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
@@ -151,7 +152,8 @@ class _HomePageState extends State<HomePage> {
   /// Desktop shortcuts: space play/pause, ⌘/Ctrl+←/→ previous/next,
   /// ⌘/Ctrl+↑/↓ volume, ⌘/Ctrl+Z undo a removal from a playlist, ⌘/Ctrl+F search (the
   /// page's own box when it has one),
-  /// ⌘/Ctrl+R reload, ⌘/Ctrl+V open a copied link. Ignored while typing in a
+  /// ⌘/Ctrl+R reload, ⌘/Ctrl+C copy the page's or song's link, ⌘/Ctrl+V open a
+  /// copied link. Ignored while typing in a
   /// text field.
   bool _onKey(KeyEvent e) {
     if (e is! KeyDownEvent) return false;
@@ -182,6 +184,8 @@ class _HomePageState extends State<HomePage> {
       player.setVolume(player.volume - 10);
     } else if (mod && k == LogicalKeyboardKey.keyV && !kb.isShiftPressed && !kb.isAltPressed) {
       unawaited(_openPasted());
+    } else if (mod && k == LogicalKeyboardKey.keyC && !kb.isShiftPressed && !kb.isAltPressed) {
+      return _copyLink();
     } else if (mod && k == LogicalKeyboardKey.keyZ) {
       return context.read<UserLibrary>().undoRemoval();
     } else if (mod && k == LogicalKeyboardKey.keyF) {
@@ -195,6 +199,15 @@ class _HomePageState extends State<HomePage> {
       return false;
     }
     return true;
+  }
+
+  /// The link of the page on screen, else of the song that is on.
+  bool _copyLink() {
+    if (copyPageLink()) return true;
+    final song = context.read<PlayerService>().current;
+    final copy = song == null ? null : shareAction(context, song);
+    copy?.call();
+    return copy != null;
   }
 
   Future<void> _openPasted() async {

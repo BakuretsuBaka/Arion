@@ -1,3 +1,4 @@
+import 'widgets/copyable.dart';
 import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -151,7 +152,26 @@ class _ArtistPageState extends State<ArtistPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Reloadable(onReload: () => setState(() {
+    final menu = ArtistMenu(
+      name: widget.artist.title,
+      link: artistLink(widget.artist, widget.source.id),
+      songs: () async => (await _future).topSongs,
+      links: () => _data?.links ?? const [],
+      about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn),
+      members: () => _data?.members ?? const [],
+      station: switch (widget.source) {
+        final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
+        _ => null,
+      },
+      support: () => _data?.support?.url,
+      merch: () {
+        final source = widget.source;
+        if (source is YouTubeMusicSource) return () => source.shop(widget.artist.title);
+        final shop = _data?.merch;
+        return shop == null ? null : () async => shop;
+      },
+    );
+    return Copyable(onCopy: () => () => menu.copy(context), child: Reloadable(onReload: () => setState(() {
       _future = widget.source.artist(widget.artist);
       _saavn = _ownSaavn();
       _followers = _countFollowers();
@@ -159,25 +179,7 @@ class _ArtistPageState extends State<ArtistPage> {
       _related = _findRelated();
     }), child: Scaffold(
       appBar: AppBar(actions: [
-        ArtistMenu(
-          name: widget.artist.title,
-          link: artistLink(widget.artist, widget.source.id),
-          songs: () async => (await _future).topSongs,
-          links: () => _data?.links ?? const [],
-          about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn),
-          members: () => _data?.members ?? const [],
-          station: switch (widget.source) {
-            final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
-            _ => null,
-          },
-          support: () => _data?.support?.url,
-          merch: () {
-            final source = widget.source;
-            if (source is YouTubeMusicSource) return () => source.shop(widget.artist.title);
-            final shop = _data?.merch;
-            return shop == null ? null : () async => shop;
-          },
-        ),
+        menu,
       ]),
       bottomNavigationBar: const MiniPlayer(),
       body: FutureBuilder<ArtistPageData>(
@@ -188,7 +190,7 @@ class _ArtistPageState extends State<ArtistPage> {
           return _body(context, _data = snap.data!);
         },
       ),
-    ));
+    )));
   }
 
   Widget _heading(String s) => Padding(
