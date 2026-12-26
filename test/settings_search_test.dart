@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:arion/ui/widgets/settings_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,5 +30,35 @@ void main() {
     );
     expect(searchSettings([waveform], 'loud'), [waveform]);
     expect(searchSettings([waveform], 'everywhere'), [waveform]);
+  });
+
+  test('a setting that is found brings its sub-settings with it', () {
+    const playback = SettingsHeader('Playback'), privacy = SettingsHeader('Privacy');
+    const lyrics = ListTile(title: Text('Lyrics'), subtitle: Text('Synced words'));
+    const other = ListTile(title: Text('Gapless'));
+    const files = SubSetting(['Lyrics'], ListTile(title: Text('Files beside downloads')));
+    const slider = SubSetting(['Lyrics'], SettingsWords(['Offset'], SizedBox()));
+    const extras = SubSetting(['Podcasts'], ListTile(title: Text('Chapters')));
+    const podcasts = ListTile(title: Text('Podcasts'));
+    final all = <Widget>[playback, lyrics, other, files, slider, podcasts, privacy, extras];
+    // Right under it, also from further down or another section, each once.
+    expect(searchSettings(all, 'synced'), [playback, lyrics, files, slider]);
+    expect(searchSettings(all, 'podcasts'), [playback, podcasts, extras]);
+    expect(searchSettings(all, 'playback'), [playback, lyrics, files, slider, other, podcasts, extras]);
+    // Found by its own words, a sub-setting comes without the others.
+    expect(searchSettings(all, 'beside'), [playback, files]);
+    expect(searchSettings(all, 'chapters'), [privacy, extras]);
+  });
+
+  test('every sub-setting names a setting that is there', () {
+    final page = File('lib/ui/settings_page.dart').readAsStringSync();
+    final named = [
+      for (final list in RegExp(r'SubSetting\(\[(.*?)\], ').allMatches(page))
+        for (final name in RegExp(r"tr\('(.*?)'\)").allMatches(list[1]!)) name[1]!,
+    ];
+    expect(named.length, greaterThan(10));
+    for (final name in named) {
+      expect(page, contains("title: Text(tr('$name'))"));
+    }
   });
 }

@@ -330,7 +330,7 @@ class _SettingsPageState extends State<SettingsPage> {
           title: Text(tr('Fade between songs')),
           subtitle: Text(s.fadeSeconds == 0 ? tr('Off') : tr('{0} seconds', [s.fadeSeconds])),
         ),
-        SettingsWords([tr('Fade between songs')], Padding(
+        SubSetting([tr('Fade between songs')], SettingsWords([tr('Fade between songs')], Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Slider(
             value: s.fadeSeconds.toDouble(),
@@ -339,7 +339,7 @@ class _SettingsPageState extends State<SettingsPage> {
             label: s.fadeSeconds == 0 ? tr('Off') : '${s.fadeSeconds} s',
             onChanged: (v) => s.fadeSeconds = v.round(),
           ),
-        )),
+        ))),
         ListTile(
           leading: const Icon(Icons.equalizer_rounded),
           title: Text(tr('Equalizer')),
@@ -383,14 +383,14 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.lyricsEnabled,
           onChanged: (v) => s.lyricsEnabled = v,
         ),
-        SwitchListTile(
+        SubSetting([tr('Lyrics')], SwitchListTile(
           secondary: const Icon(Icons.download_for_offline_outlined),
           title: Text(tr('Save lyrics with downloads')),
           subtitle: Text(tr('So downloaded songs have their lyrics offline')),
           value: s.lyricsWithDownloads,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsWithDownloads = v : null,
-        ),
-        ListTile(
+        )),
+        SubSetting([tr('Lyrics')], ListTile(
           leading: const Icon(Icons.sell_outlined),
           title: Text(tr('Lyrics in downloaded files')),
           subtitle: Text(tr('Writes them into the file’s tags, for other players. Some players show timed lyrics with the times in the text. Files that have lyrics are left as they are.')),
@@ -405,28 +405,28 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
             onChanged: s.lyricsEnabled ? (v) => s.lyricsInTags = v ?? 'off' : null,
           ),
-        ),
-        SwitchListTile(
+        )),
+        SubSetting([tr('Lyrics')], SwitchListTile(
           secondary: const Icon(Icons.subtitles_outlined),
           title: Text(tr('Lyrics files beside downloads')),
           subtitle: Text(tr('A .lrc file next to each song that has timed lyrics')),
           value: s.lyricsLrcFiles,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsLrcFiles = v : null,
-        ),
-        SwitchListTile(
+        )),
+        SubSetting([tr('Lyrics')], SwitchListTile(
           secondary: const Icon(Icons.library_music_outlined),
           title: Text(tr('Lyrics from YouTube Music too')),
           subtitle: Text(tr('When LRCLIB has none. Plain text only, no timing, and now and then another version of the song.')),
           value: s.lyricsOtherSources,
           onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
-        ),
-        SwitchListTile(
+        )),
+        SubSetting([tr('Lyrics')], SwitchListTile(
           secondary: const Icon(Icons.spellcheck_rounded),
           title: Text(tr('Word-by-word lyrics')),
           subtitle: Text(tr('Lights up each word as it’s sung, where LRCLIB has the timing. Not every song does, and the timing can be off.')),
           value: s.wordLyrics,
           onChanged: s.lyricsEnabled ? (v) => s.wordLyrics = v : null,
-        ),
+        )),
         SwitchListTile(
           secondary: const Icon(Icons.skip_next_outlined),
           title: Text(tr('Skip the parts that aren’t music')),
@@ -434,21 +434,21 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.skipNonMusic,
           onChanged: (v) => s.skipNonMusic = v,
         ),
-        SwitchListTile(
+        SubSetting([tr('Skip the parts that aren’t music')], SwitchListTile(
           secondary: const Icon(Icons.how_to_vote_outlined),
           title: Text(tr('Also skip parts nobody has voted on')),
           subtitle: Text(tr('Without this, only parts someone voted up or a moderator confirmed are skipped. Parts with more downvotes than upvotes are never skipped.')),
           value: s.skipNonMusicUnrated,
           onChanged: s.skipNonMusic ? (v) => s.skipNonMusicUnrated = v : null,
-        ),
+        )),
         if (desktop)
-          SwitchListTile(
+          SubSetting([tr('Lyrics')], SwitchListTile(
             secondary: const Icon(Icons.vertical_align_center_rounded),
             title: Text(tr('Keep the player still')),
             subtitle: Text(tr('In the large player, the controls stay in place, whether or not there are lyrics and however long the title is')),
             value: s.steadyPlayer,
             onChanged: s.lyricsEnabled ? (v) => s.steadyPlayer = v : null,
-          ),
+          )),
         SwitchListTile(
           secondary: const Icon(Icons.title_rounded),
           title: Text(tr('Artist and song from upload titles')),
@@ -484,20 +484,20 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => s.producerCredits = v ?? 'off',
           ),
         ),
-        SwitchListTile(
+        SubSetting([tr('Featured artists in titles'), tr('Producers in titles')], SwitchListTile(
           secondary: const Icon(Icons.edit_note_rounded),
           title: Text(tr('Write the cleaned names into my files')),
           subtitle: Text(tr('Title, artist and album as the settings above show them, in your music files and downloads. Changes the files themselves.')),
           value: s.cleanNamesInFiles,
           onChanged: (v) => v ? _cleanFiles(context, s) : s.cleanNamesInFiles = false,
-        ),
-        SwitchListTile(
+        )),
+        SubSetting([tr('Artist and song from upload titles')], SwitchListTile(
           secondary: const Icon(Icons.person_search_rounded),
           title: Text(tr('Check the artist exists first')),
           subtitle: Text(tr('Titles are only split when the artist is one you follow or have, or Deezer knows them. Sends the name to Deezer; little-known artists may stay unsplit.')),
           value: s.checkTitleArtists,
           onChanged: s.namesFromTitles ? (v) => s.checkTitleArtists = v : null,
-        ),
+        )),
         SwitchListTile(
           secondary: const Icon(Icons.interests_rounded),
           title: Text(tr('Moods and genres in Search')),
@@ -512,13 +512,13 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.podcasts,
           onChanged: (v) => s.podcasts = v,
         ),
-        SwitchListTile(
+        SubSetting([tr('Podcasts')], SwitchListTile(
           secondary: const Icon(Icons.manage_search_rounded),
           title: Text(tr('Search fyyd for podcasts too')),
           subtitle: Text(tr('When Apple finds nothing or can’t be reached. A smaller directory.')),
           value: s.podcastsOtherDirectories,
           onChanged: s.podcasts ? (v) => s.podcastsOtherDirectories = v : null,
-        ),
+        )),
         if (desktop)
           ListTile(
             leading: const Icon(Icons.keyboard_rounded),
@@ -583,7 +583,7 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
           if (s.addToMusicApp)
-            ListTile(
+            SubSetting([tr('Add downloads to Apple Music')], ListTile(
               leading: const Icon(Icons.playlist_add_rounded),
               title: Text(tr('Add earlier downloads to Apple Music')),
               onTap: () async {
@@ -595,7 +595,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ]);
                 if (context.mounted) toast(context, tr('Songs added: {0}', [added]));
               },
-            ),
+            )),
         ],
         SwitchListTile(
           secondary: const Icon(Icons.offline_pin_rounded),
@@ -803,7 +803,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.localLinks = v,
         ),
         if (s.localLinks)
-          SettingsWords([tr('Links for your own files')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SubSetting([tr('Links for your own files')], SettingsWords([tr('Links for your own files')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(_linkHours(s.localLinkHours)),
@@ -818,15 +818,15 @@ class _SettingsPageState extends State<SettingsPage> {
                 onChanged: (v) => s.localLinkHours = LocalUpload.choices[v.round()],
               ),
             ),
-          ])),
+          ]))),
         if (s.localLinks)
-          SwitchListTile(
+          SubSetting([tr('Links for your own files')], SwitchListTile(
             secondary: const Icon(Icons.travel_explore_rounded),
             title: Text(tr('Search online before uploading')),
             subtitle: Text(tr('Sends the file’s title and artist to your search sources. If the song is found, you get that link and nothing is uploaded.')),
             value: s.localLinkSearch,
             onChanged: (v) => s.localLinkSearch = v,
-          ),
+          )),
         SwitchListTile(
           secondary: const Icon(Icons.group_outlined),
           title: Text(tr('Upload links in a Jam')),
@@ -969,13 +969,13 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.tagChips,
           onChanged: (v) => s.tagChips = v,
         ),
-        SwitchListTile(
+        SubSetting([tr('Podcasts')], SwitchListTile(
           secondary: const Icon(Icons.segment_rounded),
           title: Text(tr('Podcast extras')),
           subtitle: Text(tr('Chapters, transcripts, episode numbers and people, where a podcast has them.')),
           value: s.podcastExtras,
           onChanged: (v) => s.podcastExtras = v,
-        ),
+        )),
         ListTile(
           leading: const Icon(Icons.podcasts_rounded),
           title: Text(tr('ListenBrainz scrobbling')),
@@ -993,13 +993,13 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => s.discordPresence = v,
           ),
         if (desktop)
-          SwitchListTile(
+          SubSetting([tr('Show on Discord')], SwitchListTile(
             secondary: const Icon(Icons.smart_button_rounded),
             title: Text(tr('Buttons on Discord')),
             subtitle: Text(tr('“Listen to this song” and “Get Arion” under your status')),
             value: s.discordButtons,
             onChanged: s.discordPresence ? (v) => s.discordButtons = v : null,
-          ),
+          )),
         SwitchListTile(
           secondary: const Icon(Icons.auto_awesome_rounded),
           title: Text(tr('Smart playlists')),
