@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:arion/services/songlink.dart';
 import 'package:arion/services/song_code.dart';
+import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/discord_presence.dart';
 import 'package:arion/services/player.dart';
@@ -69,6 +70,18 @@ Track song({String? art, String album = 'Visions', TrackOrigin origin = TrackOri
 );
 
 void main() {
+  test('a remix’s button is an Arion link with the original’s page, whatever the setting', () {
+    const page = 'https://www.youtube.com/watch?v=abcdefghijk';
+    final source = Track(id: 'youtube:abcdefghijk', title: 'Lanterns', artist: 'Paper Ferries', origin: TrackOrigin.youtube, pageUrl: page);
+    final remix = Track(id: 'remix:1', origin: TrackOrigin.remix, title: 'Lanterns (slowed)', artist: 'Paper Ferries', remix: Remix(source, const RemixFx(speed: 0.75)));
+    for (final arion in [false, true]) {
+      final a = DiscordPresence.activityFor(remix, playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026), arionLink: arion)!;
+      final url = (a['buttons'] as List).first['url'] as String;
+      expect(url, contains('x=s0.75'));
+      expect(url, contains('u=${Uri.encodeQueryComponent(page)}'));
+    }
+  });
+
   test('your own file’s button links the song met online for it', () {
     final track = Track(id: 'local:1', title: 'Song', artist: 'Band', origin: TrackOrigin.local, uri: '/music/song.mp3');
     Object? first(String? link) => (DiscordPresence.activityFor(track, playing: true, position: Duration.zero, duration: Duration.zero, now: DateTime(2026), ownLink: link)!['buttons'] as List).first;

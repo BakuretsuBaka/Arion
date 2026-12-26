@@ -74,13 +74,19 @@ class DiscordPresence {
   /// The page others can listen to [track] on, or null: for your own files
   /// only the [ownLink] remembered for them, and never an address that may
   /// hold a key to something private.
-  static String? _listenLink(Track track, String? ownLink, {bool arion = false}) {
-    final url = _pageLink(track, ownLink);
+  static String? _listenLink(Track track, String? ownLink, {Track? original, bool arion = false}) {
+    final remix = track.remix;
+    // A remix leads to its original's page, always through an Arion link: no
+    // other plays it as it sounds.
+    final url = _pageLink(original ?? remix?.source ?? track, ownLink);
     // The song.link page where that setting covers the song.
-    if (!arion || !hasSongCode(track)) return SongLink.share(url);
+    if ((!arion && remix == null) || !hasSongCode(track)) return remix == null ? SongLink.share(url) : null;
     // Only an address that may be shown goes into the code.
     final code = songCode(track, url);
-    return code.length <= 512 ? code : url;
+    if (code.length <= 512) return code;
+    if (remix == null) return url;
+    final bare = songCode(track, null);
+    return bare.length <= 512 ? bare : null;
   }
 
   static String? _pageLink(Track track, String? ownLink) {
@@ -96,7 +102,7 @@ class DiscordPresence {
 
   /// What to show for [track], or null for nothing: only a song that is
   /// playing, and not a station or a podcast.
-  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true, String? ownLink, bool arionLink = false}) {
+  static Map<String, Object?>? activityFor(Track? track, {required bool playing, required Duration position, required Duration duration, required DateTime now, bool buttons = true, String? ownLink, Track? original, bool arionLink = false}) {
     if (track == null || !playing || track.isRadio || track.isPodcast) return null;
     String clip(String s) {
       final t = s.trim();
@@ -106,7 +112,7 @@ class DiscordPresence {
     }
 
     final art = track.artUrl;
-    final listen = _listenLink(track, ownLink, arion: arionLink);
+    final listen = _listenLink(track, ownLink, original: original, arion: arionLink);
     final start = now.subtract(position).millisecondsSinceEpoch;
     return {
       'type': 2, // Listening
@@ -203,9 +209,11 @@ class DiscordPresence {
 
   Future<void> _update({bool force = false}) async {
     final current = player.current;
+    // For a remix the links are its original's, where that is now.
+    final original = current?.remix == null ? null : player.user.sourceOf(current!);
     final activity = settings.discordPresence
         ? activityFor(_asShown(current), playing: player.playing, position: player.position, duration: player.duration, now: _now(), buttons: settings.discordButtons, arionLink: settings.shareArionLinks,
-            ownLink: current == null ? null : _ownLink(current))
+            original: original, ownLink: current == null ? null : _ownLink(original ?? current))
         : null;
     if (activity == null && _shown == null && _connection == null) return;
     // What is shown, without the clock: sent again only when it changes (a new
