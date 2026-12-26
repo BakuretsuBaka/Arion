@@ -19,6 +19,7 @@ import '../l10n/tr.dart';
 import 'device_sync.dart';
 import 'loudness.dart';
 import 'non_music_skips.dart';
+import 'april_first.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart';
@@ -499,7 +500,30 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _prefetch();
   }
 
+  /// The first of April's song, set up at start-up.
+  AprilFirst? aprilFirst;
+  Track? _prank;
+
+  /// Where the song behind [_prank] was to pick up.
+  (Track, Duration)? _afterPrank;
+
+  /// Whether [t] is the song put in front of yours, which counts for nothing.
+  bool isPrank(Track t) => identical(t, _prank);
+
+  /// The song to put in front of [next], when today is the day for it.
+  Track? _prankFor(Track next) {
+    final april = aprilFirst;
+    if (april == null || !april.due || _offlineMode || previewing || _takingOver || jamOn || (followingJam?.call() ?? false)) return null;
+    if (next.isRadio || next.isPodcast || next.fromJamHost) return null;
+    final song = april.song();
+    // Playing it yourself is no surprise, and a blocked artist stays unheard.
+    if (next.id == song.id || !canPlay(song)) return null;
+    return _prank = song;
+  }
+
   void _recordRecent(Track t) {
+    // It started: that was this year's.
+    if (isPrank(t)) return aprilFirst?.done();
     if (previewing || t.fromJamHost) return;
     final ctx = playingContext;
     if (t.isRadio) {
@@ -733,6 +757,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     // A song that failed hasn't had its turn yet.
     i = _goTo(i, keep: lastError != null);
+    if (_afterPrank case (final song, final at) when identical(_order[i], song)) {
+      _resumeAt ??= at;
+      _afterPrank = null;
+    }
     lastError = null;
     liveTitle = null;
     unawaited(_loadSkips(_order[i], gen));
@@ -927,7 +955,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // The recap's song starts over for as long as its page is open.
     if (previewing) {
       unawaited(_playAt(index, resumeAt: _previewFrom));
-    } else if (repeat == LoopMode.one) {
+    } else if (repeat == LoopMode.one && !(current != null && isPrank(current!))) {
       _playAt(index);
     } else if (_canCarryOn) {
       unawaited(_carryOn(current!));
@@ -1158,6 +1186,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
     _playWhenLoaded = play;
+    // Not worth another try or another copy: on to your song.
+    if (isPrank(track)) return _advance();
     if (_retryUnreadableDownload(track, error)) {
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
@@ -1340,6 +1370,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _queue.replace(order, playable, waiting: preview || alone ? const [] : _queue.waiting, after: ready);
     _failuresInARow = 0; // a new queue gets its own chances
     _savedQueue = null;
+    // (A start in the middle is carrying something on, not a new pick.)
+    if (!preview && startAt == null) {
+      if (_prankFor(order[ready]) case final prank?) _queue.insertOnce(ready, prank);
+    }
     await _playAt(ready, resumeAt: startAt);
   }
 
@@ -1471,6 +1505,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return _advance();
     }
     if (_needsOpen) {
+      final song = current!;
+      // Not one that just failed: that is being tried again.
+      if (lastError == null) {
+        if (_prankFor(song) case final prank?) {
+          if (_resumeAt case final at?) _afterPrank = (song, at);
+          final at = index;
+          _queue.insertOnce(at, prank);
+          // Set as is: going there would count as leaving your song.
+          index = at;
+          _savedQueue = null;
+          return _playAt(at);
+        }
+      }
       return _playAt(index, resumeAt: _resumeAt);
     }
     if (_loading) return playingOrStarting ? pause() : play();

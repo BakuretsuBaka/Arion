@@ -62,6 +62,7 @@ import 'ui/widgets/track_actions.dart' show appMessenger, toastAnywhere;
 import 'ui/widgets/portrait_phones.dart';
 import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
+import 'services/april_first.dart';
 import 'services/player.dart';
 import 'services/replacement.dart';
 import 'services/app_icon.dart';
@@ -668,6 +669,7 @@ Future<void> main(List<String> args) async {
     unawaited(jam.playFromAnywhere(tapped));
     return true;
   };
+  player.aprilFirst = AprilFirst(prefs);
   player.inJam = () => jam.active;
   player.followingJam = () => jam.rendering;
   player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;

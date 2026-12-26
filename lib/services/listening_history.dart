@@ -312,7 +312,7 @@ class PlayCounter {
 
   void _tick() {
     final song = player.current, at = player.position;
-    if (song == null) return;
+    if (song == null || player.isPrank(song)) return;
     // Another song, or the same one from the start again (repeat one).
     if (song.id != _id || (_counted && at < const Duration(seconds: 2) && at < _last)) {
       if (_counted) history.saveHeard();

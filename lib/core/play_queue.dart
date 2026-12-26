@@ -136,6 +136,14 @@ class PlayQueue {
     return at;
   }
 
+  /// Puts [t] at [at] to play once: like a song added to the queue, it is
+  /// gone once left.
+  void insertOnce(int at, Track t) {
+    _order.insert(at, t);
+    _queued.insert(at, true);
+    if (at <= index) index++;
+  }
+
   /// Removes the song at [i]; the current song can't be removed.
   bool removeAt(int i) {
     if (i == index || i < 0 || i >= _order.length) return false;
