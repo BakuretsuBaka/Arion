@@ -198,6 +198,15 @@ void main() {
     expect(engine.queued.single, endsWith('clean.mp3'));
   });
 
+  test('a clean version doesn’t take the explicit one’s file', () async {
+    final loud = song('loud', explicit: true), clean = song('clean');
+    user.like(loud);
+    user.like(clean);
+    user.markDownloaded(loud, wav(dir, 'loud', 10).path);
+    expect(user.downloadedPath(clean), isNull);
+    expect(user.shareDownload(clean), isFalse);
+  });
+
   test('a remix’s original gets the file another copy of the song was downloaded to', () async {
     final original = song('other-id');
     saved(original);

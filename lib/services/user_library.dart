@@ -2190,6 +2190,10 @@ class UserLibrary extends ChangeNotifier {
         a.albumKey == b.albumKey;
   }
 
+  /// Whether [a] can go without a file of its own and use [b]'s. Titles and
+  /// lengths don't tell a clean version from its explicit one.
+  bool sameDownload(Track a, Track b) => sameSong(a, b) && a.explicit == b.explicit;
+
   static Future<bool> _sameBytes(String a, String b) async {
     if (await File(a).length() != await File(b).length()) return false;
     return await sha256.bind(File(a).openRead()).first == await sha256.bind(File(b).openRead()).first;
@@ -2218,7 +2222,7 @@ class UserLibrary extends ChangeNotifier {
   bool shareDownload(Track t) {
     for (final MapEntry(key: id, value: path) in _downloads.entries) {
       final other = _tracks[id];
-      if (other == null || !sameSong(other, t) || _existingDownload(id) == null) continue;
+      if (other == null || !sameDownload(other, t) || _existingDownload(id) == null) continue;
       markDownloaded(t, path);
       return true;
     }
@@ -2342,7 +2346,7 @@ class UserLibrary extends ChangeNotifier {
       for (final id in {..._liked.keys, ..._offlineTrackIds, ...sources.keys})
         if (_tracks[id] ?? sources[id] case final other? when id != t.id &&
             ((repaired && _downloads[id] == old) ||
-             (!_downloads.containsKey(id) && sameSong(song, other)))) other,
+             (!_downloads.containsKey(id) && sameDownload(song, other)))) other,
     ];
     final wanted = _wanted(t.id);
     if (!wanted && others.isEmpty) {
