@@ -7,6 +7,8 @@ import 'package:arion/services/artist_images.dart';
 import 'package:arion/ui/widgets/artwork.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/year_recap.dart';
+import 'package:arion/services/recap_season.dart';
+import 'package:arion/ui/recap_art.dart';
 import 'package:arion/services/recap_playlist.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
@@ -154,6 +156,80 @@ void main() {
     history.record(song(1), DateTime(now.year - 1, 1, 2));
     history.record(song(3), now);
     expect(history.length, 2);
+  });
+
+  test('December’s recap is told once, and done when you reach its end', () async {
+    SharedPreferences.setMockInitialValues({});
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final support = Directory.systemTemp.createTempSync('arion_recap_cover');
+    addTearDown(() => support.deleteSync(recursive: true));
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, (_) async => support.path);
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, null));
+    final prefs = await SharedPreferences.getInstance();
+    final settings = SettingsService(prefs);
+    final (user, history, _) = await open();
+    var now = DateTime(2026, 12, 3);
+    var drawn = 0;
+    RecapSeason make() => RecapSeason(prefs, user, history, settings, now: () => now, drawCover: (year, plays) async {
+      drawn++;
+      return Uint8List.fromList([1, 2, 3]);
+    });
+    final season = make()..refresh();
+    // Nothing to tell of yet.
+    expect(season.year, isNull);
+    expect(season.toAnnounce, isFalse);
+    for (var n = 0; n < 12; n++) {
+      history.record(song(n), DateTime(2026, 4, 1 + n));
+    }
+    season.refresh();
+    expect(season.year, 2026);
+    expect(season.toAnnounce, isTrue);
+    expect(season.topSongs?.name, 'Your Top Songs 2026');
+    for (var i = 0; i < 100 && season.topSongs!.cover == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(season.topSongs!.cover, endsWith('.png'));
+    season.announced();
+    expect(season.toAnnounce, isFalse);
+    expect(make()..refresh(), isA<RecapSeason>().having((s) => s.toAnnounce, 'told again', false));
+    expect(season.done, isFalse);
+    // Another year's last page is not this one's.
+    season.finish(2025);
+    expect(season.done, isFalse);
+    season.finish(2026);
+    expect(season.done, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(drawn, 1);
+    var changes = 0;
+    season.addListener(() => changes++);
+    settings.smartPlaylists = false;
+    season.refresh();
+    expect(season.year, isNull);
+    expect(changes, 1);
+    settings.smartPlaylists = true;
+    now = DateTime(2027, 1, 1);
+    season.refresh();
+    expect(season.year, isNull);
+    expect(season.topSongs, isNull);
+    // The playlist itself stays.
+    expect(user.playlists.where((p) => p.name == 'Your Top Songs 2026'), hasLength(1));
+  });
+
+  testWidgets('the recap’s popup offers to show it or not', (tester) async {
+    bool? answer;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) => TextButton(onPressed: () async => answer = await showRecapReady(context, 2026), child: const Text('go'))),
+    ));
+    for (final (button, expected) in [('See my recap', true), ('Not now', false)]) {
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your 2026 recap is ready'), findsOneWidget);
+      await tester.ensureVisible(find.text(button));
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(answer, expected);
+    }
   });
 
   testWidgets('the recap page shows your numbers', (tester) async {

@@ -41,7 +41,8 @@ import 'services/listening_history.dart';
 import 'services/discord_presence.dart';
 import 'services/listenbrainz.dart';
 import 'services/home_widget.dart';
-import 'services/recap_playlist.dart';
+import 'services/recap_season.dart';
+import 'ui/recap_art.dart';
 import 'services/open_files.dart';
 import 'services/podcast_library.dart';
 import 'sources/podcasts.dart';
@@ -593,12 +594,12 @@ Future<void> main(List<String> args) async {
   // What couldn't be sent last time.
   listenBrainz.flush().ignore();
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
-  // The year's Top Songs playlist appears in December.
-  void makeRecapPlaylist() => RecapPlaylist.makeDue(user, history, recording: settings.recordHistory, smart: settings.smartPlaylists);
-  makeRecapPlaylist();
+  // In December: the recap, and the year's Top Songs playlist.
+  final recapSeason = RecapSeason(prefs, user, history, settings, drawCover: TopSongsArt.png);
+  recapSeason.refresh();
   // Also once there are enough songs, or the settings are turned on, later.
-  history.addListener(makeRecapPlaylist);
-  settings.addListener(makeRecapPlaylist);
+  history.addListener(recapSeason.refresh);
+  settings.addListener(recapSeason.refresh);
   // Downloaded Arion playlists follow what is in them now.
   void followMixes() {
     user.updateMix('onRepeat', history.onRepeat());
@@ -759,6 +760,7 @@ Future<void> main(List<String> args) async {
         Provider.value(value: coverBackfill),
         Provider.value(value: musicApp),
         ChangeNotifierProvider.value(value: history),
+        ChangeNotifierProvider.value(value: recapSeason),
         ChangeNotifierProvider.value(value: autoBackup),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: player),

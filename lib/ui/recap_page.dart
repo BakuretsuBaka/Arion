@@ -9,6 +9,7 @@ import '../services/library.dart';
 import '../services/listening_history.dart';
 import '../services/player.dart';
 import '../services/recap_playlist.dart';
+import '../services/recap_season.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../services/waveform.dart';
@@ -279,7 +280,10 @@ class _RecapPageState extends State<RecapPage> {
                     child: PageView(
                       controller: _pages,
                       scrollDirection: upward ? Axis.vertical : Axis.horizontal,
-                      onPageChanged: (i) => setState(() => _page = i),
+                      onPageChanged: (i) {
+                        setState(() => _page = i);
+                        if (i == slides.length - 1) context.read<RecapSeason?>()?.finish(year);
+                      },
                       children: slides,
                     ),
                   ),

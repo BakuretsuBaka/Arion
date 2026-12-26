@@ -6,6 +6,9 @@ import 'package:provider/provider.dart';
 import '../podcast_pages.dart';
 
 import '../../services/library.dart';
+import '../../services/recap_season.dart';
+import '../recap_art.dart';
+import '../recap_page.dart';
 import '../../sources/source.dart';
 import '../../services/player.dart';
 import '../../core/play_context.dart';
@@ -373,10 +376,18 @@ class _QuickTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // In December the second box is the recap's, then, once you have been
+    // through it, the year's Top Songs'.
+    final season = context.watch<RecapSeason?>();
+    final year = season?.year;
+    final top = season != null && season.done ? season.topSongs?.id : null;
     final playlists = context.select(
       (UserLibrary user) => [
-        for (final playlist in user.playlists.reversed.take(3))
-          (playlist, playlist.name),
+        for (final playlist in [
+          ...user.playlists.where((p) => p.id == top),
+          ...user.playlists.reversed.where((p) => p.id != top).take(3),
+        ])
+          (playlist, playlist.name, playlist.cover),
       ],
     );
     final player = context.read<PlayerService>();
@@ -393,7 +404,13 @@ class _QuickTiles extends StatelessWidget {
         ),
         onTap: () => openLikedSongs(context),
       ),
-      for (final (pl, name) in playlists)
+      if (year != null && !season!.done)
+        _QuickTile(
+          title: tr('Yearly Recap'),
+          art: CustomPaint(painter: TopSongsArt(year, const [9, 7, 8, 5, 6, 3], title: false)),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecapPage())),
+        ),
+      for (final (pl, name, _) in playlists)
         _QuickTile(
           title: name,
           art: PlaylistCover(playlist: pl, size: 56, radius: 0),
@@ -407,7 +424,7 @@ class _QuickTiles extends StatelessWidget {
     ];
     final shown = {
       'liked',
-      for (final (pl, _) in playlists) 'playlist:${pl.id}',
+      for (final (pl, _, _) in playlists) 'playlist:${pl.id}',
     };
     for (final r in items) {
       if (tiles.length >= 8) break;

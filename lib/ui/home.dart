@@ -13,6 +13,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../services/recap_season.dart';
+import 'recap_art.dart';
+import 'recap_page.dart';
 
 import '../services/library.dart';
 import '../services/open_files.dart';
@@ -54,11 +57,24 @@ class _HomePageState extends State<HomePage> {
   final _bodyKey = GlobalKey();
   final _visited = <String>{};
   bool _updatePrompted = false;
+  late final RecapSeason? _recap = context.read<RecapSeason?>();
+
+  /// Once a year: the recap is ready. Not over the first start's setup.
+  void _announceRecap() => scheduleMicrotask(() async {
+    final recap = _recap;
+    if (!mounted || recap == null || !recap.toAnnounce || context.read<SettingsService>().setupPending) return;
+    final year = recap.year!;
+    recap.announced();
+    final navigator = Navigator.of(context);
+    if (await showRecapReady(context, year)) await navigator.push(MaterialPageRoute(builder: (_) => const RecapPage()));
+  });
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    _recap?.addListener(_announceRecap);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _announceRecap());
     if (context.read<SettingsService>().setupPending) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showSetup(context);
@@ -143,6 +159,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _recap?.removeListener(_announceRecap);
     _links?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _asked.cancel();
