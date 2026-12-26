@@ -37,10 +37,13 @@ import 'update_dialog.dart';
 import 'write_genres_dialog.dart';
 import 'widgets/color_picker.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
-import 'widgets/track_actions.dart' show toast;
+import 'widgets/track_actions.dart' show isPhone, toast;
 import '../l10n/tr.dart';
 import '../core/errors.dart';
 import '../services/folder_size.dart';
+
+/// The entry's name, as the menu itself says it: phones share, computers copy.
+String _songMenuLabel(String id) => id == 'share' && isPhone ? tr('Share') : tr(_songMenu[id]!.$2);
 
 /// How Settings shows each of [songMenuEntries].
 const _songMenu = <String, (IconData, String)>{
@@ -1002,7 +1005,7 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.albumDetails,
           onChanged: (v) => s.albumDetails = v,
         ),
-        SettingsWords([tr('Song menu'), for (final entry in _songMenu.values) tr(entry.$2)], ExpansionTile(
+        SettingsWords([tr('Song menu'), for (final id in songMenuEntries) _songMenuLabel(id)], ExpansionTile(
           leading: const Icon(Icons.more_vert_rounded),
           title: Text(tr('Song menu')),
           subtitle: Text(tr('Tick what a song’s menu offers. An entry only shows where it applies.')),
@@ -1012,8 +1015,8 @@ class _SettingsPageState extends State<SettingsPage> {
               CheckboxListTile(
                 dense: true,
                 contentPadding: const EdgeInsets.only(left: 48, right: 16),
-                secondary: Icon(_songMenu[id]!.$1, size: 20),
-                title: Text(tr(_songMenu[id]!.$2)),
+                secondary: Icon(id == 'share' && isPhone ? Icons.share_rounded : _songMenu[id]!.$1, size: 20),
+                title: Text(_songMenuLabel(id)),
                 subtitle: id == 'musicVideo' ? Text(tr('Opens the song’s video on YouTube, in your browser or the YouTube app. It is looked for only when you choose it.')) : null,
                 value: !s.songMenuHidden.contains(id),
                 onChanged: (v) => s.setInSongMenu(id, v ?? true),
