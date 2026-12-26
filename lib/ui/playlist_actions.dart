@@ -20,6 +20,7 @@ import '../services/song_code.dart';
 import '../core/errors.dart';
 import 'song_code_dialog.dart';
 import '../l10n/tr.dart';
+import 'widgets/pointer_popup.dart';
 
 /// A playlist's picture, like Spotify: the user's own photo, else a 2×2 grid
 /// of the first four album covers, else the first cover, else an icon.
@@ -134,7 +135,7 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
       if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
     }),
   ];
-  if (at != null) return showPointerMenu(context, at, actions);
+  if (at != null || desktopMenus) return showPointerMenu(context, at ?? pointerSpot(context), actions);
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -201,8 +202,8 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset
     if (name != null) user.renameFolder(folder, name);
   }
 
-  if (at != null) {
-    return showPointerMenu(context, at, [
+  if (at != null || desktopMenus) {
+    return showPointerMenu(context, at ?? pointerSpot(context), [
       (Icons.edit_outlined, tr('Rename folder'), rename),
       (Icons.delete_outline_rounded, tr('Delete folder'), () => user.deleteFolder(folder)),
     ]);

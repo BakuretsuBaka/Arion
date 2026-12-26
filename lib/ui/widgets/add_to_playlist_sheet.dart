@@ -14,7 +14,10 @@ typedef PlaylistChoice = ({List<Playlist> add, List<Playlist> remove, String? cr
 /// tick for each that has the songs. Nothing changes until Done, apart from
 /// making a new playlist.
 class AddToPlaylistSheet extends StatefulWidget {
-  const AddToPlaylistSheet({super.key, required this.tracks});
+  const AddToPlaylistSheet({super.key, required this.tracks, this.popup = false});
+
+  /// Beside the mouse on a computer, smaller than the sheet from the bottom.
+  final bool popup;
 
   final List<Track> tracks;
 
@@ -73,10 +76,10 @@ class _AddToPlaylistSheetState extends State<AddToPlaylistSheet> {
       child: SafeArea(
         child: SizedBox(
           // The same height whatever the search finds, so it doesn't jump.
-          height: (media.size.height - media.viewInsets.bottom) * 0.8,
+          height: widget.popup ? 420 : (media.size.height - media.viewInsets.bottom) * 0.8,
           child: Column(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 12, 12),
+              padding: EdgeInsets.fromLTRB(20, widget.popup ? 12 : 0, 12, 12),
               child: Row(children: [
                 Expanded(child: Text(tr('Add to playlist'), style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))),
                 TextButton.icon(onPressed: _create, icon: const Icon(Icons.add_rounded), label: Text(tr('New playlist'))),
@@ -111,9 +114,9 @@ class _AddToPlaylistSheetState extends State<AddToPlaylistSheet> {
                           child: InkWell(
                             onTap: () => _toggle(pl),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              padding: EdgeInsets.symmetric(horizontal: 16, vertical: widget.popup ? 6 : 8),
                               child: Row(children: [
-                                PlaylistCover(playlist: pl, size: 56, radius: 6),
+                                PlaylistCover(playlist: pl, size: widget.popup ? 40 : 56, radius: 6),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

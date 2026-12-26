@@ -19,6 +19,8 @@
 - A file you uploaded for a link has that link in its Arion code.
 - Covers found for a song also show on search rows.
 - Artist pages say “monthly listeners”, without naming where the counts come from.
+- On computers, more menus open by the mouse, like on a right-click: the ⋯ and ⋮ buttons, playlist and folder menus, playback speed, the sleep timer, Add to playlist and Devices.
+- The large player on computers has no lyrics button any more: click the lyrics card instead.
 
 ## Fixed
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.

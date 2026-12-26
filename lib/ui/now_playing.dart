@@ -28,6 +28,7 @@ import 'widgets/live_badge.dart';
 import 'widgets/text_link.dart';
 import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
+import 'widgets/pointer_popup.dart';
 
 /// An album or artist opened from the player replaces it, so Back goes to
 /// where you were before, not into the player again (as in Spotify).
@@ -387,7 +388,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ]),
         centerTitle: true,
         actions: [
-          if (!phone && context.select<SettingsService, bool>((s) => s.lyricsEnabled))
+          // On a computer the lyrics card under the player opens them.
+          if (!phone && !desktopMenus && context.select<SettingsService, bool>((s) => s.lyricsEnabled))
             IconButton(tooltip: tr('Lyrics'), icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
           if (!phone) IconButton(
             tooltip: tr('Sleep timer'),

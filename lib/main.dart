@@ -92,10 +92,12 @@ import 'sources/resolver.dart';
 import 'sources/source.dart';
 import 'ui/home.dart';
 import 'ui/search_request.dart';
+import 'ui/widgets/pointer_popup.dart';
 
 Future<void> main(List<String> args) async {
   launchFiles = audioFilesFromArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
+  watchPointer();
   MediaKit.ensureInitialized();
   unawaited(RemixRender.check());
   PaintingBinding.instance.imageCache

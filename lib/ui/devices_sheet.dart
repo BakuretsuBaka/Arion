@@ -10,16 +10,19 @@ import '../services/audio_output.dart';
 import '../services/device_sync.dart';
 import '../services/player.dart';
 import 'widgets/track_actions.dart' show toast, toastAnywhere;
+import 'widgets/pointer_popup.dart';
 
 /// Your paired devices, like Spotify's device list: what each is playing,
 /// buttons to control it, and moving playback from one to another.
-Future<void> showDevices(BuildContext context) => showModalBottomSheet(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
-  builder: (_) => const _DevicesSheet(),
-);
+Future<void> showDevices(BuildContext context) => desktopMenus
+    ? showAtPointer(context, width: 360, builder: (_) => const _DevicesSheet())
+    : showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (_) => const _DevicesSheet(),
+      );
 
 /// Opens [showDevices]; not there until a device is paired.
 class DevicesButton extends StatelessWidget {
@@ -108,7 +111,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     final sync = context.watch<DeviceSyncService>();
     final playingHere = context.select((PlayerService p) => p.current != null);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: EdgeInsets.fromLTRB(16, desktopMenus ? 12 : 0, 16, 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('Devices'), style: Theme.of(context).textTheme.titleLarge),
         for (final device in sync.devices) _device(context, sync, device, playingHere),

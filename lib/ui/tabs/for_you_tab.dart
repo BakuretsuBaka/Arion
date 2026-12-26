@@ -21,6 +21,7 @@ import '../widgets/open_once.dart';
 import 'discover_shelves.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
+import '../widgets/pointer_popup.dart';
 
 class ForYouTab extends StatefulWidget {
   const ForYouTab({super.key, required this.offline, required this.onGoOnline});
@@ -527,7 +528,7 @@ void showPlayContextMenu(BuildContext context, PlayContext c, Offset? position) 
     toast(context, tr('No songs found'));
     return;
   }
-  showSelectionMenu(context, tracks, position ?? MediaQuery.sizeOf(context).center(Offset.zero));
+  showSelectionMenu(context, tracks, position ?? pointerSpot(context));
 }
 
 /// "Playlist", "Album • Artist", like Spotify's Recently played.

@@ -3,11 +3,32 @@ import 'package:provider/provider.dart';
 
 import '../../services/player.dart';
 import '../../l10n/tr.dart';
+import 'pointer_popup.dart';
+import 'track_actions.dart' show showPointerMenu;
 
 /// "Stop playing after…" — a list of times, or the end of the current song.
 Future<void> showSleepTimer(BuildContext context) {
   final player = context.read<PlayerService>();
   final radio = player.current?.isRadio ?? false;
+  final times = <(String, Duration?, bool)>[
+    ('5 minutes', const Duration(minutes: 5), false),
+    ('15 minutes', const Duration(minutes: 15), false),
+    ('30 minutes', const Duration(minutes: 30), false),
+    ('45 minutes', const Duration(minutes: 45), false),
+    ('1 hour', const Duration(hours: 1), false),
+    if (!radio) ('End of this song', null, true),
+    if (player.sleepActive) ('Turn off timer', null, false),
+  ];
+  if (desktopMenus) {
+    return showPointerMenu(context, pointerSpot(context), [
+      for (final (label, after, endOfSong) in times)
+        (
+          label == 'Turn off timer' ? Icons.timer_off_outlined : Icons.bedtime_outlined,
+          tr(label),
+          () => player.setSleepTimer(after, endOfSong: endOfSong),
+        ),
+    ]);
+  }
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -25,13 +46,7 @@ Future<void> showSleepTimer(BuildContext context) {
             padding: EdgeInsets.only(bottom: 8),
             child: Text(tr('Sleep timer'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
-          option('5 minutes', after: const Duration(minutes: 5)),
-          option('15 minutes', after: const Duration(minutes: 15)),
-          option('30 minutes', after: const Duration(minutes: 30)),
-          option('45 minutes', after: const Duration(minutes: 45)),
-          option('1 hour', after: const Duration(hours: 1)),
-          if (!radio) option('End of this song', endOfSong: true),
-          if (player.sleepActive) option('Turn off timer'),
+          for (final (label, after, endOfSong) in times) option(label, after: after, endOfSong: endOfSong),
         ]),
       );
     },

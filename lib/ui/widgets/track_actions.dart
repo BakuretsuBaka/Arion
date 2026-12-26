@@ -11,6 +11,7 @@ import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
 import 'add_to_playlist_sheet.dart';
+import 'pointer_popup.dart';
 import '../audio_lab_page.dart' show canRemix, openInAudioLab;
 import '../../services/artist_names.dart';
 import '../../services/artwork_cache.dart';
@@ -217,12 +218,14 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
 Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
   final user = context.read<UserLibrary>();
   final messenger = ScaffoldMessenger.of(context);
-  final choice = await showModalBottomSheet<PlaylistChoice>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (_) => AddToPlaylistSheet(tracks: tracks),
-  );
+  final choice = desktopMenus
+      ? await showAtPointer<PlaylistChoice>(context, width: 340, builder: (_) => AddToPlaylistSheet(tracks: tracks, popup: true))
+      : await showModalBottomSheet<PlaylistChoice>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (_) => AddToPlaylistSheet(tracks: tracks),
+        );
   if (choice == null) return;
   final (:add, :remove, :created) = choice;
   // Before adding, so "Undo" is for what was taken out here.
@@ -369,7 +372,8 @@ class _TrackAction {
 
   /// Audio Lab has an icon of its own.
   const _TrackAction.lab(this.label, this.run) : icon = Icons.science_rounded, lab = true;
-  final IconData icon;
+  /// Null for an entry that isn't ticked.
+  final IconData? icon;
   final bool lab;
   final String label;
   final VoidCallback run;
@@ -589,6 +593,20 @@ Future<void> showPlaybackSpeed(BuildContext context) {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
   var keepPitch = settings.preservePitch;
+  if (desktopMenus) {
+    return _popUp(context, pointerSpot(context), [
+      [
+        for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+          _TrackAction(player.speed == v ? Icons.check_rounded : null, _speedLabel(v), () => player.setSpeed(v)),
+      ],
+      [
+        _TrackAction(keepPitch ? Icons.check_rounded : null, tr('Preserve pitch'), () {
+          settings.preservePitch = !keepPitch;
+          player.setPreservePitch(!keepPitch).ignore();
+        }),
+      ],
+    ]);
+  }
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -627,8 +645,10 @@ Future<void> showPlaybackSpeed(BuildContext context) {
   );
 }
 
-/// The song menu as a sheet (⋯ button, long-press).
+/// The song menu from the ⋯ button or a long press: a sheet, or on a computer
+/// the small menu by the mouse.
 Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist, bool nowPlaying = false}) async {
+  if (desktopMenus) return showTrackMenuAt(context, track, pointerSpot(context), playlist: playlist, nowPlaying: nowPlaying);
   final groups = _trackActions(context, track, playlist, nowPlaying: nowPlaying);
   final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
