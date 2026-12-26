@@ -854,22 +854,17 @@ class _SettingsPageState extends State<SettingsPage> {
           )),
         // One lifetime for both kinds of upload, so it is there for either.
         if (s.localLinks || s.playlistUploads)
-          SubSetting([tr('Upload your playlists for links'), tr('Links for your own files')], SettingsWords([tr('Links for your own files'), tr('Upload your playlists for links')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(_linkHours(s.linkHours)),
+          SubSetting([tr('Upload your playlists for links'), tr('Links for your own files')], SettingsWords([tr('Link expiry'), for (final h in LocalUpload.choices) _linkLife(h)], ListTile(
+            leading: const Icon(Icons.timer_outlined),
+            title: Text(tr('Link expiry')),
+            subtitle: Text(tr('How long the links from your uploads last.')),
+            trailing: DropdownButton<int>(
+              value: s.linkHours,
+              underline: const SizedBox.shrink(),
+              items: [for (final h in LocalUpload.choices) DropdownMenuItem(value: h, child: Text(_linkLife(h)))],
+              onChanged: (v) => s.linkHours = v ?? s.linkHours,
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Slider(
-                value: LocalUpload.choices.indexOf(s.linkHours).toDouble(),
-                max: LocalUpload.choices.length - 1,
-                divisions: LocalUpload.choices.length - 1,
-                label: _linkHours(s.linkHours),
-                onChanged: (v) => s.linkHours = LocalUpload.choices[v.round()],
-              ),
-            ),
-          ]))),
+          ))),
         SwitchListTile(
           secondary: const Icon(Icons.group_outlined),
           title: Text(tr('Upload links in a Jam')),
@@ -1522,12 +1517,12 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
   }
 }
 
-String _linkHours(int hours) => switch (hours) {
-      < 0 => tr('Links never expire'),
-      1 => tr('Links expire after 1 hour'),
-      12 => tr('Links expire after 12 hours'),
-      24 => tr('Links expire after 1 day'),
-      _ => tr('Links expire after 3 days'),
+String _linkLife(int hours) => switch (hours) {
+      < 0 => tr('Never'),
+      1 => tr('1 hour'),
+      12 => tr('12 hours'),
+      24 => tr('1 day'),
+      _ => tr('3 days'),
     };
 
 class _ListenBrainzDialog extends StatefulWidget {

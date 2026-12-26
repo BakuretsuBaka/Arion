@@ -39,7 +39,7 @@
 - The large player on computers has no lyrics button any more: click the lyrics card instead.
 - Band members on Musify artist pages show their pictures, open their own artist page where they have one, and are listed once with all their years.
 - Searching Settings also shows the options that belong to what it finds, such as all the lyrics options under Lyrics.
-- The time slider for upload links now also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
+- How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
 - Syncing keeps remixes of your own files attached to their original, also when the file arrives later.
