@@ -425,6 +425,13 @@ void main() {
     await tester.tap(find.text('Nightcore'));
     await tester.pumpAndSettle();
     expect(find.text('1.25×'), findsOneWidget);
+    // Tapped again, the preset goes; once more brings it back.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Nightcore'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.25×'), findsNothing);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Nightcore')).selected, isFalse);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Nightcore'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);

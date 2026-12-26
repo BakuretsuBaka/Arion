@@ -437,9 +437,11 @@ class _RemixEditorState extends State<RemixEditor> {
                     ChoiceChip(
                       label: Text(name),
                       selected: fx == _withPreset(fx, preset),
-                      onSelected: (_) {
-                        _preset = name;
-                        _set(_withPreset(fx, preset));
+                      // Picked again, it goes: the song's own sound, cut
+                      // and faded as before.
+                      onSelected: (on) {
+                        _preset = on ? name : null;
+                        _set(_withPreset(fx, on ? preset : const RemixFx()));
                       },
                     ),
                 ]),

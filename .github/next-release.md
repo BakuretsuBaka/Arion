@@ -32,6 +32,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Fixed
+- In Audio Lab, tapping the selected preset again removes it.
 - Audio Lab has the player at the bottom.
 - “Watch music video” says none was found instead of opening a video that names neither the song nor the artist.
 - A downloaded song is no longer given up on over one bad spot in its file, and a download set aside earlier plays again when the song can’t be had online.
