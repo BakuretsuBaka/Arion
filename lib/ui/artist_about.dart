@@ -11,6 +11,7 @@ import '../services/settings.dart';
 import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
+import 'widgets/artwork.dart';
 import 'widgets/tag_chips.dart';
 
 /// The source's name as songs from it say it.
@@ -102,25 +103,45 @@ Future<void> showArtistAbout(
   ));
 }
 
-/// The band as its source lists it, in that source's groups.
-Future<void> showBandMembers(BuildContext context, String name, List<({String group, String name, String years})> members) {
-  final groups = <String, List<({String group, String name, String years})>>{};
+/// The band as its source lists it, in that source's groups. A member with a
+/// page of their own opens it through [onOpen].
+Future<void> showBandMembers(BuildContext context, String name, List<BandMember> members, {required void Function(OnlineResult artist) onOpen}) {
+  final groups = <String, List<BandMember>>{};
   for (final m in members) {
     (groups[m.group] ??= []).add(m);
   }
-  return _sheet(context, ListView(shrinkWrap: true, padding: const EdgeInsets.only(top: 16, bottom: 32), children: [
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-    ),
-    for (final group in groups.entries) ...[
-      if (group.key.isNotEmpty)
+  return _sheet(context, Builder(builder: (sheet) {
+    final scheme = Theme.of(sheet).colorScheme;
+    Widget member(BandMember m) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          leading: Artwork(url: m.picture, size: 48, radius: 24, icon: Icons.person_rounded),
+          title: Text(m.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: m.years.isEmpty ? null : Text(m.years),
+          trailing: m.artist == null ? null : Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+          onTap: m.artist == null
+              ? null
+              : () {
+                  Navigator.pop(sheet);
+                  onOpen(m.artist!);
+                },
+        );
+    return LayoutBuilder(builder: (context, box) {
+      // Two side by side where there is room.
+      final width = box.maxWidth >= 560 ? box.maxWidth / 2 : box.maxWidth;
+      return ListView(shrinkWrap: true, padding: const EdgeInsets.only(top: 16, bottom: 32), children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-          child: Text(group.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         ),
-      for (final m in group.value)
-        ListTile(dense: true, leading: const Icon(Icons.person_outline_rounded), title: Text(m.name), subtitle: m.years.isEmpty ? null : Text(m.years)),
-    ],
-  ]));
+        for (final group in groups.entries) ...[
+          if (group.key.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: Text(group.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          Wrap(children: [for (final m in group.value) SizedBox(width: width, child: member(m))]),
+        ],
+      ]);
+    });
+  }));
 }

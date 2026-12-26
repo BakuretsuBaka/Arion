@@ -19,7 +19,7 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.about, this.members, this.support, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.about, this.members, this.openMember, this.support, this.offline = false});
 
   /// The page where the artist sells their music or takes support.
   final String? Function()? support;
@@ -28,7 +28,10 @@ class ArtistMenu extends StatelessWidget {
   final VoidCallback? about;
 
   /// The band's members, where the page's source lists them.
-  final List<({String group, String name, String years})> Function()? members;
+  final List<BandMember> Function()? members;
+
+  /// Opens the page of a member who has one.
+  final void Function(OnlineResult artist)? openMember;
 
   final String name;
 
@@ -113,7 +116,7 @@ class ArtistMenu extends StatelessWidget {
             code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
         if (about case final open?) item(Icons.info_outline_rounded, tr('About'), open),
         if (members?.call() case final band? when band.isNotEmpty)
-          item(Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band)),
+          item(Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band, onOpen: openMember ?? (_) {})),
         if (support?.call() case final url?)
           item(Icons.favorite_border_rounded, tr('Buy or support'), () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
         if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),

@@ -222,6 +222,10 @@ class DiscoverShelf {
 /// the artists their fans also like.
 typedef Audience = ({String? monthly, String? subscribers, List<OnlineResult> fans});
 
+/// Someone in a band, in the source's [group] for them. With the [picture] and
+/// their own [artist] page where the source has either.
+typedef BandMember = ({String group, String name, String years, String? picture, OnlineResult? artist});
+
 class ArtistPageData {
   ArtistPageData(this.topSongs, this.collections, {this.image, this.subtitle, this.merch, this.links = const [], this.audience, this.fans = const [], this.about, this.followers, this.support, this.members = const []});
 
@@ -235,7 +239,7 @@ class ArtistPageData {
   final ({String? label, String url})? support;
 
   /// Who is or was in the band, grouped as the source groups them.
-  final List<({String group, String name, String years})> members;
+  final List<BandMember> members;
 
   /// Artists their fans also like, from the same source.
   final List<OnlineResult> fans;

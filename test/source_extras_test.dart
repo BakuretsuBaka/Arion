@@ -108,11 +108,26 @@ lines:
   test('Musify members, about and similar artists, in either language', () {
     final doc = html.parse('''
 <h2>Состав группы</h2><h3>Основатели</h3>
-<div><a class="artist-chip"><span class="artist-chip__name">Ann Example</span><span class="artist-chip__meta">since 1997</span></a></div>
-<ul><li><span>Bo Sample</span><span> — 1998–2014</span></li></ul>
+<div><a class="artist-chip" href="/artist/ann-example-7"><span class="artist-chip__avatar"><img src="https://img.invalid/ann.jpg"></span><span class="artist-chip__name">Ann Example</span><span class="artist-chip__meta">since 1997</span></a></div>
+<ul><li><span>Bo Sample</span><span> — 1998–2014</span></li>
+<li><a href="/artist/cy-linked-9">Cy Linked</a><span> — 2001–2002</span></li>
+<li><a href="/artist/cy-linked-9">Cy Linked</a><span> — since 2010</span></li>
+<li><a href="/artist/cy-linked-9">Cy Linked</a><span> — since 2010</span></li></ul>
 <h2>О группе Made Up</h2><div><p>Words about them.</p></div>
 <h3>С этим часто слушают</h3><div><a class="artist-chip" title="Near Band" href="/artist/near-band-5"></a></div>''');
-    expect(MusifySource.parseMembers(doc), [(group: 'Основатели', name: 'Ann Example', years: 'since 1997'), (group: 'Основатели', name: 'Bo Sample', years: '1998–2014')]);
+    final members = MusifySource.parseMembers(doc);
+    // Someone listed once per stint is one member.
+    expect([for (final m in members) (m.group, m.name, m.years)], [
+      ('Основатели', 'Ann Example', 'since 1997'),
+      ('Основатели', 'Bo Sample', '1998–2014'),
+      ('Основатели', 'Cy Linked', '2001–2002, since 2010'),
+    ]);
+    // A picture and a page of their own, where Musify has either.
+    expect(members[0].picture, 'https://img.invalid/ann.jpg');
+    expect(members[0].artist?.pageUrl, '${MusifySource.base}/artist/ann-example-7');
+    expect(members[1].artist, isNull);
+    expect(members[2].artist?.collectionId, '/artist/cy-linked-9');
+    expect(members[2].picture, isNull);
     expect(MusifySource.parseAbout(doc), 'Words about them.');
     expect(MusifySource.parseSimilar(doc).single.title, 'Near Band');
   });

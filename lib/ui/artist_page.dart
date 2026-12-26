@@ -161,6 +161,7 @@ class _ArtistPageState extends State<ArtistPage> {
       links: () => _data?.links ?? const [],
       about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn),
       members: () => _data?.members ?? const [],
+      openMember: (member) => openOnce(Navigator.of(context), artistPageKey(member.title), (_) => ArtistPage(artist: member, source: widget.source)),
       station: switch (widget.source) {
         final SoundCloudSource source => () => source.accountStation(widget.artist.collectionId ?? ''),
         _ => null,

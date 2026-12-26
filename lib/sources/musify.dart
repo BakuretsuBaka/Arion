@@ -320,16 +320,23 @@ class MusifySource extends OnlineSource {
   }
 
   /// The "Band members" section: its groups ("Founding members", "Members"),
-  /// each as chips with a picture or a plain list.
-  static List<({String group, String name, String years})> parseMembers(dom.Document doc) {
+  /// each as chips with a picture or a plain list. Either may link to the
+  /// member's own page. Someone listed once per stint is one member.
+  static List<BandMember> parseMembers(dom.Document doc) {
     final start = doc.querySelectorAll('h2').where((h) => const ['Состав группы', 'Band members'].contains(h.text.trim())).firstOrNull;
     if (start == null) return const [];
-    final out = <({String group, String name, String years})>[];
-    final seen = <String>{};
+    final out = <(String, String), ({List<String> years, String? picture, String? href})>{};
     var group = '';
-    void add(String? name, String? years) {
-      final member = (group: group, name: (name ?? '').trim(), years: (years ?? '').trim().replaceFirst(RegExp(r'^—\s*'), ''));
-      if (member.name.isNotEmpty && seen.add('$member')) out.add(member);
+    void add(String? name, String? years, {String? picture, String? href}) {
+      final who = (name ?? '').trim();
+      if (who.isEmpty) return;
+      final when = (years ?? '').trim().replaceFirst(RegExp(r'^—\s*'), '');
+      final had = out[(group, who)];
+      out[(group, who)] = (
+        years: [...?had?.years, if (when.isNotEmpty && !(had?.years.contains(when) ?? false)) when],
+        picture: had?.picture ?? picture,
+        href: had?.href ?? (href != null && href.contains('/artist/') ? href : null),
+      );
     }
 
     for (var e = start.nextElementSibling; e != null && e.localName != 'h2'; e = e.nextElementSibling) {
@@ -338,14 +345,28 @@ class MusifySource extends OnlineSource {
         continue;
       }
       for (final chip in e.querySelectorAll('.artist-chip')) {
-        add(chip.querySelector('.artist-chip__name')?.text, chip.querySelector('.artist-chip__meta')?.text);
+        add(chip.querySelector('.artist-chip__name')?.text, chip.querySelector('.artist-chip__meta')?.text,
+            picture: _art(chip.querySelector('img')?.attributes['src']), href: chip.attributes['href']);
       }
       for (final li in e.querySelectorAll('li')) {
+        final link = li.querySelector('a[href*="/artist/"]');
         final spans = li.querySelectorAll('span');
-        add(spans.firstOrNull?.text, spans.length > 1 ? spans[1].text : null);
+        add(link?.text ?? spans.firstOrNull?.text, link != null ? spans.lastOrNull?.text : (spans.length > 1 ? spans[1].text : null),
+            href: link?.attributes['href']);
       }
     }
-    return out;
+    return [
+      for (final MapEntry(key: (group, name), value: m) in out.entries)
+        (
+          group: group,
+          name: name,
+          years: m.years.join(', '),
+          picture: m.picture,
+          artist: m.href == null
+              ? null
+              : OnlineResult(title: name, subtitle: 'Artist', kind: ResultKind.artist, artUrl: m.picture, collectionId: m.href, pageUrl: _abs(m.href!)),
+        ),
+    ];
   }
 
   /// The release link on a song's page ("/release/…"), the album it's on.
