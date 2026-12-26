@@ -134,7 +134,7 @@ const Map<String, String> es = {
   'No shop found for {0}': 'No se encontró ninguna tienda de {0}',
   'Website': 'Sitio web',
   '{0} followers': '{0} seguidores',
-  '{0} monthly audience': '{0} de audiencia mensual',
+  '{0} monthly listeners': '{0} oyentes mensuales',
   'Fans also like': 'A los fans también les gusta',
   'ListenBrainz scrobbling': 'Scrobbling de ListenBrainz',
   'Connected as {0}. Sends the artist, title and album of what you play.': 'Conectado como {0}. Envía el artista, el título y el álbum de lo que escuchas.',

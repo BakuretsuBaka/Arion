@@ -134,7 +134,7 @@ const Map<String, String> ru = {
   'No shop found for {0}': 'Магазин {0} не найден',
   'Website': 'Сайт',
   '{0} followers': 'Подписчиков: {0}',
-  '{0} monthly audience': 'Аудитория в месяц: {0}',
+  '{0} monthly listeners': 'Слушателей в месяц: {0}',
   'Fans also like': 'Поклонникам также нравится',
   'ListenBrainz scrobbling': 'Скробблинг ListenBrainz',
   'Connected as {0}. Sends the artist, title and album of what you play.': 'Подключено: {0}. Отправляет исполнителя, название и альбом того, что вы слушаете.',
