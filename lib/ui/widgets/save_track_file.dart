@@ -6,11 +6,13 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../../core/errors.dart';
+import '../../core/remix.dart';
 import '../../core/track.dart';
 import '../../l10n/tr.dart';
 import '../../services/downloads.dart';
 import '../../services/export_track_identity.dart';
 import '../../services/mp4_defragment.dart';
+import '../../services/remix_render.dart';
 import '../../services/user_library.dart';
 import 'track_actions.dart' show toast;
 
@@ -25,6 +27,11 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
     if (!context.mounted) return;
     messenger.hideCurrentSnackBar();
     toast(context, text);
+  }
+
+  // A remix is rendered from its original.
+  if (track.remix case final remix?) {
+    return _saveRemix(context, track, user.sourceOf(track), remix.fx);
   }
 
   Directory? staging;
@@ -43,15 +50,7 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
     if (!track.isLocal) await ExportTrackIdentity.write(source, track.id);
     var extension = p.extension(source);
     if (track.origin == TrackOrigin.saavn && extension == '.mp4') extension = '.m4a';
-    final name = '${track.artist} - ${track.title}'
-        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
-        .trim();
-    final saved = await FilePicker.saveFile(
-      dialogTitle: tr('Save “{0}”', [track.title]),
-      fileName: '$name$extension',
-      bytes: await File(source).readAsBytes(),
-    );
-    if (saved != null) say(tr('Saved “{0}”', [track.title]));
+    await _handOver(track, source, '${track.artist} - ${track.title}', extension, say);
   } catch (e) {
     say(tr('Couldn’t save the file: {0}', [friendlyError(e)]));
   } finally {
@@ -61,4 +60,57 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
       // A leftover temporary folder is harmless.
     }
   }
+}
+
+/// Whether a remix made from [source] can be written into a file here.
+bool canSaveRemix(UserLibrary user, Track source, {required bool offline}) {
+  if (!RemixRender.available) return false;
+  if (source.isLocal) return source.path != null && File(source.path!).existsSync();
+  return user.downloadedPath(source) != null || (!offline && source.isDownloadable);
+}
+
+Future<void> _saveRemix(BuildContext context, Track track, Track original, RemixFx fx) async {
+  final user = context.read<UserLibrary>();
+  final downloads = context.read<DownloadService>();
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) {
+    if (!context.mounted) return;
+    messenger.hideCurrentSnackBar();
+    toast(context, text);
+  }
+
+  Directory? staging;
+  try {
+    say(tr('Getting “{0}”…', [track.title]));
+    staging = await Directory.systemTemp.createTemp('arion-save-');
+    var input = original.isLocal ? original.path : user.downloadedPath(original);
+    if (input == null || !await File(input).exists()) {
+      input = await finishAudioFile((await downloads.fetchCopy(original, staging)).path);
+    }
+    final output = p.join(staging.path, 'remix.flac');
+    await RemixRender.render(input, output, fx);
+    await downloads.tagFile(track, output);
+    // Named apart from the original, when the remix kept its title.
+    final same = track.title == original.title && track.artist == original.artist;
+    await _handOver(track, output, '${track.artist} - ${track.title}${same ? ' (Remix)' : ''}', '.flac', say);
+  } catch (e) {
+    say(tr('Couldn’t save the file: {0}', [friendlyError(e)]));
+  } finally {
+    try {
+      await staging?.delete(recursive: true);
+    } on FileSystemException {
+      // A leftover temporary folder is harmless.
+    }
+  }
+}
+
+/// The system's save dialog for [file].
+Future<void> _handOver(Track track, String file, String name, String extension, void Function(String) say) async {
+  final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+  final saved = await FilePicker.saveFile(
+    dialogTitle: tr('Save “{0}”', [track.title]),
+    fileName: '$safe$extension',
+    bytes: await File(file).readAsBytes(),
+  );
+  if (saved != null) say(tr('Saved “{0}”', [track.title]));
 }

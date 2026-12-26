@@ -27,6 +27,7 @@ import 'services/artwork_cache.dart';
 import 'services/app_shutdown.dart';
 import 'services/album_folders.dart';
 import 'services/clean_names.dart';
+import 'services/remix_render.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/device_sync.dart';
 import 'services/downloads.dart';
@@ -96,6 +97,7 @@ Future<void> main(List<String> args) async {
   launchFiles = audioFilesFromArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  unawaited(RemixRender.check());
   PaintingBinding.instance.imageCache
     ..maximumSize = 400
     ..maximumSizeBytes = 64 * 1024 * 1024;

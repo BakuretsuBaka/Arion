@@ -472,7 +472,9 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
       // A copy of the file wherever the user wants it.
-      if ((!offline && track.isDownloadable) || downloaded)
+      if (track.remix != null
+          ? canSaveRemix(user, user.sourceOf(track), offline: offline)
+          : (!offline && track.isDownloadable) || downloaded)
         _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
       // Computers only: phones keep these files where file apps can't point.
       if (file != null && (Platform.isMacOS || Platform.isWindows || Platform.isLinux))

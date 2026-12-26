@@ -32,7 +32,7 @@ enum LoopMode { off, all, one }
 /// EQ bands valid for low sample rate files (the top one is above Nyquist for
 /// some radio). It is mpv's own filter, as are only a few of FFmpeg's in the
 /// libraries media_kit ships; see tool/audio_libs.py.
-String audioFilterGraph({List<int>? eq, RemixFx? fx}) {
+String audioFilterGraph({List<int>? eq, RemixFx? fx, List<String> before = const []}) {
   final bands = const [60, 230, 910, 3600, 14000];
   final own = [
     if (eq != null && eq.length == bands.length)
@@ -40,7 +40,7 @@ String audioFilterGraph({List<int>? eq, RemixFx? fx}) {
         if (eq[i] != 0)
           'equalizer=f=${bands[i]}:t=o:w=1.5:g=${eq[i].clamp(-12, 12)}',
   ];
-  final parts = fx == null ? own : fx.filters(own);
+  final parts = [...before, ...fx == null ? own : fx.filters(own)];
   return parts.isEmpty
       ? ''
       : 'format=format=floatp:srate=48000,lavfi=[${parts.join(',')}]';

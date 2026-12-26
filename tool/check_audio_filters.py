@@ -112,6 +112,24 @@ def play(mpv, source, out, graph, ask=None):
     return answer if ask else errors
 
 
+def writes_flac(mpv, source):
+    """Renders a remix into a file, as lib/services/remix_render.dart does."""
+    h = ctypes.c_void_p(mpv.mpv_create())
+    options = [('config', 'no'), ('vid', 'no'), ('o', 'render.flac'), ('oac', 'flac'), ('audio-format', 's16'),
+               ('speed', '1.25'), ('audio-pitch-correction', 'no'), ('start', '1'), ('end', '6'),
+               ('af', 'format=format=floatp:srate=48000,lavfi=[afade=t=in:st=1.000:d=1.000,afade=t=out:st=5.000:d=1.000]')]
+    for k, v in options:
+        mpv.mpv_set_option_string(h, k.encode(), v.encode())
+    mpv.mpv_initialize(h)
+    mpv.mpv_command(h, (ctypes.c_char_p * 3)(b'loadfile', source.encode(), None))
+    for _ in range(100):
+        if mpv.mpv_wait_event(h, 0.5).contents.id == 7:  # end of file
+            break
+    mpv.mpv_terminate_destroy(h)
+    data = open('render.flac', 'rb').read() if os.path.exists('render.flac') else b''
+    return data[:4] == b'fLaC' and len(data) > 1000
+
+
 def main():
     if sys.argv[1] == '--names':
         data = open(sys.argv[2], 'rb').read()
@@ -146,6 +164,9 @@ def main():
         figures = play(mpv, 'tone.wav', 'measure.wav', NORMALIZE, b'af-metadata/meter')
         print(f'{rate} Hz measure   ', figures or 'nothing')
         failed |= 'lavfi.r128.I' not in figures or 'lavfi.r128.sample_peak' not in figures
+    written = writes_flac(mpv, 'tone.wav')
+    print('writes FLAC', written)
+    failed |= not written
     sys.exit('the audio filters do not work' if failed else 0)
 
 
