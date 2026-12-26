@@ -181,7 +181,7 @@ class YearRecap {
       });
     List<Track> songsWhere(bool Function(Track) test) => [for (final id in songIds) if (test(tracks[id]!)) tracks[id]!].take(20).toList();
     final artists = ranked<(int, int, Track)>(byArtist, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: Track.primaryArtist(v.$3.artist), plays: v.$1), 5);
-    final albums = ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.album, plays: v.$1), 5);
+    final albums = ranked<(int, int, Track)>(byAlbum, (v) => v.$1, (v) => v.$2, (k, v) => (track: v.$3, name: v.$3.shownAlbum, plays: v.$1), 5);
     final inMonth = <String, int>{};
     for (final (id, _, time) in inYear) {
       if (time.month == month) inMonth[id] = (inMonth[id] ?? 0) + 1;

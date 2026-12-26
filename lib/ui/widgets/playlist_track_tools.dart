@@ -70,7 +70,7 @@ class PlaylistTrackView {
     // Songs without the value count as smallest, so they gather at one end.
     Comparable<Object> field(Track t) => switch (order) {
       PlaylistTrackOrder.artist => t.artist.toLowerCase(),
-      PlaylistTrackOrder.album => t.album == 'Unknown album' ? '' : t.album.toLowerCase(),
+      PlaylistTrackOrder.album => t.album == 'Unknown album' ? '' : t.shownAlbum.toLowerCase(),
       PlaylistTrackOrder.added => addedAt?.call(t)?.millisecondsSinceEpoch ?? 0,
       PlaylistTrackOrder.duration => t.duration?.inMilliseconds ?? 0,
       _ => t.title.toLowerCase(),

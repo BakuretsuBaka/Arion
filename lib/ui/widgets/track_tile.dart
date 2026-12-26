@@ -61,7 +61,7 @@ class TrackTile extends StatelessWidget {
   /// "Artist • Album • Source"; the album is left out when unknown or when
   /// it's just the song's title (singles).
   static String subtitleFor(Track t, {bool showAlbum = true}) {
-    final album = t.album.trim();
+    final album = t.shownAlbum.trim();
     final useful =
         showAlbum &&
         album.isNotEmpty &&
@@ -79,7 +79,7 @@ class TrackTile extends StatelessWidget {
     (
       track.title,
       track.artist,
-      track.album,
+      track.shownAlbum,
       track.uri,
       track.path,
       track.artUrl,
@@ -126,7 +126,7 @@ class TrackTile extends StatelessWidget {
         child: Align(alignment: AlignmentDirectional.centerStart, child: TextLink(text: text, style: muted, onTap: onTap)),
       ),
     );
-    final album = (track.albumIsPlaceholder || track.album == 'Unknown album') ? '' : track.album;
+    final album = (track.albumIsPlaceholder || track.album == 'Unknown album') ? '' : track.shownAlbum;
     return Row(
       children: [
         Expanded(

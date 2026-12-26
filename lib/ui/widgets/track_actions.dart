@@ -274,7 +274,7 @@ void openAlbumOf(BuildContext context, Track t) {
     Navigator.of(context),
     loader != null && t.origin == TrackOrigin.mailru ? 'mailru:${albumPageKey(t.albumKey)}' : albumPageKey(t.albumKey),
     (_) => CollectionPage(
-        title: t.album,
+        title: t.shownAlbum,
         subtitle: t.origin == TrackOrigin.musify && loader != null ? '' : t.artist,
         artBytes: local?.artBytes ?? t.artBytes,
         artPath: local?.artPath ?? t.artPath,

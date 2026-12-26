@@ -39,7 +39,7 @@ class TrackMetadata {
     String path, {
     required String title,
     required String artist,
-    required String album,
+    String? album,
     List<String>? genres,
   }) async {
     final wanted = genres == null ? null : cleanGenres(genres);
@@ -47,7 +47,7 @@ class TrackMetadata {
       final tags = readAllMetadata(copy, getImage: true);
       tags.setTitle(title);
       tags.setArtist(artist);
-      tags.setAlbum(album);
+      if (album != null) tags.setAlbum(album);
       if (wanted != null) {
         // MP4 and WAV files hold one genre text: "Pop; Rock", read back as two.
         final joined = wanted.isEmpty ? null : wanted.join('; ');
@@ -65,7 +65,7 @@ class TrackMetadata {
       final verified = readMetadata(copy, getImage: false);
       if (verified.title != title ||
           _artistIn(copy) != artist ||
-          verified.album != album ||
+          (album != null && verified.album != album) ||
           (wanted != null && !listEquals(genresIn(copy), wanted))) {
         throw const FileSystemException(
           'Could not write these tags to this file.',

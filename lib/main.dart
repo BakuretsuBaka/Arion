@@ -26,6 +26,7 @@ import 'services/artist_images.dart';
 import 'services/artwork_cache.dart';
 import 'services/app_shutdown.dart';
 import 'services/album_folders.dart';
+import 'services/clean_names.dart';
 import 'services/automatic_cover_backfill.dart';
 import 'services/device_sync.dart';
 import 'services/downloads.dart';
@@ -133,6 +134,14 @@ Future<void> main(List<String> args) async {
     artwork,
     File(p.join(support.path, 'cover_checks.json')),
   );
+  final cleanNames = CleanNames(library, user, settings)..onWritten = (n) => toastAnywhere(tr('Cleaned up names in {0} files', ['$n']));
+  // After a scan, and when a setting that changes the names does.
+  var contentSeen = -1;
+  library.addListener(() {
+    if (library.scanning || contentSeen == library.contentRevision) return;
+    contentSeen = library.contentRevision;
+    unawaited(cleanNames.run());
+  });
   final musify = MusifySource();
   final ytdlp = YtDlp();
   offlineMode.bind((v) => ytdlp.offline = v);
@@ -428,6 +437,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.checkTitleArtists, (v) => UploadTitle.verify = v);
   UploadTitle.enabled = settings.namesFromTitles;
   watch(() => settings.namesFromTitles, (v) => UploadTitle.enabled = v);
+  watch(() => (settings.cleanNamesInFiles, settings.namesFromTitles, settings.featuredArtists, settings.producerCredits), (_) => unawaited(cleanNames.run()));
   watch(() => settings.skipUnplayable, (v) => player.autoSkip = v);
   watch(() => settings.gapless, (v) => player.gapless = v);
   watch(() => settings.resumeSession, (v) => player.setSessionFile(v ? sessionFile : null));

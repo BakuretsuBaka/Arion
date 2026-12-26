@@ -1,3 +1,4 @@
+import 'upload_title.dart';
 import 'featured.dart';
 import 'genres.dart';
 import 'dart:typed_data';
@@ -99,6 +100,23 @@ class Track {
   /// As shown.
   String get title => _names.title;
   String get artist => _names.artist;
+
+  /// The album as shown. A single's is named after its song, sometimes as
+  /// the whole "Artist - Song (feat. …)", and is cleaned up like the title.
+  /// Other albums keep their names.
+  String get shownAlbum {
+    if (isRadio || isPodcast || album == 'Unknown album') return album;
+    var name = album;
+    final named = UploadTitle.naming(name, rawArtist) ?? UploadTitle.naming(name, primaryArtist(rawArtist));
+    if (named != null) name = UploadTitle.clean(named.$2);
+    for (final (mode, find) in [(featured, featuredIn), (producers, producersIn)]) {
+      if (mode == 'move') name = find(name, credit).title;
+    }
+    if (name == album) return album;
+    // Only what names the song itself is a single's.
+    String bare(String s) => normalizeName(featuredIn(producersIn(s, '').title, '').title);
+    return bare(name) == bare(title) ? name : album;
+  }
 
   /// Whether the shown title or artist differs from the source's. Lookups and
   /// matching go by [rawTitle] and [rawArtist], as the other side has them,

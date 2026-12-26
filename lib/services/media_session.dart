@@ -149,7 +149,7 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
       id: t.id,
       title: t.title,
       artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
-      album: t.isRadio ? t.artist : (t.album == 'Unknown album' ? null : t.album),
+      album: t.isRadio ? t.artist : (t.album == 'Unknown album' ? null : t.shownAlbum),
       duration: t.isRadio ? null : (player.duration > Duration.zero ? player.duration : t.duration),
       artUri: artwork,
     );
@@ -386,7 +386,7 @@ class _WindowsMedia {
     smtc.updateMetadata(MusicMetadata(
       title: t.title,
       artist: t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
-      album: t.isRadio || t.album == 'Unknown album' ? '' : t.album,
+      album: t.isRadio || t.album == 'Unknown album' ? '' : t.shownAlbum,
       thumbnail: art?.toString(),
     )).catchError((Object _) {});
   }

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/clean_names.dart';
 import '../core/genres.dart';
 import '../services/listening_history.dart';
 import '../services/listenbrainz.dart';
@@ -458,7 +459,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.group_add_outlined),
           title: Text(tr('Featured artists in titles')),
-          subtitle: Text(tr('For titles with “feat.”, “ft.”, “featuring” or “(with …)”. Your files stay as they are.')),
+          subtitle: Text(tr('For titles with “feat.”, “ft.”, “featuring” or “(with …)”. Your files change only if you switch that on below.')),
           trailing: DropdownButton<String>(
             value: s.featuredArtists,
             items: [
@@ -472,7 +473,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.tune_rounded),
           title: Text(tr('Producers in titles')),
-          subtitle: Text(tr('For titles with “(prod. …)” or “produced by”. Your files stay as they are.')),
+          subtitle: Text(tr('For titles with “(prod. …)” or “produced by”. Your files change only if you switch that on below.')),
           trailing: DropdownButton<String>(
             value: s.producerCredits,
             items: [
@@ -482,6 +483,13 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
             onChanged: (v) => s.producerCredits = v ?? 'off',
           ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.edit_note_rounded),
+          title: Text(tr('Write the cleaned names into my files')),
+          subtitle: Text(tr('Title, artist and album as the settings above show them, in your music files and downloads. Changes the files themselves.')),
+          value: s.cleanNamesInFiles,
+          onChanged: (v) => v ? _cleanFiles(context, s) : s.cleanNamesInFiles = false,
         ),
         SwitchListTile(
           secondary: const Icon(Icons.person_search_rounded),
@@ -1520,4 +1528,21 @@ class _ListenBrainzDialogState extends State<_ListenBrainzDialog> {
       ],
     );
   }
+}
+
+/// Says what will be rewritten, before the switch goes on.
+Future<void> _cleanFiles(BuildContext context, SettingsService settings) async {
+  final count = filesToClean(context.read<LibraryService>()).length;
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr('Change your files?')),
+      content: Text(tr('Files to rewrite now: {0}. While this is on, new files and downloads are rewritten too. Switching it off doesn’t bring the old tags back.', ['$count'])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Change files'))),
+      ],
+    ),
+  );
+  if (go == true) settings.cleanNamesInFiles = true;
 }

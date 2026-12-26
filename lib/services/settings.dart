@@ -116,6 +116,11 @@ class SettingsService extends ChangeNotifier {
   bool get autoEmbedCovers => _prefs.getBool('autoEmbedCovers') ?? true;
   set autoEmbedCovers(bool v) => _set(() => _prefs.setBool('autoEmbedCovers', v));
 
+  /// Writes titles, artists and albums as the cleanup settings show them into
+  /// your files. Off until asked for, and not carried to another device.
+  bool get cleanNamesInFiles => _prefs.getBool('cleanNamesInFiles') ?? false;
+  set cleanNamesInFiles(bool v) => _set(() => _prefs.setBool('cleanNamesInFiles', v));
+
   bool get offlineMode => _prefs.getBool('offlineMode') ?? false;
   set offlineMode(bool v) => _set(() => _prefs.setBool('offlineMode', v));
 

@@ -92,6 +92,9 @@ class LibraryService extends ChangeNotifier {
 
   /// The files you have yourself: not the copies Arion downloaded, which
   /// belong to the songs they were downloaded for.
+  /// Every file in your folders, downloads too, as its own tags have it.
+  Iterable<Track> get files => _local;
+
   Iterable<Track> get ownFiles {
     final downloaded = user.downloadedPaths;
     return _local.where((t) => !downloaded.contains(t.path));
@@ -296,7 +299,7 @@ class LibraryService extends ChangeNotifier {
           e.first.origin != TrackOrigin.local &&
                   e.first.album == 'Unknown album'
               ? e.first.title
-              : e.first.album,
+              : e.first.shownAlbum,
           e.first.artist.split(',').first.trim(),
           List.unmodifiable(e..sort(Track.compareAlbumOrder)),
         ),
@@ -354,7 +357,7 @@ class LibraryService extends ChangeNotifier {
       case SongSort.artist:
         list.sort((a, b) => cmp(a.artist, b.artist));
       case SongSort.album:
-        list.sort((a, b) => cmp(a.album, b.album));
+        list.sort((a, b) => cmp(a.shownAlbum, b.shownAlbum));
       case SongSort.recentlyAdded:
         list.sort(
           (a, b) =>

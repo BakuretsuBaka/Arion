@@ -194,7 +194,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         Expanded(
                           child: ScrollingLine(
                             key: ValueKey(t.id),
-                            child: TextLink(text: t.album, style: style, onTap: () => _leave(context, () => openAlbumOf(context, t))),
+                            child: TextLink(text: t.shownAlbum, style: style, onTap: () => _leave(context, () => openAlbumOf(context, t))),
                           ),
                         ),
                       ],
