@@ -56,6 +56,15 @@ class GenreLookup extends ChangeNotifier {
   /// Songs not looked up yet.
   int get pending => _queue.length + (_running ? 1 : 0);
 
+  /// Those of [pending] never asked about before. Asking again about one
+  /// nobody knew a genre of is done without saying so.
+  int get firstTime => _queue.where((t) => !_answers.containsKey(key(t))).length + (_runningNew ? 1 : 0);
+  bool _runningNew = false;
+
+  /// From this many new songs on, the lookup is worth a notice; a few added
+  /// ones are done before anyone would read it.
+  static const worthTelling = 20;
+
   static String key(Track t) => '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.rawTitle)}';
 
   Future<void> load() async {
@@ -123,6 +132,7 @@ class GenreLookup extends ChangeNotifier {
           break;
         }
         final t = _queue.removeFirst();
+        _runningNew = !_answers.containsKey(key(t));
         final List<String>? found;
         try {
           found = await _find(t);
@@ -132,11 +142,14 @@ class GenreLookup extends ChangeNotifier {
           continue;
         }
         _remember(t, found);
-        if (found != null && found.isNotEmpty) _tellSoon();
+        final wasNew = _runningNew;
+        _runningNew = false;
+        if (found != null && found.isNotEmpty || wasNew && firstTime == worthTelling - 1) _tellSoon();
         await Future<void>.delayed(spacing);
       }
     } finally {
       _running = false;
+      _runningNew = false;
       _tellSoon();
     }
   }

@@ -66,8 +66,10 @@ class _GenresTabState extends State<GenresTab> {
     }
     final q = widget.query.trim().toLowerCase();
     final genres = [for (final g in lib.genres) if (q.isEmpty || g.name.toLowerCase().contains(q)) g];
-    final pending = lookup?.pending ?? 0;
-    final note = pending > 0 ? tr('Finding genres for your songs…') : null;
+    // With none to show yet, any lookup is news; beside the others only a
+    // big one is.
+    final waiting = lookup?.firstTime ?? 0;
+    final note = waiting >= (genres.isEmpty ? 1 : GenreLookup.worthTelling) ? tr('Finding genres for your songs…') : null;
 
     if (genres.isEmpty) {
       return Center(

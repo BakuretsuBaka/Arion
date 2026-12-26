@@ -17,6 +17,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- “Finding genres for your songs…” only shows when there is a lot to look up, not for a few new songs or repeat lookups.
 - An artist’s picture is now asked first from the source you have most of their songs from.
 - **Download Liked Songs** is no longer in Settings: use the download button on the Liked Songs page.
 - Home’s suggested albums leave out singles and, while online, open the whole album.

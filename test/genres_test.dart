@@ -219,6 +219,24 @@ void main() {
       expect(asked, isNotEmpty);
     });
 
+    test('only songs never asked about count as news', () async {
+      var now = DateTime(2026, 12, 1);
+      GenreLookup at() => GenreLookup(File(p.join(dir.path, 'g4.json')), deezer: DeezerCatalog(get: get), get: get, spacing: Duration.zero, now: () => now);
+      final nobody = song('3', title: 'Nothing', artist: 'Nobody', album: 'Nope');
+      final first = at();
+      first.want([nobody]);
+      expect(first.firstTime, 1);
+      await first.idle;
+      expect(first.firstTime, 0);
+      now = now.add(const Duration(days: 4));
+      final again = at();
+      await again.load();
+      again.want([nobody]);
+      expect(again.pending, greaterThan(0));
+      expect(again.firstTime, 0);
+      await again.idle;
+    });
+
     test('a failed lookup is not remembered', () async {
       var down = true;
       Future<String> flaky(Uri uri) async => down ? throw const SocketException('offline') : get(uri);
