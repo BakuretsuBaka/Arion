@@ -3,6 +3,7 @@ import '../core/track.dart';
 import '../sources/soundcloud.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
+import 'game_radio.dart';
 import 'song_match.dart';
 import '../core/names.dart';
 
@@ -17,6 +18,8 @@ import '../core/names.dart';
 ///    to match), then its radio is used; failing that, SoundCloud's station.
 ///    For a SoundCloud song YouTube Music is the fallback this way round.
 /// 4. Nothing there either: songs by the same artist from your sources.
+///
+/// A game rip (Zophar, KHInsider) is different: see [gameRadio].
 Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources,
     {String? artist, Future<List<Track>> Function()? station}) async {
   final yt = sources.whereType<YouTubeMusicSource>().firstOrNull;
@@ -58,6 +61,9 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources,
     }
     return null;
   }
+
+  // Game rips can't be matched elsewhere: their own site has what goes with them.
+  if (await gameRadio(seed, sources) case final songs?) return songs;
 
   for (final ask in station != null || seed.id.startsWith('sc:') ? [soundcloud, youtube] : [youtube, soundcloud]) {
     if (await ask() case final songs?) return songs;

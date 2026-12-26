@@ -47,4 +47,29 @@ void main() {
     expect(songs[1].artist, 'Some Band');
     expect(songs[1].album, 'Song two');
   });
+
+  test('uploads in a radio are named by their titles, as a pasted one is', () async {
+    HttpOverrides.global = null;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    Map<String, dynamic> panel(String id, String title, String kind) => {
+      'playlistPanelVideoRenderer': {
+        'videoId': id,
+        'title': {'runs': [{'text': title}]},
+        'longBylineText': {'runs': [_run('gsuhz41'), _run(' • '), _run('46K views')]},
+        'navigationEndpoint': {'watchEndpoint': {'watchEndpointMusicSupportedConfigs': {'watchEndpointMusicConfig': {'musicVideoType': kind}}}},
+      },
+    };
+    final body = {'contents': [
+      panel('up', 'Paper Ferries - Lanterns', 'MUSIC_VIDEO_TYPE_UGC'),
+      panel('song', 'Harbour - Lights', 'MUSIC_VIDEO_TYPE_ATV'),
+    ]};
+    server.listen((request) => request.response
+      ..write(jsonEncode(body))
+      ..close());
+    final songs = await YouTubeMusicSource(api: 'http://127.0.0.1:${server.port}').radio('x');
+    expect((songs[0].artist, songs[0].title, songs[0].album), ('Paper Ferries', 'Lanterns', 'Lanterns'));
+    // A catalogue's own song keeps its name, dash and all.
+    expect((songs[1].artist, songs[1].title), ('gsuhz41', 'Harbour - Lights'));
+  });
 }

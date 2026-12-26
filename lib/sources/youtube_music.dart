@@ -383,9 +383,11 @@ class YouTubeMusicSource extends OnlineSource {
     _find(json, 'playlistPanelVideoRenderer', panels);
     String text(Object? o) => ((o as Map?)?['runs'] as List? ?? const []).map((r) => r['text']).join();
     final out = <Track>[];
+    final uploads = <String>{};
     for (final p in panels) {
       final id = p['videoId'] as String?;
       if (id == null) continue;
+      if (_isUpload(p)) uploads.add('yt:$id');
       // "Artist & Artist • Album • Year": the artists can be several, so the
       // album is found by its link, not by its place.
       final byline = [for (final r in (p['longBylineText'] as Map?)?['runs'] as List? ?? const []) (r as Map).cast<String, dynamic>()];
@@ -407,7 +409,39 @@ class YouTubeMusicSource extends OnlineSource {
         explicit: _explicit(p),
       ));
     }
-    return out;
+    return _named(out, uploads);
+  }
+
+  /// Whether a queue entry or playlist row is someone's own upload.
+  static bool _isUpload(Map<String, dynamic> item) {
+    final configs = <Map<String, dynamic>>[];
+    _find(item, 'watchEndpointMusicConfig', configs);
+    return configs.any((c) => c['musicVideoType'] == 'MUSIC_VIDEO_TYPE_UGC');
+  }
+
+  /// Artist and song of an upload, which its title often names; else as given.
+  static (String, String) _fromTitle(String title, String uploader) {
+    final (artist, song) = UploadTitle.naming(title, uploader) ?? UploadTitle.split(title) ?? (uploader, title);
+    return (UploadTitle.spelled(artist), song);
+  }
+
+  /// [tracks] with those in [uploads] named by their titles.
+  static Future<List<Track>> _named(List<Track> tracks, Set<String> uploads) async {
+    await UploadTitle.check([for (final t in tracks) if (uploads.contains(t.id)) t.rawTitle]);
+    return [
+      for (final t in tracks)
+        if (!uploads.contains(t.id))
+          t
+        else
+          switch (_fromTitle(t.rawTitle, t.rawArtist)) {
+            (final artist, final song) => t.copyWith(
+              artist: artist,
+              title: UploadTitle.clean(song),
+              // Without an album of its own, it goes by the song's name.
+              album: t.album == t.rawTitle ? UploadTitle.clean(song) : t.album,
+            ),
+          },
+    ];
   }
 
   /// One song by its video id (music.youtube.com/watch?v=…).
@@ -424,9 +458,7 @@ class YouTubeMusicSource extends OnlineSource {
     final kind = d['musicVideoType'];
     if (kind == null || kind == 'MUSIC_VIDEO_TYPE_UGC') {
       await UploadTitle.check([title]);
-      final named = UploadTitle.naming(title, artist) ?? UploadTitle.split(title);
-      if (named != null) (artist, title) = named;
-      artist = UploadTitle.spelled(artist);
+      (artist, title) = _fromTitle(title, artist);
     }
     return track(
       videoId: videoId,
@@ -501,7 +533,8 @@ class YouTubeMusicSource extends OnlineSource {
       if (setId is String && setId.isNotEmpty) return seenEntries.add(setId);
       return first || unseenVideo;
     }
-    final tracks = _tracksOf(page, include: (item, video) => newEntry(item, video, first: true));
+    final uploads = <String>{};
+    final tracks = _tracksOf(page, include: (item, video) => newEntry(item, video, first: true), uploads: uploads);
     // Asked for as someone else, its own playlists start over instead of going on.
     final visitor = switch (page['responseContext']) { {'visitorData': final String id} => id, _ => null };
     final asked = <String>{};
@@ -520,11 +553,11 @@ class YouTubeMusicSource extends OnlineSource {
         break;
       }
       // An empty/overlapping page may still have a new continuation.
-      final more = _tracksOf(page, include: newEntry);
+      final more = _tracksOf(page, include: newEntry, uploads: uploads);
       empty = more.isEmpty ? empty + 1 : 0;
       tracks.addAll(more);
     }
-    return tracks;
+    return _named(tracks, uploads);
   }
 
   /// Only the start of a playlist could be read.
@@ -553,11 +586,12 @@ class YouTubeMusicSource extends OnlineSource {
   }
 
   /// The song rows of a browse page (playlist, or an artist's top songs).
-  List<Track> _tracksOf(Map<String, dynamic> json, {bool Function(Map<String, dynamic>, String)? include}) {
+  List<Track> _tracksOf(Map<String, dynamic> json, {bool Function(Map<String, dynamic>, String)? include, Set<String>? uploads}) {
     final tracks = <Track>[];
     for (final item in _items(json)) {
       final videoId = item['playlistItemData']?['videoId'] as String?;
       if (videoId == null || include?.call(item, videoId) == false) continue;
+      if (_isUpload(item)) uploads?.add('yt:$videoId');
       final albumRun = _runs(item, 2).where((r) => _pageType(r) == 'MUSIC_PAGE_TYPE_ALBUM').firstOrNull;
       final fixed = item['fixedColumns'] as List?;
       final dur = fixed == null || fixed.isEmpty
