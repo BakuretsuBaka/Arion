@@ -68,14 +68,17 @@ void main() {
     expect(found.single.artUrl, startsWith('https://'));
   });
 
-  test('the artist’s own video goes first, then an official one, else the first', () {
+  test('the artist’s own video goes first, then an official one, else one naming them', () {
     String? pick(List<VideoHit> hits) => pickVideo(hits, artist: 'Paper Kites Club', title: 'Glass Harbour')?.id;
     expect(pick([_hit('a', 'Glass Harbour cover', 'Someone'), _hit('b', 'Glass Harbour', 'Paper Kites Club')]), 'b');
     expect(pick([_hit('a', 'Glass Harbour live', 'Someone'), _hit('b', 'Glass Harbour (Official Music Video)', 'A Label')]), 'b');
     expect(pick([_hit('a', 'Glass Harbour live', 'Someone'), _hit('b', 'Glass Harbour lyrics', 'Other')]), 'a');
     // Their channel's other song is not this one.
     expect(pick([_hit('a', 'Northbound', 'Paper Kites Club', official: true), _hit('b', 'Glass Harbour', 'Someone')]), 'b');
-    expect(pick([_hit('a', 'Something', 'Someone')]), 'a');
+    // Naming the artist is enough for a fan's video; naming neither is not.
+    expect(pick([_hit('a', 'Something', 'Someone'), _hit('b', 'Paper Kites Club - fan edit', 'A Fan')]), 'b');
+    expect(pick([_hit('a', 'Something', 'Someone')]), isNull);
+    expect(pickVideo([_hit('a', 'Glass Harbour', 'Someone')], artist: 'Paper Kites Club', title: 'Glass Harbour (Remastered) [feat. X]')?.id, 'a');
     expect(pick([]), isNull);
   });
 

@@ -276,4 +276,50 @@ void main() {
       expect(file.readAsBytesSync(), [1, 2, 3]);
     });
   });
+
+  Future<File> downloaded(Track track) async {
+    final file = File(p.join(dir.path, '${track.id}.mp3'))..writeAsBytesSync([1, 2, 3]);
+    user.like(track);
+    user.markDownloaded(track, file.path);
+    return file;
+  }
+
+  test('one bad spot in a download leaves it playing', () async {
+    final file = await downloaded(song('a'));
+    var repairs = 0;
+    player.onUnreadableDownload = (_) => repairs++;
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    engine.moveTo(const Duration(seconds: 60));
+    await pumpEventQueue();
+    engine.fail('Error while decoding stream #0:0');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    engine.moveTo(const Duration(seconds: 63));
+    await Future<void>.delayed(const Duration(milliseconds: 2300));
+    await pumpEventQueue();
+    expect(engine.queued, [file.path]);
+    expect(repairs, 0);
+    expect(user.downloadedPath(song('a')), file.path);
+    expect(player.lastError, isNull);
+  });
+
+  test('a download set aside plays again when the song can’t be had online', () async {
+    final file = await downloaded(song('a'));
+    user.markDownloadUnreadable(song('a'), file.path);
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    expect(engine.queued, ['https://example.invalid/a.mp3']);
+    engine.fail('Failed to open https://example.invalid/a.mp3');
+    await pumpEventQueue();
+    expect(engine.queued, [file.path]);
+    expect(user.downloadedPath(song('a')), file.path);
+    expect(player.lastError, isNull);
+    // Really broken: set aside again, and not taken back a second time.
+    engine.fail('Failed to open ${file.path}');
+    await pumpEventQueue();
+    engine.fail('Failed to open https://example.invalid/a.mp3');
+    await pumpEventQueue();
+    expect(player.lastError, isNotNull);
+    expect(user.downloadedPath(song('a')), isNull);
+  });
 }

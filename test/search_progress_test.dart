@@ -158,4 +158,41 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('one source’s view stops showing progress when that source has answered', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-source');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final done = _CollectionsSource('saavn'), slow = _CollectionsSource('musify');
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [done, slow]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab(initialQuery: 'nothing-here'))),
+    ));
+    await tester.pump();
+    done.pending['nothing-here']!.complete(const []);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Saavn'));
+    await tester.pump();
+    expect(find.text('No results on this source'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, 'Musify'), 200, scrollable: find.ancestor(of: find.widgetWithText(ChoiceChip, 'Saavn'), matching: find.byType(Scrollable)).first);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Musify'));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    slow.pending['nothing-here']!.complete(const []);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

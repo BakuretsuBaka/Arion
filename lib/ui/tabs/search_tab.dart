@@ -783,7 +783,7 @@ class _SearchTabState extends State<SearchTab>
               ],
             ),
           ),
-        if (!offline && _loading) const LinearProgressIndicator(minHeight: 2),
+        if (!offline && _stillSearching(filter)) const LinearProgressIndicator(minHeight: 2),
         // Keyed by filter so each view starts at the top.
         Expanded(
           child: offline
@@ -915,6 +915,14 @@ class _SearchTabState extends State<SearchTab>
 
   // ---------- results ----------
   /// Shown instead of an empty-results message while sources are still answering.
+  /// Whether what [filter] shows is still on its way: on one source's view only
+  /// that source counts, and podcasts have their own.
+  bool _stillSearching(SearchFilter filter) {
+    if (filter == SearchFilter.podcasts) return false;
+    final source = _sourceOf(filter);
+    return source == null ? _loading : (_outstanding[source] ?? 0) > 0;
+  }
+
   Widget _searching([String? text]) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,

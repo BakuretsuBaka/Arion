@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
 import '../services/artist_shuffle.dart';
+import '../sources/musify.dart';
 import '../sources/audius.dart';
 import '../sources/bandcamp.dart';
 import '../services/page_share.dart';
@@ -430,11 +431,14 @@ class _ArtistPageState extends State<ArtistPage> {
       byType.putIfAbsent(c.collectionType, () => []).add(c);
     }
     final name = widget.artist.title;
-    // The artist's YouTube Music photo, as on your own artist page, goes before
-    // the source's picture: some sources send a stand-in where they have none.
-    final photo = context.select((ArtistImageService? images) => images?.cachedPathFor(name));
-    if (photo == null) context.read<ArtistImageService?>()?.pathFor(name);
-    final image = photo != null ? null : data.image ?? widget.artist.artUrl;
+    final sourced = data.image ?? widget.artist.artUrl;
+    // Musify leaves its stand-ins out, so what it has is theirs and stays.
+    // Elsewhere the looked-up photo, as on your own artist page, goes first:
+    // some sources send a stand-in where they have none.
+    final own = widget.source is MusifySource && sourced != null;
+    final photo = own ? null : context.select((ArtistImageService? images) => images?.cachedPathFor(name));
+    if (!own && photo == null) context.read<ArtistImageService?>()?.pathFor(name);
+    final image = photo != null ? null : sourced;
     final albumCoverUrl = byType['album']?.map((album) => album.artUrl).nonNulls.firstOrNull;
     // No picture from anywhere: you can give one.
     final none = image == null &&
@@ -451,7 +455,10 @@ class _ArtistPageState extends State<ArtistPage> {
       Center(
         child: image == null
             ? EditableCover(onEdit: addCover, radius: 90, child: portrait)
-            : ClipOval(child: Artwork(url: image, size: 180, radius: 0, fallback: portrait)),
+            : ClipOval(
+                // While Musify's loads, no album cover stands in for a moment.
+                child: Artwork(url: image, size: 180, radius: 0, icon: Icons.person_rounded, fallback: own ? null : portrait),
+              ),
       ),
       const SizedBox(height: 16),
       Text(widget.artist.title,

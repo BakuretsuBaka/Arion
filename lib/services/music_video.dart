@@ -71,9 +71,14 @@ String? videoOnMusify(String body) {
 
 /// The one of [hits] to open: of those naming the song, one from the artist's
 /// own channel before one calling itself the official video, else the first.
+/// Failing that, the first naming the artist. A video naming neither is not
+/// opened.
 VideoHit? pickVideo(List<VideoHit> hits, {required String artist, required String title}) {
   String plain(String s) => normalizeName(s).replaceAll(' ', '');
-  final song = plain(title), who = plain(artist);
+  // "(Remastered)", "[feat. X]" and the like are often not in a video's title.
+  final bare = plain(title.replaceAll(RegExp(r'\([^()]*\)|\[[^\[\]]*\]'), ' '));
+  final song = bare.isEmpty ? plain(title) : bare;
+  final who = artist == 'Unknown artist' ? '' : plain(artist);
   final named = [for (final h in hits) if (song.isNotEmpty && plain(h.title).contains(song)) h];
   int score(VideoHit h) {
     final channel = plain(h.channel);
@@ -88,5 +93,5 @@ VideoHit? pickVideo(List<VideoHit> hits, {required String artist, required Strin
   for (final h in named) {
     if (best == null || score(h) > score(best)) best = h;
   }
-  return best ?? hits.firstOrNull;
+  return best ?? (who.isEmpty ? null : hits.where((h) => plain(h.title).contains(who)).firstOrNull);
 }

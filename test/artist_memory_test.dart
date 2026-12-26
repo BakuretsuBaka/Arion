@@ -16,6 +16,7 @@ import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/artist_page.dart';
 import 'package:arion/ui/collection_page.dart';
+import 'package:arion/ui/widgets/artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -76,7 +77,17 @@ class _Other extends OnlineSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true, List<OnlineSource> sources = const []}) async {
+class _Musify extends MusifySource {
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async => ArtistPageData([], [], image: 'https://musify.example/large.jpg');
+}
+
+class _SomePhoto extends _NoPhotos {
+  @override
+  String? cachedPathFor(String name) => '/nowhere/small.jpg';
+}
+
+Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool combine = true, List<OnlineSource> sources = const [], ArtistImageService? images}) async {
   SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true, if (!combine) 'combineFollowers': false});
   final settings = SettingsService(await SharedPreferences.getInstance());
   final dir = Directory.systemTemp.createTempSync('arion-artist-memory');
@@ -87,7 +98,7 @@ Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false, bool
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: user),
       ChangeNotifierProvider.value(value: LibraryService(user)),
-      ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
+      ChangeNotifierProvider<ArtistImageService>.value(value: images ?? _NoPhotos()),
       ChangeNotifierProvider<PlayerService>.value(value: _Player()),
       ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
       Provider<List<OnlineSource>>.value(value: sources),
@@ -256,5 +267,12 @@ void main() {
     expect(find.text('Fans also like'), findsOneWidget);
     expect(find.text('The Glass Harbours'), findsOneWidget);
     expect(find.textContaining('1.2K monthly listeners'), findsOneWidget);
+  });
+
+  testWidgets('a Musify artist keeps Musify’s picture though a photo was looked up', (tester) async {
+    final images = _SomePhoto();
+    await _pump(tester, ArtistPage(artist: _page('Glass Harbours', '/en/artist/x-1'), source: _Musify()), images: images);
+    final shown = tester.widgetList<Artwork>(find.byType(Artwork)).map((a) => a.url);
+    expect(shown, contains('https://musify.example/large.jpg'));
   });
 }

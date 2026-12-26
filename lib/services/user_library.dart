@@ -2009,6 +2009,16 @@ class UserLibrary extends ChangeNotifier {
     return true;
   }
 
+  /// Uses a download set aside as unreadable after all, when there is nothing
+  /// else to play it from. False when it isn't one, or its file is gone.
+  bool trustDownload(Track track) {
+    final path = _downloads[track.id];
+    if (path == null || !File(path).existsSync() || !_unreadableDownloads.remove(path)) return false;
+    _downloadsRevision++;
+    _changed(tracksChanged: false);
+    return true;
+  }
+
   String? playableFile(Track t) {
     if (t.remix != null) return playableFile(sourceOf(t));
     final opened = t.openedFile;

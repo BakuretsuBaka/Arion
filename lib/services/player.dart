@@ -1152,9 +1152,20 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return true;
   }
 
+  /// Downloads taken back once this session: a broken one isn't tried forever.
+  final _trustedAgain = <String>{};
+
   Future<void> _failPlayback(Track track, {required String error, bool play = true}) async {
     _playWhenLoaded = play;
     if (_retryUnreadableDownload(track, error)) {
+      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      return;
+    }
+    // It can't be had online either (blocked where you are, say): your own
+    // file, even one that gave trouble, goes before another copy.
+    final song = track.remix == null ? track : user.sourceOf(track);
+    if (!_playingFile && track.openedFile == null && !song.isLocal && _trustedAgain.add(song.id) && user.trustDownload(song)) {
+      _retried = false;
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
     }
@@ -1225,6 +1236,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     if (await _recoverAudioEffects(error) || generation != _generation) return;
+    // A bad spot in a file is reported, and the engine plays on past it: that
+    // is no reason to give up on the song, let alone on its download.
+    if (_playingFile && playing && position > Duration.zero) {
+      final at = position;
+      await Future.delayed(const Duration(seconds: 3));
+      if (generation != _generation || !playing || position > at + const Duration(seconds: 1)) return;
+    }
     // Give native reconnect a short window if playback had already started.
     final positionAtError = position;
     final hiccup =
