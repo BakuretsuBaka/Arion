@@ -1,3 +1,5 @@
+import '../../sources/youtube_music.dart';
+import '../widgets/browse_categories.dart';
 import '../widgets/findable.dart';
 import '../../services/playlist_upload.dart';
 import '../widgets/reload.dart';
@@ -787,7 +789,7 @@ class _SearchTabState extends State<SearchTab>
               : KeyedSubtree(
                   key: ValueKey(filter),
                   child: _query.isEmpty
-                      ? _browse(context)
+                      ? _beforeSearching(context)
                       : _results(context, filter),
                 ),
         ),
@@ -806,6 +808,19 @@ class _SearchTabState extends State<SearchTab>
   }
 
   // ---------- empty state ----------
+  /// Moods and genres until you click the search bar; then your recent searches.
+  Widget _beforeSearching(BuildContext context) {
+    // The bar stays clicked while something in this list is.
+    final recent = TextFieldTapRegion(child: _browse(context));
+    final shown = context.select<SettingsService, bool>((s) => s.searchCategories && s.sourceEnabled('youtube'));
+    final youtube = context.read<List<OnlineSource>>().whereType<YouTubeMusicSource>().firstOrNull;
+    if (!shown || youtube == null) return recent;
+    return ListenableBuilder(
+      listenable: _focus,
+      builder: (context, _) => _focus.hasFocus ? recent : BrowseCategories(source: youtube, fallback: recent),
+    );
+  }
+
   Widget _browse(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final recent = settings.recentSearches;

@@ -405,6 +405,8 @@ const Map<String, String> fr = {
   'Played': 'Écouté',
   'Couldn’t find that podcast. Shows only on Spotify can’t be played.': 'Podcast introuvable. Les émissions réservées à Spotify ne peuvent pas être lues.',
   'Podcast': 'Podcast',
+  'Moods and genres in Search': 'Ambiances et genres dans la recherche',
+  'Shown under the search bar until you click it. From YouTube Music.': 'Sous la barre de recherche jusqu’à ce que vous cliquiez dessus. Depuis YouTube Music.',
   'Podcasts': 'Podcasts',
   'Search and follow podcasts. Episodes come straight from each show’s own feed.': 'Recherchez et suivez des podcasts. Les épisodes viennent directement du flux de chaque émission.',
   'Your podcasts': 'Vos podcasts',

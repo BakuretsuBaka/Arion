@@ -411,6 +411,8 @@ const Map<String, String> ru = {
   'Played': 'Прослушано',
   'Couldn’t find that podcast. Shows only on Spotify can’t be played.': 'Этот подкаст не найден. Шоу, которые есть только в Spotify, воспроизвести нельзя.',
   'Podcast': 'Подкаст',
+  'Moods and genres in Search': 'Настроения и жанры в поиске',
+  'Shown under the search bar until you click it. From YouTube Music.': 'Под строкой поиска, пока вы на неё не нажмёте. Из YouTube Music.',
   'Podcasts': 'Подкасты',
   'Search and follow podcasts. Episodes come straight from each show’s own feed.': 'Поиск подкастов и подписка на них. Выпуски берутся прямо из ленты каждого шоу.',
   'Your podcasts': 'Ваши подкасты',

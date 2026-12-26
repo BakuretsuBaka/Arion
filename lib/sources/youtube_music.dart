@@ -792,6 +792,9 @@ class YouTubeMusicSource extends OnlineSource {
     ];
   }
 
+  /// Arion plays no videos, so shelves of them are left out.
+  static bool _ofVideos(String shelf) => shelf.toLowerCase().contains('video');
+
   /// The charts page: its playlists, and its artists.
   static List<({String title, List<OnlineResult> items})> chartsOf(Map<String, dynamic> json) {
     final carousels = <Map<String, dynamic>>[];
@@ -815,12 +818,17 @@ class YouTubeMusicSource extends OnlineSource {
               ),
         ].take(20).toList();
       }
-      if (items.isNotEmpty) out.add((title: _words(c['header']?['musicCarouselShelfBasicHeaderRenderer']?['title']), items: items));
+      final title = _words(c['header']?['musicCarouselShelfBasicHeaderRenderer']?['title']);
+      if (items.isNotEmpty && !_ofVideos(title)) out.add((title: title, items: items));
     }
     return out;
   }
 
   /// "Moods & moments" and "Genres": buttons, each leading to its playlists.
+  /// The colour (ARGB) YouTube Music marks each mood and genre with, by what
+  /// opens it.
+  static final categoryColors = <String, int>{};
+
   static List<({String title, List<OnlineResult> items})> moodsOf(Map<String, dynamic> json) {
     final grids = <Map<String, dynamic>>[];
     _find(json, 'gridRenderer', grids);
@@ -828,6 +836,11 @@ class YouTubeMusicSource extends OnlineSource {
     for (final grid in grids) {
       final buttons = <Map<String, dynamic>>[];
       _find(grid['items'], 'musicNavigationButtonRenderer', buttons);
+      for (final b in buttons) {
+        if ((b['clickCommand']?['browseEndpoint']?['params'], b['solid']?['leftStripeColor']) case (final String params, final int color)) {
+          categoryColors[params] = color;
+        }
+      }
       final items = [
         for (final b in buttons)
           if (b['clickCommand']?['browseEndpoint']?['params'] case final String params)
@@ -892,13 +905,20 @@ class YouTubeMusicSource extends OnlineSource {
           r['text'],
       ].join();
       final items = _cards(c['contents']);
-      if (items.length >= 3) shelves.add(DiscoverShelf(title, items, this));
+      if (items.length >= 3 && !_ofVideos(title)) shelves.add(DiscoverShelf(title, items, this));
     }
     // Extra pages: the rest of Discover does without one that fails.
     Future<List<({String title, List<OnlineResult> items})>> extra(String id, List<({String title, List<OnlineResult> items})> Function(Map<String, dynamic>) read) =>
         _post('browse', {'browseId': id}).then(read).catchError((Object _) => <({String title, List<OnlineResult> items})>[]);
-    final (charts, moods) = await (extra('FEmusic_charts', chartsOf), extra('FEmusic_moods_and_genres', moodsOf)).wait;
-    shelves.addAll([for (final s in [...charts, ...moods]) DiscoverShelf(s.title, s.items, this)]);
+    final charts = await extra('FEmusic_charts', chartsOf);
+    shelves.addAll([for (final s in charts) DiscoverShelf(s.title, s.items, this)]);
     return shelves;
   }
+
+  List<DiscoverShelf>? _categories;
+
+  /// Moods and genres, for the Search page; asked for once a run.
+  Future<List<DiscoverShelf>> categories() async => _categories ??= [
+    for (final s in moodsOf(await _post('browse', {'browseId': 'FEmusic_moods_and_genres'}))) DiscoverShelf(s.title, s.items, this),
+  ];
 }

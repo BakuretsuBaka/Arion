@@ -161,9 +161,10 @@ lines:
       'flexColumns': [{'musicResponsiveListItemFlexColumnRenderer': {'text': runs('Somebody')}}],
       'navigationEndpoint': {'browseEndpoint': {'browseId': 'UC123'}},
     }};
-    final charts = YouTubeMusicSource.chartsOf({'a': [shelf('Video charts', [card('VLPL1', 'Top')]), shelf('Top artists', [artist])]});
-    expect(charts.map((s) => s.title), ['Video charts', 'Top artists']);
-    expect(charts.last.items.single.kind, ResultKind.artist);
+    final charts = YouTubeMusicSource.chartsOf({'a': [shelf('Video charts', [card('VLPL1', 'Top')]), shelf('Top artists', [artist]), shelf('Top songs', [card('VLPL2', 'Songs')])]});
+    // Arion plays no videos: their shelf is left out.
+    expect(charts.map((s) => s.title), ['Top artists', 'Top songs']);
+    expect(charts.first.items.single.kind, ResultKind.artist);
     final moods = YouTubeMusicSource.moodsOf({'gridRenderer': {
       'header': {'gridHeaderRenderer': {'title': runs('Genres')}},
       'items': [{'musicNavigationButtonRenderer': {'buttonText': runs('Jazz'), 'clickCommand': {'browseEndpoint': {'params': 'abc'}}}}],

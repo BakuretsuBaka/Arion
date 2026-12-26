@@ -313,6 +313,10 @@ class SettingsService extends ChangeNotifier {
   set wordLyrics(bool v) => _set(() => _prefs.setBool('wordLyrics', v));
 
   /// How often a song was played, beside it, where its source says.
+  /// Moods and genres on the Search page, before the search bar is clicked.
+  bool get searchCategories => _prefs.getBool('searchCategories') ?? true;
+  set searchCategories(bool v) => _set(() => _prefs.setBool('searchCategories', v));
+
   bool get playCounts => _prefs.getBool('playCounts') ?? false;
   set playCounts(bool v) => _set(() => _prefs.setBool('playCounts', v));
 

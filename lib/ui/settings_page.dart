@@ -499,6 +499,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: s.namesFromTitles ? (v) => s.checkTitleArtists = v : null,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.interests_rounded),
+          title: Text(tr('Moods and genres in Search')),
+          subtitle: Text(tr('Shown under the search bar until you click it. From YouTube Music.')),
+          value: s.searchCategories,
+          onChanged: (v) => s.searchCategories = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),
           subtitle: Text(tr('Search and follow podcasts. Episodes come straight from each show’s own feed.')),
