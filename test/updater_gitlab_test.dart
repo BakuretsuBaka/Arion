@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:arion/services/checksums.dart';
 import 'package:arion/services/updater.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -15,7 +17,7 @@ void main() {
   final sum = 'a' * 64;
   final asked = <String>[];
 
-  UpdateService service({int github = 0, String gitlab = 'v1.23.0', String host = 'https://gitlab.com/x'}) => UpdateService(get: (uri, _) async {
+  UpdateService service({int github = 0, String gitlab = 'v1.23.0', String host = 'https://gitlab.com/x', Future<http.StreamedResponse> Function(http.Request)? send}) => UpdateService(send: send, get: (uri, _) async {
         asked.add(uri.host);
         if (uri.host == 'api.github.com') {
           if (github == 0) throw Exception('no route to host');
@@ -69,6 +71,25 @@ void main() {
     await updater.check();
     expect(updater.latest?.assetUrl, isNull);
     expect(updater.latest?.assetSha256, isNull);
+  });
+
+  test('a download GitHub can’t give is tried from GitLab’s same release', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-update');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    for (final (version, tried) in [('v1.23.0', ['github.com', 'gitlab.com']), ('v1.24.0', ['github.com'])]) {
+      final downloads = <String>[];
+      // Nothing downloads whole, so nothing is ever run.
+      final updater = service(gitlab: version, send: (request) async {
+        downloads.add(request.url.host);
+        return http.StreamedResponse(const Stream.empty(), 503);
+      });
+      updater.latest = AppRelease('1.23.0', '', 'https://github.com/r', file, 'https://github.com/x/$file', assetSha256: sum);
+      await updater.install();
+      expect(downloads, tried);
+      expect(updater.state, UpdateState.failed);
+    }
   });
 
   test('checksums are read by file name', () {

@@ -674,6 +674,7 @@ Future<void> main(List<String> args) async {
   };
   player.aprilFirst = AprilFirst(prefs);
   player.inJam = () => jam.active;
+  jam.addListener(player.jamChanged);
   player.followingJam = () => jam.rendering;
   player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;
   player.findMoreMusic = (last) async {

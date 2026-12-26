@@ -56,6 +56,7 @@ class Track {
     this.albumId,
     this.albumUrl,
     this.gameRipPlatform,
+    this.consoles,
     this.explicit = false,
     this.podcast = false,
     this.remix,
@@ -192,6 +193,10 @@ class Track {
   /// Canonical console name for an original game rip, when known.
   final String? gameRipPlatform;
 
+  /// Every console a game soundtrack is for, comma separated: for searching
+  /// only, unlike [gameRipPlatform], which says what recording this is.
+  final String? consoles;
+
   /// Key used to group songs of the same album across local + online.
   /// Online tracks with no album name are treated as singles instead of one big "Unknown album".
   /// An archive.org album is told apart by its item instead of the artist: its
@@ -287,7 +292,7 @@ class Track {
     String? uri, String? path, Uint8List? artBytes, String? artPath, String? artUrl, String? title, String? artist,
     String? album, int? year, List<String>? genres, int? trackNumber, int? discNumber, Duration? duration, String? pageUrl, DateTime? addedAt,
     String? openedFile, List<String>? alternateUris,
-    String? id, TrackOrigin? origin, String? albumId, String? albumUrl, String? gameRipPlatform, bool? explicit,
+    String? id, TrackOrigin? origin, String? albumId, String? albumUrl, String? gameRipPlatform, String? consoles, bool? explicit,
     bool? podcast, Remix? remix,
   }) => Track(
         id: id ?? this.id,
@@ -313,6 +318,7 @@ class Track {
         albumId: albumId ?? this.albumId,
         albumUrl: albumUrl ?? this.albumUrl,
         gameRipPlatform: gameRipPlatform ?? this.gameRipPlatform,
+        consoles: consoles ?? this.consoles,
         explicit: explicit ?? this.explicit,
         podcast: podcast ?? this.podcast,
         remix: remix ?? this.remix,
@@ -368,6 +374,7 @@ class Track {
         if (albumId != null) 'albumId': albumId,
         if (albumUrl != null) 'albumUrl': albumUrl,
         if (gameRipPlatform != null) 'gameRipPlatform': gameRipPlatform,
+        if (consoles != null) 'consoles': consoles,
         if (explicit) 'explicit': true,
         if (podcast) 'podcast': true,
         if (remix != null) 'remix': remix!.toJson(),
@@ -400,6 +407,7 @@ class Track {
         albumId: j['albumId'] as String?,
         albumUrl: j['albumUrl'] as String?,
         gameRipPlatform: j['gameRipPlatform'] as String?,
+        consoles: j['consoles'] as String?,
         explicit: j['explicit'] == true,
         podcast: j['podcast'] == true,
         remix: switch (j['remix']) {

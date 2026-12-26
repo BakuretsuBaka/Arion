@@ -1259,6 +1259,7 @@ class UserLibrary extends ChangeNotifier {
       trackNumber: t.trackNumber ?? old.trackNumber,
       discNumber: t.discNumber ?? old.discNumber,
       gameRipPlatform: t.gameRipPlatform ?? old.gameRipPlatform,
+      consoles: t.consoles ?? old.consoles,
       explicit: t.explicit || old.explicit,
     );
   }

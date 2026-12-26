@@ -118,7 +118,7 @@ class FieldQuery {
   bool album(String name) => albums.isEmpty || albums.any((w) => _has(name, w));
 
   bool track(Track t, {int? Function(Track)? yearOf}) {
-    if (!artist(t.credit) || !album(t.album) || !console(t.gameRipPlatform)) return false;
+    if (!artist(t.credit) || !album(t.album) || !console(t.consoles ?? t.gameRipPlatform)) return false;
     if (titles.isNotEmpty && !titles.any((w) => _has(t.title, w))) return false;
     if (years.isNotEmpty) {
       final year = yearOf == null ? t.year : yearOf(t);

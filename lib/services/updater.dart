@@ -33,7 +33,11 @@ enum UpdateState { idle, checking, upToDate, available, downloading, installing,
 /// Checks GitHub Releases for a newer Arion and installs it. When GitHub
 /// can't be reached, the copies of the releases on GitLab are checked.
 class UpdateService extends ChangeNotifier {
-  UpdateService({Future<http.Response> Function(Uri uri, Map<String, String> headers)? get}) : _get = get ?? _request;
+  UpdateService({Future<http.Response> Function(Uri uri, Map<String, String> headers)? get, Future<http.StreamedResponse> Function(http.Request request)? send})
+      : _get = get ?? _request,
+        _send = send ?? httpClient.send;
+
+  final Future<http.StreamedResponse> Function(http.Request request) _send;
 
   static const repo = 'BakuretsuBaka/Arion';
   static const gitlabProject = 'bakuretsubaka/Arion';
@@ -172,8 +176,12 @@ class UpdateService extends ChangeNotifier {
     String? sha256;
     final sums = pickAsset(links, const ['SHA256SUMS']);
     if (asset != null && sums != null) {
-      final list = await _fetch(Uri.parse(sums['url'] as String));
-      if (list.statusCode == 200) sha256 = sha256FromList(list.body, asset['name'] as String);
+      try {
+        final list = await _fetch(Uri.parse(sums['url'] as String));
+        if (list.statusCode == 200) sha256 = sha256FromList(list.body, asset['name'] as String);
+      } catch (_) {
+        // The release still shows; without a sum it isn't installed.
+      }
     }
     return AppRelease(
       tag.replaceFirst(RegExp(r'^v'), ''),
@@ -185,25 +193,25 @@ class UpdateService extends ChangeNotifier {
     );
   }
 
-  Future<void> install() async {
-    if (offline) return;
-    final rel = latest;
-    if (rel == null) return;
-    // Without a checksum to check against, send the user to the release
-    // page instead of running an unverified installer.
-    if (rel.assetUrl == null || rel.assetSha256 == null) {
-      await launchUrl(Uri.parse(rel.pageUrl), mode: LaunchMode.externalApplication);
-      return;
-    }
-    state = UpdateState.downloading;
-    progress = 0;
-    error = null;
-    notifyListeners();
-    File? download;
+  /// The same release's file on GitLab, for when GitHub's can't be had.
+  /// Checked against GitHub's own sum where it gave one.
+  Future<AppRelease?> _sameOnGitLab(AppRelease rel) async {
+    if (rel.assetUrl?.startsWith('https://gitlab.com/') ?? false) return null;
     try {
-      final dir = await _workDir();
-      final file = download = File(p.join(dir.path, rel.assetName!));
-      final res = await httpClient.send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
+      final other = await _fromGitLab();
+      final sha256 = rel.assetSha256 ?? other?.assetSha256;
+      if (other == null || other.version != rel.version || other.assetUrl == null || sha256 == null) return null;
+      return AppRelease(rel.version, rel.notes, rel.pageUrl, other.assetName, other.assetUrl, assetSha256: sha256, assetSize: rel.assetSize);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<File> _download(AppRelease rel) async {
+    final dir = await _workDir();
+    final file = File(p.join(dir.path, rel.assetName!));
+    try {
+      final res = await _send(http.Request('GET', Uri.parse(rel.assetUrl!))..headers['User-Agent'] = userAgent);
       if (res.statusCode != 200) throw Exception('Download failed: HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       final sink = file.openWrite();
@@ -225,6 +233,47 @@ class UpdateService extends ChangeNotifier {
         await sink.close();
       }
       await verifyDownload(file, expectedBytes: rel.assetSize, expectedSha256: rel.assetSha256!);
+      return file;
+    } catch (_) {
+      // Not a whole download: don't leave it behind.
+      try {
+        file.deleteSync();
+      } on FileSystemException {
+        // Overwritten next time.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> install() async {
+    if (offline) return;
+    var rel = latest;
+    if (rel == null) return;
+    if (rel.assetUrl == null || rel.assetSha256 == null) {
+      // Without a checksum to check against, send the user to the release
+      // page instead of running an unverified installer.
+      final other = await _sameOnGitLab(rel);
+      if (other == null) {
+        await launchUrl(Uri.parse(rel.pageUrl), mode: LaunchMode.externalApplication);
+        return;
+      }
+      rel = other;
+    }
+    state = UpdateState.downloading;
+    progress = 0;
+    error = null;
+    notifyListeners();
+    try {
+      File file;
+      try {
+        file = await _download(rel);
+      } catch (_) {
+        final other = await _sameOnGitLab(rel);
+        if (other == null) rethrow;
+        progress = 0;
+        notifyListeners();
+        file = await _download(other);
+      }
       state = UpdateState.installing;
       notifyListeners();
       await _apply(file);
@@ -233,14 +282,6 @@ class UpdateService extends ChangeNotifier {
       state = UpdateState.available;
       notifyListeners();
     } catch (e) {
-      if (state == UpdateState.downloading) {
-        // Not a whole download: don't leave it behind.
-        try {
-          download?.deleteSync();
-        } on FileSystemException {
-          // Overwritten next time.
-        }
-      }
       error = friendlyError(e);
       state = UpdateState.failed;
       notifyListeners();

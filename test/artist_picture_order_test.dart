@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/core/names.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/artist_images.dart';
 import 'package:arion/services/library.dart';
@@ -43,6 +44,36 @@ class _YouTube extends YouTubeMusicSource {
 }
 
 void main() {
+  testWidgets('a saved photo is looked up again when one of your sources comes first', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-picture-old');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/old.jpg').writeAsBytesSync([1, 2, 3]);
+    File('${dir.path}/index.json').writeAsStringSync(jsonEncode({
+      'files': {normalizeName('Low Tide'): 'old.jpg', normalizeName('Gone'): 'missing.jpg'},
+      'checked': <String, int>{},
+    }));
+    var asked = 0;
+    final images = ArtistImageService(_YouTube([]), lookups: [
+      (name) async {
+        asked++;
+        return null;
+      },
+    ]);
+    images.yourSources = (_) => ['musify'];
+    images.allSources = () => [_Source('musify', [])];
+    await tester.runAsync(() => images.load(directory: dir));
+    expect(images.cachedPathFor('Gone'), isNull);
+    await tester.runAsync(() async {
+      expect(images.pathFor('Low Tide'), endsWith('old.jpg'));
+      expect(images.pathFor('Low Tide'), endsWith('old.jpg'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    // Once, and with nothing better the saved one stays.
+    expect(asked, 1);
+    expect(images.pathFor('Low Tide'), endsWith('old.jpg'));
+    await tester.runAsync(images.flush);
+  });
+
   test('the sources you have the artist’s songs from are asked first, most first', () async {
     final asked = <String>[];
     final images = ArtistImageService(_YouTube(asked));

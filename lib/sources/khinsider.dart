@@ -78,13 +78,17 @@ class KhinsiderSource extends OnlineSource {
     ];
   }
 
+  /// The names in a list of platforms, written either way.
+  static List<String> _platforms(Object? list) => [
+        if (list is List)
+          for (final item in list)
+            if (item is String) item else if (item is Map && item['name'] is String) item['name'] as String,
+      ];
+
   /// The consoles of a search result: the ones it names, else the one a
   /// game rip's address ends with.
   static String? _console(Map<String, dynamic> item) {
-    final named = switch (item['platforms']) {
-      final List platforms => platforms.whereType<String>().join(', '),
-      _ => '',
-    };
+    final named = _platforms(item['platforms']).join(', ');
     if (named.isNotEmpty) return named;
     if (item['albumType'] != 'Gamerip') return null;
     return khinsiderGamePlatform('${item['title']}', item['url'] as String?);
@@ -144,12 +148,9 @@ class KhinsiderSource extends OnlineSource {
     final cover = j['coverUrl'] as String?;
     final year = int.tryParse('${j['year'] ?? ''}');
     final platform = j['albumType'] == 'Gamerip'
-        ? khinsiderGamePlatform(albumName, url, platforms: [
-            if (j['platforms'] case final List platforms)
-              for (final item in platforms)
-                if (item is String) item else if (item is Map && item['name'] is String) item['name'] as String,
-          ])
+        ? khinsiderGamePlatform(albumName, url, platforms: _platforms(j['platforms']))
         : null;
+    final named = _platforms(j['platforms']).join(', ');
     return [
       for (final t in ((j['tracks'] as List?) ?? const []).cast<Map<String, dynamic>>())
         if (t['url'] case final String page)
@@ -160,6 +161,7 @@ class KhinsiderSource extends OnlineSource {
             album: albumName,
             albumId: url,
             gameRipPlatform: platform,
+            consoles: named.isEmpty ? null : named,
             origin: TrackOrigin.khinsider,
             artUrl: cover,
             duration: _duration(t['duration'] as String?),

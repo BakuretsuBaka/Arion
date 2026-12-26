@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/play_context.dart';
@@ -145,5 +146,83 @@ void main() {
     // Nor on an album.
     await player.playQueue(songs, context: PlayContext.collection(title: 'A', subtitle: '', isAlbum: true, tracks: songs));
     expect(player.canSmartShuffle, isFalse);
+  });
+
+  Future<PlayerService> player() async {
+    final dir = Directory.systemTemp.createTempSync('arion-smart');
+    final user = await UserLibrary.load(directory: dir);
+    final p = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    addTearDown(p.dispose);
+    return p;
+  }
+
+  Map<String, dynamic> session(List<Track> order, int index, List<Track> suggested) => {
+        'order': [for (final s in order) s.toJson()],
+        'index': index,
+        'original': [for (final s in order) if (!suggested.contains(s)) s.id],
+        'suggested': [for (final s in suggested) s.id],
+        'queued': <int>[],
+        'context': PlayContext.liked.toJson(),
+        'shuffle': true,
+        'smart': true,
+        'smartWanted': true,
+      };
+
+  test('restoring with smart shuffle off, after the suggestion it takes out', () async {
+    final p = await player();
+    final a = song('a'), s = song('s'), b = song('b');
+    await p.adoptSession(session([a, s, b], 2, [s]));
+    expect(ids(p.queue), ['a', 'b']);
+    expect(p.current?.id, b.id);
+    expect(p.duration, b.duration);
+  });
+
+  test('turning down the last song, with nothing after it, takes it out and stops', () async {
+    final p = await player()..smartShuffleEnabled = true;
+    final a = song('a'), s = song('s');
+    await p.adoptSession(session([a, s], 1, [s]));
+    await p.turnDown(1);
+    expect(ids(p.queue), ['a']);
+    expect(p.playing, isFalse);
+  });
+
+  test('a Jam started while looking gets nothing mixed in', () async {
+    final p = await player()..smartShuffleEnabled = true;
+    var jam = false;
+    p.inJam = () => jam;
+    final answer = Completer<List<Track>>();
+    p.similarTo = (_) => answer.future;
+    await p.adoptSession(session([song('a'), song('b'), song('c'), song('d')], 0, []));
+    await p.next();
+    jam = true;
+    p.jamChanged();
+    answer.complete([song('s')]);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(p.smartShuffle, isFalse);
+    expect(ids(p.queue), isNot(contains('s')));
+  });
+
+  test('an answer after the player is gone changes nothing', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-smart');
+    final user = await UserLibrary.load(directory: dir);
+    final p = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()))..smartShuffleEnabled = true;
+    final answer = Completer<List<Track>>();
+    p.similarTo = (_) => answer.future;
+    await p.adoptSession(session([song('a'), song('b'), song('c'), song('d')], 0, []));
+    await p.next();
+    p.dispose();
+    answer.complete([song('s')]);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+  });
+
+  test('a suggestion left after smart shuffle is off does not come round again', () {
+    for (final off in [(PlayQueue q) => q.removeSuggestions(), (PlayQueue q) => q.reorder(shuffle: false)]) {
+      final q = queue(4)..suggest([song('s')]);
+      q.index = 4;
+      off(q);
+      expect(q.current?.id, 'saavn:s');
+      q.goTo(0);
+      expect(ids(q.order), ['0', '1', '2', '3']);
+    }
   });
 }

@@ -127,6 +127,12 @@ class ArtistImageService extends ChangeNotifier {
   Directory? _dir;
   final Map<String, String> _files = {}; // key -> file name ('' = no photo)
   final Map<String, DateTime> _checked = {};
+
+  /// The source of yours that came first when a photo was looked up.
+  final Map<String, String> _via = {};
+
+  /// Artists whose saved photo was already weighed against that, this run.
+  final Set<String> _weighed = {};
   final Set<String> _pending = {};
   final _queue = Queue<String>();
   int _running = 0;
@@ -152,6 +158,7 @@ class ArtistImageService extends ChangeNotifier {
       final j = await readJsonMap(_index);
       (j['files'] as Map).forEach((k, v) => _files['$k'] = '$v');
       (j['checked'] as Map).forEach((k, v) => _checked['$k'] = DateTime.fromMillisecondsSinceEpoch(v as int));
+      (j['via'] as Map?)?.forEach((k, v) => _via['$k'] = '$v');
     } catch (_) {
       // First run.
     }
@@ -189,6 +196,13 @@ class ArtistImageService extends ChangeNotifier {
     for (final key in [for (final e in _files.entries) if (e.value.isNotEmpty) e.key]) {
       try {
         final file = File(p.join(_dir!.path, _files[key]!));
+        // Gone from the disk: looked up again.
+        if (!await file.exists()) {
+          _files.remove(key);
+          _checked.remove(key);
+          dropped = true;
+          continue;
+        }
         if (await file.length() > 100 * 1024) continue;
         if (!isStockAvatar(await file.readAsBytes())) continue;
         await file.delete();
@@ -224,7 +238,10 @@ class ArtistImageService extends ChangeNotifier {
     if (_disposed || name.isEmpty || name == 'Unknown artist') return null;
     final key = _key(name);
     final cached = cachedPathFor(name);
-    if (cached != null) return cached;
+    if (cached != null) {
+      _weigh(name, key);
+      return cached;
+    }
     final checked = _checked[key];
     final fresh = checked != null && DateTime.now().difference(checked) < const Duration(days: 7);
     if (lookupsEnabled && !offline && !fresh && _pending.add(key)) {
@@ -232,6 +249,23 @@ class ArtistImageService extends ChangeNotifier {
       _pump();
     }
     return null;
+  }
+
+  /// The source of yours whose picture of [name] should be taken first.
+  String? _preferred(String name) {
+    final asked = {youtube.id, for (final s in allSources()) s.id};
+    return yourSources(name).where(asked.contains).firstOrNull;
+  }
+
+  /// A saved photo found before this source of yours came first is looked up
+  /// again. It stays until there is another.
+  void _weigh(String name, String key) {
+    if (!_ready || !lookupsEnabled || offline || !_weighed.add(key)) return;
+    final first = _preferred(name);
+    if (first == null || _via[key] == first || !_pending.add(key)) return;
+    _queue.add(name);
+    // After the frame: [pathFor] is called while widgets build.
+    scheduleMicrotask(_pump);
   }
 
   void _pump() {
@@ -248,20 +282,28 @@ class ArtistImageService extends ChangeNotifier {
   Future<void> _fetch(String name) async {
     final key = _key(name);
     try {
+      final old = _files[key] ?? '';
       final checked = _checked[key];
-      if (checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
+      if (old.isEmpty && checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
+      final first = _preferred(name);
       final photo = await _findPhoto(name);
-      var file = '';
+      var file = old;
       if (offline) return;
       if (photo != null) {
-        file = '${sha256.convert(utf8.encode(key))}.jpg';
+        // A new name for another picture: images are cached by their path.
+        final picture = sha256.convert(photo).toString().substring(0, 8);
+        file = '${sha256.convert(utf8.encode(key))}-$picture.jpg';
         await File(p.join(_dir!.path, file)).writeAsBytes(photo);
+        if (old.isNotEmpty && old != file) {
+          await File(p.join(_dir!.path, old)).delete().then<void>((_) {}, onError: (Object _) {});
+        }
       }
       _files[key] = file;
       _checked[key] = DateTime.now();
+      if (first != null) _via[key] = first;
       if (_disposed) return;
       _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
-      if (file.isNotEmpty) notifyListeners();
+      if (file != old) notifyListeners();
     } catch (_) {
       // offline or blocked: try again on a later launch
     } finally {
@@ -273,6 +315,7 @@ class ArtistImageService extends ChangeNotifier {
     _saveTimer = null;
     _writer.saveJson(_index, {
       'files': Map.of(_files),
+      'via': Map.of(_via),
       'checked': {for (final e in _checked.entries) e.key: e.value.millisecondsSinceEpoch},
     }, background: _files.length > 200);
   }

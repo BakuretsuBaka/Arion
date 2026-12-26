@@ -2070,10 +2070,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   bool isSuggested(int queueIndex) => _queue.isSuggested(queueIndex);
 
+  /// A Jam's queue is everyone's: nothing is mixed into it.
+  void jamChanged() {
+    if (jamOn) _setSmart(false);
+  }
+
   void _setSmart(bool on) {
     if (on == smartShuffle) return;
     smartShuffle = on;
+    _smartRun++;
     if (on) {
+      _queue.keepSuggestions();
       unawaited(_suggest());
     } else {
       _queue.removeSuggestions();
@@ -2084,14 +2091,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
-  int? _suggesting;
+  /// Moves on whenever lookups under way stop counting.
+  int _smartRun = 0;
+  (int, int)? _suggesting;
 
   /// Looks up songs like a few of the list's and mixes them in as they come.
   Future<void> _suggest() async {
-    final serial = _queue.serial, ask = similarTo, list = playingContext?.key;
-    if (ask == null || list == null || _suggesting == serial) return;
-    _suggesting = serial;
-    bool over() => !smartShuffle || _queue.serial != serial;
+    final ask = similarTo, list = playingContext?.key;
+    final run = (_queue.serial, _smartRun);
+    if (ask == null || list == null || _suggesting == run) return;
+    _suggesting = run;
+    bool over() => !smartShuffle || !smartShuffleAvailable || run != (_queue.serial, _smartRun);
     try {
       final seeds = [..._queue.original]..shuffle(Random());
       for (final seed in seeds.take(5)) {
@@ -2116,7 +2126,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         notifyListeners();
       }
     } finally {
-      if (_suggesting == serial) _suggesting = null;
+      if (_suggesting == run) _suggesting = null;
     }
   }
 
@@ -2135,6 +2145,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (playingContext?.key case final list?) onTurnedDown?.call(list, PlayQueue.nameKey(song));
     if (queueIndex != index) return removeAt(queueIndex);
     await next();
+    if (identical(current, song)) {
+      // Nothing follows it: back to the song before, paused.
+      var back = index - 1;
+      while (back >= 0 && (user.blocks(_order[back]) || !canPlay(_order[back]))) {
+        back--;
+      }
+      if (back < 0) return pause();
+      await _playAt(back, play: false);
+    }
     final left = _order.indexWhere((t) => identical(t, song));
     if (left >= 0 && left != index) removeAt(left);
   }
@@ -2327,7 +2346,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     };
     _resumeAt = Duration(milliseconds: j['positionMs'] as int? ?? 0);
     position = _resumeAt!;
-    duration = order[i].duration ?? Duration.zero;
+    // Not by [i]: taking suggestions out moves the places.
+    duration = current?.duration ?? Duration.zero;
     _needsOpen = true;
     notifyListeners();
   }
@@ -2608,6 +2628,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (_shutDown) return;
     _shutDown = true;
     ++_generation;
+    ++_smartRun;
     _stopFallbacks();
     _cancelStreamRequests();
     for (final s in _subs) {
@@ -2630,6 +2651,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void dispose() {
     _preload?.dispose();
     ++_generation;
+    ++_smartRun;
     _stopFallbacks();
     _cancelStreamRequests();
     _sleepTimer?.cancel();

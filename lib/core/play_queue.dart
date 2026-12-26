@@ -43,6 +43,7 @@ class PlayQueue {
   /// still to come. False when none found a place.
   bool suggest(List<Track> found, {int every = 3}) {
     if (current == null) return false;
+    _retiring = false;
     final ids = {for (final t in _order) t.id, for (final t in _original) t.id};
     final names = {for (final t in _order) nameKey(t), for (final t in _original) nameKey(t)};
     final add = [
@@ -86,8 +87,13 @@ class PlayQueue {
     suggest(ahead, every: every);
   }
 
+  /// Suggestions are no longer wanted: the one still playing goes when left.
+  bool _retiring = false;
+  void keepSuggestions() => _retiring = false;
+
   /// Takes out the suggestions, but not the one playing.
   void removeSuggestions() {
+    _retiring = true;
     for (var i = _order.length - 1; i >= 0; i--) {
       if (i == index || !isSuggested(i)) continue;
       _order.removeAt(i);
@@ -102,6 +108,7 @@ class PlayQueue {
   }
 
   void _another() {
+    _retiring = false;
     serial++;
     owner = null;
   }
@@ -150,7 +157,7 @@ class PlayQueue {
   /// out, like Spotify: repeating doesn't bring it back. [keep] leaves it, for
   /// one that never played.
   int goTo(int to, {bool keep = false}) {
-    if (!keep && to != index && isQueued(index)) {
+    if (!keep && to != index && (isQueued(index) || _retiring && isSuggested(index))) {
       _order.removeAt(index);
       _queued.removeAt(index);
       if (to > index) to--;
@@ -279,6 +286,7 @@ class PlayQueue {
   bool reorder({required bool shuffle, Random? random}) {
     final cur = current;
     if (cur == null) return false;
+    if (!shuffle) _retiring = true;
     final curQueued = _queued[index];
     // The playing song isn't one of the list's: queued by you, or suggested.
     final aside = curQueued || isSuggested(index);

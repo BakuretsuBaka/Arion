@@ -109,5 +109,13 @@ void main() {
     final matches = trackMatcher('theme console:snes');
     expect([matches(rip('snes')), matches(rip('n64')), matches(rip(null))], [true, false, false]);
   });
-}
 
+  test('a soundtrack’s songs match every console it is for, and keep them', () {
+    final t = Track(id: 'k', title: 'Theme', artist: 'x', origin: TrackOrigin.khinsider, consoles: 'SNES, PlayStation');
+    for (final asked in ['snes', 'ps1']) {
+      expect(FieldQuery('console:$asked').track(Track.fromJson(t.toJson())), isTrue);
+    }
+    expect(FieldQuery('console:n64').track(t), isFalse);
+    expect(t.copyWith(title: 'Other').consoles, 'SNES, PlayStation');
+  });
+}
