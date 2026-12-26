@@ -28,19 +28,21 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 ## Features
 
 **Finding music**
-- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. Filter by source with the chips.
-- **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year.
+- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to one source or one kind, and then only that is asked for.
+- **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year. Shuffling an artist also mixes in their other songs, not only the popular ones.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions. Home has charts, moods and genres from YouTube Music.
+- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions.
+- **Discover.** Home shows new releases, charts, playlists and trending songs from your sources. Moods and genres are on the Search page.
+- **Music videos.** *Watch music video* in a song’s menu opens it on YouTube.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
-- **Artist pages** show monthly listeners and followers.
+- **Artist pages** show monthly listeners and followers, added up across sources. What one source’s page showed, such as shop links, band members or similar artists, also appears on that artist’s page elsewhere (both can be turned off).
 - **Podcasts and radio.** Follow shows straight from their feeds, and browse internet radio stations by country. Where a feed has them, episodes come with chapters, transcripts, numbers and people, and the show with a support link.
 
 **Listening**
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
 - **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
-- **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own; no audio is rewritten.
+- **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.
 - **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Playback speed**, with or without the pitch changing along.
@@ -151,7 +153,7 @@ Add your music folders in Settings, then **Rescan library** when files change. Y
 
 **Copy liked files into Arion’s folder** (off by default) keeps a copy of a file you like from outside your music folders, so deleting the original doesn't lose it.
 
-**Featured artists in titles** and **Producers in titles** (both off by default) read “feat.”, “ft.”, “(with …)” or “(prod. …)” in a title, and either list the song under those names too or move them to the artists. Files are not changed.
+**Featured artists in titles** and **Producers in titles** (both off by default) read “feat.”, “ft.”, “(with …)” or “(prod. …)” in a title, and either list the song under those names too or move them to the artists. Files are not changed, unless you turn on **Write the cleaned names into my files**.
 
 Type **artist:**, **album:** or **title:** in a search to look in that field only, such as `artist:zillakami` or `album:17`. **year:** (`year:2018`, `year:2010-2019`), **length:** (`length:>5:00`), **explicit:yes/no** and **format:flac** filter by those.
 
