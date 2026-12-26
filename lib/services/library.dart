@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/credits.dart';
+import '../core/names.dart';
 import '../core/remix.dart';
 import '../core/track.dart';
 import '../core/track_query.dart';
@@ -42,6 +43,11 @@ class Album {
       .whereType<String>()
       .firstOrNull;
 
+  /// A release named a single, or one song under its own name. One song of a
+  /// release with another name is an album you have little of.
+  late final bool isSingle = _namedSingle.hasMatch(name) ||
+      tracks.length == 1 && (tracks.first.album == 'Unknown album' || normalizeName(tracks.first.album) == normalizeName(tracks.first.title));
+  static final _namedSingle = RegExp(r'(\s[-–—]\s*single|[(\[]\s*single\s*[)\]])\s*$', caseSensitive: false);
 }
 
 class Artist {

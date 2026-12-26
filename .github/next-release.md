@@ -15,6 +15,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- Home’s suggested albums leave out singles and, while online, open the whole album.
 - Moods and genres moved from Home to Search, where they show until you click the search bar. You can turn them off in Settings.
 - Home no longer shows YouTube’s video charts.
 - A single’s album name is cleaned up like its title.

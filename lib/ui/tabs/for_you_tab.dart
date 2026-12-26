@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../podcast_pages.dart';
 
 import '../../services/library.dart';
+import '../../sources/source.dart';
 import '../../services/player.dart';
 import '../../core/play_context.dart';
 import '../../core/track.dart';
@@ -15,7 +16,7 @@ import '../playlist_actions.dart';
 import '../playlist_page.dart';
 import 'library_tab.dart' show likedGradient, openLikedSongs;
 import '../widgets/track_actions.dart'
-    show showSelectionMenu, showTrackActions, showTrackMenuAt, toast;
+    show openAlbumOf, showSelectionMenu, showTrackActions, showTrackMenuAt, toast;
 import '../widgets/artwork.dart';
 import '../widgets/open_once.dart';
 import 'discover_shelves.dart';
@@ -51,7 +52,7 @@ class _ForYouTabState extends State<ForYouTab> {
     if (key == _suggestionsKey) return;
     final random = Random(day);
     _recentlyAdded = library.sorted(SongSort.recentlyAdded).take(12).toList();
-    _albums = ([...library.albums]..shuffle(random)).take(6).toList();
+    _albums = (library.albums.where((a) => !a.isSingle).toList()..shuffle(random)).take(6).toList();
     _artists = ([...library.artists]..shuffle(random)).take(10).toList();
     _suggestionsKey = key;
   }
@@ -197,19 +198,28 @@ class _ForYouTabState extends State<ForYouTab> {
                 itemCount: albums.length,
                 itemBuilder: (context, i) => InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => openOnce(
-                    Navigator.of(context),
-                    albumPageKey(albums[i].tracks.first.albumKey),
-                    (_) => CollectionPage(
-                        title: albums[i].name,
-                        subtitle: albums[i].artist,
-                        tracks: albums[i].tracks,
-                        artBytes: albums[i].artBytes,
-                        artPath: albums[i].artPath,
-                        artUrl: albums[i].artUrl,
-                        isAlbum: true,
-                    ),
-                  ),
+                  onTap: () {
+                    // Online, the whole album where its source has it, not
+                    // only your songs of it.
+                    if (!widget.offline) {
+                      final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
+                      final known = albums[i].tracks.where((t) => fullAlbumLoader(sources, t) != null).firstOrNull;
+                      if (known != null) return openAlbumOf(context, known);
+                    }
+                    openOnce(
+                      Navigator.of(context),
+                      albumPageKey(albums[i].tracks.first.albumKey),
+                      (_) => CollectionPage(
+                          title: albums[i].name,
+                          subtitle: albums[i].artist,
+                          tracks: albums[i].tracks,
+                          artBytes: albums[i].artBytes,
+                          artPath: albums[i].artPath,
+                          artUrl: albums[i].artUrl,
+                          isAlbum: true,
+                      ),
+                    );
+                  },
                   child: Artwork(
                     file: albums[i].artPath,
                     bytes: albums[i].artBytes,
