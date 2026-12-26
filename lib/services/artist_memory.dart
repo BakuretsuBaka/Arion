@@ -192,10 +192,28 @@ class ArtistMemory {
     artist.titles.addAll(songs.take(_mostTitles - artist.titles.length > 0 ? _mostTitles - artist.titles.length : 0));
     // Another page of this source by the same name replaces the old one whole.
     final had = artist.pages[source];
-    final same = had != null && _pageId(had.page) == _pageId(page);
+    // One only known from a fallback ([noteFallback]) is this very page now.
+    final same = had != null && (_pageId(had.page) == _pageId(page) || had.page.collectionId == null && had.page.pageUrl == null);
     artist.pages[source] = (page: page, facts: same ? had.facts.plus(facts) : facts);
     artist.seen = (now ?? DateTime.now()).millisecondsSinceEpoch;
     if (before != jsonEncode(artist.toJson()..remove('seen'))) _save();
+  }
+
+  /// What [from] told on [source]'s page of an artist, where that page had
+  /// nothing of its own: kept as [from]'s. What its own page said stays.
+  void noteFallback(String from, String source, OnlineResult page, Iterable<String> titles, ArtistFacts facts) {
+    if (!enabled || facts.isEmpty) return;
+    final artist = _find(source, page, _plain(titles)).firstOrNull;
+    if (artist == null) return;
+    final before = jsonEncode(artist.toJson());
+    final had = artist.pages[from];
+    // Where only fallbacks have spoken for [from], the newest one does.
+    final real = had != null && (had.page.collectionId != null || had.page.pageUrl != null);
+    artist.pages[from] = (
+      page: had?.page ?? OnlineResult(title: page.title, subtitle: '', kind: ResultKind.artist),
+      facts: had == null ? facts : real ? facts.plus(had.facts) : had.facts.plus(facts),
+    );
+    if (before != jsonEncode(artist.toJson())) _save();
   }
 
   /// What pages other than [source]'s said, the sources in [order] first.

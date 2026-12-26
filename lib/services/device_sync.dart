@@ -555,6 +555,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// what is really here.
   Future<(SyncState, SyncState, SyncState)> _snapshot(String peer) async {
     await _list();
+    user.resolveRemixFiles(_in, _paths.keys);
     final own = {
       ...user.syncState(_out, _pictures),
       ...?podcasts?.syncState(),

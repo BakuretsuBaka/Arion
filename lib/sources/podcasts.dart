@@ -230,7 +230,14 @@ class PodcastSource {
   }
 
   /// Whether fyyd.de is asked too when Apple finds nothing or can't be reached.
-  bool otherDirectories = true;
+  bool get otherDirectories => _otherDirectories;
+  set otherDirectories(bool v) {
+    // What was found with the other answer no longer stands.
+    if (v != _otherDirectories) _searches.clear();
+    _otherDirectories = v;
+  }
+
+  bool _otherDirectories = true;
 
   Future<List<PodcastShow>> _search(String query) async {
     final uri = Uri.parse(_searchApi).replace(

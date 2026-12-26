@@ -299,6 +299,58 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 1));
   });
+
+  testWidgets('switching off the chosen chip’s source or Podcasts goes back to All', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-off');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    tester.view
+      ..physicalSize = const Size(4000, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = _Counting();
+    SharedPreferences.setMockInitialValues({'podcasts': true, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [source]),
+        Provider<PodcastSource>.value(value: _NoShows()),
+        ChangeNotifierProvider.value(value: PodcastLibrary(File('${directory.path}/podcasts.json'))),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab(initialQuery: 'off-first'))),
+    ));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    // Searches are kept between tests, so these words are this one's own.
+    await settle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Podcasts'));
+    await settle();
+    settings.podcasts = false;
+    await settle();
+    source.asked.clear();
+    await tester.enterText(find.byType(EditableText), 'off-second');
+    await settle();
+    expect(source.asked, contains('songs:off-second'));
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All')).selected, isTrue);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Saavn'));
+    await settle();
+    settings.setSourceEnabled('saavn', false);
+    source.asked.clear();
+    await settle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All')).selected, isTrue);
+    expect(source.asked, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
+  });
 }
 
 class _Counting extends _CollectionsSource {

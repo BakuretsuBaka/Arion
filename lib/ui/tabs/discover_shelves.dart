@@ -70,7 +70,9 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
         .toList();
     setState(() {
       _request = request;
-      _asked = {if (only != null) ...?_asked, for (final s in sources) s.id};
+      // Only the ones really asked now: any other switched on meanwhile is
+      // still to be.
+      _asked = {if (only != null) ...?_asked, for (final s in sources) if (only == null || only.contains(s.id)) s.id};
       if (only == null) {
         _errors.clear();
       } else {
@@ -79,7 +81,10 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
     });
     bool wanted(OnlineSource s) => only == null || only.contains(s.id);
     final perSource = [for (final s in sources) wanted(s) ? s.cachedDiscover : _found?[s.id] ?? const <DiscoverShelf>[]];
-    Map<String, List<DiscoverShelf>> found() => {for (final (i, s) in sources.indexed) s.id: perSource[i]};
+    // A source that is off for now keeps what it sent: it isn't asked again
+    // when switched back on.
+    final kept = only == null ? null : _found;
+    Map<String, List<DiscoverShelf>> found() => {...?kept, for (final (i, s) in sources.indexed) s.id: perSource[i]};
     if (_found == null && perSource.any((shelves) => shelves.isNotEmpty)) {
       setState(() => _found = found());
     }

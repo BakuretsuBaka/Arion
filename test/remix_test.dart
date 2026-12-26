@@ -259,6 +259,55 @@ void main() {
     expect(there.remixes, isEmpty);
   });
 
+  test('a remix of your file stays on each device’s own copy of it, liked and played', () async {
+    final (_, here) = await library();
+    final (_, there) = await library();
+    Track file(String path) => Track(id: 'local:$path', title: 'Mine', artist: 'Me', origin: TrackOrigin.local, uri: path, path: path, duration: song);
+    // What DeviceSync does with the ids, for one file both know as 'file:abc'.
+    String? Function(String) out(String path) => (id) => id == 'local:$path' ? 'file:abc' : id.startsWith('local:') ? null : id;
+    String? Function(String) into(String? path) => (sent) => sent == 'file:abc' ? (path == null ? null : 'local:$path') : sent;
+    var base = <String, Object?>{};
+    Future<void> sync(UserLibrary from, String fromPath, UserLibrary to, String? toPath) async {
+      final state = (jsonDecode(jsonEncode(from.syncState(out(fromPath), {}))) as Map).cast<String, Object?>();
+      expect(state.keys.where((k) => k.startsWith('track:remix:')), isEmpty);
+      base = to.syncState(out(toPath ?? '/none'), {});
+      await to.applySync(base, state, local: into(toPath), out: out(toPath ?? '/none'), find: (_) => null, picture: (_) async => null);
+    }
+
+    String source(UserLibrary u) => u.remixes.single.remix!.source.id;
+    final made = remixOf(file('/a/mine.mp3'), id: 'remix:feed02');
+    here.saveRemix(made);
+    here.toggleLike(made);
+    // The file hasn't arrived there yet.
+    await sync(here, '/a/mine.mp3', there, null);
+    expect(source(there), 'file:abc');
+    expect(there.isLiked(there.remixes.single), isTrue);
+    expect(there.syncState(out('/none'), {})['remix:remix:feed02'].toString(), contains('file:abc'));
+    // Now it has.
+    there.resolveRemixFiles(into('/b/mine.mp3'), ['abc']);
+    expect(source(there), 'local:/b/mine.mp3');
+    expect(there.sourceOf(there.remixes.single).uri, '/b/mine.mp3');
+
+    here.saveRemix(remixOf(file('/a/mine.mp3'), id: 'remix:feed02', effects: const RemixFx(bass: 4)));
+    await sync(here, '/a/mine.mp3', there, '/b/mine.mp3');
+    expect([source(there), there.remixes.single.remix!.fx.bass], ['local:/b/mine.mp3', 4]);
+    await sync(there, '/b/mine.mp3', here, '/a/mine.mp3');
+    expect(source(here), 'local:/a/mine.mp3');
+
+    // One left detached by 1.22.0 finds its file again.
+    final (_, old) = await library();
+    old.saveRemix(remixOf(Track(id: Remix.fingerprint('file:abc'), title: 'Mine', origin: TrackOrigin.local, duration: song), id: 'remix:feed03'));
+    old.resolveRemixFiles(into('/c/mine.mp3'), ['abc']);
+    expect(source(old), 'local:/c/mine.mp3');
+  });
+
+  test('overlapping fades work one on top of the other, as in the saved file', () {
+    const fades = RemixFx(fadeIn: Duration(seconds: 10), fadeOut: Duration(seconds: 10));
+    expect(fades.fadeAt(const Duration(seconds: 5), const Duration(seconds: 10)), 0.25);
+    // A fade out longer than the remix takes all of it.
+    expect(fades.fadeAt(const Duration(seconds: 2), const Duration(seconds: 4)), closeTo(0.2 * 0.5, 1e-9));
+  });
+
   test('a Jam says what a remix is made of', () {
     final song = JamTrack.fromJson({
       'id': 'remix:abc123',

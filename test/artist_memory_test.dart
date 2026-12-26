@@ -115,6 +115,21 @@ Future<void> _openMenu(WidgetTester tester) async {
 }
 
 void main() {
+  test('what a fallback told is kept as its own source’s, never over that page’s', () {
+    final memory = ArtistMemory(null);
+    final page = _page('The Paper Kites Club', 'u1');
+    const songs = ['Northbound'];
+    memory.note('audius', page, songs, const ArtistFacts(counts: {'audius': 2}));
+    memory.noteFallback('soundcloud', 'audius', page, songs, ArtistFacts(about: 'Told by SoundCloud.', fans: [_page('A Friend', 'f1')]));
+    final own = memory.carried('The Paper Kites Club', songs);
+    expect([own.about, own.aboutFrom, own.fansFrom, own.fans.single.title], ['Told by SoundCloud.', 'soundcloud', 'soundcloud', 'A Friend']);
+    // Its real page, seen later, says its own.
+    memory.note('soundcloud', _page('The Paper Kites Club', 's1'), songs, const ArtistFacts(about: 'Their own words.'));
+    memory.noteFallback('soundcloud', 'audius', page, songs, const ArtistFacts(about: 'Old answer.'));
+    expect(memory.carried('The Paper Kites Club', songs).about, 'Their own words.');
+    expect(memory.carried('The Paper Kites Club', songs).fans.single.title, 'A Friend');
+  });
+
   tearDown(() => ArtistMemory.shared = null);
 
   test('pages are one artist only with a song or release in common', () {

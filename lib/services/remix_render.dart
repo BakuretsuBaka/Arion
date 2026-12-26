@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:media_kit/ffi/ffi.dart';
 import 'package:media_kit/generated/libmpv/bindings.dart';
@@ -49,12 +50,12 @@ Map<String, String> renderOptions(RemixFx fx, String output, {Duration? length})
   final end = fx.trimEnd ?? length;
   // The filters run before the change of speed, so the fades are placed and
   // measured in the original's time.
+  // A fade out is never longer than what plays.
+  final out = end == null ? 0.0 : min(fx.fadeOut.inMilliseconds * fx.speed, (end - fx.trimStart).inMilliseconds.toDouble());
   final fades = [
     if (fx.fadeIn > Duration.zero)
       'afade=t=in:st=${seconds(fx.trimStart.inMilliseconds)}:d=${seconds(fx.fadeIn.inMilliseconds * fx.speed)}',
-    if (fx.fadeOut > Duration.zero && end != null)
-      'afade=t=out:st=${seconds((end.inMilliseconds - fx.fadeOut.inMilliseconds * fx.speed).clamp(0, double.infinity))}'
-          ':d=${seconds(fx.fadeOut.inMilliseconds * fx.speed)}',
+    if (out > 0 && end != null) 'afade=t=out:st=${seconds((end.inMilliseconds - out).clamp(0, double.infinity))}:d=${seconds(out)}',
   ];
   final filters = audioFilterGraph(fx: fx, before: fades);
   return {

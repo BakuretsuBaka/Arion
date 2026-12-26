@@ -59,12 +59,15 @@ class RemixFx {
     return fromSource(end == null || (source > Duration.zero && end > source) ? source : end);
   }
 
-  /// The volume at [at] of a remix [length] long, for the fades.
+  /// The volume at [at] of a remix [length] long, for the fades. Where they
+  /// overlap one works on top of the other, as in the saved file.
   double fadeAt(Duration at, Duration length) {
     var level = 1.0;
     if (fadeIn > Duration.zero && at < fadeIn) level = at.inMilliseconds / fadeIn.inMilliseconds;
-    if (fadeOut > Duration.zero && length > Duration.zero && length - at < fadeOut) {
-      level = min(level, (length - at).inMilliseconds / fadeOut.inMilliseconds);
+    // Never longer than the remix.
+    final out = fadeOut > length ? length : fadeOut;
+    if (out > Duration.zero && length - at < out) {
+      level *= (length - at).inMilliseconds / out.inMilliseconds;
     }
     return level.clamp(0.0, 1.0);
   }
@@ -176,11 +179,12 @@ class Remix {
   Map<String, dynamic> toJson() => {'source': source.toJson(), 'fx': fx.toJson()};
 
   /// For anything that leaves this device: one of your files goes by its
-  /// fingerprint, never its place.
+  /// fingerprint, never its place. One still waiting for its file from your
+  /// other device keeps the name sync knows it by, which names no place.
   Map<String, dynamic> toPortableJson() => {
     'source': source.isLocal
         ? {
-            'id': source.id.startsWith('local#') ? source.id : fingerprint(source.id),
+            'id': source.id.startsWith('local#') || source.id.startsWith('file:') ? source.id : fingerprint(source.id),
             'origin': TrackOrigin.local.name,
             'title': source.rawTitle,
             'artist': source.rawArtist,

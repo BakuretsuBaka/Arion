@@ -153,4 +153,60 @@ void main() {
     final offline = NonMusicSkips(File('${dir.path}/c.json'), get: (u) async => null);
     expect(await offline.segments(yt('abcdefghijk')), isEmpty);
   });
+
+  test('an ending that isn’t music ends the song, whatever repeat and the sleep timer say', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('nm-end');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    Track song(String id) => Track(id: 'yt:$id', title: id, artist: 'Band', origin: TrackOrigin.youtube, uri: file.path, openedFile: file.path, duration: const Duration(seconds: 200));
+    final user = await UserLibrary.load(directory: dir);
+    final engine = _Pausing();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+    player.nonMusic = NonMusicSkips(File('${dir.path}/s.json'), get: (u) async => answer('aaaaaaaaaaa', [seg(180, 200, 5)]));
+
+    // The engine's streams drop a place it has just reported.
+    var at = 181;
+    Future<void> reachOutro() async {
+      await pumpEventQueue();
+      engine.playingController.add(true);
+      engine.durationController.add(const Duration(seconds: 200));
+      await pumpEventQueue();
+      // Past the second in which a skip isn't made again.
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      engine.positionController.add(Duration(seconds: at++));
+      await pumpEventQueue();
+    }
+
+    await player.playQueue([song('aaaaaaaaaaa'), song('bbbbbbbbbbb')], shuffled: false);
+    player.repeat = LoopMode.one;
+    engine.opens = 0;
+    await reachOutro();
+    expect([player.current!.id, engine.opens], ['yt:aaaaaaaaaaa', 1]);
+
+    player.repeat = LoopMode.off;
+    player.setSleepTimer(null, endOfSong: true);
+    engine.opens = 0;
+    await reachOutro();
+    expect([player.current!.id, player.playing, player.sleepAfterSong, engine.opens], ['yt:aaaaaaaaaaa', false, false, 0]);
+    // Play starts it again, as after a song played out.
+    await player.play();
+    await pumpEventQueue();
+    expect([player.current!.id, engine.opens], ['yt:aaaaaaaaaaa', 1]);
+    player.dispose();
+    await user.flush();
+  });
+}
+
+class _Pausing extends _Engine {
+  var opens = 0;
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async {
+    opens++;
+    await super.open(playable, play: play);
+  }
+
+  @override
+  Future<void> pause() async => playingController.add(false);
 }

@@ -46,6 +46,19 @@ void main() {
     expect((first.asked, second.asked), (1, 1));
     expect(find.text('Shelf of audius'), findsOneWidget);
     expect(find.text('Shelf of bandcamp'), findsOneWidget);
+    // Off while another is switched on: its shelves are there again after.
+    settings.setSourceEnabled('audius', false);
+    settings.setSourceEnabled('bandcamp', false);
+    await tester.pumpAndSettle();
+    final third = first.asked;
+    settings.setSourceEnabled('bandcamp', true);
+    await tester.pumpAndSettle();
+    settings.setSourceEnabled('audius', true);
+    await tester.pumpAndSettle();
+    expect(first.asked, third);
+    expect(find.text('Shelf of audius'), findsOneWidget);
+    first.asked = 1;
+    second.asked = 1;
     await tester.tap(find.byIcon(Icons.refresh_rounded));
     await tester.pumpAndSettle();
     expect((first.asked, second.asked), (2, 2));

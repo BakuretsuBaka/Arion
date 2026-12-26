@@ -6,21 +6,27 @@ part of 'user_library.dart';
 extension UserLibrarySync on UserLibrary {
   SyncState syncState(String? Function(String id) out, Map<String, String> coverShas) {
     final state = SyncState();
+    // A remix has its own record, the only one that says what it is made from.
     void song(String id) {
       final track = _tracks[id] ?? _historyTracks[id];
-      if (track != null && !track.isLocal) state['track:$id'] = track.toPortableJson();
+      if (track != null && !track.isLocal && track.remix == null) state['track:$id'] = track.toPortableJson();
     }
 
-    // Remixes go whether liked or not. One made from your file names the file
-    // as the other device knows it, where it has it.
-    for (final t in remixes) {
+    // One made from your file names the file as the other device knows it,
+    // where it has it.
+    Map<String, dynamic> portable(Track t) {
       final data = t.toPortableJson();
-      final source = t.remix!.source;
-      if (source.isLocal) {
+      final source = t.remix?.source;
+      if (source != null && source.isLocal) {
         final sent = source.id.startsWith('local#') ? null : out(source.id);
         if (sent != null) (data['remix']['source'] as Map)['id'] = sent;
       }
-      state['remix:${t.id}'] = data;
+      return data;
+    }
+
+    // Remixes go whether liked or not.
+    for (final t in remixes) {
+      state['remix:${t.id}'] = portable(t);
     }
 
     for (final MapEntry(key: id, value: at) in _liked.entries) {
@@ -117,7 +123,7 @@ extension UserLibrarySync on UserLibrary {
       final context = item.context;
       Object? sent;
       if (item.track case final t?) {
-        sent = t.isLocal ? out(t.id) : t.toPortableJson();
+        sent = t.isLocal ? out(t.id) : portable(t);
       } else if (context != null) {
         final ids = [
           for (final id in context.trackIds)
@@ -172,10 +178,12 @@ extension UserLibrarySync on UserLibrary {
       var remix = track.remix;
       if (remix == null) continue;
       if (remix.source.isLocal && !remix.source.id.startsWith('local#')) {
-        // Your file here, or else only what it was called.
+        // Your file here, or the name it is waited for by
+        // ([resolveRemixFiles]).
         final here = local(remix.source.id);
         final file = here != null && here.startsWith('local:') ? here : null;
-        track = track.copyWith(remix: Remix(remix.source.copyWith(id: file ?? Remix.fingerprint(remix.source.id)), remix.fx));
+        final waited = remix.source.id.startsWith('file:') ? remix.source.id : Remix.fingerprint(remix.source.id);
+        track = track.copyWith(remix: Remix(remix.source.copyWith(id: file ?? waited), remix.fx));
       }
       _tracks[id] = track;
       _remixIds.add(id);
@@ -347,6 +355,8 @@ extension UserLibrarySync on UserLibrary {
     for (final (id, data) in entries('track')) {
       if (data is! Map || !before.containsKey('track:$id') || !_tracks.containsKey(id)) continue;
       final track = Track.fromJson(data.cast());
+      // Not a remix's, which an older Arion still sends: see above.
+      if (track.remix != null || _tracks[id]!.remix != null) continue;
       if (!track.isLocal && !_tracks[id]!.isLocal) _remember(track);
     }
 
@@ -463,6 +473,30 @@ extension UserLibrarySync on UserLibrary {
       onUnliked?.call(t);
     }
     if (wantOffline.isNotEmpty) onWantOffline?.call(wantOffline);
+  }
+
+  /// Points remixes that waited for their original at it, once it is here.
+  /// [files] are the names sync knows this device's files by.
+  void resolveRemixFiles(String? Function(String sent) local, Iterable<String> files) {
+    var changed = false;
+    // Arion 1.22.0 kept a fingerprint of that name instead: found again too.
+    Map<String, String>? prints;
+    for (final id in _remixIds) {
+      final track = _tracks[id];
+      final remix = track?.remix;
+      if (remix == null) continue;
+      var sent = remix.source.id;
+      if (sent.startsWith('local#')) {
+        prints ??= {for (final file in files) Remix.fingerprint('file:$file'): 'file:$file'};
+        sent = prints[sent] ?? sent;
+      }
+      if (!sent.startsWith('file:')) continue;
+      final next = local(sent) ?? sent;
+      if (next == remix.source.id) continue;
+      _tracks[id] = track!.copyWith(remix: Remix(remix.source.copyWith(id: next), remix.fx));
+      changed = true;
+    }
+    if (changed) _changed();
   }
 
   /// Replaces [list] with [ids], leaving the songs that were never sent.

@@ -18,6 +18,17 @@ const _feed = '''<?xml version="1.0"?>
 </channel></rss>''';
 
 void main() {
+  test('switching other directories forgets what was found the other way', () async {
+    await HttpOverrides.runZoned(() async {
+      final source = PodcastSource();
+      final first = source.search('a show')..ignore();
+      expect(identical(source.search('a show')..ignore(), first), isTrue);
+      source.otherDirectories = false;
+      expect(identical(source.search('a show')..ignore(), first), isFalse);
+      await pumpEventQueue();
+    }, createHttpClient: (_) => throw const SocketException('no network in tests'));
+  });
+
   test('the picture a show was opened with outlasts a feed naming another', () {
     const show = PodcastShow(feedUrl: 'https://example.com/f', title: 'S', artUrl: 'https://example.com/gone.jpg');
     PodcastEpisode episode(String id, String? art) =>

@@ -37,6 +37,7 @@ Future<void> showArtistAbout(
   required Future<ArtistPageData> page,
   required Future<SaavnProfile?> saavn,
   CarriedFacts carried = const CarriedFacts(),
+  void Function(String source, String text)? found,
 }) {
   final settings = context.read<SettingsService?>();
   final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
@@ -53,14 +54,18 @@ Future<void> showArtistAbout(
     final youtube = sources.whereType<YouTubeMusicSource>().firstOrNull;
     final soundcloud = sources.whereType<SoundCloudSource>().firstOrNull;
     final others = <(String, Future<String?> Function())>[
-      if (youtube != null && enabled('youtube')) (_label(youtube.id), () => youtube.about(name)),
-      if (soundcloud != null && enabled('soundcloud')) (_label(soundcloud.id), () => soundcloud.about(name)),
-      if (enabled('saavn')) (_label('saavn'), () async => (await SaavnProfiles.shared.of(name))?.about),
+      if (youtube != null && enabled('youtube')) (youtube.id, () => youtube.about(name)),
+      if (soundcloud != null && enabled('soundcloud')) (soundcloud.id, () => soundcloud.about(name)),
+      if (enabled('saavn')) ('saavn', () async => (await SaavnProfiles.shared.of(name))?.about),
     ];
-    for (final (label, ask) in others) {
+    for (final (id, ask) in others) {
+      final label = _label(id);
       try {
         final text = await ask().timeout(const Duration(seconds: 12));
-        if (text != null) return (text: text, from: label, links: links, songs: songs);
+        if (text != null) {
+          found?.call(id, text);
+          return (text: text, from: label, links: links, songs: songs);
+        }
       } catch (e) {
         logError('Could not read about an artist on $label', e);
       }

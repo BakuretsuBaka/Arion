@@ -333,6 +333,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> _stopPlayer() {
     _ended = false;
+    _endedEarly = false;
     _appended = null;
     _wantedNext = null;
     _handover?.cancel();
@@ -1474,7 +1475,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     if (_loading) return playingOrStarting ? pause() : play();
     // After the queue ended, play starts the last song again.
-    if (!playing && _player.state.completed) return _playAt(index);
+    if (!playing && (_player.state.completed || _endedEarly)) return _playAt(index);
     _playWhenLoaded = !playing;
     if (playing) _pauses++;
     await _player.playOrPause();
@@ -1855,6 +1856,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
   }
 
+  /// Set when a skipped part ran to the end and nothing followed: play then
+  /// starts the song again, as after playing it out.
+  bool _endedEarly = false;
+
+  /// The rest of the song is no song: it is over, with whatever that means for
+  /// repeat, the sleep timer and what comes next.
+  void _endEarly() {
+    // Stopped first, so the engine can't report this end a second time.
+    unawaited(_player.pause());
+    _endedEarly = true;
+    _onCompleted();
+  }
+
   /// Jumps over a part that isn't the song when the song reaches it.
   void _skipNonMusic(Duration at) {
     if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil) || !_skipsFit) return;
@@ -1864,7 +1878,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (at >= s.start && at < s.end - const Duration(milliseconds: 300)) {
         _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));
         if (duration > Duration.zero && s.end >= duration - const Duration(seconds: 1)) {
-          unawaited(_advance());
+          _endEarly();
         } else {
           unawaited(_player.seek(s.end));
         }
@@ -1875,6 +1889,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   @override
   Future<void> seek(Duration d) async {
+    _endedEarly = false;
     // Someone who goes back into such a part meant to hear it.
     _noSkipUntil = DateTime.now().add(const Duration(seconds: 4));
     if (_needsOpen || _loading) {

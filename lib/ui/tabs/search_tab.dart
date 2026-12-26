@@ -105,6 +105,7 @@ class _SearchTabState extends State<SearchTab>
 
   bool _loading = false;
   bool? _wasOffline;
+  String? _scope;
   List<Track> _songs = [];
   List<_AlbumHit> _albums = [];
   List<_AlbumHit> _artists = [];
@@ -658,6 +659,12 @@ class _SearchTabState extends State<SearchTab>
   Widget _searchPage(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
+    // Which sources are on and in the normal search: what is shown was found
+    // with these.
+    final sources = _sources;
+    final scope = context.select<SettingsService, String>(
+      (s) => [for (final x in sources) if (s.sourceEnabled(x.id)) '${x.id}${s.inAllSearch(x.id)}', s.podcasts].join(','),
+    );
     context.select<SettingsService, String>((s) => s.sourceOrderKey);
     final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;
     if (_wasOffline != null && _wasOffline != offline && _query.isNotEmpty) {
@@ -668,6 +675,18 @@ class _SearchTabState extends State<SearchTab>
       });
     }
     _wasOffline = offline;
+    // A chip that was switched off gives way to All, and the search is made
+    // again for the sources there are now.
+    final gone = !_filterEnabled(_filter);
+    final changed = _scope != null && _scope != scope;
+    _scope = scope;
+    if (gone || changed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (gone) setState(() => _filter = SearchFilter.all);
+        if (_query.isNotEmpty) _run(_query, force: true);
+      });
+    }
     final local = offline ? _libraryMatches(context) : const <Track>[];
     return Column(
       children: [

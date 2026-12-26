@@ -93,16 +93,23 @@ class _ArtistPageState extends State<ArtistPage> {
       }
       final audience = await _audience.catchError((Object _) => null);
       if (audience != null && audience.fans.isNotEmpty) {
+        if (youtube != null) _rememberFallback(youtube.id, ArtistFacts(fans: audience.fans));
         return (cards: audience.fans, source: youtube ?? widget.source, names: const <({String name, String? picture})>[]);
       }
       if (enabled('soundcloud') && soundcloud != null && widget.source is! SoundCloudSource) {
         final found = await soundcloud.related(name);
-        if (found.isNotEmpty) return (cards: found, source: soundcloud, names: const <({String name, String? picture})>[]);
+        if (found.isNotEmpty) {
+          _rememberFallback(soundcloud.id, ArtistFacts(fans: found));
+          return (cards: found, source: soundcloud, names: const <({String name, String? picture})>[]);
+        }
       }
       if (settings?.moreSimilarArtists ?? false) {
         if (enabled('saavn') && saavn != null && widget.source.id != 'saavn') {
           final found = (await SaavnProfiles.shared.of(name))?.similar ?? const [];
-          if (found.isNotEmpty) return (cards: found, source: saavn, names: const <({String name, String? picture})>[]);
+          if (found.isNotEmpty) {
+            _rememberFallback('saavn', ArtistFacts(fans: found));
+            return (cards: found, source: saavn, names: const <({String name, String? picture})>[]);
+          }
         }
         final names = await ArtistNames.shared?.related(name) ?? const [];
         if (names.isNotEmpty) return (cards: const <OnlineResult>[], source: null, names: names);
@@ -241,6 +248,12 @@ class _ArtistPageState extends State<ArtistPage> {
     }).ignore();
   }
 
+  /// What [from] told where this page had nothing of its own.
+  void _rememberFallback(String from, ArtistFacts facts) {
+    final data = _data;
+    if (data != null) ArtistMemory.shared?.noteFallback(from, widget.source.id, widget.artist, _titles(data), facts);
+  }
+
   /// JioSaavn's profile of this page, once it has answered.
   SaavnProfile? _profile;
 
@@ -251,7 +264,8 @@ class _ArtistPageState extends State<ArtistPage> {
       link: artistLink(widget.artist, widget.source.id),
       songs: () async => (await _future).topSongs,
       links: () => mergedLinks(_profile?.links ?? _data?.links ?? const [], _carried(_data).links),
-      about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn, carried: _carried(_data)),
+      about: () => showArtistAbout(context, name: widget.artist.title, source: widget.source, page: _future, saavn: _saavn, carried: _carried(_data),
+          found: (from, text) => _rememberFallback(from, ArtistFacts(about: text))),
       members: () => switch (_data?.members) { final own? when own.isNotEmpty => own, _ => _carried(_data).members },
       // Members' pages are Musify's, whatever page lists them.
       openMember: (member) => openOnce(Navigator.of(context), artistPageKey(member.title), (_) => ArtistPage(artist: member, source: _sourceById('musify') ?? widget.source)),

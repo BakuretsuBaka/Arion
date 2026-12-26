@@ -30,6 +30,13 @@
 - The time slider for upload links now also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- Syncing keeps remixes of your own files attached to their original, also when the file arrives later.
+- Skipping an ending that isn’t music now honours Repeat One and the sleep timer’s “end of song”.
+- Discover keeps a source’s shelves when you switch sources off and on.
+- Switching a source off updates the search results, and switching Podcasts off no longer leaves music search empty.
+- A saved remix’s overlapping fades sound as they did in Audio Lab.
+- Turning other podcast directories on or off applies to searches made before.
+- About texts and similar artists that came from another source are remembered for the artist too.
 - With the pitch shifted in Audio Lab, the seek bar and trim keep the right time.
 - In Audio Lab, tapping the selected preset again removes it.
 - Audio Lab has the player at the bottom.
