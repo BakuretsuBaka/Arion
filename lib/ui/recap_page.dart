@@ -178,9 +178,6 @@ class _RecapPageState extends State<RecapPage> {
 
   static bool _upward(BuildContext context) => Theme.of(context).platform == TargetPlatform.android;
 
-  /// How far the current pull has gone past a tall slide's end.
-  double _pulled = 0;
-
   void _go(int page, int count) {
     if (page < 0 || page >= count) return;
     _pages.animateToPage(page, duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
@@ -261,31 +258,14 @@ class _RecapPageState extends State<RecapPage> {
                   return KeyEventResult.handled;
                 },
                 child: Stack(children: [
-                  // A slide too tall for the screen scrolls first; pulled past
-                  // its end, it turns the page.
-                  NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      if (!upward || n.depth == 0) return false;
-                      if (n is ScrollStartNotification) _pulled = 0;
-                      if (n is OverscrollNotification && n.dragDetails != null && !_pulled.isNaN) {
-                        _pulled += n.overscroll;
-                        if (_pulled.abs() > 48) {
-                          _go(_page + (_pulled > 0 ? 1 : -1), slides.length);
-                          // One page for each pull.
-                          _pulled = double.nan;
-                        }
-                      }
-                      return false;
+                  PageView(
+                    controller: _pages,
+                    scrollDirection: upward ? Axis.vertical : Axis.horizontal,
+                    onPageChanged: (i) {
+                      setState(() => _page = i);
+                      if (i == slides.length - 1) context.read<RecapSeason?>()?.finish(year);
                     },
-                    child: PageView(
-                      controller: _pages,
-                      scrollDirection: upward ? Axis.vertical : Axis.horizontal,
-                      onPageChanged: (i) {
-                        setState(() => _page = i);
-                        if (i == slides.length - 1) context.read<RecapSeason?>()?.finish(year);
-                      },
-                      children: slides,
-                    ),
+                    children: slides,
                   ),
                   Positioned(
                     left: 0,
@@ -442,12 +422,18 @@ class _Slide extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors)),
       child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 64, 28, 72),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        // A slide never scrolls: one too tall for the screen is made smaller.
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 64, 28, 72),
+          child: LayoutBuilder(
+            builder: (context, box) => Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: box.maxWidth.clamp(0, 560),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children),
+                ),
+              ),
             ),
           ),
         ),

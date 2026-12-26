@@ -295,17 +295,20 @@ void main() {
     await tester.fling(find.byType(PageView), const Offset(0, 400), 1500);
     await tester.pumpAndSettle();
     expect(page(), before - 1);
-    // Also from a slide too tall for the screen, once at its end.
-    tester.view.physicalSize = const Size(800, 320);
+    // On a small screen a slide shrinks to fit: nothing scrolls, and one
+    // swipe turns the page.
+    tester.view.physicalSize = const Size(360, 420);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpAndSettle();
-    final at = page();
-    for (var i = 0; i < 4 && page() == at; i++) {
-      await tester.drag(find.byType(PageView), const Offset(0, -250));
+    expect(find.byType(SingleChildScrollView), findsNothing);
+    for (var i = 0; i < 8; i++) {
+      final at = page();
+      await tester.fling(find.byType(PageView), const Offset(0, -250), 1500);
       await tester.pumpAndSettle();
+      expect(page(), at < 7 ? at + 1 : at);
     }
-    expect(page(), at + 1);
+    expect(tester.takeException(), isNull);
     // Leaving puts the quiet back.
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
