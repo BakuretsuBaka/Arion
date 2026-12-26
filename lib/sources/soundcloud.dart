@@ -1,3 +1,4 @@
+import '../l10n/tr.dart';
 import '../core/song_tags.dart';
 import '../core/isrc.dart';
 import '../core/play_counts.dart';
@@ -355,6 +356,56 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
     }
     return (merch, links);
   }
+
+  /// What soundcloud.com's Discover page shows everyone: what's trending, and
+  /// the playlists SoundCloud puts together.
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    Object? failure;
+    Future<List<Map<String, dynamic>>> read(String path, Map<String, String> query) async {
+      try {
+        return _maps(((await web.get(path, query)) as Map)['collection']);
+      } catch (e) {
+        failure = e;
+        return const [];
+      }
+    }
+
+    final found = await Future.wait([
+      read('/charts', {'kind': 'trending', 'genre': 'soundcloud:genres:all-music', 'limit': '30'}),
+      read('/mixed-selections', {'limit': '12'}),
+    ]);
+    final charted = [for (final e in found[0]) if (e['track'] case final Map t) t.cast<String, dynamic>()];
+    await _check(charted);
+    final shelves = <DiscoverShelf>[];
+    final songs = [
+      for (final t in charted.map(webTrack).nonNulls)
+        OnlineResult(title: t.title, subtitle: t.artist, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t, pageUrl: t.pageUrl),
+    ];
+    if (songs.isNotEmpty) shelves.add(DiscoverShelf(tr('Trending'), songs, this));
+    final curated = curatedSets(found[1]);
+    if (curated.isNotEmpty) shelves.add(DiscoverShelf(tr('Curated by SoundCloud'), curated, this));
+    if (shelves.isEmpty && failure != null) throw failure!;
+    return shelves;
+  }
+
+  /// The playlists of the "Curated by SoundCloud" row among [selections].
+  @visibleForTesting
+  static List<OnlineResult> curatedSets(List<Map<String, dynamic>> selections) => [
+    for (final row in selections)
+      if ('${row['urn']}'.startsWith('soundcloud:selections:personalised-curated'))
+        for (final set in _maps((row['items'] as Map?)?['collection']))
+          if ((set['title'], set['permalink_url']) case (final String title, final String page))
+            OnlineResult(
+              title: title,
+              subtitle: '${(set['user'] as Map?)?['username'] ?? ''}',
+              kind: ResultKind.collection,
+              collectionType: 'playlist',
+              artUrl: _big(set['artwork_url']),
+              collectionId: page,
+              pageUrl: page,
+            ),
+  ];
 
   @override
   Future<List<Track>> expand(OnlineResult result) async {

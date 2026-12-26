@@ -1,3 +1,4 @@
+import '../l10n/tr.dart';
 import '../core/song_tags.dart';
 import 'dart:convert';
 
@@ -80,6 +81,35 @@ class BandcampSource extends OnlineSource {
     track: t,
     pageUrl: t.pageUrl,
   );
+
+  static const _discover = 'https://bandcamp.com/api/discover/1/discover_web';
+
+  /// Bandcamp's best-selling releases, as its front page lists them.
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    final res = await httpClient.bufferedRequest(
+      'POST',
+      Uri.parse(_discover),
+      headers: {'User-Agent': userAgent, 'Content-Type': 'application/json'},
+      body: jsonEncode({'category_id': 0, 'tag_norm_names': <String>[], 'geoname_id': 0, 'slice': 'top', 'cursor': '*', 'size': 24, 'include_result_types': ['a']}),
+    );
+    if (res.statusCode != 200) throw Exception('bandcamp.com returned HTTP ${res.statusCode}');
+    final releases = bestSellers(await parseJsonMap(utf8.decode(res.bodyBytes)));
+    return [if (releases.isNotEmpty) DiscoverShelf(tr('Best-selling'), releases, this)];
+  }
+
+  static List<OnlineResult> bestSellers(Map<String, dynamic> json) => [
+    for (final e in json['results'] as List? ?? const [])
+      if (e is Map && e['title'] is String && isPage('${e['itemUrl']}'.split('?').first))
+        OnlineResult(
+          title: e['title'] as String,
+          subtitle: '${e['albumArtist'] ?? e['bandName'] ?? ''}',
+          kind: ResultKind.collection,
+          artUrl: art((e['primaryImage'] as Map?)?['imageId']),
+          collectionId: '${e['itemUrl']}'.split('?').first,
+          pageUrl: '${e['itemUrl']}'.split('?').first,
+        ),
+  ];
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async => [

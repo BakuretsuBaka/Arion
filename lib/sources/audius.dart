@@ -1,3 +1,4 @@
+import '../l10n/tr.dart';
 import '../core/song_tags.dart';
 import '../core/play_counts.dart';
 import 'dart:convert';
@@ -83,6 +84,35 @@ class AudiusSource extends OnlineSource {
     collectionId: '${j['id']}',
     pageUrl: j['permalink'] == null ? null : 'https://audius.co${j['permalink']}',
   );
+
+  /// What audius.co's front page lists: what's trending, what's rising and the
+  /// playlists people play.
+  @override
+  Future<List<DiscoverShelf>> discover() async {
+    Object? failure;
+    Future<List<Map<String, dynamic>>> read(String path) async {
+      try {
+        return await _get(path);
+      } catch (e) {
+        failure = e;
+        return const [];
+      }
+    }
+
+    final found = await Future.wait([read('/tracks/trending'), read('/tracks/trending/underground'), read('/playlists/trending')]);
+    final top = [for (final list in found.take(2)) list.take(40).toList()];
+    await _check([...top[0], ...top[1]]);
+    final shelves = [
+      for (final (title, items) in [
+        (tr('Trending'), _songs(top[0])),
+        (tr('Underground trending'), _songs(top[1])),
+        (tr('Playlists'), [for (final j in found[2].take(24)) _collection(j)]),
+      ])
+        if (items.isNotEmpty) DiscoverShelf(title, items, this),
+    ];
+    if (shelves.isEmpty && failure != null) throw failure!;
+    return shelves;
+  }
 
   @override
   Future<List<OnlineResult>> search(String query) async {

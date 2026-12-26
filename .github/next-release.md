@@ -28,7 +28,7 @@
 - What one source’s artist page showed now appears on that artist’s page on other sources and on your own artist page: shop and support links, websites, band members, “Member of …”, About, similar artists and follower counts. Nothing extra is looked up, and it can be turned off in Settings.
 - Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
 
-- Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods).
+- Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods), and from Audius (trending, underground, playlists), SoundCloud (trending, curated playlists) and Bandcamp (best sellers).
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Fixed
