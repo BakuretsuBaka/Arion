@@ -117,6 +117,18 @@ class AudiusSource extends OnlineSource {
   }
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final id = artist.collectionId ?? '';
+    if (!_safeId.hasMatch(id)) return;
+    for (var offset = 0; offset < 200; offset += 100) {
+      final found = await _get('/users/$id/tracks', {'sort': 'plays', 'limit': '100', 'offset': '$offset'});
+      await _check(found);
+      yield found.map(track).nonNulls.toList();
+      if (found.length < 100) return;
+    }
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final id = artist.collectionId ?? '';
     if (!_safeId.hasMatch(id)) return ArtistPageData(const [], const []);

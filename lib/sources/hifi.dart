@@ -375,6 +375,18 @@ class HifiSource extends OnlineSource {
   }
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final id = artist.collectionId ?? '';
+    if (!trackId(id)) return;
+    yield await _catalog.read(
+      _hosts,
+      (host) async => _items(_data(await _json(host, 'artist', {'f': id, 'skip_tracks': 'false'}))['tracks']).map(_track).whereType<Track>().toList(),
+      usable: (songs) => songs.isNotEmpty,
+      timeout: const Duration(seconds: 20),
+    );
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final id = artist.collectionId ?? '';
     if (!trackId(id)) return ArtistPageData(const [], const []);

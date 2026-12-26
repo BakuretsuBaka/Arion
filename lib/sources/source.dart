@@ -81,6 +81,10 @@ abstract class OnlineSource {
   /// Playlist search. Defaults to none.
   Future<List<OnlineResult>> searchPlaylists(String query) async => const [];
 
+  /// The artist's songs beyond [page]'s popular ones, as they are read: for
+  /// shuffling all of them. Nothing where the source has no more.
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) => const Stream.empty();
+
   /// An artist's page: top songs plus albums/playlists.
   Future<ArtistPageData> artist(OnlineResult artist) async =>
       ArtistPageData(const [], const []);

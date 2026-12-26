@@ -283,6 +283,21 @@ class ListenFreeSource extends OnlineSource {
   );
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    Future<List<Track>> songs(int n) => _get(
+      'artists/${Uri.encodeComponent(artist.collectionId!)}/songs?page=$n',
+      (data) => [for (final s in _list((data as Map)['songs'])) ?track(s, quality: quality)],
+      usable: (found) => found.isNotEmpty,
+    ).catchError((Object _) => <Track>[]);
+    // Ten to a page: several are asked for at once.
+    for (var first = 0; first < 20; first += 5) {
+      final found = [for (final list in await Future.wait([for (var n = first; n < first + 5; n++) songs(n)])) ...list];
+      if (found.isEmpty) return;
+      yield found;
+    }
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) => _get(
     'artists/${Uri.encodeComponent(artist.collectionId!)}?songCount=30&albumCount=20',
     (data) {

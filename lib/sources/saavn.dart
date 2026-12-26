@@ -322,6 +322,19 @@ class SaavnSource extends OnlineSource {
   }
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    yield await _recover(
+      (base) async {
+        final j = await _get(base, 'artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}&n_song=100');
+        return [for (final s in (j['topSongs'] as List? ?? const []).cast<Map<String, dynamic>>()) ?_song(s)];
+      },
+      // ListenFree's page already lists what it has.
+      (_) async => const <Track>[],
+      usable: (songs) => songs.isNotEmpty,
+    );
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) => _recover(
     (base) => _artist(base, artist),
     (backup) async {

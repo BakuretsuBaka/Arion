@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
+import '../services/artist_shuffle.dart';
+import '../sources/bandcamp.dart';
 import '../services/page_share.dart';
 import '../services/user_library.dart';
 import '../services/artist_images.dart';
@@ -23,7 +25,7 @@ import 'collection_page.dart';
 import 'widgets/artist_links.dart';
 import 'widgets/artist_menu.dart';
 import 'widgets/artwork.dart';
-import 'widgets/track_actions.dart' show PlayRow, openArtistOf;
+import 'widgets/track_actions.dart' show toast, PlayRow, openArtistOf;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart';
@@ -267,6 +269,29 @@ class _ArtistPageState extends State<ArtistPage> {
     );
   }
 
+  /// Bandcamp's artist pages list releases, no songs.
+  bool _releasesOnly(ArtistPageData data) => widget.source is BandcampSource && data.topSongs.isEmpty && data.collections.isNotEmpty;
+
+  /// Plays the popular songs at once; shuffled, the artist's others are mixed
+  /// in as they are read.
+  Future<void> _play(List<Track> songs, ArtistPageData data) async {
+    final player = context.read<PlayerService>();
+    final name = widget.artist.title;
+    var first = songs;
+    if (first.isEmpty) {
+      try {
+        first = await widget.source.moreByArtist(widget.artist, data).firstWhere((found) => found.isNotEmpty, orElse: () => const []);
+      } catch (e) {
+        if (mounted) toast(context, tr('Could not load: {0}', [friendlyError(e)]));
+      }
+      if (first.isEmpty || !mounted) return;
+    }
+    player.playQueue(first, from: name).ignore();
+    if (player.shuffleSetting || songs.isEmpty) {
+      mixInArtist(player, widget.source, widget.artist, data, request: player.playRequests).ignore();
+    }
+  }
+
   Widget _body(BuildContext context, ArtistPageData data) {
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
@@ -336,13 +361,23 @@ class _ArtistPageState extends State<ArtistPage> {
           ),
         ),
       ),
-      if (songs.isNotEmpty || addCover != null) ...[
+      if (songs.isNotEmpty || addCover != null || _releasesOnly(data)) ...[
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (addCover != null) CoverMenu(onEdit: addCover),
-            if (songs.isNotEmpty) PlayRow(onPlay: () => player.playQueue(songs, from: widget.artist.title)),
+            if (songs.isNotEmpty || _releasesOnly(data))
+              PlayRow(
+                onPlay: () => _play(songs, data),
+                onToggleShuffle: () {
+                  player.toggleShuffleSetting();
+                  // Switched on while these play: the rest joins them.
+                  if (player.shuffleSetting && player.playingFrom == widget.artist.title) {
+                    mixInArtist(player, widget.source, widget.artist, data, request: player.playRequests).ignore();
+                  }
+                },
+              ),
           ],
         ),
       ],

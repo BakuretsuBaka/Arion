@@ -678,6 +678,26 @@ class YouTubeMusicSource extends OnlineSource {
     );
   }
 
+  @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final json = await _post('browse', {'browseId': artist.collectionId});
+    final shelves = <Map<String, dynamic>>[];
+    _find(json, 'musicShelfRenderer', shelves);
+    final links = <Map<String, dynamic>>[];
+    if (shelves.isNotEmpty) _find(shelves.first, 'browseEndpoint', links);
+    final list = links.map((e) => e['browseId']).whereType<String>().where((id) => id.startsWith('VL')).firstOrNull;
+    if (list == null) return;
+    var part = await _post('browse', {'browseId': list});
+    final visitor = switch (part['responseContext']) { {'visitorData': final String id} => id, _ => null };
+    for (var n = 0; n < 5; n++) {
+      final uploads = <String>{};
+      yield await _named(_tracksOf(part, uploads: uploads), uploads);
+      final next = _nextPage(part);
+      if (next == null) return;
+      part = await _more(next, visitor);
+    }
+  }
+
   /// The description an artist's page carries.
   static String? aboutOf(Map<String, dynamic> json) {
     final shelves = <Map<String, dynamic>>[];

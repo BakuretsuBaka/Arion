@@ -199,6 +199,18 @@ class BandcampSource extends OnlineSource {
   Future<OnlineResult?> artistAt(String page) async => isPage(page) ? parseArtistPage(await getText(Uri.parse(page)), page)?.artist : null;
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    // A page lists releases only: each is opened for its songs.
+    for (final release in page.collections.take(10)) {
+      try {
+        yield await expand(release);
+      } catch (_) {
+        // One release that can't be read doesn't end the others.
+      }
+    }
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final page = artist.collectionId ?? '';
     final body = isPage(page) ? await getText(Uri.parse(page)) : null;

@@ -214,6 +214,28 @@ class PlayQueue {
     return true;
   }
 
+  /// More of what the queue was started from, found after it began. With
+  /// [shuffle] it is mixed into what is still to come, else it goes at the
+  /// end; songs already there (by id, or title and artist) are left out.
+  bool mixIn(List<Track> more, {required bool shuffle, Random? random}) {
+    if (current == null) return false;
+    String key(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+    final ids = {for (final t in _order) t.id, for (final t in _original) t.id};
+    final names = {for (final t in _order) key(t), for (final t in _original) key(t)};
+    final add = [
+      for (final t in more)
+        if (ids.add(t.id) && names.add(key(t))) t,
+    ];
+    if (add.isEmpty) return false;
+    final next = waiting;
+    final rest = [for (var k = index + 1; k < _order.length; k++) if (!_queued[k]) _order[k], ...add];
+    if (shuffle) rest.shuffle(random ?? Random());
+    _original = [..._original, ...add];
+    _order = [..._order.sublist(0, index + 1), ...next, ...rest];
+    _queued = [..._queued.sublist(0, index + 1), for (final _ in next) true, for (final _ in rest) false];
+    return true;
+  }
+
   /// Swaps in an edited copy of a song wherever it appears.
   bool replaceTrack(Track track) {
     if (!_order.any((t) => t.id == track.id)) return false;

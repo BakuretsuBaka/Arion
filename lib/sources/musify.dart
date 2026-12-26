@@ -254,6 +254,18 @@ class MusifySource extends OnlineSource {
   ).take(12).toList();
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final base = _abs(artist.collectionId ?? artist.pageUrl!);
+    // Fifty to a page.
+    for (var n = 1; n <= 4; n++) {
+      final found = parseTracks(html.parse(await getText(Uri.parse('$base/tracks${n == 1 ? '' : '/page$n'}'))));
+      if (found.isEmpty) return;
+      yield found;
+      if (found.length < 50) return;
+    }
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final doc = html.parse(
       await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))),

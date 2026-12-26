@@ -1287,6 +1287,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   Future<void> playOne(Track t) => playQueue([t]);
 
+  /// Adds to what was started by the [request]th pick (see [playRequests])
+  /// songs of the same, found since. Nothing once you have picked something
+  /// else, or in a Jam.
+  void mixIn(List<Track> more, {required int request}) {
+    if (playRequests != request || jamPlay != null) return;
+    final add = more.map(user.resolveForDisplay).where((t) => !user.blocks(t) && canPlay(t)).toList();
+    if (!_queue.mixIn(add, shuffle: shuffle)) return;
+    _savedQueue = null;
+    _prefetch();
+    _saveSession();
+    notifyListeners();
+  }
+
   /// Goes up each time you pick something to play, so that a link still being
   /// looked up can tell you have moved on.
   @override

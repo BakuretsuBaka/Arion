@@ -270,6 +270,23 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
   }
 
   @override
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final id = int.tryParse(artist.collectionId ?? '');
+    if (id == null) return;
+    var query = {'limit': '100', 'linked_partitioning': '1'};
+    for (var n = 0; n < 4; n++) {
+      final part = await web.get('/users/$id/tracks', query);
+      if (part is! Map) return;
+      final found = _maps(part['collection']);
+      await _check(found);
+      yield [for (final j in found) ?webTrack(j)];
+      final next = Uri.tryParse('${part['next_href'] ?? ''}')?.queryParameters['offset'];
+      if (next == null) return;
+      query = {...query, 'offset': next};
+    }
+  }
+
+  @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final id = int.tryParse(artist.collectionId ?? '');
     if (id == null) return ArtistPageData(const [], const []);
