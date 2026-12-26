@@ -43,6 +43,10 @@ import 'podcast_pages.dart' show EpisodeTile;
 import '../l10n/tr.dart';
 import '../services/year_lookup.dart';
 import '../services/library.dart';
+import '../services/artist_memory.dart';
+import 'artist_about.dart';
+import 'artist_page.dart';
+import 'widgets/open_once.dart';
 
 
 /// The year of an album of [tracks]: the one most of its songs name (the
@@ -389,6 +393,38 @@ class _CollectionPageState extends State<CollectionPage> {
     }
   }
 
+  /// The ⋯ menu of your own artist page, with what online pages told about
+  /// them. Reading it asks nobody, so it works in Offline mode.
+  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline) {
+    final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
+    final order = context.read<SettingsService?>()?.inSourceOrder(sources, (s) => s.id) ?? sources;
+    CarriedFacts seen() =>
+        ArtistMemory.shared?.carried(artist, [for (final t in list) ...[t.title, t.album]], order: [for (final s in order) s.id]) ?? const CarriedFacts();
+    void open(String id, OnlineResult page) {
+      final source = sources.where((s) => s.id == id).firstOrNull;
+      if (source != null) openOnce(Navigator.of(context), artistPageKey(page.title), (_) => ArtistPage(artist: page, source: source));
+    }
+
+    final known = seen();
+    return ArtistMenu(
+      name: artist,
+      offline: offline,
+      songs: () async => list,
+      about: known.about == null ? null : () => showRememberedAbout(context, name: artist, carried: seen()),
+      // Offline, the names are still listed, but no online page opens.
+      members: () => [for (final m in seen().members) offline ? (group: m.group, name: m.name, years: m.years, picture: m.picture, artist: null) : m],
+      openMember: (member) => open('musify', member),
+      memberOf: () => offline ? const [] : seen().memberOf,
+      openBand: open,
+      links: () => seen().links,
+      support: () => seen().support,
+      merch: () {
+        final shop = seen().merch;
+        return shop == null ? null : () async => shop;
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Copyable(onCopy: () => _copyLink, child: Reloadable(onReload: _reload, child: Scaffold(
@@ -690,7 +726,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           onPressed: loading ? null : () => _toggleSaved(saveKey, sourceTracks),
                         )
                       else if (widget.artistName case final artist? when !widget.generated)
-                        ArtistMenu(name: artist, offline: offline, songs: () async => list)
+                        _ownArtistMenu(context, artist, list, offline)
                       else if (sourceTracks.isNotEmpty && !widget.isLikedSongs && !widget.generated)
                         IconButton(
                           tooltip: allSaved

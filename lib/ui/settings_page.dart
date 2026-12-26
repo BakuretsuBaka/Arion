@@ -957,6 +957,13 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.albumDetails = v,
         ),
         SwitchListTile(
+          secondary: const Icon(Icons.history_edu_rounded),
+          title: Text(tr('Remember artist details')),
+          subtitle: Text(tr('Shop and support links, band members, About and follower counts seen on one source’s artist page also show on the others. Kept on this device and in backups.')),
+          value: s.rememberArtists,
+          onChanged: (v) => s.rememberArtists = v,
+        ),
+        SwitchListTile(
           secondary: const Icon(Icons.people_outline_rounded),
           title: Text(tr('More similar artists')),
           subtitle: Text(tr('Asks Deezer and JioSaavn for “Fans also like” when nobody else has any.')),

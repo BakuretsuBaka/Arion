@@ -340,6 +340,11 @@ class SettingsService extends ChangeNotifier {
   bool get moreSimilarArtists => _prefs.getBool('moreSimilarArtists') ?? true;
   set moreSimilarArtists(bool v) => _set(() => _prefs.setBool('moreSimilarArtists', v));
 
+  /// What one source's artist page told also shows on the others, see
+  /// ArtistMemory.
+  bool get rememberArtists => _prefs.getBool('rememberArtists') ?? true;
+  set rememberArtists(bool v) => _set(() => _prefs.setBool('rememberArtists', v));
+
   /// Tags under albums and in About.
   bool get tagChips => _prefs.getBool('tagChips') ?? true;
   set tagChips(bool v) => _set(() => _prefs.setBool('tagChips', v));
@@ -588,7 +593,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -634,7 +639,7 @@ class SettingsService extends ChangeNotifier {
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
       'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'songLinkLookup',
       'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads',
-      'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'podcastExtras', 'tagChips',
+      'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'podcastExtras', 'tagChips',
     ])
       k: (v) => v is bool ? v : null,
     'genreLimit': (v) => v is int && v >= 1 && v <= storedGenres ? v : null,

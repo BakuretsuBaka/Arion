@@ -16,6 +16,7 @@ import 'core/track_query.dart';
 import 'core/upload_title.dart';
 import 'services/next_preload.dart';
 import 'services/page_songs.dart';
+import 'services/artist_memory.dart';
 import 'services/artist_names.dart';
 import 'services/genre_lookup.dart';
 import 'services/year_lookup.dart';
@@ -537,6 +538,11 @@ Future<void> main(List<String> args) async {
   final names = ArtistNames(File(p.join(support.path, 'artist_names.json')));
   await names.load();
   ArtistNames.shared = names;
+  final artists = ArtistMemory(File(p.join(support.path, 'artists.json')));
+  await artists.load();
+  artists.enabled = settings.rememberArtists;
+  watch(() => settings.rememberArtists, (v) => artists.enabled = v);
+  ArtistMemory.shared = artists;
   // Deezer lists odd strings as artists too, followed by next to nobody.
   UploadTitle.exists = (name) async => ((await names.followers(name)) ?? 0) >= 50;
   names.enabled = settings.lookupArtistNames;

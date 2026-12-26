@@ -1,0 +1,226 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/artist_images.dart';
+import 'package:arion/services/artist_memory.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/library.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/sources/source.dart';
+import 'package:arion/ui/artist_page.dart';
+import 'package:arion/ui/collection_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+OnlineResult _page(String title, String id) => OnlineResult(title: title, subtitle: 'Artist', kind: ResultKind.artist, collectionId: id);
+
+final BandMember _singer = (group: 'Current', name: 'Sam Singer', years: 'since 2010', picture: null, artist: _page('Sam Singer', 'artist/sam-singer-7'));
+
+/// A Musify page of a made-up band, and what it says.
+void _seen(ArtistMemory memory) => memory.note(
+    'musify',
+    _page('The Paper Kites Club', 'artist/paper-9'),
+    const ['Glass Harbour', 'Northbound'],
+    ArtistFacts(
+        merch: 'https://shop.example.com',
+        about: 'A made-up band.',
+        counts: const {'musify': 100},
+        links: const [(label: 'Website', url: 'https://www.paper.example/')],
+        members: [_singer]));
+
+class _NoPhotos extends ChangeNotifier implements ArtistImageService {
+  @override
+  String? cachedPathFor(String name) => null;
+  @override
+  String? pathFor(String name) => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Player extends ChangeNotifier implements PlayerService {
+  @override
+  Track? get current => null;
+  @override
+  bool get offlineMode => false;
+  @override
+  bool get shuffle => false;
+  @override
+  bool get shuffleSetting => false;
+  @override
+  bool canPlay(Track track) => track.isPlayable;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Other extends OnlineSource {
+  _Other([this.song = 'Northbound (Remastered)']);
+  final String song;
+  @override
+  String get id => 'audius';
+  @override
+  String get name => 'Audius';
+  @override
+  Future<ArtistPageData> artist(OnlineResult r) async => ArtistPageData([
+        Track(id: 'x', title: song, artist: r.title, uri: 'https://example.com/x', origin: TrackOrigin.audius),
+      ], const [], followers: 23, links: const [(label: 'Website', url: 'http://paper.example'), (label: 'Mastodon', url: 'https://m.example/paper')]);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _pump(WidgetTester tester, Widget home, {bool offline = false}) async {
+  SharedPreferences.setMockInitialValues({if (offline) 'offlineMode': true});
+  final settings = SettingsService(await SharedPreferences.getInstance());
+  final dir = Directory.systemTemp.createTempSync('arion-artist-memory');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+  await tester.pumpWidget(MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: settings),
+      ChangeNotifierProvider.value(value: user),
+      ChangeNotifierProvider.value(value: LibraryService(user)),
+      ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
+      ChangeNotifierProvider<PlayerService>.value(value: _Player()),
+      ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+      Provider<List<OnlineSource>>.value(value: const []),
+    ],
+    child: MaterialApp(home: home),
+  ));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  tearDown(() => ArtistMemory.shared = null);
+
+  test('pages are one artist only with a song or release in common', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    final same = memory.carried('The Paper Kites Club', ['northbound (Live)'], source: 'audius', page: _page('The Paper Kites Club', 'u1'));
+    expect(same.merch, 'https://shop.example.com');
+    expect(same.members.single.name, 'Sam Singer');
+    expect(same.aboutFrom, 'musify');
+    // Another of the same name, and a title anyone might have.
+    for (final titles in [<String>['Something Else'], <String>['Intro'], <String>[]]) {
+      expect(memory.carried('The Paper Kites Club', titles, source: 'audius', page: _page('The Paper Kites Club', 'u2')).merch, isNull);
+    }
+    expect(memory.carried('Somebody Else', ['Northbound']).merch, isNull);
+  });
+
+  test('the sources’ order decides, a page’s own source is left out and links appear once', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    memory.note('bandcamp', _page('The Paper Kites Club', 'b'), ['Northbound'],
+        const ArtistFacts(merch: 'https://bandcamp.example/merch', counts: {'bandcamp': 5}, links: [(label: 'Website', url: 'http://paper.example')]));
+    final titles = ['Northbound'];
+    expect(memory.carried('The Paper Kites Club', titles, order: ['musify', 'bandcamp']).merch, 'https://shop.example.com');
+    final carried = memory.carried('The Paper Kites Club', titles, order: ['bandcamp', 'musify']);
+    expect(carried.merch, 'https://bandcamp.example/merch');
+    expect(carried.links, hasLength(1));
+    expect(carried.counts, {'musify': 100, 'bandcamp': 5});
+    expect(memory.carried('The Paper Kites Club', titles, source: 'bandcamp').merch, 'https://shop.example.com');
+  });
+
+  test('a member’s own page leads back to the band', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    final member = memory.carried('Sam Singer', ['A Solo Song'], source: 'musify', page: _page('Sam Singer', 'artist/sam-singer-7'));
+    expect(member.memberOf.single.page.title, 'The Paper Kites Club');
+    expect(member.memberOf.single.source, 'musify');
+    // Not anyone who merely has the name.
+    expect(memory.carried('Sam Singer', ['A Solo Song'], source: 'audius', page: _page('Sam Singer', 'u')).memberOf, isEmpty);
+  });
+
+  test('a page that loads less keeps what it said before', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    memory.note('musify', _page('The Paper Kites Club', 'artist/paper-9'), ['Northbound'], const ArtistFacts(counts: {'deezer': 7}));
+    final carried = memory.carried('The Paper Kites Club', ['Northbound']);
+    expect(carried.merch, 'https://shop.example.com');
+    expect(carried.counts, {'musify': 100, 'deezer': 7});
+  });
+
+  test('a backup carries it to another device, where what is there stays', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    final backup = jsonDecode(jsonEncode(memory.toBackup()));
+    final other = ArtistMemory(null)
+      ..note('musify', _page('The Paper Kites Club', 'artist/paper-9'), ['Glass Harbour'], const ArtistFacts(merch: 'https://newer.example.com'));
+    other.merge(backup);
+    other.merge(backup);
+    expect(other.toBackup(), hasLength(1));
+    expect(other.carried('The Paper Kites Club', ['Glass Harbour']).merch, 'https://newer.example.com');
+    final fresh = ArtistMemory(null)..merge(backup);
+    expect(fresh.carried('The Paper Kites Club', ['Northbound']).members.single.artist!.collectionId, 'artist/sam-singer-7');
+    ArtistMemory(null).merge('nonsense');
+  });
+
+  test('switched off, nothing is shown', () {
+    final memory = ArtistMemory(null);
+    _seen(memory);
+    memory.enabled = false;
+    expect(memory.carried('The Paper Kites Club', ['Northbound']).merch, isNull);
+  });
+
+  test('counts written short are read as numbers', () {
+    expect(ArtistMemory.parseCount('1.23M'), 1230000);
+    expect(ArtistMemory.parseCount('163K'), 163000);
+    expect(ArtistMemory.parseCount('12,345'), 12345);
+    expect(ArtistMemory.parseCount('many'), isNull);
+    expect(ArtistMemory.parseCount(null), isNull);
+  });
+
+  testWidgets('another source’s page shows the band and adds the followers up', (tester) async {
+    final memory = ArtistMemory.shared = ArtistMemory(null);
+    _seen(memory);
+    await _pump(tester, ArtistPage(artist: _page('The Paper Kites Club', 'u1'), source: _Other()));
+    expect(find.textContaining('123 followers'), findsOneWidget);
+    await _openMenu(tester);
+    expect(find.text('Band members'), findsOneWidget);
+    expect(find.text('Merch'), findsOneWidget);
+    // The page's own links, and the same address from Musify only once.
+    expect(find.text('Website'), findsOneWidget);
+    expect(find.text('Mastodon'), findsOneWidget);
+  });
+
+  testWidgets('a namesake with no song in common gets none of it', (tester) async {
+    final memory = ArtistMemory.shared = ArtistMemory(null);
+    _seen(memory);
+    await _pump(tester, ArtistPage(artist: _page('The Paper Kites Club', 'u1'), source: _Other('Unrelated')));
+    expect(find.textContaining('23 followers'), findsOneWidget);
+    expect(find.textContaining('123 followers'), findsNothing);
+    await _openMenu(tester);
+    expect(find.text('Band members'), findsNothing);
+    expect(find.text('Merch'), findsNothing);
+  });
+
+  for (final offline in [false, true]) {
+    testWidgets('your own artist page shows it, offline: $offline', (tester) async {
+      final memory = ArtistMemory.shared = ArtistMemory(null);
+      _seen(memory);
+      final songs = [Track(id: 'a', title: 'Northbound', artist: 'The Paper Kites Club', uri: 'https://example.com/a', origin: TrackOrigin.saavn)];
+      await _pump(tester, CollectionPage(title: 'The Paper Kites Club', subtitle: '', tracks: songs, artistName: 'The Paper Kites Club'), offline: offline);
+      await _openMenu(tester);
+      expect(find.text('About'), findsOneWidget);
+      expect(find.text('Merch'), findsOneWidget);
+      await tester.tap(find.text('Band members'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sam Singer'), findsOneWidget);
+      // No online page opens from here while offline.
+      expect(find.byIcon(Icons.chevron_right_rounded), offline ? findsNothing : findsOneWidget);
+    });
+  }
+}

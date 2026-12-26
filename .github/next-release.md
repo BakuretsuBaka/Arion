@@ -25,6 +25,9 @@
 - Searching Settings also shows the options that belong to what it finds, such as all the lyrics options under Lyrics.
 - The time slider for upload links now also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
+- What one source’s artist page showed now appears on that artist’s page on other sources and on your own artist page: shop and support links, websites, band members, “Member of …”, About, similar artists and follower counts. Nothing extra is looked up, and it can be turned off in Settings.
+- Follower counts from several places are added up.
+
 ## Fixed
 - Liking a shared remix no longer deletes its original’s download, and offline remixes keep and recover their files.
 - Shuffling an artist keeps adding songs when you skip, and never adds them to another queue or a preview.

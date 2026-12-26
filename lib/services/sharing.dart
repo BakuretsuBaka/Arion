@@ -18,6 +18,7 @@ import '../core/track.dart';
 import '../ui/playlist_page.dart';
 import '../ui/widgets/track_actions.dart' show openingToast, toast;
 import 'playlist_file.dart';
+import 'artist_memory.dart';
 import 'listening_history.dart';
 import 'podcast_library.dart';
 import 'settings.dart';
@@ -379,6 +380,7 @@ Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settin
   'settings': settings.exportPortable(),
   if (!history.isEmpty) 'history': history.toBackup(),
   if (podcasts?.syncState() case final state? when state.isNotEmpty) 'podcasts': state,
+  if (ArtistMemory.shared?.toBackup() case final seen? when seen.isNotEmpty) 'artists': seen,
 };
 
 Future<void> exportBackup(BuildContext context) async {
@@ -445,6 +447,11 @@ Future<void> importBackup(BuildContext context) async {
       podcasts?.restore(j['podcasts']);
     } catch (error) {
       debugPrint('Could not import the podcasts: ${error.runtimeType}');
+    }
+    try {
+      ArtistMemory.shared?.merge(j['artists']);
+    } catch (error) {
+      debugPrint('Could not import the artists: ${error.runtimeType}');
     }
     if (context.mounted) toast(context, tr('Imported {0} and {1}', [songCountText(liked), playlistCountText(playlists)]));
   } catch (e) {

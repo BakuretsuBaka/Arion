@@ -6,6 +6,7 @@ import '../core/errors.dart';
 import '../core/song_tags.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../services/artist_memory.dart';
 import '../services/artist_profile.dart';
 import '../services/settings.dart';
 import '../sources/soundcloud.dart';
@@ -35,6 +36,7 @@ Future<void> showArtistAbout(
   required OnlineSource source,
   required Future<ArtistPageData> page,
   required Future<SaavnProfile?> saavn,
+  CarriedFacts carried = const CarriedFacts(),
 }) {
   final settings = context.read<SettingsService?>();
   final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
@@ -42,10 +44,12 @@ Future<void> showArtistAbout(
   Future<_About> find() async {
     final data = await page;
     final profile = await saavn;
-    final links = profile?.links ?? data.links;
+    final links = mergedLinks(profile?.links ?? data.links, carried.links);
     final songs = [for (final t in data.topSongs) t.id];
     final own = data.about ?? profile?.about;
     if (own != null) return (text: own, from: _label(source.id), links: links, songs: songs);
+    // What another source's page already told, before asking anyone.
+    if (carried.about case final seen?) return (text: seen, from: _label(carried.aboutFrom!), links: links, songs: songs);
     final youtube = sources.whereType<YouTubeMusicSource>().firstOrNull;
     final soundcloud = sources.whereType<SoundCloudSource>().firstOrNull;
     final others = <(String, Future<String?> Function())>[
@@ -64,7 +68,21 @@ Future<void> showArtistAbout(
     return (text: null, from: '', links: links, songs: songs);
   }
 
-  final found = find();
+  return _aboutSheet(context, name, find());
+}
+
+/// About an artist from what was remembered alone, for your own artist page.
+Future<void> showRememberedAbout(BuildContext context, {required String name, required CarriedFacts carried}) => _aboutSheet(
+    context, name, Future.value((text: carried.about, from: carried.aboutFrom == null ? '' : _label(carried.aboutFrom!), links: carried.links, songs: const <String>[])));
+
+/// The page's own links, then other sources', each address once.
+List<({String label, String url})> mergedLinks(List<({String label, String url})> own, List<({String label, String url})> others) {
+  final seen = <String>{};
+  return [for (final l in [...own, ...others]) if (seen.add(ArtistMemory.linkKey(l.url))) l];
+}
+
+Future<void> _aboutSheet(BuildContext context, String name, Future<_About> found) {
+  final settings = context.read<SettingsService?>();
   return _sheet(context, FractionallySizedBox(
     heightFactor: 0.75,
     child: FutureBuilder<_About>(
