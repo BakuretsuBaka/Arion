@@ -2,6 +2,7 @@ import 'widgets/findable.dart';
 import 'widgets/settings_search.dart';
 import 'dart:io';
 
+import '../core/song_menu.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -40,6 +41,33 @@ import 'widgets/track_actions.dart' show toast;
 import '../l10n/tr.dart';
 import '../core/errors.dart';
 import '../services/folder_size.dart';
+
+/// How Settings shows each of [songMenuEntries].
+const _songMenu = <String, (IconData, String)>{
+  'addToPlaylist': (Icons.playlist_add_rounded, 'Add to playlist'),
+  'like': (Icons.favorite_border_rounded, 'Save to Liked Songs'),
+  'playNext': (Icons.queue_play_next_rounded, 'Play next'),
+  'addToQueue': (Icons.add_to_queue_rounded, 'Add to queue'),
+  'saveFile': (Icons.save_alt_rounded, 'Save file as…'),
+  'viewFiles': (Icons.folder_open_rounded, 'View in files'),
+  'cover': (Icons.add_photo_alternate_outlined, 'Apply cover image'),
+  'editMetadata': (Icons.edit_outlined, 'Edit metadata'),
+  'audioLab': (Icons.science_rounded, 'Remix in Audio Lab'),
+  'speed': (Icons.speed_rounded, 'Playback speed'),
+  'sleep': (Icons.bedtime_outlined, 'Sleep timer'),
+  'songRadio': (Icons.radio_rounded, 'Start song radio'),
+  'goToShow': (Icons.podcasts_rounded, 'Go to show'),
+  'chapters': (Icons.segment_rounded, 'Chapters and details'),
+  'markPlayed': (Icons.check_circle_outline_rounded, 'Mark as played'),
+  'goToArtist': (Icons.person_rounded, 'Go to artist'),
+  'fixArtistNames': (Icons.people_alt_rounded, 'Fix artist names'),
+  'goToAlbum': (Icons.album_rounded, 'Go to album'),
+  'musicVideo': (Icons.ondemand_video_rounded, 'Watch music video'),
+  'credits': (Icons.badge_outlined, 'Song credits'),
+  'arionCode': (Icons.qr_code_rounded, 'Arion code'),
+  'share': (Icons.link_rounded, 'Copy song link'),
+  'openPage': (Icons.open_in_new_rounded, 'Open the song’s web page'),
+};
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -974,13 +1002,24 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.albumDetails,
           onChanged: (v) => s.albumDetails = v,
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.ondemand_video_rounded),
-          title: Text(tr('“Watch music video” in song menus')),
-          subtitle: Text(tr('Opens the song’s video on YouTube, in your browser or the YouTube app. It is looked for only when you choose it.')),
-          value: s.musicVideoButton,
-          onChanged: (v) => s.musicVideoButton = v,
-        ),
+        SettingsWords([tr('Song menu'), for (final entry in _songMenu.values) tr(entry.$2)], ExpansionTile(
+          leading: const Icon(Icons.more_vert_rounded),
+          title: Text(tr('Song menu')),
+          subtitle: Text(tr('Tick what a song’s menu offers. An entry only shows where it applies.')),
+          shape: const Border(),
+          children: [
+            for (final id in songMenuEntries)
+              CheckboxListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.only(left: 48, right: 16),
+                secondary: Icon(_songMenu[id]!.$1, size: 20),
+                title: Text(tr(_songMenu[id]!.$2)),
+                subtitle: id == 'musicVideo' ? Text(tr('Opens the song’s video on YouTube, in your browser or the YouTube app. It is looked for only when you choose it.')) : null,
+                value: !s.songMenuHidden.contains(id),
+                onChanged: (v) => s.setInSongMenu(id, v ?? true),
+              ),
+          ],
+        )),
         SwitchListTile(
           secondary: const Icon(Icons.functions_rounded),
           title: Text(tr('Add up followers from all sources')),

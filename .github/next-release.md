@@ -20,6 +20,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- You choose what song menus offer (Settings → Song menu); the “Watch music video” switch is now one of those ticks.
 - On Android, the Yearly Recap is swiped up and down, like TikTok.
 - “Finding genres for your songs…” only shows when there is a lot to look up, not for a few new songs or repeat lookups.
 - An artist’s picture is now asked first from the source you have most of their songs from.

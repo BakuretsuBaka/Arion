@@ -370,10 +370,13 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
 }
 
 class _TrackAction {
-  const _TrackAction(this.icon, this.label, this.run) : lab = false;
+  const _TrackAction(this.icon, this.label, this.run, {this.id}) : lab = false;
 
   /// Audio Lab has an icon of its own.
-  const _TrackAction.lab(this.label, this.run) : icon = Icons.science_rounded, lab = true;
+  const _TrackAction.lab(this.label, this.run, {this.id}) : icon = Icons.science_rounded, lab = true;
+
+  /// Its name in [songMenuEntries]; null for one that can't be left out.
+  final String? id;
   /// Null for an entry that isn't ticked.
   final IconData? icon;
   final bool lab;
@@ -399,10 +402,12 @@ bool hasCover(BuildContext context, Track t) {
 List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playlist? playlist, {bool nowPlaying = false}) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
+  final hidden = context.read<SettingsService>().songMenuHidden;
+  List<_TrackAction> shown(List<_TrackAction> group) => [for (final a in group) if (!hidden.contains(a.id)) a];
   // The phone player has no button of its own for it.
   final sleep = nowPlaying && MediaQuery.sizeOf(context).width <= 760
       ? _TrackAction(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
-          player.sleepActive ? '${tr('Sleep timer')} ✓' : tr('Sleep timer'), () => showSleepTimer(context))
+          player.sleepActive ? '${tr('Sleep timer')} ✓' : tr('Sleep timer'), () => showSleepTimer(context), id: 'sleep')
       : null;
   // Also below the player, but looked for here too.
   final queue = nowPlaying && MediaQuery.sizeOf(context).width <= 760
@@ -417,20 +422,20 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             saved ? tr('Remove from Your stations') : tr('Save to Your stations'), () {
           user.toggleStation(track);
           toast(context, saved ? tr('Removed from Your stations') : tr('Saved to Your stations'));
-        }),
+        }, id: 'like'),
         _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () {
           player.addToQueue(track, next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
-        }),
+        }, id: 'playNext'),
         ?queue,
         ?sleep,
       ],
       [
         if (track.pageUrl != null)
           _TrackAction(Icons.open_in_new_rounded, tr('Open station website'),
-              () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
+              () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication), id: 'openPage'),
       ],
-    ].where((g) => g.isNotEmpty).toList();
+    ].map(shown).where((g) => g.isNotEmpty).toList();
   }
   final liked = user.isLiked(track);
   final downloaded = user.downloadedPath(track) != null;
@@ -444,7 +449,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   return [
     [
       if (track.isPlayable)
-        _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track])),
+        _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track]), id: 'addToPlaylist'),
       if (playlist != null)
         _TrackAction(Icons.playlist_remove_rounded, tr('Remove from “{0}”', [playlist.name]),
             () => removeSongs(context, playlist, [track.id])),
@@ -453,23 +458,22 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'), () {
           user.toggleLike(track);
           toast(context, likeMessage(context, track, nowLiked: !liked));
-        }),
+        }, id: 'like'),
       if (track.isPodcast)
         _TrackAction(
           user.isEpisodeSaved(track) ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
           user.isEpisodeSaved(track) ? tr('Remove from Your Episodes') : tr('Save to Your Episodes'),
-          () => toggleEpisode(context, track),
-        ),
+          () => toggleEpisode(context, track), id: 'like'),
       if (player.canPlay(track))
         _TrackAction(Icons.queue_play_next_rounded, tr('Play next'), () {
           player.addToQueue(user.resolve(track), next: true);
           toast(context, tr('“{0}” plays next', [track.title]));
-        }),
+        }, id: 'playNext'),
       if (player.canPlay(track))
         _TrackAction(Icons.add_to_queue_rounded, tr('Add to queue'), () {
           player.addToQueue(user.resolve(track));
           toast(context, tr('Added to queue'));
-        }),
+        }, id: 'addToQueue'),
       ?queue,
       // A song that failed to download can be retried from here.
       if (!offline && track.isDownloadable && !downloaded && context.read<DownloadService>().jobFor(track)?.error != null)
@@ -481,17 +485,17 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (track.remix != null
           ? canSaveRemix(user, user.sourceOf(track), offline: offline)
           : (!offline && track.isDownloadable) || downloaded)
-        _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track)),
+        _TrackAction(Icons.save_alt_rounded, tr('Save file as…'), () => saveTrackFileAs(context, track), id: 'saveFile'),
       // Computers only: phones keep these files where file apps can't point.
       if (file != null && (Platform.isMacOS || Platform.isWindows || Platform.isLinux))
-        _TrackAction(Icons.folder_open_rounded, tr('View in files'), () => revealFile(file)),
+        _TrackAction(Icons.folder_open_rounded, tr('View in files'), () => revealFile(file), id: 'viewFiles'),
     ],
     [
       if (!track.isPodcast && !hasCover(context, track))
-        _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track)),
+        _TrackAction(Icons.add_photo_alternate_outlined, tr('Apply cover image'), () => applyCoverImage(context, track), id: 'cover'),
       // Offered for every file, so a format that can't be written says so.
       if (user.hasRemix(track.id))
-        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, ''))
+        _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editTrackMetadata(context, track, ''), id: 'editMetadata')
       else if (file != null)
         _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () {
           if (TrackMetadata.editable(file)) {
@@ -499,62 +503,61 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
           } else {
             editTrackMetadata(context, track, file, appOnly: true);
           }
-        }),
+        }, id: 'editMetadata'),
       if (track.remix != null)
-        _TrackAction.lab(tr('Edit in Audio Lab'), () => openInAudioLab(context, track))
+        _TrackAction.lab(tr('Edit in Audio Lab'), () => openInAudioLab(context, track), id: 'audioLab')
       else if (canRemix(track))
-        _TrackAction.lab(tr('Remix in Audio Lab'), () => openInAudioLab(context, track)),
+        _TrackAction.lab(tr('Remix in Audio Lab'), () => openInAudioLab(context, track), id: 'audioLab'),
       if (user.hasRemix(track.id))
         _TrackAction(Icons.delete_outline_rounded, tr('Delete remix'), () => confirmDeleteRemix(context, track)),
       // A remix has its own speed.
       if (nowPlaying && track.remix == null)
-        _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context)),
+        _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context), id: 'speed'),
       ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
-        _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track)),
+        _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track), id: 'songRadio'),
       if (track.showFeed case final feed?)
-        _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: feed, title: track.album, artUrl: track.artUrl))),
+        _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: feed, title: track.album, artUrl: track.artUrl)), id: 'goToShow'),
       if (!offline && track.showFeed != null && track.origin == TrackOrigin.podcast && (context.read<SettingsService?>()?.podcastExtras ?? false))
-        _TrackAction(Icons.segment_rounded, tr('Chapters and details'), () => showEpisodeDetails(context, track)),
+        _TrackAction(Icons.segment_rounded, tr('Chapters and details'), () => showEpisodeDetails(context, track), id: 'chapters'),
       if (track.isPodcast)
         _TrackAction(
           context.read<PodcastLibrary>().isPlayed(track) ? Icons.radio_button_unchecked_rounded : Icons.check_circle_outline_rounded,
           context.read<PodcastLibrary>().isPlayed(track) ? tr('Mark as unplayed') : tr('Mark as played'),
-          () => context.read<PodcastLibrary>().setPlayed(track, !context.read<PodcastLibrary>().isPlayed(track)),
-        ),
+          () => context.read<PodcastLibrary>().setPlayed(track, !context.read<PodcastLibrary>().isPlayed(track)), id: 'markPlayed'),
       if (track.artist != 'Unknown artist' && !track.isPodcast)
-        _TrackAction(Icons.person_rounded, tr('Go to artist'), () => openArtistOf(context, track)),
+        _TrackAction(Icons.person_rounded, tr('Go to artist'), () => openArtistOf(context, track), id: 'goToArtist'),
       if (track.artist != 'Unknown artist' && !track.isPodcast && !track.isRadio && creditJoins(track.artist).isNotEmpty)
-        _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist)),
+        _TrackAction(Icons.people_alt_rounded, tr('Fix artist names'), () => showArtistFixDialog(context, track.artist), id: 'fixArtistNames'),
       if (track.album != 'Unknown album' && !track.isPodcast)
-        _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track)),
-      if (!offline && (context.read<SettingsService>().musicVideoButton) && canFindVideo(track, youtube: youtube != null))
-        _TrackAction(Icons.ondemand_video_rounded, tr('Watch music video'), () => watchMusicVideo(context, track, youtube)),
+        _TrackAction(Icons.album_rounded, tr('Go to album'), () => openAlbumOf(context, track), id: 'goToAlbum'),
+      if (!offline && canFindVideo(track, youtube: youtube != null))
+        _TrackAction(Icons.ondemand_video_rounded, tr('Watch music video'), () => watchMusicVideo(context, track, youtube), id: 'musicVideo'),
       if (!offline && CreditsLookup.canAsk(track, youtube: youtube != null))
-        _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube))),
+        _TrackAction(Icons.badge_outlined, tr('Song credits'), () => showSongCredits(context, track, CreditsLookup(youtube: youtube)), id: 'credits'),
     ],
     [
       if (hasSongCode(track) || track.isPodcast && !track.isRadio)
-        _TrackAction(Icons.qr_code_rounded, tr('Arion code'), () => showSongCode(context, track)),
+        _TrackAction(Icons.qr_code_rounded, tr('Arion code'), () => showSongCode(context, track), id: 'arionCode'),
       // A feed's episode has no page of its own stored: its link is looked up.
       if (track.origin == TrackOrigin.podcast)
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'),
-            () => sharePodcast(context, episode: track))
+            () => sharePodcast(context, episode: track), id: 'share')
       else if (songLink(track, context.read<UserLibrary>()) != null ||
           copiesSongCode(track, context.read<SettingsService>()) &&
               (!canUpload(context.read<SettingsService>(), track) || context.read<UserLibrary>().downloadedPaths.contains(track.path)))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
-            () => shareSong(context, track))
+            () => shareSong(context, track), id: 'share')
       // Only a file with no link otherwise, and only when turned on.
       // A download's file isn't one of yours: it came from online.
       else if (canUpload(context.read<SettingsService>(), track) && !context.read<UserLibrary>().downloadedPaths.contains(track.path))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
-            () => shareUpload(context, track)),
+            () => shareUpload(context, track), id: 'share'),
       if (track.pageUrl != null && !track.isPlayable)
         _TrackAction(Icons.open_in_new_rounded, tr('Open on {0}', [track.origin.label]),
-            () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication)),
+            () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication), id: 'openPage'),
     ],
-  ].where((g) => g.isNotEmpty).toList();
+  ].map(shown).where((g) => g.isNotEmpty).toList();
 }
 
 /// Looks for [track]'s music video and opens it in the browser or YouTube.

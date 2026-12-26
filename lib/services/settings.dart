@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import '../core/song_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -340,9 +341,18 @@ class SettingsService extends ChangeNotifier {
   bool get moreSimilarArtists => _prefs.getBool('moreSimilarArtists') ?? true;
   set moreSimilarArtists(bool v) => _set(() => _prefs.setBool('moreSimilarArtists', v));
 
-  /// "Watch music video" in a song's menu.
-  bool get musicVideoButton => _prefs.getBool('musicVideoButton') ?? true;
-  set musicVideoButton(bool v) => _set(() => _prefs.setBool('musicVideoButton', v));
+
+  /// Entries left out of song menus ([songMenuEntries]).
+  Set<String> get songMenuHidden => {
+    ...?_prefs.getStringList('songMenuHidden'),
+    // The switch this setting grew out of.
+    if (!_prefs.containsKey('songMenuHidden') && _prefs.getBool('musicVideoButton') == false) 'musicVideo',
+  };
+  void setInSongMenu(String id, bool shown) {
+    final hidden = songMenuHidden;
+    shown ? hidden.remove(id) : hidden.add(id);
+    _set(() => _prefs.setStringList('songMenuHidden', [...hidden]));
+  }
 
   /// Artist pages ask every source that counts followers and add them up.
   /// Off: one count, as the page finds it.
@@ -624,7 +634,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -692,6 +702,7 @@ class SettingsService extends ChangeNotifier {
     'shareName': (v) => v is String && v.length <= 100 ? v.trim() : null,
     // Arion sends searches to this server, so only a web address is taken.
     'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
+    'songMenuHidden': (v) => _strings(v, songMenuEntries.contains),
     'eqGains': (v) => _strings(v, (x) => (int.tryParse(x)?.abs() ?? 99) <= 12, length: 5),
     'disabledSources': (v) => _strings(v, (x) => x.length <= 40),
     'sourceOrder': (v) => _strings(v, (x) => x.length <= 40),
