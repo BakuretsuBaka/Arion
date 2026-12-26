@@ -118,7 +118,7 @@ const Map<String, String> ru = {
   'This page has no link to share': 'У этой страницы нет ссылки, которой можно поделиться',
   'This page has no link that fits in a code': 'Для этой страницы нет ссылки, которая поместилась бы в код',
   'Upload this playlist to get a link?': 'Загрузить этот плейлист, чтобы получить ссылку?',
-  '“{0}” is uploaded to catbox.moe with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.': '«{0}» загружается на catbox.moe вместе с песнями, описанием, обложкой и вашим именем для общих плейлистов. Получить его сможет любой, у кого есть ссылка, сайт увидит ваш IP-адрес, а удалить его сами вы не сможете.',
+  '“{0}” is uploaded to {1} with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.': '«{0}» загружается на {1} вместе с песнями, описанием, обложкой и вашим именем для общих плейлистов. Получить его сможет любой, у кого есть ссылка, сайт увидит ваш IP-адрес, а удалить его сами вы не сможете.',
   'Upload your playlists for links': 'Загружать плейлисты ради ссылок',
   '“Copy playlist link” uploads the playlist to catbox.moe, after asking, and gives that link. Playlists then have an Arion code too.': '«Копировать ссылку на плейлист» загружает его на catbox.moe после подтверждения и даёт эту ссылку. Тогда у плейлистов появляется и код Arion.',
   'Unfollow': 'Отписаться',

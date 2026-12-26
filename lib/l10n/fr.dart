@@ -112,7 +112,7 @@ const Map<String, String> fr = {
   'This page has no link to share': 'Cette page n’a pas de lien à partager',
   'This page has no link that fits in a code': 'Aucun lien de cette page ne tient dans un code',
   'Upload this playlist to get a link?': 'Téléverser cette playlist pour obtenir un lien ?',
-  '“{0}” is uploaded to catbox.moe with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.': '« {0} » est téléversée sur catbox.moe avec ses titres, sa description, sa pochette et votre nom pour les playlists partagées. Toute personne ayant le lien peut l’obtenir, le site voit votre adresse IP et vous ne pouvez pas la supprimer.',
+  '“{0}” is uploaded to {1} with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.': '« {0} » est téléversée sur {1} avec ses titres, sa description, sa pochette et votre nom pour les playlists partagées. Toute personne ayant le lien peut l’obtenir, le site voit votre adresse IP et vous ne pouvez pas la supprimer.',
   'Upload your playlists for links': 'Téléverser vos playlists pour les liens',
   '“Copy playlist link” uploads the playlist to catbox.moe, after asking, and gives that link. Playlists then have an Arion code too.': '« Copier le lien de la playlist » la téléverse sur catbox.moe, après confirmation, et donne ce lien. Les playlists ont alors aussi un code Arion.',
   'Unfollow': 'Ne plus suivre',

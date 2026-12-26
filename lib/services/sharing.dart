@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'page_share.dart';
+import 'local_upload.dart';
 import 'playlist_upload.dart';
 import '../core/external_track.dart';
 import '../core/track.dart';
@@ -214,7 +215,10 @@ Future<String?> playlistUploadLink(BuildContext context, Playlist pl, List<Track
       title: Text(tr('Upload this playlist to get a link?')),
       content: SizedBox(
         width: 420,
-        child: Text(tr('“{0}” is uploaded to catbox.moe with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.', [pl.name])),
+        child: Text([
+          tr('“{0}” is uploaded to {1} with its songs, description, cover and your name for shared playlists. Anyone with the link can get it, the site sees your IP address, and you can’t delete it yourself.', [pl.name, LocalUpload.host(settings.linkHours)]),
+          settings.linkHours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [settings.linkHours]),
+        ].join('\n\n')),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),

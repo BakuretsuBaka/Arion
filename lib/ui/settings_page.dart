@@ -803,23 +803,6 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: (v) => s.localLinks = v,
         ),
         if (s.localLinks)
-          SubSetting([tr('Links for your own files')], SettingsWords([tr('Links for your own files')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(_linkHours(s.localLinkHours)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Slider(
-                value: LocalUpload.choices.indexOf(s.localLinkHours).toDouble(),
-                max: LocalUpload.choices.length - 1,
-                divisions: LocalUpload.choices.length - 1,
-                label: _linkHours(s.localLinkHours),
-                onChanged: (v) => s.localLinkHours = LocalUpload.choices[v.round()],
-              ),
-            ),
-          ]))),
-        if (s.localLinks)
           SubSetting([tr('Links for your own files')], SwitchListTile(
             secondary: const Icon(Icons.travel_explore_rounded),
             title: Text(tr('Search online before uploading')),
@@ -827,6 +810,24 @@ class _SettingsPageState extends State<SettingsPage> {
             value: s.localLinkSearch,
             onChanged: (v) => s.localLinkSearch = v,
           )),
+        // One lifetime for both kinds of upload, so it is there for either.
+        if (s.localLinks || s.playlistUploads)
+          SubSetting([tr('Upload your playlists for links'), tr('Links for your own files')], SettingsWords([tr('Links for your own files'), tr('Upload your playlists for links')], Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(_linkHours(s.linkHours)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Slider(
+                value: LocalUpload.choices.indexOf(s.linkHours).toDouble(),
+                max: LocalUpload.choices.length - 1,
+                divisions: LocalUpload.choices.length - 1,
+                label: _linkHours(s.linkHours),
+                onChanged: (v) => s.linkHours = LocalUpload.choices[v.round()],
+              ),
+            ),
+          ]))),
         SwitchListTile(
           secondary: const Icon(Icons.group_outlined),
           title: Text(tr('Upload links in a Jam')),

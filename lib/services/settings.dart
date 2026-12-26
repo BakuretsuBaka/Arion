@@ -232,13 +232,24 @@ class SettingsService extends ChangeNotifier {
   bool get localLinks => _prefs.getBool('localLinks') ?? (_prefs.getInt('localLinkHours') ?? 0) != 0;
   set localLinks(bool v) => _set(() => _prefs.setBool('localLinks', v));
 
-  /// How many hours such a link lasts, -1 for good, and 0 while the feature is
-  /// off. Setting it doesn't turn the feature on.
-  int get localLinkHours {
-    if (!localLinks) return 0;
+  /// How many hours an upload link lasts, -1 for good: the slider, for your
+  /// own files and your playlists alike.
+  int get linkHours {
     final v = _prefs.getInt('localLinkHours');
     return LocalUpload.choices.contains(v) ? v! : -1;
   }
+
+  /// What the slider sets. A saved duration without a saved switch counts as
+  /// "on" (see [localLinks]), so the switch is saved as it is first: moving the
+  /// slider for playlists mustn't turn links for your own files on.
+  set linkHours(int v) {
+    if (_prefs.getBool('localLinks') == null) _prefs.setBool('localLinks', localLinks).ignore();
+    localLinkHours = v;
+  }
+
+  /// [linkHours] for your own files, and 0 while links for them are off.
+  /// Setting it doesn't turn the feature on.
+  int get localLinkHours => localLinks ? linkHours : 0;
 
   set localLinkHours(int v) => _set(() => _prefs.setInt('localLinkHours', v));
 
@@ -389,15 +400,25 @@ class SettingsService extends ChangeNotifier {
   set playlistUploads(bool v) => _set(() => _prefs.setBool('playlistUploads', v));
 
   /// The link a playlist file (by its hash) was uploaded to.
-  String? playlistLink(String hash) {
+  /// The link a playlist with this [hash] was uploaded to, while it works. With
+  /// [forGood], only one that stays.
+  String? playlistLink(String hash, {bool forGood = false, DateTime? now}) {
     for (final line in _prefs.getStringList('playlistLinks') ?? const <String>[]) {
-      if (line.startsWith('$hash ')) return line.substring(hash.length + 1);
+      // "hash link", and when the link ends if it does.
+      final parts = line.split(' ');
+      if (parts.length < 2 || parts[0] != hash) continue;
+      final expires = parts.length > 2 ? int.tryParse(parts[2]) : null;
+      if (expires == null) return parts[1];
+      final left = expires - (now ?? DateTime.now()).millisecondsSinceEpoch;
+      if (!forGood && left >= const Duration(minutes: 2).inMilliseconds) return parts[1];
     }
     return null;
   }
 
-  void notePlaylistLink(String hash, String link) => _prefs.setStringList('playlistLinks',
-      ['$hash $link', ...(_prefs.getStringList('playlistLinks') ?? const <String>[]).take(99)]).ignore();
+  void notePlaylistLink(String hash, String link, {DateTime? expires}) => _prefs.setStringList('playlistLinks', [
+        [hash, link, if (expires != null) '${expires.millisecondsSinceEpoch}'].join(' '),
+        ...(_prefs.getStringList('playlistLinks') ?? const <String>[]).where((line) => !line.startsWith('$hash ')).take(99),
+      ]).ignore();
 
   /// Links from Amazon Music, Napster, Pandora, Yandex Music and song.link are
   /// looked up through song.link, which is sent the link.
