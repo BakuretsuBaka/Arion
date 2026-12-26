@@ -1594,9 +1594,17 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
+  /// What the engine was last told; on, as it starts.
+  bool _pitchCorrection = true;
   Future<void> _setPitchCorrection(bool v) async {
     final native = _player.platform;
     if (native is NativePlayer) await native.setProperty('audio-pitch-correction', v ? 'yes' : 'no');
+    if (v == _pitchCorrection) return;
+    _pitchCorrection = v;
+    // The engine only takes it up as the speed changes.
+    final rate = _fx?.speed ?? speed;
+    await _player.setRate(rate + 0.000001);
+    await _player.setRate(rate);
   }
 
   /// The effects of the remix now loaded; null for any other song. While set,

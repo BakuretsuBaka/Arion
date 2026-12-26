@@ -30,6 +30,7 @@ class _Engine extends PlatformPlayer {
   Media? opened;
   var queued = 0;
   double rate = 1;
+  final rates = <double>[];
   final seeks = <Duration>[];
 
   @override
@@ -46,7 +47,7 @@ class _Engine extends PlatformPlayer {
   @override
   Future<void> remove(int index) async => queued--;
   @override
-  Future<void> setRate(double value) async => rate = value;
+  Future<void> setRate(double value) async => rates.add(rate = value);
   @override
   Future<void> setVolume(double value) async {}
   @override
@@ -291,6 +292,13 @@ void main() {
     engine.reportLength(song);
     await pumpEventQueue();
     expect(player.duration, song);
+
+    // Flipping "Preserve pitch" alone is heard: the engine needs a new speed.
+    engine.rates.clear();
+    await player.setPreservePitch(false);
+    expect(engine.rates, [1.500001, 1.5]);
+    await player.setPreservePitch(false);
+    expect(engine.rates, hasLength(2));
   });
 
   test('a change saved while a remix is queued is what plays', () async {
