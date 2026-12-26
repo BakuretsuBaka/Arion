@@ -30,7 +30,6 @@ import '../sources/hifi.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'app_pages.dart';
-import 'playlist_actions.dart' show setLikedDownloads;
 import 'equalizer_page.dart';
 import 'storage_page.dart';
 import 'update_dialog.dart';
@@ -597,13 +596,6 @@ class _SettingsPageState extends State<SettingsPage> {
               },
             )),
         ],
-        SwitchListTile(
-          secondary: const Icon(Icons.offline_pin_rounded),
-          title: Text(tr('Download Liked Songs')),
-          subtitle: Text(tr('Liking a song downloads it; unliking deletes the download')),
-          value: s.downloadLiked,
-          onChanged: (v) => setLikedDownloads(context, v),
-        ),
         SwitchListTile(
           secondary: const Icon(Icons.file_copy_outlined),
           title: Text(tr('Copy liked files into Arion’s folder')),

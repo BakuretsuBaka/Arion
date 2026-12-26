@@ -579,7 +579,6 @@ const Map<String, String> fr = {
   'Liked Songs will be downloaded': 'Les titres likés seront téléchargés',
   'Liked Songs won’t be downloaded': 'Les titres likés ne seront pas téléchargés',
   'Liked Songs, playlists and settings in one file, to move to another device': 'Titres likés, playlists et réglages dans un seul fichier, pour les transférer sur un autre appareil',
-  'Liking a song downloads it; unliking deletes the download': 'Liker un titre le télécharge ; retirer le like supprime le téléchargement',
   'Link copied': 'Lien copié',
   'Listen together with people nearby': 'Écoute avec des personnes proches',
   'Live': 'En direct',

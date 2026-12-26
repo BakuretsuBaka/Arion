@@ -161,7 +161,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 
 ### Offline
 - Use the download button on a song, album, playlist or Liked Songs.
-- **Download Liked Songs** downloads every song you like, and removes the download when you unlike it.
+- The download button on **Liked Songs** downloads every song you like, and removes the download when you unlike it.
 - If a download fails for good, Arion takes the same song from another source.
 - When a song won't stream from any source, Arion can borrow the copy a synced device has downloaded, over Wi-Fi.
 - **Download on Wi-Fi only** waits for Wi-Fi.

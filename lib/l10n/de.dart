@@ -581,7 +581,6 @@ const Map<String, String> de = {
   'Liked Songs will be downloaded': 'Lieblingssongs werden heruntergeladen',
   'Liked Songs won’t be downloaded': 'Lieblingssongs werden nicht heruntergeladen',
   'Liked Songs, playlists and settings in one file, to move to another device': 'Lieblingssongs, Playlists und Einstellungen in einer Datei, zum Übertragen auf ein anderes Gerät',
-  'Liking a song downloads it; unliking deletes the download': 'Ein Like lädt den Song herunter; wird das Like entfernt, wird der Download gelöscht',
   'Link copied': 'Link kopiert',
   'Listen together with people nearby': 'Gemeinsam mit Leuten in der Nähe hören',
   'Live radio': 'Live-Radio',

@@ -587,7 +587,6 @@ const Map<String, String> ru = {
   'Liked Songs will be downloaded': '«Любимые песни» будут скачаны',
   'Liked Songs won’t be downloaded': '«Любимые песни» не будут скачиваться',
   'Liked Songs, playlists and settings in one file, to move to another device': 'Любимые песни, плейлисты и настройки в одном файле — для переноса на другое устройство',
-  'Liking a song downloads it; unliking deletes the download': 'Лайк скачивает песню, снятие лайка удаляет загрузку',
   'Link copied': 'Ссылка скопирована',
   'Listen together with people nearby': 'Слушай вместе с людьми рядом',
   'Live': 'В эфире',
