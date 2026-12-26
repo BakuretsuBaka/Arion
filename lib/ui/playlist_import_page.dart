@@ -36,6 +36,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   List<ImportedSong> _missing = const [];
   int _found = 0;
 
+  /// Songs of the list found so far.
+  int _matched = 0;
+
   /// Set when the file was the user's saved songs: how many are new in Liked Songs.
   int? _likedAdded;
 
@@ -120,6 +123,8 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       _error = null;
       _stage = tr('Reading the playlist…');
       _done = 0;
+      _total = 0;
+      _matched = 0;
     });
     try {
       final list = await read();
@@ -137,6 +142,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       final tracks = await PlaylistImport.match(list.songs, use,
           findInLibrary: library.songLookup(),
           findByPath: PlaylistImport.byPath(library.tracks),
+          onFound: (_) => _matched++,
           onProgress: (n) {
             if (mounted) setState(() => _done = n);
           },
@@ -230,7 +236,11 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
 
   List<Widget> _progress(ColorScheme scheme) => [
         const SizedBox(height: 24),
-        const SwimmingDolphin(),
+        // Each song found goes from the left count to the right one.
+        SwimmingDolphin(
+          from: _total == 0 ? null : '${_total - _matched}',
+          to: _total == 0 ? null : '$_matched',
+        ),
         const SizedBox(height: 16),
         Center(child: Text(_stage!, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
         const SizedBox(height: 16),

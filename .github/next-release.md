@@ -38,3 +38,4 @@
 - The Preserve pitch switch applies at once.
 - The queue’s total time follows the playback speed.
 - A cover that fails to load keeps its small picture.
+- While a playlist is imported, the dolphin’s two pools show how many songs are left and how many were found.

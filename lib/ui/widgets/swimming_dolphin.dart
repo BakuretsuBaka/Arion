@@ -5,8 +5,11 @@ import 'package:flutter/material.dart';
 /// Arion's dolphin, leaping from one pool into another while something is
 /// being brought in. It keeps still for those who turned animations off.
 class SwimmingDolphin extends StatefulWidget {
-  const SwimmingDolphin({super.key, this.size = 72, this.height = 140});
+  const SwimmingDolphin({super.key, this.size = 72, this.height = 140, this.from, this.to});
   final double size, height;
+
+  /// Shown under the pool it leaps from, and under the one it lands in.
+  final String? from, to;
 
   @override
   State<SwimmingDolphin> createState() => _SwimmingDolphinState();
@@ -50,21 +53,25 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
     final size = widget.size;
     // The drawings leave a margin for their longest reach.
     final frame = size * 1.1;
-    return ExcludeSemantics(
-      child: LayoutBuilder(
+    return LayoutBuilder(
         builder: (context, box) {
           final width = min(box.maxWidth, size * 4.6);
           final water = widget.height - 20;
-          final from = size * 0.75, to = width - size * 0.75;
+          final left = size * 0.75, right = width - size * 0.75;
           // Deep enough at both ends to be wholly under.
           final low = water + size * 0.55, rise = low - size * 0.45;
           // The share of the leap spent under water at each end. The path
           // runs that much past the pools, so it surfaces and dives in their
           // middles.
           final under = asin(size * 0.55 / rise) / pi;
-          final span = (to - from) / (1 - 2 * under);
-          return Center(
-            child: SizedBox(
+          final span = (right - left) / (1 - 2 * under);
+          Widget count(double x, String text) => Positioned(
+            left: x - size * 0.75,
+            width: size * 1.5,
+            top: 0,
+            child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+          );
+          final pools = SizedBox(
               width: width,
               height: widget.height,
               child: AnimatedBuilder(
@@ -80,13 +87,13 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
                     if ((_poses[i] - heading).abs() < (_poses[pose] - heading).abs()) pose = i;
                   }
                   return CustomPaint(
-                    painter: _Pools(color: color, from: from, to: to, water: water, size: size, round: _swim.value, out: under * _leap, back: (1 - under) * _leap),
+                    painter: _Pools(color: color, from: left, to: right, water: water, size: size, round: _swim.value, out: under * _leap, back: (1 - under) * _leap),
                     child: ClipRect(
                       clipper: _AboveWater(water),
                       child: Stack(clipBehavior: Clip.none, children: [
                         if (t <= 1)
                           Positioned(
-                            left: from + span * (t - under) - frame / 2,
+                            left: left + span * (t - under) - frame / 2,
                             top: low - rise * sin(pi * t) - frame / 2,
                             child: Transform.rotate(
                               angle: (_poses[pose] - heading) * pi / 180,
@@ -98,10 +105,22 @@ class _SwimmingDolphinState extends State<SwimmingDolphin> with SingleTickerProv
                   );
                 },
               ),
-            ),
+          );
+          return Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ExcludeSemantics(child: pools),
+              if (widget.from != null || widget.to != null)
+                SizedBox(
+                  width: width,
+                  height: MediaQuery.textScalerOf(context).scale(16) * 1.5,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    if (widget.from case final text?) count(left, text),
+                    if (widget.to case final text?) count(right, text),
+                  ]),
+                ),
+            ]),
           );
         },
-      ),
     );
   }
 }

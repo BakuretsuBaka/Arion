@@ -525,11 +525,13 @@ class PlaylistImport {
   // ---- matching ----
 
   /// Tries the library before searching [sources] a few songs at a time.
-  /// [onProgress] gets the number done; the result follows the input order.
+  /// [onProgress] gets the number done and [onFound] each song as it is found;
+  /// the result follows the input order.
   static Future<List<Track?>> match(
     List<ImportedSong> songs,
     List<OnlineSource> sources, {
     void Function(int done)? onProgress,
+    void Function(Track track)? onFound,
     bool Function()? cancelled,
     LibrarySongLookup? findInLibrary,
     Track? Function(String path)? findByPath,
@@ -547,6 +549,7 @@ class PlaylistImport {
         } catch (e) {
           debugPrint('Could not look up ${songs[i].title}: $e');
         }
+        if (out[i] case final track?) onFound?.call(track);
         onProgress?.call(++done);
       }
     }
