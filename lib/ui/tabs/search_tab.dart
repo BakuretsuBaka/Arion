@@ -18,6 +18,8 @@ import '../../services/library.dart';
 import '../../services/links.dart';
 import '../../services/sharing.dart';
 import '../../services/player.dart';
+import '../../services/recent_item.dart';
+import '../../services/user_library.dart';
 import '../../services/settings.dart';
 import '../../sources/source.dart';
 import '../../sources/saavn.dart';
@@ -26,6 +28,7 @@ import '../widgets/artwork.dart';
 import '../podcast_pages.dart';
 import '../../services/podcast_links.dart';
 import '../widgets/open_once.dart';
+import '../widgets/recent_item_tile.dart';
 import '../widgets/result_cards.dart';
 import '../widgets/source_errors.dart';
 import '../widgets/track_actions.dart';
@@ -824,8 +827,17 @@ class _SearchTabState extends State<SearchTab>
   Widget _browse(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final recent = settings.recentSearches;
+    var opened = settings.recentItems;
+    // Offline, only the songs that are on this device.
+    if (settings.offlineMode) {
+      final user = context.read<UserLibrary?>();
+      opened = [
+        for (final i in opened)
+          if (i.track case final t? when RecentItemTile.current(context, t).isLocal || user?.downloadedPath(t) != null) i,
+      ];
+    }
     final scheme = Theme.of(context).colorScheme;
-    if (recent.isEmpty) {
+    if (recent.isEmpty && opened.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -875,10 +887,12 @@ class _SearchTabState extends State<SearchTab>
             ],
           ),
         ),
+        for (final item in opened) RecentItemTile(key: ValueKey(item.key), item: item),
         for (final r in recent)
           ListTile(
             leading: const Icon(Icons.history_rounded),
             title: Text(r),
+            trailing: IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => settings.removeRecentSearch(r)),
             onTap: () {
               _controller.text = r;
               _run(r, remember: true);
@@ -943,7 +957,7 @@ class _SearchTabState extends State<SearchTab>
       );
       // A show's name may match no song at all.
       if (filter == SearchFilter.all && _podcastsInAll) {
-        return ListView(children: [PodcastSearchRow(query: _query, heading: _heading(tr('Podcasts')), orElse: SizedBox(height: 240, child: none))]);
+        return ListView(children: [PodcastSearchRow(query: _query, onOpen: _opened, heading: _heading(tr('Podcasts')), orElse: SizedBox(height: 240, child: none))]);
       }
       return none;
     }
@@ -967,7 +981,7 @@ class _SearchTabState extends State<SearchTab>
             : _loading
             ? _searching()
             : Center(child: Text(tr('No playlists found'))),
-      SearchFilter.podcasts => PodcastSearchResults(query: _query),
+      SearchFilter.podcasts => PodcastSearchResults(query: _query, onOpen: _opened),
       SearchFilter.saavn ||
       SearchFilter.youtube ||
       SearchFilter.soundcloud ||
@@ -987,6 +1001,7 @@ class _SearchTabState extends State<SearchTab>
     final player = context.read<PlayerService>();
     final settings = context.read<SettingsService>();
     final from = tr('Search: {0}', [_query]);
+    settings.addRecentItem(RecentItem.song(t));
     if (settings.queueSearchResults) {
       player.playQueue(list, start: list.indexOf(t), from: from);
       return;
@@ -994,6 +1009,10 @@ class _SearchTabState extends State<SearchTab>
     // Like Spotify: only this song, not the other results.
     player.playQueue([t], from: from);
   }
+
+  /// Keeps an artist, album, playlist or show among the recent searches.
+  void _opened(String source, OnlineResult result) =>
+      context.read<SettingsService>().addRecentItem(RecentItem.page(source, result));
 
   Widget _songList(List<Track> songs) => SongSelection(
     tracks: songs,
@@ -1071,14 +1090,17 @@ class _SearchTabState extends State<SearchTab>
               color: scheme.surfaceContainerHigh,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => openOnce(
-                  Navigator.of(context),
-                  artistPageKey(topArtist.result.title),
-                  (_) => ArtistPage(
-                    artist: topArtist.result,
-                    source: topArtist.source,
-                  ),
-                ),
+                onTap: () {
+                  _opened(topArtist.source.id, topArtist.result);
+                  openOnce(
+                    Navigator.of(context),
+                    artistPageKey(topArtist.result.title),
+                    (_) => ArtistPage(
+                      artist: topArtist.result,
+                      source: topArtist.source,
+                    ),
+                  );
+                },
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Row(
@@ -1194,7 +1216,7 @@ class _SearchTabState extends State<SearchTab>
             width: 140,
             children: [
               for (final a in _artists.take(12))
-                ArtistCard(result: a.result, source: a.source),
+                ArtistCard(result: a.result, source: a.source, onOpen: () => _opened(a.source.id, a.result)),
             ],
           ),
         ],
@@ -1206,7 +1228,7 @@ class _SearchTabState extends State<SearchTab>
           CardRow(
             children: [
               for (final a in _albums.take(24))
-                CollectionCard(result: a.result, source: a.source),
+                CollectionCard(result: a.result, source: a.source, onOpen: () => _opened(a.source.id, a.result)),
             ],
           ),
         ],
@@ -1215,13 +1237,14 @@ class _SearchTabState extends State<SearchTab>
           CardRow(
             children: [
               for (final a in _playlists.take(24))
-                CollectionCard(result: a.result, source: a.source),
+                CollectionCard(result: a.result, source: a.source, onOpen: () => _opened(a.source.id, a.result)),
             ],
           ),
         ],
         if (_podcastsInAll && FieldQuery(_query).isEmpty)
           PodcastSearchRow(
             query: _query,
+            onOpen: _opened,
             heading: _heading(tr('Podcasts'), onMore: () => setState(() => _filter = SearchFilter.podcasts)),
           ),
         if (inLibrary.isNotEmpty) ...[
@@ -1276,7 +1299,7 @@ class _SearchTabState extends State<SearchTab>
                 width: 140,
                 children: [
                   for (final a in artists)
-                    ArtistCard(result: a.result, source: a.source),
+                    ArtistCard(result: a.result, source: a.source, onOpen: () => _opened(a.source.id, a.result)),
                 ],
               ),
             ],
@@ -1291,6 +1314,7 @@ class _SearchTabState extends State<SearchTab>
                       result: a.result,
                       source: a.source,
                       showSource: false,
+                      onOpen: () => _opened(a.source.id, a.result),
                     ),
                 ],
               ),
@@ -1304,6 +1328,7 @@ class _SearchTabState extends State<SearchTab>
                       result: a.result,
                       source: a.source,
                       showSource: false,
+                      onOpen: () => _opened(a.source.id, a.result),
                     ),
                 ],
               ),
@@ -1338,7 +1363,7 @@ class _SearchTabState extends State<SearchTab>
     ),
     itemCount: _albums.length,
     itemBuilder: (context, i) =>
-        CollectionCard(result: _albums[i].result, source: _albums[i].source),
+        CollectionCard(result: _albums[i].result, source: _albums[i].source, onOpen: () => _opened(_albums[i].source.id, _albums[i].result)),
   );
 
   Widget _playlistGrid(BuildContext context) => GridView.builder(
@@ -1353,6 +1378,7 @@ class _SearchTabState extends State<SearchTab>
     itemBuilder: (context, i) => CollectionCard(
       result: _playlists[i].result,
       source: _playlists[i].source,
+      onOpen: () => _opened(_playlists[i].source.id, _playlists[i].result),
     ),
   );
 }

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/genres.dart';
 import 'genre_lookup.dart';
 import 'local_upload.dart';
+import 'recent_item.dart';
 
 class SettingsService extends ChangeNotifier {
   SettingsService(this._prefs);
@@ -547,7 +548,20 @@ class SettingsService extends ChangeNotifier {
     _set(() => _prefs.setStringList('recentSearches', list));
   }
 
-  void clearRecentSearches() => _set(() => _prefs.remove('recentSearches'));
+  void removeRecentSearch(String q) =>
+      _set(() => _prefs.setStringList('recentSearches', [...recentSearches.where((s) => s != q)]));
+
+  /// What you opened or played from search results, newest first.
+  List<RecentItem> get recentItems => [for (final s in _prefs.getStringList('recentItems') ?? const []) ?RecentItem.decode(s)];
+  void addRecentItem(RecentItem item) => _setRecentItems([item, ...recentItems.where((i) => i.key != item.key)].take(20));
+  void removeRecentItem(RecentItem item) => _setRecentItems(recentItems.where((i) => i.key != item.key));
+  void _setRecentItems(Iterable<RecentItem> items) =>
+      _set(() => _prefs.setStringList('recentItems', [for (final i in items) i.encode()]));
+
+  void clearRecentSearches() {
+    _set(() => _prefs.remove('recentSearches'));
+    _set(() => _prefs.remove('recentItems'));
+  }
 
   // ---- backup ----
   /// Settings that make sense on another device (not folders or caches).

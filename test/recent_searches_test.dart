@@ -1,0 +1,135 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/library.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/recent_item.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/sources/source.dart';
+import 'package:arion/ui/tabs/search_tab.dart';
+import 'package:arion/ui/widgets/recent_item_tile.dart';
+import 'package:arion/ui/widgets/result_cards.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Player extends ChangeNotifier implements PlayerService {
+  final played = <String>[];
+  @override
+  Track? get current => null;
+  @override
+  bool get shuffle => false;
+  @override
+  bool get shuffleSetting => false;
+  @override
+  bool get offlineMode => false;
+  @override
+  bool canPlay(Track track) => true;
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName != #playQueue) return super.noSuchMethod(invocation);
+    played.add((invocation.positionalArguments.single as List<Track>).single.id);
+    return Future<void>.value();
+  }
+}
+
+OnlineResult _album(String name) => OnlineResult(title: name, subtitle: 'Paper Ferries', kind: ResultKind.collection, collectionId: name);
+
+Track _song() => Track(id: 'saavn:1', title: 'Ferry', artist: 'Paper Ferries', origin: TrackOrigin.saavn, uri: 'https://a.invalid/x', explicit: true);
+
+class _Source extends OnlineSource {
+  @override
+  String get id => 'made-up';
+  @override
+  String get name => 'Made up';
+  @override
+  String get description => '';
+  @override
+  IconData get icon => Icons.album;
+  @override
+  Future<List<OnlineResult>> search(String query) async => const [];
+  @override
+  Future<List<OnlineResult>> searchAlbums(String query) async => [_album('Harbour')];
+  @override
+  Future<List<Track>> expand(OnlineResult result) async => const [];
+}
+
+void main() {
+  Future<SettingsService> settingsWith([Map<String, Object> values = const {}]) async {
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false, ...values});
+    return SettingsService(await SharedPreferences.getInstance());
+  }
+
+  test('what was opened is kept newest first, once, and survives a restart', () async {
+    final settings = await settingsWith();
+    settings
+      ..addRecentItem(RecentItem.song(_song()))
+      ..addRecentItem(RecentItem.page('made-up', _album('Harbour')))
+      ..addRecentItem(RecentItem.song(_song()));
+    final again = SettingsService(await SharedPreferences.getInstance()).recentItems;
+    expect(again.map((i) => i.key), ['song:saavn:1', 'collection:made-up:Harbour']);
+    expect(again.first.track!.explicit, isTrue);
+    expect(again.last.result!.subtitle, 'Paper Ferries');
+    for (var i = 0; i < 30; i++) {
+      settings.addRecentItem(RecentItem.page('made-up', _album('$i')));
+    }
+    expect(settings.recentItems, hasLength(20));
+    settings.clearRecentSearches();
+    expect(settings.recentItems, isEmpty);
+    expect((await settingsWith({'recentItems': <String>['not json', '{}']})).recentItems, isEmpty);
+  });
+
+  testWidgets('an album opened from the results is listed, and ✕ takes it off', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-recent');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final settings = await settingsWith({'recentSearches': <String>['harb']});
+    final player = _Player();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [_Source()]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    await tester.enterText(find.byType(EditableText), 'harbour');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CollectionCard, 'Harbour').first);
+    await tester.pumpAndSettle();
+    expect(settings.recentItems.single.result!.title, 'Harbour');
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), '');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(RecentItemTile, 'Album • Paper Ferries'), findsOneWidget);
+    // What you typed before is still there.
+    expect(find.text('harb'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(RecentItemTile), matching: find.byTooltip('Remove')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RecentItemTile), findsNothing);
+    expect(settings.recentItems, isEmpty);
+    expect(find.text('harb'), findsOneWidget);
+
+    // Offline, a song that isn't on this device is left out.
+    settings
+      ..addRecentItem(RecentItem.song(_song()))
+      ..offlineMode = false;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ferry'));
+    await tester.pumpAndSettle();
+    expect(player.played, ['saavn:1']);
+    settings.offlineMode = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Ferry'), findsNothing);
+  });
+}

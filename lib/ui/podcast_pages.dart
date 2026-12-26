@@ -351,8 +351,11 @@ class EpisodeTile extends StatelessWidget {
 
 /// Podcast results of a search.
 class PodcastSearchResults extends StatefulWidget {
-  const PodcastSearchResults({super.key, required this.query});
+  const PodcastSearchResults({super.key, required this.query, this.onOpen});
   final String query;
+
+  /// Told the source and result of what is opened.
+  final void Function(String source, OnlineResult result)? onOpen;
 
   @override
   State<PodcastSearchResults> createState() => _PodcastSearchResultsState();
@@ -404,10 +407,16 @@ class _PodcastSearchResultsState extends State<PodcastSearchResults> {
                 if (i < shows.length) {
                   final show = shows[i];
                   return tile(show.artUrl, show.title, [tr('Podcast'), if (show.author.isNotEmpty) show.author].join(' • '),
-                      () => openPodcastShow(context, show));
+                      () {
+                    widget.onOpen?.call('', _showResult(show));
+                    openPodcastShow(context, show);
+                  });
                 }
                 final hit = hits[i - shows.length];
-                return tile(hit.artUrl, hit.title, [hit.subtitle, archive!.name].join(' • '), () => openCollection(context, hit, archive));
+                return tile(hit.artUrl, hit.title, [hit.subtitle, archive!.name].join(' • '), () {
+                  widget.onOpen?.call(archive.id, hit);
+                  openCollection(context, hit, archive);
+                });
               },
             );
           },
@@ -461,8 +470,9 @@ class _ArchivePodcastsState extends State<_ArchivePodcasts> {
 /// The shows matching a search, as one row among the results under All.
 /// [orElse] is shown when there are none.
 class PodcastSearchRow extends StatelessWidget {
-  const PodcastSearchRow({super.key, required this.query, required this.heading, this.orElse = const SizedBox.shrink()});
+  const PodcastSearchRow({super.key, required this.query, required this.heading, this.orElse = const SizedBox.shrink(), this.onOpen});
   final String query;
+  final void Function(String source, OnlineResult result)? onOpen;
   final Widget heading;
   final Widget orElse;
 
@@ -484,8 +494,9 @@ class PodcastSearchRow extends StatelessWidget {
               heading,
               CardRow(
                 children: [
-                  for (final show in kept) PodcastCard(show),
-                  for (final hit in hits.take(12 - kept.length)) CollectionCard(result: hit, source: archive!),
+                  for (final show in kept) PodcastCard(show, onOpen: () => onOpen?.call('', _showResult(show))),
+                  for (final hit in hits.take(12 - kept.length))
+                    CollectionCard(result: hit, source: archive!, onOpen: () => onOpen?.call(archive.id, hit)),
                 ],
               ),
             ]);
@@ -496,17 +507,31 @@ class PodcastSearchRow extends StatelessWidget {
   }
 }
 
+/// A show as a search result, to be kept among the recent ones.
+OnlineResult _showResult(PodcastShow show) => OnlineResult(
+    kind: ResultKind.collection,
+    title: show.title,
+    subtitle: '',
+    artUrl: show.artUrl,
+    pageUrl: show.feedUrl,
+    author: show.author,
+    podcast: true);
+
 /// A show's cover and name, as a card in a row.
 class PodcastCard extends StatelessWidget {
-  const PodcastCard(this.show, {super.key});
+  const PodcastCard(this.show, {super.key, this.onOpen});
   final PodcastShow show;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => openPodcastShow(context, show),
+      onTap: () {
+        onOpen?.call();
+        openPodcastShow(context, show);
+      },
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Artwork(url: show.artUrl, radius: 16, icon: Icons.podcasts_rounded),
         const SizedBox(height: 8),

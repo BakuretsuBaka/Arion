@@ -628,6 +628,7 @@ const Map<String, String> de = {
   'Recently played': 'Zuletzt gespielt',
   'Recently played cleared': 'Zuletzt gespielt gelöscht',
   'Remove': 'Entfernen',
+  'Song': 'Song',
   'Remove download': 'Download entfernen',
   'Remove downloads?': 'Downloads entfernen?',
   'Remove folder': 'Ordner entfernen',

@@ -15,10 +15,14 @@ import '../../core/play_context.dart';
 import '../../services/player.dart';
 import '../../l10n/tr.dart';
 
+/// The page of a show from the podcast directories, kept as a result.
+void openPodcastResult(BuildContext context, OnlineResult r) => openPodcastShow(
+    context, PodcastShow(feedUrl: r.pageUrl!, title: r.title, author: r.author, artUrl: r.artUrl));
+
 /// The page of an online album, playlist or collection.
 void openCollection(BuildContext context, OnlineResult r, OnlineSource source) {
   if (r.podcast && r.pageUrl != null) {
-    openPodcastShow(context, PodcastShow(feedUrl: r.pageUrl!, title: r.title, author: r.author, artUrl: r.artUrl));
+    openPodcastResult(context, r);
     return;
   }
   openOnce(
@@ -39,13 +43,17 @@ void openCollection(BuildContext context, OnlineResult r, OnlineSource source) {
 
 /// An online album / playlist / collection as a square card; opens its tracks.
 class CollectionCard extends StatelessWidget {
-  const CollectionCard({super.key, required this.result, required this.source, this.showSource = true});
+  const CollectionCard({super.key, required this.result, required this.source, this.showSource = true, this.onOpen});
+
+  /// Told when it is opened or played.
+  final VoidCallback? onOpen;
   final OnlineResult result;
   final OnlineSource source;
   final bool showSource;
 
   /// Plays the album or playlist without opening it.
   Future<void> _play(BuildContext context) async {
+    onOpen?.call();
     final player = context.read<PlayerService>();
     try {
       final tracks = await source.expand(result);
@@ -81,7 +89,10 @@ class CollectionCard extends StatelessWidget {
     final isPlaylist = r.collectionType == 'playlist';
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => openCollection(context, r, source),
+      onTap: () {
+        onOpen?.call();
+        openCollection(context, r, source);
+      },
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         PlayOverlay(
           onPlay: () => _play(context),
@@ -102,7 +113,10 @@ class CollectionCard extends StatelessWidget {
 
 /// An online artist as a round avatar; opens the artist page.
 class ArtistCard extends StatelessWidget {
-  const ArtistCard({super.key, required this.result, required this.source, this.onTap});
+  const ArtistCard({super.key, required this.result, required this.source, this.onTap, this.onOpen});
+
+  /// Told when it is opened.
+  final VoidCallback? onOpen;
   final OnlineResult result;
   final OnlineSource source;
 
@@ -114,7 +128,11 @@ class ArtistCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(80),
-      onTap: onTap ?? () => openOnce(Navigator.of(context), artistPageKey(result.title), (_) => ArtistPage(artist: result, source: source)),
+      onTap: () {
+        onOpen?.call();
+        if (onTap case final tap?) return tap();
+        openOnce(Navigator.of(context), artistPageKey(result.title), (_) => ArtistPage(artist: result, source: source));
+      },
       child: Column(children: [
         ClipOval(child: Artwork(url: result.artUrl, radius: 0, icon: Icons.person_rounded)),
         const SizedBox(height: 8),

@@ -641,6 +641,7 @@ const Map<String, String> ru = {
   'Recently played': 'Недавно прослушанное',
   'Recently played cleared': 'Недавно прослушанное очищено',
   'Remove': 'Убрать',
+  'Song': 'Песня',
   'Remove download': 'Удалить загрузку',
   'Remove downloads?': 'Удалить загрузки?',
   'Remove folder': 'Убрать папку',

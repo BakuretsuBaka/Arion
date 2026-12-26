@@ -1019,7 +1019,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.history_rounded),
           title: Text(tr('Clear recent searches')),
-          enabled: s.recentSearches.isNotEmpty,
+          enabled: s.recentSearches.isNotEmpty || s.recentItems.isNotEmpty,
           onTap: () {
             s.clearRecentSearches();
             toast(context, tr('Recent searches cleared'));

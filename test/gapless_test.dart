@@ -99,6 +99,8 @@ void main() {
       );
     addTearDown(() async {
       player.dispose();
+      // Not while the library is still being written there.
+      await user.flushed();
       user.dispose();
       await dir.delete(recursive: true);
     });
