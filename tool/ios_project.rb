@@ -40,6 +40,9 @@ target.build_phases.insert(target.build_phases.index(target.resources_build_phas
 
 target.build_configurations.each do |config|
   config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO'
+  # Python's script copies one architecture's library; Intel simulators are
+  # left out.
+  config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
   config.build_settings['CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER'] = 'NO'
   config.build_settings['FRAMEWORK_SEARCH_PATHS'] = ['$(inherited)', '$(PROJECT_DIR)']
   config.build_settings['HEADER_SEARCH_PATHS'] = ['$(inherited)', '"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"']
