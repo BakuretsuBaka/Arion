@@ -39,6 +39,8 @@ class RecentItemTile extends StatelessWidget {
     final track = kept == null ? null : current(context, kept);
     final source = context.read<List<OnlineSource>>().where((s) => s.id == item.source).firstOrNull;
     final artist = result?.kind == ResultKind.artist;
+    // The playing song is named in your accent colour, like in every list.
+    final playing = kept != null && context.select<PlayerService, bool>((p) => p.current?.id == kept.id);
 
     final String title, type, by;
     if (track != null) {
@@ -77,7 +79,8 @@ class RecentItemTile extends StatelessWidget {
       onSecondaryTapUp: track == null ? null : (d) => showTrackMenuAt(context, track, d.globalPosition),
       child: ListTile(
         leading: artist ? ClipOval(child: art) : art,
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(title,
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: playing ? TextStyle(color: scheme.primary) : null),
         subtitle: Row(children: [
           if (track?.explicit ?? false) const Padding(padding: EdgeInsets.only(right: 6), child: ExplicitBadge()),
           Expanded(

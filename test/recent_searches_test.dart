@@ -17,8 +17,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements PlayerService {
   final played = <String>[];
+  Track? _current;
   @override
-  Track? get current => null;
+  Track? get current => _current;
+  void start(Track track) {
+    _current = track;
+    notifyListeners();
+  }
+
   @override
   bool get shuffle => false;
   @override
@@ -181,5 +187,39 @@ void main() {
     expect(find.text('Ferry'), findsNothing);
     // The search bar's hint, and the page's.
     expect(find.text('Search your library'), findsNWidgets(2));
+  });
+
+  testWidgets('tapping a recent song keeps the list, with the song marked, until Cancel', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-recent');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final settings = await settingsWith();
+    settings.addRecentItem(RecentItem.song(_song()));
+    final player = _Player();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [_Source()]),
+      ],
+      child: const MaterialApp(home: Scaffold(body: SearchTab())),
+    ));
+    expect(find.text('Cancel'), findsNothing);
+    await tester.tap(find.byType(EditableText));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ferry'));
+    FocusManager.instance.primaryFocus?.unfocus();
+    player.start(_song());
+    await tester.pumpAndSettle();
+    expect(find.byType(RecentItemTile), findsOneWidget);
+    final title = tester.widget<Text>(find.text('Ferry'));
+    expect(title.style?.color, Theme.of(tester.element(find.text('Ferry'))).colorScheme.primary);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsNothing);
   });
 }

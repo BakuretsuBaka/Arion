@@ -5,6 +5,7 @@ import '../../services/playlist_upload.dart';
 import '../widgets/reload.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -98,6 +99,22 @@ class _SearchTabState extends State<SearchTab>
     with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+
+  /// On a phone, from clicking the bar until Cancel: the recent searches stay,
+  /// like Spotify's, also when something in them closed the keyboard.
+  bool _browsingRecent = false;
+
+  void _onFocus() {
+    final phone = defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+    if (phone && _focus.hasFocus && !_browsingRecent) setState(() => _browsingRecent = true);
+  }
+
+  void _cancelSearch() {
+    _controller.clear();
+    _run('');
+    _focus.unfocus();
+    setState(() => _browsingRecent = false);
+  }
   Timer? _debounce;
   SearchFilter _filter = SearchFilter.all;
   String _query = '';
@@ -355,6 +372,7 @@ class _SearchTabState extends State<SearchTab>
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_onFocus);
     // Optional so the page also works on its own (tests, previews).
     final requests = context.read<SearchRequests?>();
     _requestSubscriptions = [
@@ -692,7 +710,7 @@ class _SearchTabState extends State<SearchTab>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-          child: SearchBar(
+          child: Row(children: [Expanded(child: SearchBar(
             controller: _controller,
             focusNode: _focus,
             hintText: tr(
@@ -757,7 +775,9 @@ class _SearchTabState extends State<SearchTab>
             backgroundColor: WidgetStatePropertyAll(
               scheme.surfaceContainerHigh,
             ),
-          ),
+          )),
+          if (_browsingRecent) TextButton(onPressed: _cancelSearch, child: Text(tr('Cancel'))),
+          ]),
         ),
         if (!offline && _query.isNotEmpty)
           SizedBox(
@@ -839,7 +859,8 @@ class _SearchTabState extends State<SearchTab>
     if (!shown || youtube == null) return recent;
     return ListenableBuilder(
       listenable: _focus,
-      builder: (context, _) => _focus.hasFocus ? recent : BrowseCategories(source: youtube, fallback: recent),
+      builder: (context, _) =>
+          _focus.hasFocus || _browsingRecent ? recent : BrowseCategories(source: youtube, fallback: recent),
     );
   }
 

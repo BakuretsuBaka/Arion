@@ -21,6 +21,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- On a phone, tapping something in Recent searches keeps the list open, with the playing song in your accent colour; Cancel closes it.
 - On a phone, swipe the song in the small player, or the cover in the large one, left for the next song and right for the one before, with a sliding animation.
 - Synced devices now share your listening history too, so smart playlists and the Yearly Recap count what you played on each of them.
 - **Artist profile**, on your own songs by an artist, asks the source you have most of their songs from first, then your sources in the order from Settings.
