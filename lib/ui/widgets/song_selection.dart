@@ -94,31 +94,36 @@ class _SongSelectionState extends State<SongSelection> {
   /// scroll bar, say).
   (int, Offset)? _press;
 
-  /// Like a file manager: a click beside the songs lets go of them.
-  void _onDown(PointerDownEvent e) {
-    final keys = HardwareKeyboard.instance;
-    _press = e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryButton &&
-            !keys.isMetaPressed && !keys.isControlPressed && !keys.isShiftPressed
-        ? (e.pointer, e.position)
-        : null;
-  }
-
-  void _onUp(PointerUpEvent e) {
-    final press = _press;
-    _press = null;
-    if (press == null || press.$1 != e.pointer || _selection._rowPointer == e.pointer) return;
-    if ((e.position - press.$2).distance <= 8) _selection.clear();
+  /// Like a file manager: a click anywhere but on a song lets go of them,
+  /// also on the sidebar or the player bar. Not one in a menu or dialog over
+  /// the page. (A row hears of its press before this does.)
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent) {
+      final keys = HardwareKeyboard.instance;
+      _press = !_selection.isEmpty && e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryButton &&
+              !keys.isMetaPressed && !keys.isControlPressed && !keys.isShiftPressed &&
+              (ModalRoute.of(context)?.isCurrent ?? true)
+          ? (e.pointer, e.position)
+          : null;
+    } else if (e is PointerUpEvent) {
+      final press = _press;
+      _press = null;
+      if (press == null || press.$1 != e.pointer || _selection._rowPointer == e.pointer) return;
+      if ((e.position - press.$2).distance <= 8) _selection.clear();
+    }
   }
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _selection.dispose();
     super.dispose();
   }
@@ -145,11 +150,7 @@ class _SongSelectionState extends State<SongSelection> {
     _selection
       ..tracks = widget.tracks
       ..playlist = widget.playlist;
-    // Only clicks within the list: those in a menu over it don't come here.
-    return _Selected(
-      selection: _selection,
-      child: Listener(behavior: HitTestBehavior.translucent, onPointerDown: _onDown, onPointerUp: _onUp, child: widget.child),
-    );
+    return _Selected(selection: _selection, child: widget.child);
   }
 }
 
