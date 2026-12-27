@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -12,6 +14,8 @@ import '../l10n/tr.dart';
 class MiniWindow extends StatelessWidget {
   const MiniWindow({super.key});
 
+  static Widget _inset(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: child);
+
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerService>();
@@ -22,27 +26,31 @@ class MiniWindow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: DragToMoveArea(
-        child: Row(children: [
+        // The cover is a square as tall as the window, whatever height its
+        // title bar leaves: never cut off.
+        child: LayoutBuilder(builder: (context, box) => Row(children: [
           Artwork(
               track: t,
               bytes: t?.artBytes,
               url: t?.artUrl,
-              size: 130,
+              size: math.min(box.maxHeight, box.maxWidth * 0.4),
               radius: 0,
               icon: (t?.isRadio ?? false) ? Icons.radio_rounded : Icons.music_note_rounded,
               name: (t?.isRadio ?? false) ? t!.title : null),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(t?.title ?? tr('Nothing playing'),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(t == null ? '' : (t.isRadio ? (liveTitle ?? tr('Live')) : t.artist),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-                const SizedBox(height: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _inset(Text(t?.title ?? tr('Nothing playing'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                _inset(Text(t == null ? '' : (t.isRadio ? (liveTitle ?? tr('Live')) : t.artist),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
+                const SizedBox(height: 4),
                 Row(children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
                   IconButton.filled(
+                    // Round at any density.
+                    style: IconButton.styleFrom(fixedSize: const Size.square(36), minimumSize: const Size.square(36), padding: EdgeInsets.zero, visualDensity: VisualDensity.standard),
                     onPressed: t == null ? null : player.toggle,
                     icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                   ),
@@ -54,12 +62,14 @@ class MiniWindow extends StatelessWidget {
                     icon: const Icon(Icons.open_in_full_rounded, size: 18),
                   ),
                 ]),
-                if (t != null && !t.isRadio && hasDuration)
-                  const PlaybackProgressBar(height: 3),
+                if (t != null && !t.isRadio && hasDuration) ...[
+                  const SizedBox(height: 8),
+                  _inset(const PlaybackProgressBar(height: 3)),
+                ],
               ]),
             ),
           ),
-        ]),
+        ])),
       ),
     );
   }

@@ -25,8 +25,8 @@ class DesktopWindow {
       _before = await windowManager.getBounds();
       WindowState.suspended = true;
       if (await windowManager.isMaximized()) await windowManager.unmaximize();
-      await windowManager.setMinimumSize(const Size(300, 110));
-      await windowManager.setSize(const Size(360, 130));
+      await windowManager.setMinimumSize(const Size(300, 130));
+      await windowManager.setSize(const Size(360, 150));
       await windowManager.setAlwaysOnTop(true);
       mini.value = true;
     } catch (_) {
