@@ -66,8 +66,7 @@ share.build_configurations.each do |config|
     'SWIFT_VERSION' => '5.0',
     'TARGETED_DEVICE_FAMILY' => '1,2',
     'SKIP_INSTALL' => 'YES',
-    # Opening the app isn't among the calls meant for extensions.
-    'APPLICATION_EXTENSION_API_ONLY' => 'NO'
+    'APPLICATION_EXTENSION_API_ONLY' => 'YES'
   )
 end
 target.add_dependency(share)

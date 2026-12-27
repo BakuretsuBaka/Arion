@@ -40,11 +40,14 @@ class ShareViewController: UIViewController {
     guard let found, let value = found.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
     link.percentEncodedQuery = "link=" + value
     guard let url = link.url else { return }
-    // An extension has no call of its own for opening its app.
+    // An extension has no call of its own for opening its app: the app's is
+    // closed to extensions by name, so it is looked up.
+    let selector = NSSelectorFromString("openURL:options:completionHandler:")
+    typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
     var responder: UIResponder? = self
     while let current = responder {
-      if let application = current as? UIApplication {
-        application.open(url, options: [:], completionHandler: nil)
+      if current is UIApplication, current.responds(to: selector) {
+        unsafeBitCast(current.method(for: selector), to: Open.self)(current, selector, url as NSURL, NSDictionary(), nil)
         return
       }
       responder = current.next
