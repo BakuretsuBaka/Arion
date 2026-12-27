@@ -1091,4 +1091,5 @@ const Map<String, String> ru = {
   'Files to rewrite now: {0}. While this is on, new files and downloads are rewritten too. Switching it off doesn’t bring the old tags back.': 'Файлов для перезаписи сейчас: {0}. Пока это включено, новые файлы и загрузки тоже переписываются. Выключение не вернёт старые теги.',
   'Change files': 'Изменить файлы',
   'Cleaned up names in {0} files': 'Названия очищены в файлах: {0}',
+  'This song isn’t available offline.': 'Эта песня недоступна офлайн.',
 };

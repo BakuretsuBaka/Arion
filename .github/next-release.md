@@ -42,6 +42,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- A downloaded song that had just played no longer shows “Couldn’t reach Musify’s audio server”, and offline a download that gives trouble is no longer set aside.
 - The computer mini player no longer cuts off the cover, and its play button is round and clear of the progress bar.
 - The computer mini player has one fixed size, and you can drag its progress bar to move through the song.
 - Smart shuffle: restoring a queue no longer fails with it off, starting a Jam switches it off, turning down the last suggestion removes it, and one left behind after switching it off doesn’t come round again.

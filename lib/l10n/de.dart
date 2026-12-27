@@ -1090,4 +1090,5 @@ const Map<String, String> de = {
   'Files to rewrite now: {0}. While this is on, new files and downloads are rewritten too. Switching it off doesn’t bring the old tags back.': 'Jetzt neu zu schreibende Dateien: {0}. Solange dies an ist, werden auch neue Dateien und Downloads geändert. Ausschalten stellt die alten Tags nicht wieder her.',
   'Change files': 'Dateien ändern',
   'Cleaned up names in {0} files': 'Namen in {0} Dateien bereinigt',
+  'This song isn’t available offline.': 'Dieser Song ist offline nicht verfügbar.',
 };

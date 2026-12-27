@@ -56,6 +56,12 @@ class _Engine extends PlatformPlayer {
 
   void fail(String error) => errorController.add(error);
 
+  /// The last song ends: nothing follows it.
+  void finish() {
+    completedController.add(true);
+    playingController.add(false);
+  }
+
   void advance() {
     completedController.add(true);
     completedController.add(false);
@@ -321,5 +327,36 @@ void main() {
     await pumpEventQueue();
     expect(player.lastError, isNotNull);
     expect(user.downloadedPath(song('a')), isNull);
+  });
+
+  Track musify(String id) => Track(id: id, title: id, artist: 'A', origin: TrackOrigin.musify, uri: 'https://example.invalid/$id.mp3', duration: const Duration(minutes: 2));
+
+  test('a bad last frame after a downloaded song has ended is nothing', () async {
+    // The last of several: one song on its own goes back to its start instead.
+    await downloaded(musify('z'));
+    final file = await downloaded(musify('a'));
+    player.setOfflineMode(true);
+    await player.playQueue([musify('z'), musify('a')], start: 1, shuffled: false);
+    await pumpEventQueue();
+    engine.moveTo(const Duration(minutes: 2));
+    await pumpEventQueue();
+    engine.finish();
+    await pumpEventQueue();
+    engine.fail('Error while decoding stream #0:0');
+    await Future<void>.delayed(const Duration(milliseconds: 3300));
+    await pumpEventQueue();
+    expect(player.lastError, isNull);
+    expect(user.downloadedPath(musify('a')), file.path);
+  });
+
+  test('offline, a download that won’t open is kept and no server is blamed', () async {
+    final file = await downloaded(musify('a'));
+    player.setOfflineMode(true);
+    await player.playQueue([musify('a')], shuffled: false);
+    await pumpEventQueue();
+    engine.fail('Failed to open ${file.path}');
+    await pumpEventQueue();
+    expect(player.lastError, 'Couldn’t play this song. Press Play to retry.');
+    expect(user.downloadedPath(musify('a')), file.path);
   });
 }

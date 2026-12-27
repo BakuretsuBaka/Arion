@@ -205,7 +205,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Called when a radio station starts (Radio Browser counts plays).
   void Function(Track station)? onStationStarted;
 
-  static const _unavailableOffline = 'This song isn’t available offline.';
+  static String get _unavailableOffline => tr('This song isn’t available offline.');
   bool _offlineMode = false;
   bool get offlineMode => _offlineMode;
   /// Uses the library's cached file check, so walking the queue (repeat
@@ -644,7 +644,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (t.openedFile != null) {
       throw const FileSystemException('The opened file is missing.');
     }
-    if (_offlineMode) throw const FileSystemException(_unavailableOffline);
+    if (_offlineMode) throw FileSystemException(_unavailableOffline);
     // Queue snapshots can still carry the path of a deleted download.
     if (!t.isLocal && t.path != null) {
       final original = user.stored(t.id);
@@ -1057,12 +1057,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   String _explain(Track track) {
+    // A file, or nothing fetched at all: no server is to blame.
+    if (_playingFile) return tr('Couldn’t play this song. Press Play to retry.');
+    if (_offlineMode) return _unavailableOffline;
     if (track.origin == TrackOrigin.musify) {
       return tr('Couldn’t reach Musify’s audio server.');
     }
     if (track.origin == TrackOrigin.archive &&
-        !(resolver.archive?.signedIn ?? false) &&
-        !_playingFile) {
+        !(resolver.archive?.signedIn ?? false)) {
       return tr(
         'Some archive.org items require signing in under Settings → Sources.',
       );
@@ -1179,8 +1181,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     // A remix plays its original's download.
     final song = track.remix == null ? track : user.sourceOf(track);
     final original = user.stored(song.id);
-    if (original == null || !user.markDownloadUnreadable(song, path)) return false;
-    if (_offlineMode) return false;
+    // Offline it is the only copy there is: setting it aside would just take
+    // the song away.
+    if (_offlineMode || original == null || !user.markDownloadUnreadable(song, path)) return false;
     onUnreadableDownload?.call(original);
     _retried = false;
     return true;
@@ -1273,8 +1276,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
     if (await _recoverAudioEffects(error) || generation != _generation) return;
     // A bad spot in a file is reported, and the engine plays on past it: that
-    // is no reason to give up on the song, let alone on its download.
-    if (_playingFile && playing && position > Duration.zero) {
+    // is no reason to give up on the song, let alone on its download. Nor is
+    // one reported as the file ends, or while it is paused.
+    if (_playingFile && position > Duration.zero) {
       final at = position;
       await Future.delayed(const Duration(seconds: 3));
       if (generation != _generation || !playing || position > at + const Duration(seconds: 1)) return;
