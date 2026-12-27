@@ -733,11 +733,15 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The app's own folder on iOS, set at startup: Dart is given no environment
+  /// variables there, so HOME can't be asked.
+  static String? iosHome;
+
   static String defaultMusicDir() {
     if (Platform.isAndroid) return '/storage/emulated/0/Music';
-    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
     // Only Documents shows in the Files app.
-    if (Platform.isIOS) return p.join(home, 'Documents', 'Music');
+    if (Platform.isIOS) return p.join(iosHome ?? '.', 'Documents', 'Music');
+    final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
     return p.join(home, 'Music');
   }
 }

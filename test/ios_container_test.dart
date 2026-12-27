@@ -26,4 +26,18 @@ void main() {
     expect(prefs.getStringList('libraryFolders'), ['$after/Documents/Music', '/elsewhere']);
     expect(prefs.getString('ios.home'), after);
   });
+
+  test('paths saved without the app’s folder are put into it', () async {
+    const home = '/var/mobile/Containers/Data/Application/A';
+    SharedPreferences.setMockInitialValues({'ios.home': '', 'downloadFolder': './Documents/Music/Arion'});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = await Directory.systemTemp.createTemp('arion_ios');
+    addTearDown(() => dir.delete(recursive: true));
+    final record = File(p.join(dir.path, 'job.json'))..writeAsStringSync(jsonEncode({'folder': '/Documents/Music/Arion', 'title': 'a/Documents/b'}));
+
+    await followIosContainer(home: home, support: dir, prefs: prefs);
+    expect(jsonDecode(record.readAsStringSync()), {'folder': '$home/Documents/Music/Arion', 'title': 'a/Documents/b'});
+    expect(prefs.getString('downloadFolder'), '$home/Documents/Music/Arion');
+    expect(prefs.getString('ios.home'), home);
+  });
 }

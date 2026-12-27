@@ -116,7 +116,8 @@ Future<void> main(List<String> args) async {
   final settings = SettingsService(prefs);
   final support = await supportFuture;
   if (Platform.isIOS) {
-    await followIosContainer(home: Platform.environment['HOME'] ?? '', support: support, prefs: prefs);
+    final home = SettingsService.iosHome = (await getApplicationDocumentsDirectory()).parent.path;
+    await followIosContainer(home: home, support: support, prefs: prefs);
   }
   if (unused && !File(p.join(support.path, 'library.json')).existsSync()) settings.setupPending = true;
   // Every service that acts differently offline binds to this one switch.
@@ -862,6 +863,7 @@ class _ArionAppState extends State<ArionApp> {
   late ThemeData _dark;
   late final AppLifecycleListener _lifecycle;
   bool _visible = true;
+  bool _slept = false;
 
   late final _coverBackfill = context.read<AutomaticCoverBackfill?>();
 
@@ -911,7 +913,13 @@ class _ArionAppState extends State<ArionApp> {
             state == AppLifecycleState.resumed ||
             state == AppLifecycleState.inactive;
         _coverBackfill?.setForeground(state == AppLifecycleState.resumed);
-        if (state == AppLifecycleState.resumed) _lookForNewFiles();
+        if (state == AppLifecycleState.paused) _slept = true;
+        if (state == AppLifecycleState.resumed) {
+          // iOS takes a sleeping app's open connections away.
+          if (Platform.isIOS && _slept) unawaited(context.read<DeviceSyncService?>()?.reopen());
+          _slept = false;
+          _lookForNewFiles();
+        }
         if (_visible != visible) setState(() => _visible = visible);
       },
     );

@@ -289,6 +289,20 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
+  /// Listens anew, for a system that closed the old socket while the app
+  /// slept, and tells the other devices.
+  Future<void> reopen() async {
+    final old = _server;
+    if (old == null || _disposed) return;
+    _server = null;
+    _announce?.cancel();
+    _udp?.close();
+    await old.close(force: true);
+    if (_disposed) return;
+    await _listen();
+    await syncNow();
+  }
+
   List<int> _hello({bool answer = false}) =>
       utf8.encode(jsonEncode({'arion': 1, 'id': id, 'port': _server?.port, if (answer) 'answer': true}));
 
