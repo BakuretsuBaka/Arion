@@ -326,6 +326,28 @@ class YtDlp extends ChangeNotifier {
     }
   }
 
+  /// The one YouTube client that gives audio without the player's JavaScript.
+  /// A phone can run that JavaScript, so yt-dlp would ask a second client that
+  /// needs it too, which costs seconds there and adds no audio.
+  static const _quickYouTube = ['--extractor-args', 'youtube:player_client=visionos;skip=hls,dash,translated_subs'];
+
+  static bool _isYouTube(String url) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    return const ['youtube.com', 'youtu.be'].any((h) => host == h || host.endsWith('.$h'));
+  }
+
+  /// [work] the quick way first where that helps, then as yt-dlp would.
+  Future<T> _quickFirst<T>(String url, Future<T> Function(List<String> extra) work) async {
+    if (!_startEarly || !_isYouTube(url)) return work(const []);
+    final cancellation = RequestCancellation.current;
+    try {
+      return await work(_quickYouTube);
+    } on YtDlpException {
+      if (offline || (cancellation?.isCancelled ?? false)) rethrow;
+      return work(const []);
+    }
+  }
+
   /// Resolves [url] to a direct audio stream plus the headers it needs.
   Future<YtStream> stream(String url, {String? excludeFormat, bool onlyKnownSites = false, bool anyPage = false}) async {
     final exclude =
@@ -344,10 +366,11 @@ class YtDlp extends ChangeNotifier {
         : audioFormat;
     final String out;
     try {
-      out = await _runScoped([
+      out = await _quickFirst(url, (extra) => _runScoped([
         '-q',
         '--no-warnings',
         '--no-playlist',
+        ...extra,
         ..._scope(onlyKnownSites && !anyPage),
         '-f',
         selector,
@@ -355,7 +378,7 @@ class YtDlp extends ChangeNotifier {
         // Ends the options: a link starting with '-' can't become one.
         '--',
         url,
-      ], onlyKnownSites);
+      ], onlyKnownSites));
     } on YtDlpException catch (error) {
       // If the source only offers one usable format, refresh its signed URL.
       if (exclude &&
@@ -389,10 +412,11 @@ class YtDlp extends ChangeNotifier {
 
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
   Future<String> download(String url, String folder, String name, {bool onlyKnownSites = false, bool anyPage = false}) async {
-    final out = await _runScoped([
+    final out = await _quickFirst(url, (extra) => _runScoped([
       '-q',
       '--no-warnings',
       '--no-playlist',
+      ...extra,
       ..._scope(onlyKnownSites && !anyPage),
       '--no-mtime',
       '--part',
@@ -406,7 +430,7 @@ class YtDlp extends ChangeNotifier {
       // Ends the options: a link starting with '-' can't become one.
       '--',
       url,
-    ], onlyKnownSites);
+    ], onlyKnownSites));
     final path = out
         .trim()
         .split('\n')

@@ -22,4 +22,38 @@ void main() {
     await other.update();
     expect(other.status, 'Not installed yet');
   });
+
+  test('on iPhone, YouTube is asked the quick way first and as usual when that fails', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_ytdlp');
+    addTearDown(() => dir.delete(recursive: true));
+    final calls = <List<String>>[];
+    var quickFails = false;
+    final ytdlp = _Recorded(calls, () => quickFails, dir);
+
+    await ytdlp.stream('https://music.youtube.com/watch?v=aaaaaaaaaaa');
+    expect(calls.single, contains('--extractor-args'));
+
+    calls.clear();
+    quickFails = true;
+    await ytdlp.stream('https://music.youtube.com/watch?v=aaaaaaaaaaa');
+    expect(calls, hasLength(2));
+    expect(calls.last, isNot(contains('--extractor-args')));
+
+    calls.clear();
+    await ytdlp.stream('https://soundcloud.com/someone/song');
+    expect(calls.single, isNot(contains('--extractor-args')));
+  });
+}
+
+class _Recorded extends YtDlp {
+  _Recorded(this.calls, this.quickFails, Directory dir) : super(supportDir: () async => dir, startEarly: true);
+  final List<List<String>> calls;
+  final bool Function() quickFails;
+
+  @override
+  Future<String> run(List<String> args) async {
+    calls.add(args);
+    if (quickFails() && args.contains('--extractor-args')) throw YtDlpException('no formats');
+    return '{"url": "https://example.com/a.m4a", "ext": "m4a"}';
+  }
 }
