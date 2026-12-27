@@ -532,20 +532,27 @@ class DownloadService extends ChangeNotifier {
   ];
 
   /// Completes a failed download with a file got some other way (from your
-  /// other device). [fetch] writes it into the folder it's given.
-  Future<bool> accept(Track track, String folder, Future<File?> Function(Directory staging) fetch) async {
+  /// other device). [fetch] writes it into the folder it's given, and stops
+  /// once the cancellation says so. The file is finished and tagged like any
+  /// download.
+  Future<bool> accept(Track track, String folder,
+      Future<File?> Function(Directory staging, RequestCancellation cancellation) fetch) async {
     final job = jobs[track.id];
-    if (_disposed || job == null || job.done || _active.containsKey(track.id)) return false;
-    _active[track.id] = RequestCancellation();
+    if (_disposed || offline || job == null || job.done || _active.containsKey(track.id)) return false;
+    final cancellation = _active[track.id] = RequestCancellation();
     final target = _pending[track.id]?.$2 ?? p.normalize(p.absolute(folder));
     // While the other device's copy comes; back if it doesn't work out.
     final retry = _retryAt.remove(track.id);
     try {
       final staging = Directory(p.join(target, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
-      final staged = await fetch(staging);
-      if (staged == null) return false;
-      final file = await _place(staged, target, track, _record(track));
+      var staged = await fetch(staging, cancellation);
+      if (staged == null || cancellation.isCancelled) return false;
+      final full = await (completeDetails?.call(track) ?? Future.value(track));
+      staged = File(await finishAudioFile(staged.path));
+      await tagFile(full, staged.path);
+      if (cancellation.isCancelled) return false;
+      final file = await _place(staged, target, full, _record(track));
       try {
         await indexArtwork?.call(file.path);
       } catch (_) {
@@ -555,7 +562,7 @@ class DownloadService extends ChangeNotifier {
         ..error = null
         ..waiting = false
         ..retryScheduled = false;
-      await _finish(job, track, file.path, _record(track));
+      await _finish(job, full, file.path, _record(track));
       try {
         await staging.delete(recursive: true);
       } on FileSystemException {
@@ -583,14 +590,19 @@ class DownloadService extends ChangeNotifier {
   /// Fetches [track] into [staging] for a one-off copy: nothing is added to
   /// the library or the download list. The caller moves the file and removes
   /// [staging]. With [exact], that recording, whatever version you prefer.
-  Future<File> fetchCopy(Track track, Directory staging, {bool exact = false}) async {
+  /// [background]: nobody is waiting here, so it also keeps to "Wi-Fi only".
+  Future<File> fetchCopy(Track track, Directory staging, {bool exact = false, bool background = false}) async {
     if (offline || !track.isDownloadable) {
       throw const SocketException('This song can’t be downloaded right now');
     }
     await staging.create(recursive: true);
     final cancellation = RequestCancellation();
     final job = DownloadJob(track);
+    // So that Offline Mode stops it too.
+    _ahead.add(cancellation);
+    final network = background ? _stopOnMetered(cancellation) : null;
     try {
+      if (background && !await mayFetchNow()) cancellation.cancel();
       return await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
     } catch (error) {
       if (error is FileSystemException) rethrow;
@@ -599,6 +611,8 @@ class DownloadService extends ChangeNotifier {
       return replacement;
     } finally {
       cancellation.cancel();
+      _ahead.remove(cancellation);
+      unawaited(network?.cancel());
     }
   }
 
@@ -679,7 +693,8 @@ class DownloadService extends ChangeNotifier {
       final exact = exactOnly?.call(track) ?? false;
       // Your own network first: quicker, and nothing is asked of the source.
       // Not where this very recording is needed.
-      final borrowed = exact || cancellation.isCancelled
+      // Nor where the version you prefer is elsewhere.
+      final borrowed = exact || (hasRemix?.call(track) ?? false) || cancellation.isCancelled || await _hasPreferred(track, cancellation)
           ? null
           : await fromPaired?.call(track, staging, () => cancellation.isCancelled, flac?.wants(track) ?? false);
       File staged;
@@ -722,6 +737,9 @@ class DownloadService extends ChangeNotifier {
       unawaited(network?.cancel());
     }
   }
+
+  Future<bool> _hasPreferred(Track track, RequestCancellation cancellation) async =>
+      fromPaired != null && await explicit?.find(track, cancellation) != null;
 
   /// One source's audio, asking again twice after a passing error.
   Future<File> _fetchWithRetries(Track source, Directory staging, DownloadJob job, RequestCancellation cancellation, {bool exact = false}) async {
@@ -1038,7 +1056,7 @@ class DownloadService extends ChangeNotifier {
     _disposed = true;
     _connectivity?.cancel();
     _retryTimer?.cancel();
-    for (final cancellation in _active.values) {
+    for (final cancellation in [..._active.values, ..._ahead]) {
       cancellation.cancel();
     }
     super.dispose();

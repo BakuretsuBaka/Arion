@@ -59,4 +59,23 @@ void main() {
     await followIosContainer(home: home, support: dir, prefs: prefs);
     expect((jsonDecode(library.readAsStringSync()) as Map)['covers'], ['$home/$cover', '$home/$cover', '$home/$cover', '/elsewhere/a.jpg']);
   });
+
+  test('a file that couldn’t be written is rewritten at the next start', () async {
+    const apps = '/var/mobile/Containers/Data/Application';
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = await Directory.systemTemp.createTemp('arion_ios');
+    addTearDown(() => dir.delete(recursive: true));
+    final library = File(p.join(dir.path, 'library.json'))..writeAsStringSync(jsonEncode(['$apps/OLD/a.jpg']));
+    // In the way of the rewrite, as a full disk would be.
+    final blocker = Directory('${library.path}.moving')..createSync();
+
+    await followIosContainer(home: '$apps/NEW', support: dir, prefs: prefs);
+    expect(prefs.getString('ios.container'), isNull);
+
+    blocker.deleteSync();
+    await followIosContainer(home: '$apps/NEW', support: dir, prefs: prefs);
+    expect(jsonDecode(library.readAsStringSync()), ['$apps/NEW/a.jpg']);
+    expect(prefs.getString('ios.container'), '$apps/NEW');
+  });
 }

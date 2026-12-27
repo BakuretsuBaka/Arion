@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -68,7 +69,7 @@ class _Device {
   final player = _Player();
   final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
 
-  static Future<_Device> open(String name, {Future<List<String>> Function()? candidates}) async {
+  static Future<_Device> open(String name, {Future<List<String>> Function()? candidates, DateTime Function()? now}) async {
     final d = _Device();
     d.root = Directory.systemTemp.createTempSync('arion_sync_$name');
     d.music = Directory(p.join(d.root.path, 'Music'))..createSync();
@@ -94,6 +95,7 @@ class _Device {
       discovery: false,
       findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])],
       candidates: candidates,
+      now: now,
     );
     await d.sync.start();
     await d.library.scan([d.music.path]);
@@ -541,6 +543,152 @@ void main() {
     // It only passed the song on.
     expect(mac.user.downloadedPaths, isEmpty);
     expect(mac.downloads.jobs, isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  Future<HttpServer> songSite() async {
+    final web = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => web.close(force: true));
+    web.listen((request) async {
+      request.response.write('the whole song');
+      await request.response.close();
+    });
+    return web;
+  }
+
+  Track linked(HttpServer web) =>
+      Track(id: 'link:hard', title: 'hard', artist: 'x', origin: TrackOrigin.link, uri: 'http://127.0.0.1:${web.port}/hard.aac');
+
+  Future<void> stopAll(List<_Device> all) async {
+    for (final d in all) {
+      await d.sync.stop();
+      await d.user.flush();
+    }
+  }
+
+  Future<void> join(_Device from, _Device to) async {
+    expect(await to.sync.showCode(), isNull);
+    expect(await from.sync.pair(to.sync.code!), isNull);
+    while (from.sync.busy || to.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// Rounds as the timer runs them, unforced, until [done].
+  Future<void> rounds(_Device d, bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await d.sync.syncNow();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  void fail(_Device d, Track song) {
+    d.user.like(song);
+    d.downloads.jobs[song.id] = DownloadJob(song)..error = 'No luck';
+  }
+
+  test('a song the other device couldn’t fetch is asked for again later, though nothing else changed', () async {
+    final web = await songSite();
+    var now = DateTime(2027);
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone', now: () => now);
+    addTearDown(() => stopAll([mac, phone]));
+    mac.downloads.offline = true;
+    final song = linked(web);
+    fail(phone, song);
+    await join(phone, mac);
+    // Long enough for it to have asked, failed, and gone quiet.
+    for (var i = 0; i < 60; i++) {
+      await phone.sync.syncNow();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(phone.user.downloadedPath(song), isNull);
+
+    mac.downloads.offline = false;
+    now = now.add(DeviceSyncService.askAgain + const Duration(minutes: 1));
+    await rounds(phone, () => phone.user.downloadedPath(song) != null);
+    expect(phone.user.downloadedPath(song), isNotNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('one device failing to fetch a song doesn’t keep the next from being asked', () async {
+    final web = await songSite();
+    final phone = await _Device.open('phone'), cannot = await _Device.open('cannot'), can = await _Device.open('can');
+    addTearDown(() => stopAll([phone, cannot, can]));
+    cannot.downloads.offline = true;
+    final song = linked(web);
+    fail(phone, song);
+    await join(phone, cannot);
+    await join(phone, can);
+    await rounds(phone, () => phone.user.downloadedPath(song) != null);
+    expect(phone.user.downloadedPath(song), isNotNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a remix’s original is recovered as the very recording, and finished like any download', () async {
+    final web = await songSite();
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    final song = linked(web);
+    // The other device has another cut of it under the same id.
+    final other = File(p.join(mac.root.path, 'other.aac'))..writeAsStringSync('another cut');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, other.path);
+    phone.downloads.exactOnly = (_) => true;
+    phone.downloads.completeDetails = (t) async => t.copyWith(album: 'Filled in');
+    final saved = <Track>[];
+    phone.downloads.onDownloaded = (t, path) {
+      saved.add(t);
+      phone.user.markDownloaded(t, path);
+    };
+    fail(phone, song);
+    await join(phone, mac);
+    await rounds(phone, () => phone.user.downloadedPath(song) != null);
+    expect(File(phone.user.downloadedPath(song)!).readAsStringSync(), 'the whole song');
+    expect(saved.single.album, 'Filled in');
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a clean copy under another id doesn’t stand in for an explicit song', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    Track version(String id, {required bool explicit}) => Track(id: id, title: 'Words', artist: 'x', album: 'Record',
+        duration: const Duration(minutes: 3), origin: TrackOrigin.saavn, uri: 'https://example.com/$id', explicit: explicit);
+    final clean = version('saavn:clean', explicit: false), wanted = version('saavn:explicit', explicit: true);
+    final file = File(p.join(mac.root.path, 'clean.aac'))..writeAsStringSync('clean');
+    mac.user.like(clean);
+    mac.user.markDownloaded(clean, file.path);
+    await join(phone, mac);
+    expect(await phone.sync.borrow(wanted, Directory(p.join(phone.root.path, 'borrowed'))), isNull);
+    expect(await phone.sync.borrow(version('saavn:clean2', explicit: false), Directory(p.join(phone.root.path, 'borrowed'))), isNotNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('Offline Mode stops a fetch that is under way for another device', () async {
+    final web = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => web.close(force: true));
+    final asked = Completer<void>();
+    web.listen((request) {
+      // Answers, then never finishes.
+      request.response
+        ..contentLength = 1000
+        ..add([1, 2, 3]);
+      unawaited(request.response.flush());
+      if (!asked.isCompleted) asked.complete();
+    });
+    final mac = await _Device.open('mac');
+    addTearDown(() => stopAll([mac]));
+    final fetch = mac.downloads.fetchCopy(linked(web), Directory(p.join(mac.root.path, 'peers')), background: true);
+    final stopped = expectLater(fetch, throwsA(anything));
+    await asked.future;
+    mac.downloads.offline = true;
+    await stopped.timeout(const Duration(seconds: 10));
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('the same file under two names is copied once', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    for (final name in ['a', 'b']) {
+      File(p.join(mac.music.path, '$name.mp3')).writeAsStringSync('the very same bytes');
+    }
+    await mac.library.scan([mac.music.path]);
+    await join(phone, mac);
+    await phone.sync.syncNow(force: true);
+    expect(Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')), hasLength(1));
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a paired device can offer the same recording under another source ID', () async {

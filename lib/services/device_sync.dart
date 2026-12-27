@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/external_track.dart';
 import '../core/play_queue.dart';
+import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'downloads.dart';
@@ -200,7 +201,9 @@ class DeviceSyncService extends ChangeNotifier {
     this.discovery = true,
     Future<List<LocalAddress>> Function()? findAddresses,
     this.candidates,
-  }) : _findAddresses = findAddresses ?? localAddresses;
+    DateTime Function()? now,
+  }) : _findAddresses = findAddresses ?? localAddresses,
+       _now = now ?? DateTime.now;
 
   final Directory directory;
   final UserLibrary user;
@@ -227,6 +230,8 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// Where to look for a device that moved; else [lanHosts].
   final Future<List<String>> Function()? candidates;
+
+  final DateTime Function() _now;
 
   static const _port = 47831, _discoveryPort = 47832;
 
@@ -686,6 +691,8 @@ class DeviceSyncService extends ChangeNotifier {
         copying = (device: peer.id, done: number, total: todo.length);
         _notify();
         final file = f['id'] as String, sha = f['sha'] as String, path = FileSyncClient.safePath(f['p'])!;
+        // The same bytes under another name came a moment ago.
+        if (base.seen.contains(file)) continue;
         final (root, rest) = _place(path);
         // FileSyncClient wants a folder and a name below the root.
         var inside = rest.contains('/') ? rest : '${p.basename(root)}/$rest';
@@ -744,15 +751,39 @@ class DeviceSyncService extends ChangeNotifier {
   final _offered = OfferBook();
   static const _offerBase = 1 << 30;
 
+  /// When each failed song was last looked for on each device.
+  final _tried = <(String, String), DateTime>{};
+  static const askAgain = Duration(minutes: 30);
+
+  /// The devices being waited on to fetch songs.
+  final _asking = <String>{};
+
+  // The other device is asked 200 songs at a time, so one that has only a song
+  // far down the list is still found.
+  static const _mostAsked = 2000;
+
+  bool _triedLately(PairedDevice peer, String id) => _tried[(peer.id, id)]?.isAfter(_now().subtract(askAgain)) ?? false;
+
+  /// Whether a failed song is due to be looked for on [peer] again. Nothing
+  /// else changes when the time comes, so this is a reason for a round itself.
+  bool _recoveryDue(PairedDevice peer) {
+    final service = downloads;
+    if (service == null || service.offline || _asking.contains(peer.id)) return false;
+    return service.failed.take(_mostAsked).any((t) => !_triedLately(peer, t.id));
+  }
+
+  /// Whether only the very recording will do: remixes are cut to fit it.
+  static bool _strict(DownloadService service, Track t) =>
+      (service.exactOnly?.call(t) ?? false) || (service.hasRemix?.call(t) ?? false);
+
   /// Asks [peer] for the songs whose download failed here.
   Future<void> _pullFailed(PairedDevice peer) async {
     final service = downloads;
-    if (service == null) return;
-    final failed = {for (final t in service.failed) t.id: t};
+    if (service == null || service.offline) return;
+    final failed = {for (final t in service.failed.take(_mostAsked)) t.id: t};
     if (failed.isEmpty) return;
-    // The other device is asked 200 songs at a time, so one that has only a
-    // song far down the list is still found.
-    final ids = failed.keys.take(2000).toList();
+    // A copy it already has may be another cut: not for those.
+    final ids = [for (final t in failed.values) if (!_strict(service, t)) t.id];
     final offered = <Map>[];
     for (var from = 0; from < ids.length; from += 200) {
       final batch = ids.skip(from).take(200).toList();
@@ -765,33 +796,41 @@ class DeviceSyncService extends ChangeNotifier {
                 !t.isRadio && t.album != 'Unknown album' && t.duration != null)
               id: [t.rawTitle, t.rawArtist, t.album, t.duration!.inMilliseconds],
         },
+        'explicit': [for (final id in batch) if (failed[id]!.explicit) id],
       });
-      if (answer == null) break;
+      if (answer == null) return;
       offered.addAll((answer['songs'] as List).cast<Map>());
     }
     for (final f in offered) {
-      if (failed.remove(f['id']) case final track?) await _take(peer, service, track, (_) async => f);
+      if (failed.remove(f['id']) case final track?) {
+        _tried[(peer.id, track.id)] = _now();
+        await _take(peer, service, track, (_, _) async => f);
+      }
     }
     // What it hasn't got, it is asked to fetch: it may reach a source that
     // this device can't. Not waited for: that can take minutes.
-    final now = DateTime.now();
-    final missing = [
-      for (final t in failed.values)
-        if (!t.isLocal && !t.isPodcast && !t.isRadio && !(_asked[t.id]?.isAfter(now.subtract(askAgain)) ?? false)) t,
-    ];
+    final missing = <Track>[];
+    for (final t in failed.values) {
+      if (t.isLocal || t.isPodcast || t.isRadio) {
+        _tried[(peer.id, t.id)] = _now();
+      } else if (!_triedLately(peer, t.id)) {
+        missing.add(t);
+      }
+    }
     if (missing.isNotEmpty) unawaited(_askToFetch(peer, service, missing));
   }
 
   /// Puts the file [peer] offers for a failed download in its place.
-  Future<void> _take(PairedDevice peer, DownloadService service, Track track, Future<Map?> Function(Directory) offer) async {
+  Future<void> _take(PairedDevice peer, DownloadService service, Track track,
+      Future<Map?> Function(Directory staging, RequestCancellation cancellation) offer) async {
     final client = _fileClient(peer);
     try {
-      await service.accept(track, p.dirname(incoming()), (staging) async {
-        final f = await offer(staging);
+      await service.accept(track, p.dirname(incoming()), (staging, cancellation) async {
+        final f = await offer(staging, cancellation);
         final extension = '${f?['ext']}'.toLowerCase();
         if (f == null || !audioExtensions.contains(extension)) return null;
         final entry = SyncEntry(f['i'] as int, '${p.basename(staging.path)}/song$extension', f['s'] as int, 0, f['sha'] as String);
-        await client.fetch(entry, staging.parent.path);
+        await client.fetch(entry, staging.parent.path, cancelled: () => cancellation.isCancelled);
         return File(FileSyncClient.destination(staging.parent.path, entry));
       });
     } catch (e) {
@@ -801,30 +840,37 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
-  /// When each song was last asked for, so a hopeless one isn't every round.
-  final _asked = <String, DateTime>{};
-  static const askAgain = Duration(minutes: 30);
-  bool _asking = false;
-
   Future<void> _askToFetch(PairedDevice peer, DownloadService service, List<Track> tracks) async {
-    if (_asking) return;
-    _asking = true;
+    if (!_asking.add(peer.id)) return;
     try {
-      for (final track in tracks) {
-        if (_disposed || _server == null || !peer.reachable) return;
+      for (final (i, track) in tracks.indexed) {
+        if (_disposed || _server == null || !peer.reachable || service.offline) return;
+        // Got meanwhile, or another device is at it: still due here if that
+        // one fails.
         if (!service.failed.any((t) => t.id == track.id)) continue;
-        _asked[track.id] = DateTime.now();
-        var answered = true;
-        await _take(peer, service, track, (_) async {
-          final answer = await _post(peer, '/fetch', {'port': _openPort, 'track': track.toPortableJson()}, wait: const Duration(minutes: 10));
-          answered = answer != null;
+        var asked = false, answered = true;
+        await _take(peer, service, track, (_, cancellation) async {
+          asked = true;
+          final answer = await Future.any([
+            _post(peer, '/fetch', {'port': _openPort, 'track': track.toPortableJson(), 'exact': _strict(service, track)},
+                wait: const Duration(minutes: 10)),
+            cancellation.signal.then((_) => null),
+          ]);
+          answered = answer != null || cancellation.isCancelled;
           return (answer?['songs'] as List?)?.cast<Map>().firstOrNull;
         });
-        // Gone, or an Arion that can't do this yet.
-        if (!answered) return;
+        if (!asked) continue;
+        _tried[(peer.id, track.id)] = _now();
+        // Gone, or an Arion that can't do this yet: the rest wait as long.
+        if (!answered) {
+          for (final rest in tracks.skip(i + 1)) {
+            _tried[(peer.id, rest.id)] = _now();
+          }
+          return;
+        }
       }
     } finally {
-      _asking = false;
+      _asking.remove(peer.id);
     }
   }
 
@@ -833,16 +879,20 @@ class DeviceSyncService extends ChangeNotifier {
   final _fetchSlots = TaskSlots(2);
   final _fetching = <String, Future<List<Map<String, Object>>>>{};
 
-  Future<List<Map<String, Object>>> _fetchFor(Object? raw) async {
+  Future<List<Map<String, Object>>> _fetchFor(Object? raw, {required bool exact}) async {
     final service = downloads;
     final track = trackFromExternalJson(raw);
     if (service == null || track == null || !track.isDownloadable || track.isLocal || track.isPodcast || track.isRadio) return const [];
-    final have = await _offer([track.id], const {});
-    if (have.isNotEmpty || !await service.mayFetchNow()) return have;
-    return _fetching[track.id] ??= _fetchSlots.run(() async {
+    if (!exact) {
+      final have = await _offer([track.id], const {});
+      if (have.isNotEmpty) return have;
+    }
+    final key = '${track.id}|$exact';
+    return _fetching[key] ??= _fetchSlots.run(() async {
       try {
         await _clearFetched(const Duration(hours: 1));
-        final file = await service.fetchCopy(track, Directory(p.join(_forPeers.path, _sha(utf8.encode(track.id)))));
+        // Stops with Offline Mode, or without Wi-Fi where only that may be used.
+        final file = await service.fetchCopy(track, Directory(p.join(_forPeers.path, _sha(utf8.encode(key)))), exact: exact, background: true);
         final size = await file.length();
         final sha = (await sha256.bind(file.openRead()).first).toString();
         return [<String, Object>{'id': track.id, 'i': _offerBase + _offered.add(file.path), 's': size, 'sha': sha, 'ext': p.extension(file.path)}];
@@ -851,7 +901,7 @@ class DeviceSyncService extends ChangeNotifier {
         return <Map<String, Object>>[];
       }
     }).whenComplete(() {
-      _fetching.remove(track.id);
+      _fetching.remove(key);
     });
   }
 
@@ -880,6 +930,7 @@ class DeviceSyncService extends ChangeNotifier {
         _post(peer, '/have', {
           'port': _openPort,
           'ids': [track.id],
+          'explicit': [if (track.explicit) track.id],
           'recordings': {
             if (track.album != 'Unknown album' && track.duration != null)
               track.id: [track.rawTitle, track.rawArtist, track.album, track.duration!.inMilliseconds],
@@ -928,7 +979,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   final _borrowing = <String, (Future<File>, List<bool Function()>)>{};
 
-  Future<List<Map<String, Object>>> _offer(List<String> ids, Map recordings) async {
+  Future<List<Map<String, Object>>> _offer(List<String> ids, Map recordings, [Set<Object?> explicit = const {}]) async {
     final songs = <Map<String, Object>>[];
     final byTitle = <String, List<Track>>{};
     if (recordings.isNotEmpty) {
@@ -941,7 +992,7 @@ class DeviceSyncService extends ChangeNotifier {
     for (final id in ids.take(200)) {
       final track = user.stored(id);
       final path = (track == null ? null : user.downloadedPath(track)) ??
-          _equivalentDownload(id, recordings[id], byTitle);
+          _equivalentDownload(id, recordings[id], byTitle, explicit: explicit.contains(id));
       if (path == null) continue;
       try {
         final file = File(path);
@@ -955,7 +1006,7 @@ class DeviceSyncService extends ChangeNotifier {
     return songs;
   }
 
-  String? _equivalentDownload(String id, Object? raw, Map<String, List<Track>> byTitle) {
+  String? _equivalentDownload(String id, Object? raw, Map<String, List<Track>> byTitle, {required bool explicit}) {
     if (raw case [String title, String artist, String album, int millis]
         when title.trim().isNotEmpty && artist.trim().isNotEmpty &&
             artist != 'Unknown artist' && album.trim().isNotEmpty &&
@@ -967,9 +1018,10 @@ class DeviceSyncService extends ChangeNotifier {
         album: album,
         duration: Duration(milliseconds: millis),
         origin: TrackOrigin.link,
+        explicit: explicit,
       );
       for (final option in byTitle[title.trim().toLowerCase()] ?? const <Track>[]) {
-        if (option.id == id || !user.sameSong(wanted, option)) continue;
+        if (option.id == id || !user.sameDownload(wanted, option)) continue;
         final path = user.downloadedPath(option);
         if (path != null) return path;
       }
@@ -1081,7 +1133,7 @@ class DeviceSyncService extends ChangeNotifier {
     var (state, _, _) = await _snapshot(peer.id);
     final retryAt = _incomplete[peer.id];
     final retry = retryAt != null && !DateTime.now().isBefore(retryAt);
-    if (!force && !retry && (retryAt != null || _last[peer.id] == (await _stamp(state), theirs))) return;
+    if (!force && !retry && !_recoveryDue(peer) && (retryAt != null || _last[peer.id] == (await _stamp(state), theirs))) return;
     _notify();
     await _pull(peer);
     // The other one copies what it is missing from here.
@@ -1493,10 +1545,11 @@ class DeviceSyncService extends ChangeNotifier {
             'songs': await _offer(
               (j['ids'] as List).whereType<String>().take(200).toList(),
               j['recordings'] is Map ? j['recordings'] as Map : const {},
+              j['explicit'] is List ? {...j['explicit'] as List} : const {},
             ),
           });
         case 'fetch':
-          await json({'songs': await _fetchFor(j['track'])});
+          await json({'songs': await _fetchFor(j['track'], exact: j['exact'] == true)});
         case 'remote':
           final listener = player;
           final action = j['do'];

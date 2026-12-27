@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -16,7 +17,7 @@ Future<void> followIosContainer({required String home, required Directory suppor
   // Test builds looked for the folder in the wrong place and saved paths like
   // "./Documents/…", which lead nowhere.
   final lost = prefs.getString('ios.home') == '';
-  await _rewrite(support, prefs, (text, {required json}) {
+  final complete = await _rewrite(support, prefs, (text, {required json}) {
     text = text.replaceAll(elsewhere, home);
     if (!lost) return text;
     for (final wrong in const ['./Documents/', '/Documents/']) {
@@ -28,27 +29,34 @@ Future<void> followIosContainer({required String home, required Directory suppor
     }
     return text;
   });
+  // A full disk, say: the old marks stay, and the next start does the rest.
+  if (!complete) return;
   await prefs.remove('ios.home');
   // Last, so that a start cut short does the rest next time.
   await prefs.setString('ios.container', home);
 }
 
-/// Puts every setting and saved file through [moved].
-Future<void> _rewrite(Directory support, SharedPreferences prefs, String Function(String text, {required bool json}) moved) async {
+/// Puts every setting and saved file through [moved]. False when a file that
+/// may need it couldn't be read or written.
+Future<bool> _rewrite(Directory support, SharedPreferences prefs, String Function(String text, {required bool json}) moved) async {
+  var complete = true;
   if (support.existsSync()) {
     await for (final file in support.list(recursive: true, followLinks: false)) {
       // yt-dlp's own folder holds nothing of yours.
       if (file is! File || !file.path.endsWith('.json') || file.path.contains('/yt-dlp-py/')) continue;
       try {
-        final text = await file.readAsString();
+        // Read as bytes: what isn't text fails apart from what can't be read.
+        final text = utf8.decode(await file.readAsBytes());
         final changed = moved(text, json: true);
         if (changed == text) continue;
         // Whole or not at all: the library is among these.
         final next = File('${file.path}.moving');
         await next.writeAsString(changed, flush: true);
         await next.rename(file.path);
-      } on Exception {
+      } on FormatException {
         // Not text after all; left as it is.
+      } on FileSystemException {
+        complete = false;
       }
     }
   }
@@ -60,4 +68,5 @@ Future<void> _rewrite(Directory support, SharedPreferences prefs, String Functio
       await prefs.setStringList(key, [for (final v in value) moved('$v', json: false)]);
     }
   }
+  return complete;
 }
