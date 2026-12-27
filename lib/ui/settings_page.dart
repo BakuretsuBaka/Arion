@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../core/song_menu.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -145,6 +146,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final sources = s.inSourceOrder(context.read<List<OnlineSource>>(), (x) => x.id);
     final desktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+    final ownOnly = defaultTargetPlatform == TargetPlatform.iOS;
 
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
@@ -576,6 +578,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
 
         SettingsHeader(tr('Library')),
+        // iOS only lets Arion keep using its own folder.
         for (final f in s.libraryFolders)
           ListTile(
             leading: const Icon(Icons.folder_rounded),
@@ -583,7 +586,8 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: IconButton(
               tooltip: tr('Remove folder'),
               icon: const Icon(Icons.remove_circle_outline_rounded),
-              onPressed: () {
+              // Arion's own couldn't be added back on iPhone.
+              onPressed: ownOnly && f == SettingsService.defaultMusicDir() ? null : () {
                 s.libraryFolders = [...s.libraryFolders]..remove(f);
                 lib.scan([...s.libraryFolders, s.downloadFolder]);
               },
@@ -592,6 +596,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.create_new_folder_rounded),
           title: Text(tr('Add music folder')),
+          enabled: !ownOnly,
           onTap: () async {
             final dir = await FilePicker.getDirectoryPath();
             if (dir == null) return;
@@ -610,7 +615,7 @@ class _SettingsPageState extends State<SettingsPage> {
           leading: const Icon(Icons.download_rounded),
           title: Text(tr('Download folder')),
           subtitle: Text(s.downloadFolder),
-          onTap: () async {
+          onTap: ownOnly ? null : () async {
             final dir = await FilePicker.getDirectoryPath();
             if (dir == null) return;
             s.downloadFolder = dir;

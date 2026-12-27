@@ -16,6 +16,7 @@ import 'package:arion/sources/source.dart';
 import 'package:arion/sources/youtube_music.dart';
 import 'package:arion/ui/playlist_import_page.dart';
 import 'package:arion/ui/setup_dialog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -68,6 +69,15 @@ Future<SettingsService> _open(WidgetTester tester, {required bool phone, Key? bo
 }
 
 void main() {
+  testWidgets('on iPhone no folder outside Arion’s own can be added', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await _open(tester, phone: true);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    final add = find.ancestor(of: find.text('Add music folder'), matching: find.byType(ListTile));
+    expect(tester.widget<ListTile>(add).enabled, defaultTargetPlatform != TargetPlatform.iOS);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android}));
+
   testWidgets('skipping the setup keeps every default', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = await _open(tester, phone: true);

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -192,13 +193,17 @@ class _SetupDialogState extends State<SetupDialog> {
             trailing: IconButton(
               tooltip: tr('Remove folder'),
               icon: const Icon(Icons.remove_circle_outline_rounded),
-              onPressed: () => setState(() => _folders = [..._folders]..remove(f)),
+              onPressed: defaultTargetPlatform == TargetPlatform.iOS && f == SettingsService.defaultMusicDir()
+                  ? null
+                  : () => setState(() => _folders = [..._folders]..remove(f)),
             ),
           ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.create_new_folder_rounded),
           title: Text(tr('Add music folder')),
+          // iOS only lets Arion keep using its own folder.
+          enabled: defaultTargetPlatform != TargetPlatform.iOS,
           onTap: _addFolder,
         ),
       ],
