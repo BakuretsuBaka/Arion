@@ -24,7 +24,7 @@ void main() {
     expect((jsonDecode(library.readAsStringSync()) as Map)['downloads'], {'a': '$after/Documents/a.m4a'});
     expect(prefs.getString('downloadFolder'), '$after/Documents/Music/Arion');
     expect(prefs.getStringList('libraryFolders'), ['$after/Documents/Music', '/elsewhere']);
-    expect(prefs.getString('ios.home'), after);
+    expect(prefs.getString('ios.container'), after);
   });
 
   test('paths saved without the app’s folder are put into it', () async {
@@ -38,6 +38,25 @@ void main() {
     await followIosContainer(home: home, support: dir, prefs: prefs);
     expect(jsonDecode(record.readAsStringSync()), {'folder': '$home/Documents/Music/Arion', 'title': 'a/Documents/b'});
     expect(prefs.getString('downloadFolder'), '$home/Documents/Music/Arion');
-    expect(prefs.getString('ios.home'), home);
+    expect(prefs.getString('ios.container'), home);
+    expect(prefs.getString('ios.home'), isNull);
+  });
+
+  test('playlist covers come back after an update that left their paths behind', () async {
+    const apps = '/var/mobile/Containers/Data/Application';
+    const home = '$apps/NEW';
+    // The last build noted the new folder but rewrote nothing.
+    SharedPreferences.setMockInitialValues({'ios.home': home});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = await Directory.systemTemp.createTemp('arion_ios');
+    addTearDown(() => dir.delete(recursive: true));
+    const cover = 'Library/Application Support/playlist_covers/a.jpg';
+    final library = File(p.join(dir.path, 'library.json'))
+      ..writeAsStringSync(jsonEncode({
+        'covers': ['$apps/OLD/$cover', '/private$apps/OLDER/$cover', '$home/$cover', '/elsewhere/a.jpg'],
+      }));
+
+    await followIosContainer(home: home, support: dir, prefs: prefs);
+    expect((jsonDecode(library.readAsStringSync()) as Map)['covers'], ['$home/$cover', '$home/$cover', '$home/$cover', '/elsewhere/a.jpg']);
   });
 }

@@ -1,42 +1,40 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// iOS can move an app's folder when it is updated or installed again, and
-/// what Arion saved names its files by their full paths. When [home] is not
-/// where it was, those paths are written anew, before anything reads them.
+/// what Arion saved names its files by their full paths. When [home] has not
+/// been seen before, paths into any other app folder are written anew, before
+/// anything reads them. Whichever folder it was: earlier builds did not always
+/// record it.
 Future<void> followIosContainer({required String home, required Directory support, required SharedPreferences prefs}) async {
-  final before = prefs.getString('ios.home');
-  if (before == home) return;
-  if (before != null && before.isEmpty) {
-    // Test builds looked for the folder in the wrong place and saved paths
-    // like "./Documents/…", which lead nowhere.
-    await _rewrite(support, prefs, {
-      for (final wrong in const ['./Documents/', '/Documents/']) wrong: '$home/Documents/',
-    }, atStartOnly: true);
-  } else if (before != null) {
-    await _rewrite(support, prefs, {before: home});
-  }
-  // Last, so that a start cut short does the rest next time.
-  await prefs.setString('ios.home', home);
-}
-
-/// Replaces [paths] in the settings and saved files. With [atStartOnly], only
-/// where a path begins: at the start of a setting or of a JSON string.
-Future<void> _rewrite(Directory support, SharedPreferences prefs, Map<String, String> paths, {bool atStartOnly = false}) async {
-  String moved(String text, {bool json = false}) {
-    for (final MapEntry(key: from, value: to) in paths.entries) {
-      if (!atStartOnly) {
-        text = text.replaceAll(from, to);
-      } else if (json) {
-        text = text.replaceAll('"$from', '"$to');
-      } else if (text.startsWith(from)) {
-        text = '$to${text.substring(from.length)}';
+  if (prefs.getString('ios.container') == home) return;
+  // An app's folder is named anew each time, beside where the others were.
+  final apps = p.posix.dirname(home).replaceFirst(RegExp('^/private'), '');
+  final elsewhere = RegExp('(?:/private)?${RegExp.escape(apps)}/[^/"\\\\]+(?=[/"]|\$)');
+  // Test builds looked for the folder in the wrong place and saved paths like
+  // "./Documents/…", which lead nowhere.
+  final lost = prefs.getString('ios.home') == '';
+  await _rewrite(support, prefs, (text, {required json}) {
+    text = text.replaceAll(elsewhere, home);
+    if (!lost) return text;
+    for (final wrong in const ['./Documents/', '/Documents/']) {
+      if (json) {
+        text = text.replaceAll('"$wrong', '"$home/Documents/');
+      } else if (text.startsWith(wrong)) {
+        text = '$home/Documents/${text.substring(wrong.length)}';
       }
     }
     return text;
-  }
+  });
+  await prefs.remove('ios.home');
+  // Last, so that a start cut short does the rest next time.
+  await prefs.setString('ios.container', home);
+}
 
+/// Puts every setting and saved file through [moved].
+Future<void> _rewrite(Directory support, SharedPreferences prefs, String Function(String text, {required bool json}) moved) async {
   if (support.existsSync()) {
     await for (final file in support.list(recursive: true, followLinks: false)) {
       // yt-dlp's own folder holds nothing of yours.
@@ -56,10 +54,10 @@ Future<void> _rewrite(Directory support, SharedPreferences prefs, Map<String, St
   }
   for (final key in prefs.getKeys()) {
     final value = prefs.get(key);
-    if (value is String && moved(value) != value) {
-      await prefs.setString(key, moved(value));
-    } else if (value is List && value.any((v) => moved('$v') != '$v')) {
-      await prefs.setStringList(key, [for (final v in value) moved('$v')]);
+    if (value is String && moved(value, json: false) != value) {
+      await prefs.setString(key, moved(value, json: false));
+    } else if (value is List && value.any((v) => moved('$v', json: false) != '$v')) {
+      await prefs.setStringList(key, [for (final v in value) moved('$v', json: false)]);
     }
   }
 }
