@@ -248,7 +248,8 @@ class ArtistArtwork extends StatelessWidget {
     final offline = context.select(
       (SettingsService? settings) => settings?.offlineMode ?? false,
     );
-    if (photo == null && !offline && TickerMode.valuesOf(context).enabled) {
+    // With a photo saved too: that one may be due another look.
+    if (!offline && TickerMode.valuesOf(context).enabled) {
       context.read<ArtistImageService>().pathFor(name);
     }
     return ClipOval(

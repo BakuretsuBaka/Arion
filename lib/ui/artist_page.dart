@@ -224,22 +224,19 @@ class _ArtistPageState extends State<ArtistPage> {
     final saved = await _saved;
 
     if (!(settings?.combineFollowers ?? true)) {
-      // One count: the page's own, else Deezer's, else SoundCloud's.
+      // One count: the page's own, else Deezer's, else SoundCloud's. Only
+      // what was looked up is kept: a page's own count is its alone.
       own ??= widget.source.id == 'saavn' ? (await _saavn)?.followers : null;
-      Map<String, int> one;
-      if (own != null) {
-        one = {widget.source.id: own};
-      } else if ((youtubes ?? saved?.subscribers) != null) {
-        // YouTube's own, written short, is shown in their place.
-        one = const {};
-      } else if (saved != null) {
-        return saved.counts;
-      } else {
-        var (from, n) = await ask('deezer', () async => ArtistNames.shared?.followers(name));
-        if (n == null && enabled('soundcloud')) (from, n) = await ask('soundcloud', () async => soundcloud?.followers(name));
-        one = {from: ?n};
+      // YouTube's own, written short, is shown in their place.
+      if (own != null || youtubes != null) {
+        if (saved == null) unawaited(_keep(wanted, const {}));
+        return {widget.source.id: ?own};
       }
-      if (saved == null && !failed) unawaited(_keep(wanted, one));
+      if (saved != null && saved.asked.contains('fallback')) return saved.counts;
+      var (from, n) = await ask('deezer', () async => ArtistNames.shared?.followers(name));
+      if (n == null && enabled('soundcloud')) (from, n) = await ask('soundcloud', () async => soundcloud?.followers(name));
+      final one = {from: ?n};
+      if (!failed) unawaited(_keep({...wanted, 'fallback'}, one));
       return one;
     }
     if (saved != null) return {...saved.counts, widget.source.id: ?own};
@@ -358,6 +355,8 @@ class _ArtistPageState extends State<ArtistPage> {
       },
     );
     return Copyable(onCopy: () => () => menu.copy(context), child: Reloadable(onReload: () => setState(() {
+      ArtistNames.shared?.forgetFollowers(widget.artist.title);
+      SaavnProfiles.shared.forget();
       _future = widget.source.artist(widget.artist);
       _saavn = _ownSaavn();
       _askAnew = true;
@@ -512,7 +511,7 @@ class _ArtistPageState extends State<ArtistPage> {
     // some sources send a stand-in where they have none.
     final own = widget.source is MusifySource && sourced != null;
     final photo = own ? null : context.select((ArtistImageService? images) => images?.cachedPathFor(name));
-    if (!own && photo == null) context.read<ArtistImageService?>()?.pathFor(name);
+    if (!own) context.read<ArtistImageService?>()?.pathFor(name);
     final image = photo != null ? null : sourced;
     final albumCoverUrl = byType['album']?.map((album) => album.artUrl).nonNulls.firstOrNull;
     // No picture from anywhere: you can give one.

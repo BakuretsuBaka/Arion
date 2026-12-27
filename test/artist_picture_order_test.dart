@@ -1,3 +1,5 @@
+import 'package:provider/provider.dart';
+import 'package:arion/ui/widgets/artwork.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -113,5 +115,34 @@ void main() {
     addTearDown(library.dispose);
     expect(library.sourcesOf('low tide'), ['musify', 'saavn']);
     expect(library.sourcesOf('Somebody Else'), isEmpty);
+  });
+
+  testWidgets('an avatar with a saved photo has it looked up again, and a failure is not the last word', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-picture-avatar');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/old.jpg').writeAsBytesSync([1, 2, 3]);
+    File('${dir.path}/index.json').writeAsStringSync(jsonEncode({
+      'files': {normalizeName('Low Tide'): 'old.jpg'},
+      'checked': <String, int>{},
+    }));
+    var asked = 0;
+    final images = ArtistImageService(_YouTube([]), lookups: [
+      (name) async {
+        asked++;
+        throw const SocketException('down');
+      },
+    ]);
+    images.yourSources = (_) => ['musify'];
+    images.allSources = () => [_Source('musify', [])];
+    await tester.runAsync(() => images.load(directory: dir));
+    await tester.pumpWidget(ChangeNotifierProvider<ArtistImageService>.value(
+      value: images,
+      child: const MaterialApp(home: ArtistArtwork(name: 'Low Tide', size: 40)),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    expect(asked, 1);
+    await tester.runAsync(images.flush);
+    expect((jsonDecode(File('${dir.path}/index.json').existsSync() ? File('${dir.path}/index.json').readAsStringSync() : '{}') as Map)['via'], anyOf(isNull, isEmpty));
+    expect(images.cachedPathFor('Low Tide'), endsWith('old.jpg'));
   });
 }

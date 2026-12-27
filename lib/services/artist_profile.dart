@@ -13,13 +13,21 @@ class SaavnProfiles {
   final Future<String> Function(Uri) _get;
   final _known = <String, Future<SaavnProfile?>>{};
 
-  Future<Object?> _call(Map<String, String> query) async => jsonDecode(await _get(Uri.https('www.jiosaavn.com', '/api.php', {
-    ...query,
-    '_format': 'json',
-    '_marker': '0',
-    'ctx': 'web6dot0',
-    'api_version': '4',
-  })).timeout(const Duration(seconds: 10)));
+  Future<Object?> _call(Map<String, String> query) async {
+    final answer = jsonDecode(await _get(Uri.https('www.jiosaavn.com', '/api.php', {
+      ...query,
+      '_format': 'json',
+      '_marker': '0',
+      'ctx': 'web6dot0',
+      'api_version': '4',
+    })).timeout(const Duration(seconds: 10)));
+    // Turned away, which says nothing about the artist.
+    if (answer is Map && answer['error'] != null) throw const FormatException('JioSaavn answered with an error');
+    return answer;
+  }
+
+  /// Everything is asked anew next time, for a reload.
+  void forget() => _known.clear();
 
   /// The profile of the artist with JioSaavn's number [id], else of the one
   /// called exactly [name]. Null when there is none or it can't be asked.

@@ -43,7 +43,7 @@
 
 ## Fixed
 - Smart shuffle: restoring a queue no longer fails with it off, starting a Jam switches it off, turning down the last suggestion removes it, and one left behind after switching it off doesn’t come round again.
-- A saved artist photo is looked up again when another of your sources should be asked first, and a deleted one is fetched again.
+- A saved artist photo is looked up again when another of your sources should be asked first, and a deleted one is fetched again; the old one stays until there is another.
 - `console:` also finds saved songs of soundtracks released for several consoles, or not ripped from a game.
 - If an update’s download fails on GitHub, the same version is fetched from GitLab.
 - Syncing keeps remixes of your own files attached to their original, also when the file arrives later.

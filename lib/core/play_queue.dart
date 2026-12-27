@@ -108,7 +108,6 @@ class PlayQueue {
   }
 
   void _another() {
-    _retiring = false;
     serial++;
     owner = null;
   }
@@ -177,6 +176,7 @@ class PlayQueue {
     _original = original;
     _order = order;
     _suggested.clear();
+    _retiring = false;
     _queued = List.filled(order.length, false, growable: true);
     // The old place means nothing in the new queue.
     index = -1;
@@ -403,6 +403,7 @@ class PlayQueue {
   /// to the queue counts as the original.
   void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index, Iterable<Object?> suggested = const []}) {
     _another();
+    _retiring = false;
     _suggested
       ..clear()
       ..addAll([for (final id in suggested) '$id']);

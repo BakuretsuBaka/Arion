@@ -225,4 +225,13 @@ void main() {
       expect(ids(q.order), ['0', '1', '2', '3']);
     }
   });
+
+  test('clearing what’s up next doesn’t bring a left-over suggestion back', () {
+    final q = queue(8)..suggest([song('s')]);
+    q.index = 4;
+    q.removeSuggestions();
+    q.clearUpNext();
+    q.goTo(0);
+    expect(ids(q.order), isNot(contains('s')));
+  });
 }

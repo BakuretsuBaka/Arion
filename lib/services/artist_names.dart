@@ -98,7 +98,7 @@ class ArtistNames extends ChangeNotifier {
   /// The artists Deezer puts next to [name]: names and pictures only.
   Future<List<({String name, String? picture})>> related(String name) async {
     try {
-      final hits = (await _search(name))?.whereType<Map>() ?? const <Map>[];
+      final hits = (await _search(name)).whereType<Map>();
       // The best known of those with this name.
       final own = hits.where((a) => _plain('${a['name']}') == _plain(name)).toList()
         ..sort((a, b) => ((b['nb_fan'] as num?) ?? 0).compareTo((a['nb_fan'] as num?) ?? 0));
@@ -122,19 +122,22 @@ class ArtistNames extends ChangeNotifier {
     final data = await _search(name);
     // The best known of those with this name.
     int? most;
-    for (final a in data?.whereType<Map>() ?? const <Map>[]) {
+    for (final a in data.whereType<Map>()) {
       final fans = a['nb_fan'];
       if (_plain('${a['name']}') == key && fans is int && (most == null || fans > most)) most = fans;
     }
     return most == null ? null : _followers[key] = most;
   }
 
+  /// Asked anew next time, for a reload.
+  void forgetFollowers(String name) => _followers.remove(_plain(name));
+
   /// The address of the artist's picture on Deezer; null without one.
   Future<String?> picture(String name) async {
     final key = _plain(name);
     final data = await _search(name);
     Map? best;
-    for (final a in data?.whereType<Map>() ?? const <Map>[]) {
+    for (final a in data.whereType<Map>()) {
       if (_plain('${a['name']}') != key) continue;
       // Without a photo the address has an empty id: a grey placeholder.
       final url = a['picture_xl'];
@@ -144,11 +147,12 @@ class ArtistNames extends ChangeNotifier {
     return best?['picture_xl'] as String?;
   }
 
-  /// Deezer's artists for [name]; null for an error answer (asked too often).
-  Future<List?> _search(String name) async {
+  /// Deezer's artists for [name]; fails on an error answer (asked too often),
+  /// which says nothing about the name.
+  Future<List> _search(String name) async {
     final body = jsonDecode(await _get(Uri.https('api.deezer.com', '/search/artist', {'q': name, 'limit': '10'}))) as Map;
     final data = body['data'];
-    return data is List ? data : null;
+    return data is List ? data : throw const FormatException('Deezer answered with an error');
   }
 
   static String _plain(String s) => s.toLowerCase().replaceAll(' and ', ' & ').replaceAll(RegExp(r'\s+'), ' ').trim();

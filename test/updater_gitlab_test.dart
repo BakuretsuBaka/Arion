@@ -96,4 +96,36 @@ void main() {
     expect(sha256FromList('$sum *Arion.apk\n', 'Arion.apk'), sum);
     expect(sha256FromList('$sum  Arion.apk\n', 'Arion.dmg'), isNull);
   });
+
+  test('the mirror’s copy of the version is found behind a newer one, and a second press does nothing', () async {
+    final dir = Directory.systemTemp.createTempSync('arion-update-older');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'), (_) async => dir.path);
+    Map<String, dynamic> release(String tag) => {
+          'tag_name': tag,
+          'assets': {
+            'links': [
+              {'name': file, 'url': 'https://gitlab.com/$tag/$file'},
+              {'name': 'SHA256SUMS', 'url': 'https://gitlab.com/$tag/SHA256SUMS'},
+            ],
+          },
+        };
+    final downloads = <String>[];
+    final updater = UpdateService(
+      get: (uri, _) async => uri.path.endsWith('SHA256SUMS')
+          ? http.Response('$sum  $file\n', 200)
+          : http.Response(jsonEncode([release('v1.24.0'), release('v1.23.0')]), 200),
+      send: (request) async {
+        downloads.add(request.url.path);
+        return http.StreamedResponse(const Stream.empty(), 503);
+      },
+    );
+    // No sum from GitHub: the mirror is waited for first.
+    updater.latest = AppRelease('1.23.0', '', 'https://github.com/r', file, 'https://github.com/x/$file');
+    final first = updater.install();
+    expect(updater.state, UpdateState.downloading);
+    await Future.wait([first, updater.install()]);
+    expect(downloads, ['/v1.23.0/$file']);
+  });
 }

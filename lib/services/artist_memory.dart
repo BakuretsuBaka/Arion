@@ -345,6 +345,7 @@ class ArtistMemory {
         _artists.add(other);
         continue;
       }
+      mine.tally ??= other.tally;
       mine.titles.addAll(other.titles);
       for (final e in other.pages.entries) {
         final had = mine.pages[e.key];

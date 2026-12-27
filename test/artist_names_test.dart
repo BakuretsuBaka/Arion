@@ -120,4 +120,13 @@ void collaborationTests() {
     await ArtistNames(file, get: get).load();
     expect(names('Drake & The Weeknd'), ['Drake', 'The Weeknd']);
   });
+
+  test('a refusal is no count of nobody', () async {
+    var refused = true;
+    final lookup = ArtistNames(File('${Directory.systemTemp.createTempSync('arion-names').path}/names.json'),
+        get: (_) async => refused ? '{"error":{"code":4,"message":"Quota limit exceeded"}}' : '{"data":[{"name":"ZillaKami","nb_fan":5}]}');
+    await expectLater(lookup.followers('ZillaKami'), throwsFormatException);
+    refused = false;
+    expect(await lookup.followers('ZillaKami'), 5);
+  });
 }

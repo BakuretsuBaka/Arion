@@ -106,22 +106,26 @@ class ArtistImageService extends ChangeNotifier {
   }
 
   /// The first picture found that is a real one: a lookup whose address leads
-  /// to a stand-in leaves the next to answer. Null when none has one; throws
+  /// to a stand-in leaves the next to answer. [firstFailed]: the one asked
+  /// first didn't answer, so this is another's. Null when none has one; throws
   /// when none had one and one failed.
-  Future<List<int>?> _findPhoto(String name) async {
+  Future<({List<int>? photo, bool firstFailed})> _findPhoto(String name) async {
     Object? failure;
-    for (final lookup in lookupsFor(name)) {
+    var firstFailed = false;
+    final lookups = lookupsFor(name);
+    for (final (i, lookup) in lookups.indexed) {
       try {
         final url = await lookup(name);
         if (url == null || url.isEmpty) continue;
         final res = await httpClient.bufferedRequest('GET', Uri.parse(url));
-        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty && !isStockAvatar(res.bodyBytes)) return res.bodyBytes;
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty && !isStockAvatar(res.bodyBytes)) return (photo: res.bodyBytes, firstFailed: firstFailed);
       } catch (error) {
         failure = error;
+        if (i == 0) firstFailed = true;
       }
     }
     if (failure != null) throw failure;
-    return null;
+    return (photo: null, firstFailed: false);
   }
 
   Directory? _dir;
@@ -130,6 +134,9 @@ class ArtistImageService extends ChangeNotifier {
 
   /// The source of yours that came first when a photo was looked up.
   final Map<String, String> _via = {};
+
+  /// When a saved photo was last looked up again with nothing to replace it.
+  final Map<String, DateTime> _later = {};
 
   /// Artists whose saved photo was already weighed against that, this run.
   final Set<String> _weighed = {};
@@ -159,6 +166,7 @@ class ArtistImageService extends ChangeNotifier {
       (j['files'] as Map).forEach((k, v) => _files['$k'] = '$v');
       (j['checked'] as Map).forEach((k, v) => _checked['$k'] = DateTime.fromMillisecondsSinceEpoch(v as int));
       (j['via'] as Map?)?.forEach((k, v) => _via['$k'] = '$v');
+      (j['later'] as Map?)?.forEach((k, v) => _later['$k'] = DateTime.fromMillisecondsSinceEpoch(v as int));
     } catch (_) {
       // First run.
     }
@@ -262,7 +270,8 @@ class ArtistImageService extends ChangeNotifier {
   void _weigh(String name, String key) {
     if (!_ready || !lookupsEnabled || offline || !_weighed.add(key)) return;
     final first = _preferred(name);
-    if (first == null || _via[key] == first || !_pending.add(key)) return;
+    final later = _later[key];
+    if (first == null || _via[key] == first || later != null && DateTime.now().difference(later) < const Duration(days: 7) || !_pending.add(key)) return;
     _queue.add(name);
     // After the frame: [pathFor] is called while widgets build.
     scheduleMicrotask(_pump);
@@ -286,9 +295,19 @@ class ArtistImageService extends ChangeNotifier {
       final checked = _checked[key];
       if (old.isEmpty && checked != null && DateTime.now().difference(checked) < const Duration(days: 7)) return;
       final first = _preferred(name);
-      final photo = await _findPhoto(name);
+      final (:photo, :firstFailed) = await _findPhoto(name);
       var file = old;
       if (offline) return;
+      if (old.isNotEmpty) {
+        // Another source's picture doesn't replace the saved one while the
+        // one that counts is down: asked again next time.
+        if (firstFailed) return;
+        if (photo == null) {
+          _later[key] = DateTime.now();
+          if (!_disposed) _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
+          return;
+        }
+      }
       if (photo != null) {
         // A new name for another picture: images are cached by their path.
         final picture = sha256.convert(photo).toString().substring(0, 8);
@@ -300,7 +319,7 @@ class ArtistImageService extends ChangeNotifier {
       }
       _files[key] = file;
       _checked[key] = DateTime.now();
-      if (first != null) _via[key] = first;
+      if (first != null && photo != null && !firstFailed) _via[key] = first;
       if (_disposed) return;
       _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
       if (file != old) notifyListeners();
@@ -316,6 +335,7 @@ class ArtistImageService extends ChangeNotifier {
     _writer.saveJson(_index, {
       'files': Map.of(_files),
       'via': Map.of(_via),
+      'later': {for (final e in _later.entries) e.key: e.value.millisecondsSinceEpoch},
       'checked': {for (final e in _checked.entries) e.key: e.value.millisecondsSinceEpoch},
     }, background: _files.length > 200);
   }

@@ -346,4 +346,32 @@ void main() {
     expect([kept.counts, kept.monthly], [{'deezer': 7}, '1.2K']);
     expect(other.tally('audius', page, ['Northbound'], {'combined', 'deezer', 'soundcloud'}), isNull);
   });
+
+  test('a backup gives numbers to an artist already known here', () {
+    final page = _page('The Paper Kites Club', 'u1');
+    final there = ArtistMemory(null)..keepTally('audius', page, ['Northbound'], const ArtistTally(asked: {'combined'}, counts: {'audius': 123}));
+    final here = ArtistMemory(null)..note('audius', page, ['Northbound'], const ArtistFacts(counts: {'audius': 1}));
+    here.merge(jsonDecode(jsonEncode(there.toBackup())));
+    expect(here.tally('audius', page, ['Northbound'], {'combined'})?.counts, {'audius': 123});
+  });
+
+  testWidgets('one count: a page’s own isn’t handed to a page without', (tester) async {
+    ArtistMemory.shared = ArtistMemory(null);
+    final soundcloud = _SoundCloud();
+    Future<void> visit(OnlineSource source) async {
+      await tester.pumpWidget(const SizedBox());
+      await _pump(tester, ArtistPage(artist: _page('The Paper Kites Club', 'u1'), source: source), combine: false, sources: [soundcloud], off: ['saavn', 'youtube']);
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await visit(_Other());
+    expect(find.textContaining('23 followers'), findsOneWidget);
+    await visit(_NoCount());
+    expect(find.textContaining('1,000 followers'), findsOneWidget);
+    await visit(_Other());
+    expect(find.textContaining('23 followers'), findsOneWidget);
+    await visit(_NoCount());
+    expect(soundcloud.asked, 1);
+    expect(find.textContaining('1,000 followers'), findsOneWidget);
+  });
 }

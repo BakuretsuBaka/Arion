@@ -156,13 +156,15 @@ class UpdateService extends ChangeNotifier {
     );
   }
 
-  Future<AppRelease?> _fromGitLab() async {
+  /// GitLab's latest release, or the one of [version] among its recent ones.
+  Future<AppRelease?> _fromGitLab({String? version}) async {
     final res = await _fetch(Uri.parse(
-        'https://gitlab.com/api/v4/projects/${Uri.encodeComponent(gitlabProject)}/releases?per_page=5'));
+        'https://gitlab.com/api/v4/projects/${Uri.encodeComponent(gitlabProject)}/releases?per_page=20'));
     if (res.statusCode != 200) return null;
     final json = (jsonDecode(utf8.decode(res.bodyBytes)) as List)
         .whereType<Map<String, dynamic>>()
         .where((r) => r['upcoming_release'] != true)
+        .where((r) => version == null || '${r['tag_name']}'.replaceFirst(RegExp(r'^v'), '') == version)
         .firstOrNull;
     if (json == null) return null;
     final tag = json['tag_name'] as String? ?? '';
@@ -198,10 +200,13 @@ class UpdateService extends ChangeNotifier {
   Future<AppRelease?> _sameOnGitLab(AppRelease rel) async {
     if (rel.assetUrl?.startsWith('https://gitlab.com/') ?? false) return null;
     try {
-      final other = await _fromGitLab();
-      final sha256 = rel.assetSha256 ?? other?.assetSha256;
-      if (other == null || other.version != rel.version || other.assetUrl == null || sha256 == null) return null;
-      return AppRelease(rel.version, rel.notes, rel.pageUrl, other.assetName, other.assetUrl, assetSha256: sha256, assetSize: rel.assetSize);
+      final other = await _fromGitLab(version: rel.version);
+      if (other == null || other.assetUrl == null) return null;
+      // GitHub's sum and size are of its file: another one has its own.
+      final same = other.assetName == rel.assetName;
+      final sha256 = same ? rel.assetSha256 ?? other.assetSha256 : other.assetSha256;
+      if (sha256 == null) return null;
+      return AppRelease(rel.version, rel.notes, rel.pageUrl, other.assetName, other.assetUrl, assetSha256: sha256, assetSize: same ? rel.assetSize : null);
     } catch (_) {
       return null;
     }
@@ -245,24 +250,36 @@ class UpdateService extends ChangeNotifier {
     }
   }
 
+  bool _installing = false;
+
   Future<void> install() async {
-    if (offline) return;
-    var rel = latest;
-    if (rel == null) return;
+    if (offline || _installing || latest == null) return;
+    // Taken before anything is waited for: a second press does nothing.
+    _installing = true;
+    try {
+      await _install(latest!);
+    } finally {
+      _installing = false;
+    }
+  }
+
+  Future<void> _install(AppRelease rel) async {
+    state = UpdateState.downloading;
+    progress = 0;
+    error = null;
+    notifyListeners();
     if (rel.assetUrl == null || rel.assetSha256 == null) {
       // Without a checksum to check against, send the user to the release
       // page instead of running an unverified installer.
       final other = await _sameOnGitLab(rel);
       if (other == null) {
+        state = UpdateState.available;
+        notifyListeners();
         await launchUrl(Uri.parse(rel.pageUrl), mode: LaunchMode.externalApplication);
         return;
       }
       rel = other;
     }
-    state = UpdateState.downloading;
-    progress = 0;
-    error = null;
-    notifyListeners();
     try {
       File file;
       try {
