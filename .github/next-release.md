@@ -20,6 +20,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- **Artist profile**, on your own songs by an artist, asks the source you have most of their songs from first, then your sources in the order from Settings.
 - On a computer, clicking anywhere but on a song unselects them, like in a file manager.
 - Your recap’s top genres count every genre of a song, not just the first.
 - An artist’s followers and monthly listeners are looked up once and then kept. Reload the page to ask again.

@@ -309,13 +309,26 @@ OnlineResult? bestArtist(List<OnlineResult> hits, String name) {
   return best;
 }
 
+/// Who the "Artist profile" button asks, in turn: the sources your songs by
+/// them came from ([yours], most songs first; switched off or not), then the
+/// switched-on ones in [all], which is in your Settings order.
+List<OnlineSource> profileSources(List<OnlineSource> all, List<String> yours, bool Function(String id) enabled) {
+  final byId = {for (final s in all) s.id: s};
+  return [
+    for (final id in yours) ?byId[id],
+    for (final s in all)
+      if (!yours.contains(s.id) && enabled(s.id)) s,
+  ];
+}
+
 /// Artist pages being looked up, so a double click opens one.
 final _openingArtists = <String>{};
 
 /// Opens the artist [named], else the first one of [t]: their page on the platform the song is
 /// from when it has one, else on another source with that exact artist,
 /// otherwise their songs in your library. [online] is the "Artist profile"
-/// button on that last page: only their page will do.
+/// button on that last page: only their page will do, and no one song says
+/// where they are from (see [profileSources]).
 Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool online = false}) async {
   if (openPodcastOf(context, t)) return;
   final name = named?.trim() ?? Track.primaryArtist(t.artist);
@@ -330,10 +343,14 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   final settings = context.read<SettingsService>();
   // Switched-off sources are only asked about their own songs.
   bool usable(OnlineSource s) => settings.sourceEnabled(s.id) || s.id == t.origin.name;
-  final ordered = settings.offlineMode ? <OnlineSource>[] : [
-    ...sources.where((s) => s.id == t.origin.name),
-    ...sources.where((s) => s.id != t.origin.name && usable(s)),
-  ];
+  final ordered = settings.offlineMode
+      ? <OnlineSource>[]
+      : online
+      ? profileSources(settings.inSourceOrder(sources, (s) => s.id), lib.sourcesOf(name), settings.sourceEnabled)
+      : [
+          ...sources.where((s) => s.id == t.origin.name),
+          ...sources.where((s) => s.id != t.origin.name && usable(s)),
+        ];
   for (final s in ordered) {
     try {
       final hits = await s.searchArtists(name);
