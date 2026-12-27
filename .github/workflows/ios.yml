@@ -1,8 +1,9 @@
-name: Build Arion for iOS
+name: Check yt-dlp on iOS
 
 on:
   push:
-    branches: [ios]
+    branches: [main]
+    paths: ['ios/**', 'tool/ios_*', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,18 +27,6 @@ jobs:
       - run: flutter pub get
       - run: python3 tool/ios_python.py
       - run: ruby tool/ios_project.rb
-      - name: Build the app, unsigned
-        run: flutter build ios --release --no-codesign
-      - name: Package the IPA
-        run: |
-          mkdir -p Payload dist
-          cp -R build/ios/iphoneos/Runner.app Payload/
-          zip -qry dist/Arion-ios-unsigned.ipa Payload
-          du -h dist/Arion-ios-unsigned.ipa
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: Arion-ios
-          path: dist/*.ipa
       - name: Try it in a simulator
         run: |
           flutter build ios --simulator --debug

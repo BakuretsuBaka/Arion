@@ -15,6 +15,7 @@ import 'widgets/findable.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show toast;
 import 'widgets/mini_player.dart';
+import '../services/share_origin.dart';
 
 /// Start a Jam on this device, or join someone else's.
 class JamPage extends StatelessWidget {
@@ -198,7 +199,7 @@ class _Host extends StatelessWidget {
                 label: Text(tr('Copy')),
               ),
               OutlinedButton.icon(
-                onPressed: () => SharePlus.instance.share(ShareParams(text: tr('Join my Arion Jam with this code: {0}', [code]))),
+                onPressed: () => SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: tr('Join my Arion Jam with this code: {0}', [code]))),
                 icon: const Icon(Icons.ios_share_rounded),
                 label: Text(tr('Share')),
               ),

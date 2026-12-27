@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
+import 'share_origin.dart';
 
 /// Asks where to save, and copies [file] there a piece at a time. False when
 /// you close the dialog. A file already there is only replaced by a whole copy.
@@ -14,7 +15,7 @@ Future<bool> saveFileAs(String file, {required String name, @visibleForTesting b
   }
   // iOS has no "save as": the share sheet has "Save to Files".
   if (ios ?? (android == null && Platform.isIOS)) {
-    final result = await SharePlus.instance.share(ShareParams(files: [XFile(file)], fileNameOverrides: [name]));
+    final result = await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, files: [XFile(file)], fileNameOverrides: [name]));
     return result.status == ShareResultStatus.success;
   }
   // Only asks for the place: the other picker writes there itself, emptying a

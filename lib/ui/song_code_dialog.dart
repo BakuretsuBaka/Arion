@@ -18,6 +18,7 @@ import '../services/settings.dart';
 import '../services/sharing.dart';
 import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
+import '../services/share_origin.dart';
 
 /// Shows [track]'s Arion code, to be scanned or sent.
 Future<void> showSongCode(BuildContext context, Track track) async {
@@ -219,7 +220,7 @@ class _SongCodeDialogState extends State<_SongCodeDialog> {
       if (Platform.isAndroid || Platform.isIOS) {
         final file = File(p.join((await getTemporaryDirectory()).path, name));
         await file.writeAsBytes(bytes);
-        await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+        await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, files: [XFile(file.path, mimeType: 'image/png')]));
         return;
       }
       final saved = await FilePicker.saveFile(fileName: name, bytes: bytes);

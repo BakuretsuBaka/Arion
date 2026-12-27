@@ -16,16 +16,30 @@ for (const tab of tabs) {
 // Point the main button and one download card at the visitor's system.
 const ua = navigator.userAgent;
 const os = /Android/.test(ua) ? 'android'
+  : /iPhone/.test(ua) ? 'ios'
   : /Windows/.test(ua) ? 'windows'
   : /Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua) && navigator.maxTouchPoints < 2 ? 'mac'
   : /Linux/.test(ua) ? 'linux'
   : null;
 
-if (os) {
-  const card = document.querySelector(`.card[data-os="${os}"]`);
+function pointAtYours() {
+  const card = os && document.querySelector(`.card[data-os="${os}"]`);
+  if (!card || card.hidden) return;
   card.classList.add('yours');
   const button = document.getElementById('smart');
   button.textContent = `Download for ${card.querySelector('h3').textContent} — free`;
+}
+pointAtYours();
+
+// iPhone shows up once the latest release has a build for it, so that nothing
+// here links to a file that isn't there yet.
+function showIos() {
+  const card = document.querySelector('.card[data-os="ios"]');
+  if (!card) return;
+  card.hidden = false;
+  document.getElementById('platforms').textContent = 'Android · iPhone · macOS · Windows · Linux';
+  document.getElementById('platform-count').textContent = '5';
+  pointAtYours();
 }
 
 // How often Arion has been downloaded, counted by GitHub across all releases.
@@ -59,16 +73,21 @@ if (os) {
 (async () => {
   const out = document.getElementById('version');
   if (!out) return;
-  const show = tag => { if (/^\d+(\.\d+)+$/.test(tag)) out.textContent = tag; };
+  const show = (tag, ios) => {
+    if (/^\d+(\.\d+)+$/.test(tag)) out.textContent = tag;
+    if (ios) showIos();
+  };
   try {
     const kept = JSON.parse(localStorage.getItem('arion-version') || 'null');
-    if (kept && Date.now() - kept.at < 600e3) return show(kept.tag);
+    if (kept && Date.now() - kept.at < 600e3) return show(kept.tag, kept.ios);
   } catch {}
   try {
     const r = await fetch('https://api.github.com/repos/BakuretsuBaka/Arion/releases/latest');
     if (!r.ok) return;
-    const tag = String((await r.json()).tag_name || '').replace(/^v/, '');
-    show(tag);
-    try { localStorage.setItem('arion-version', JSON.stringify({ tag, at: Date.now() })); } catch {}
+    const release = await r.json();
+    const tag = String(release.tag_name || '').replace(/^v/, '');
+    const ios = (release.assets || []).some(a => a.name === 'Arion-ios-unsigned.ipa');
+    show(tag, ios);
+    try { localStorage.setItem('arion-version', JSON.stringify({ tag, ios, at: Date.now() })); } catch {}
   } catch {}
 })();

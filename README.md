@@ -12,7 +12,7 @@
 
 </div>
 
-A free, open-source music player for **Android, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It also has podcasts and internet radio. It works like Spotify, but there are no accounts, ads or subscriptions.
+A free, open-source music player for **Android, iPhone, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It also has podcasts and internet radio. It works like Spotify, but there are no accounts, ads or subscriptions.
 
 <p align="center">
   <img src="docs/screenshots/player.png" alt="Now playing" width="900">
@@ -72,7 +72,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 - Light, dark and pure black themes, plus any accent colour. On Android the app icon comes in twelve colours.
 - English, German, French, Spanish and Russian.
 - On Android, a home screen widget with the current song, previous, play and next.
-- A built-in updater on all four platforms.
+- A built-in updater on Android, macOS, Linux and Windows.
 
 ## Sources
 
@@ -93,7 +93,7 @@ A free, open-source music player for **Android, macOS, Linux and Windows**. It p
 
 In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
 
-The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android, yt-dlp is bundled.
+The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android and iPhone, yt-dlp is bundled.
 
 With both enabled, Zophar's Domain and KHInsider can recover failed playback or downloads for matching game rips. Arion checks the game, platform, track name and duration before using the other source.
 
@@ -108,7 +108,18 @@ Get the file for your platform from [Releases](https://github.com/BakuretsuBaka/
 | Windows x64 | `Arion-windows-x64-setup.exe` | Doesn't need admin rights. A portable `.zip` is also available. |
 | Linux x64 | `Arion-linux-x64.tar.gz` | Needs `libmpv` (`sudo apt install libmpv2`). To start it, run `./Arion/arion`. |
 
-After that, Arion updates itself.
+After that, Arion updates itself, except on iPhone.
+
+### iPhone
+
+From version 1.23.0 (1 January 2027), for iOS 15 or newer. `Arion-ios-unsigned.ipa` isn't signed, so it is installed with a sideloading tool and your own Apple ID, for example [iloader](https://github.com/nab138/iloader):
+
+1. Install the IPA with the tool while the iPhone is connected to your computer.
+2. Turn on **Settings → Privacy & Security → Developer Mode**, and if iOS asks, trust your Apple ID under **Settings → General → VPN & Device Management**.
+
+With a free Apple ID the app stops opening after 7 days: install it again over the old one, with the same Apple ID. Don't delete it first, or your library and downloads go with it. New versions are installed the same way.
+
+Compared with the other platforms, iPhone has no home screen widget, Discord status or built-in updater. Downloads can pause when Arion is in the background and nothing is playing. Synced devices are paired with a code as usual, but the iPhone can't search the network for them: if an address changes, pair them again.
 
 ## Using Arion
 
@@ -140,7 +151,7 @@ On Android, Arion can also open these links when you tap them elsewhere: turn th
 Age-restricted and members-only videos can't be played from their own source.
 
 ### Arion codes
-An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist or podcast page, or from an artist page’s ⋯ menu. Scan it with the camera button in Search (Android and macOS), or send its link.
+An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist or podcast page, or from an artist page’s ⋯ menu. Scan it with the camera button in Search (Android, iPhone and macOS), or send its link.
 
 - A song’s code names the song, so it plays from the other person’s own sources.
 - A page’s code holds the page’s link. It is only offered when Arion can open that link. An artist is looked for by name if need be.
@@ -177,7 +188,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - **Automatic backups** write that file to a folder you pick.
 
 ### Listening together and sharing
-- **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing. Guests can add their own files too; if one can't be sent, the host looks up the matching online song.
+- **Jam:** the music plays on the host's device, and guests can also listen on their own devices, in step with the host. Guests on the same Wi-Fi or the host's hotspot join with a code, search and add songs, and tapping a song or Add to queue anywhere in Arion goes to the Jam. On Android, iPhone and macOS, guests can also scan the host's QR code in Arion to fill in the join code. The host decides whether guests can change what's playing. Guests can add their own files too; if one can't be sent, the host looks up the matching online song.
 - **Share a song, album, artist or podcast** as a link to its page on the source site. With **Copy Arion links** on, Arion copies the Arion code’s link instead. Private podcast feed addresses that look like they hold your key aren’t copied.
 - **Your own files** have a link once Arion has come across the same song online.
 - **Links for your own files** (off by default, Settings → Sharing): for a file with no link, **Copy song link** can upload it to [catbox.moe](https://catbox.moe) to stay, or to its litterbox for 1 hour to 3 days. It asks before every upload, and can search online first so that nothing is uploaded when the song is found. Anyone with the link can get the file, and you can't delete it yourself, so upload only what you may share. **Upload links in a Jam**, a separate switch on both devices, lets such a link stand in for a file that can't be sent.
@@ -228,6 +239,14 @@ flutter build apk --release      # Android
 flutter build macos --release    # macOS
 flutter build windows --release  # Windows
 flutter build linux --release    # Linux (needs libgtk-3-dev and libmpv-dev)
+```
+
+iPhone needs two steps first, which fetch the Python that yt-dlp runs on and add it to the Xcode project:
+
+```bash
+python3 tool/ios_python.py       # with Python 3.13, so it is compiled ahead
+ruby tool/ios_project.rb
+flutter build ios --release --no-codesign
 ```
 
 - Run the tests with `flutter test`.

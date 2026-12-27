@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arion — take back control of your music</title>
-<meta name="description" content="A free, open-source music player for Android, macOS, Windows and Linux. No account, no ads, no subscription.">
+<meta name="description" content="A free, open-source music player for Android, iPhone, macOS, Windows and Linux. No account, no ads, no subscription.">
 <meta name="theme-color" content="#c0271e">
 <link rel="canonical" href="https://bakuretsubaka.github.io/Arion/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arion">
 <meta property="og:title" content="Arion — take back control of your music">
-<meta property="og:description" content="A free, open-source music player for Android, macOS, Windows and Linux. No account, no ads, no subscription.">
+<meta property="og:description" content="A free, open-source music player for Android, iPhone, macOS, Windows and Linux. No account, no ads, no subscription.">
 <meta property="og:url" content="https://bakuretsubaka.github.io/Arion/">
 <meta property="og:image" content="https://bakuretsubaka.github.io/Arion/img/og.png">
 <meta property="og:image:type" content="image/png">
@@ -19,7 +19,7 @@
 <meta property="og:image:alt" content="Arion on a Mac and an Android phone: take back control of your music.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Arion — take back control of your music">
-<meta name="twitter:description" content="A free, open-source music player for Android, macOS, Windows and Linux. No account, no ads, no subscription.">
+<meta name="twitter:description" content="A free, open-source music player for Android, iPhone, macOS, Windows and Linux. No account, no ads, no subscription.">
 <meta name="twitter:image" content="https://bakuretsubaka.github.io/Arion/img/og.png">
 <link rel="icon" href="img/icon.png">
 <link rel="stylesheet" href="style.css">
@@ -42,7 +42,7 @@
 
 <section class="hero wrap">
   <div class="record" aria-hidden="true"><span></span></div>
-  <p class="kicker">Android · macOS · Windows · Linux</p>
+  <p class="kicker" id="platforms">Android · macOS · Windows · Linux</p>
   <h1>Take back control<br>of <em>your music.</em></h1>
   <p class="lede">Your own files and the whole internet of songs in one player. It feels like the streaming apps you know, minus the account, the ads and the monthly bill.</p>
   <div class="actions">
@@ -186,7 +186,7 @@
   <div><strong>0</strong><span>accounts</span></div>
   <div><strong>0</strong><span>ads in the app</span></div>
   <div><strong>0</strong><span>subscriptions</span></div>
-  <div><strong>4</strong><span>platforms</span></div>
+  <div><strong id="platform-count">4</strong><span>platforms</span></div>
 </section>
 
 <section class="download wrap" id="download">
@@ -196,6 +196,10 @@
     <a class="card" data-os="android" href="https://github.com/BakuretsuBaka/Arion/releases/latest/download/Arion-android-universal.apk" target="_blank" rel="noopener">
       <h3>Android</h3><p>Universal APK · 93 MB</p><code>Arion-android-universal.apk</code>
       <small>Allow installs from your browser when Android asks.</small><span class="go">Download ↓</span>
+    </a>
+    <a class="card" data-os="ios" hidden href="https://github.com/BakuretsuBaka/Arion/releases/latest/download/Arion-ios-unsigned.ipa" target="_blank" rel="noopener">
+      <h3>iPhone</h3><p>iOS 15 or newer · unsigned IPA</p><code>Arion-ios-unsigned.ipa</code>
+      <small>Install it with a sideloading tool such as iloader. With a free Apple ID, again every 7 days.</small><span class="go">Download ↓</span>
     </a>
     <a class="card" data-os="windows" href="https://github.com/BakuretsuBaka/Arion/releases/latest/download/Arion-windows-x64-setup.exe" target="_blank" rel="noopener">
       <h3>Windows</h3><p>x64 installer · 47 MB</p><code>Arion-windows-x64-setup.exe</code>
@@ -210,7 +214,7 @@
       <small>Needs libmpv: <kbd>sudo apt install libmpv2</kbd></small><span class="go">Download ↓</span>
     </a>
   </div>
-  <p class="note">Files come straight from the <a href="https://github.com/BakuretsuBaka/Arion/releases/latest" target="_blank" rel="noopener">latest GitHub release</a>, where you will also find the Windows portable zip and Android builds for specific phone chips. After installing, Arion updates itself.</p>
+  <p class="note">Files come straight from the <a href="https://github.com/BakuretsuBaka/Arion/releases/latest" target="_blank" rel="noopener">latest GitHub release</a>, where you will also find the Windows portable zip and Android builds for specific phone chips. After installing, Arion updates itself (not on iPhone).</p>
   <p class="note count" id="count" hidden></p>
 </section>
 

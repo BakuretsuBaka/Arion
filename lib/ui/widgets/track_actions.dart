@@ -49,6 +49,7 @@ import 'sleep_timer.dart';
 import '../song_code_dialog.dart';
 import 'audio_lab_icon.dart';
 import 'shuffle_icon.dart';
+import '../../services/share_origin.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -979,7 +980,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
 Future<void> _handOut(String link, Track t, SettingsService settings) async {
   if (copiesSongCode(t, settings)) link = songCode(t, link);
   if (Platform.isAndroid || Platform.isIOS) {
-    await SharePlus.instance.share(ShareParams(text: link));
+    await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: link));
     return;
   }
   await Clipboard.setData(ClipboardData(text: link));

@@ -27,6 +27,7 @@ import 'songlink.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
+import 'share_origin.dart';
 
 // ---------------------------------------------------------------------------
 // Sharing a link: the share sheet on Android, "copy link" on desktop (like
@@ -34,7 +35,7 @@ import '../l10n/tr.dart';
 
 Future<void> shareText(BuildContext context, String text, {required String copied}) async {
   if (Platform.isAndroid || Platform.isIOS) {
-    await SharePlus.instance.share(ShareParams(text: text));
+    await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: text));
     return;
   }
   await Clipboard.setData(ClipboardData(text: text));
@@ -305,7 +306,7 @@ Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tr
     if (Platform.isAndroid || Platform.isIOS) {
       final file = File(p.join((await getTemporaryDirectory()).path, name));
       await file.writeAsBytes(bytes);
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/json')]));
+      await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, files: [XFile(file.path, mimeType: 'application/json')]));
       return;
     }
     final saved = await FilePicker.saveFile(
