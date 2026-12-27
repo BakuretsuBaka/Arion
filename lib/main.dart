@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/track.dart';
 import 'core/track_query.dart';
 import 'core/upload_title.dart';
+import 'services/ios_container.dart';
 import 'services/next_preload.dart';
 import 'services/page_songs.dart';
 import 'services/artist_memory.dart';
@@ -114,6 +115,9 @@ Future<void> main(List<String> args) async {
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
+  if (Platform.isIOS) {
+    await followIosContainer(home: Platform.environment['HOME'] ?? '', support: support, prefs: prefs);
+  }
   if (unused && !File(p.join(support.path, 'library.json')).existsSync()) settings.setupPending = true;
   // Every service that acts differently offline binds to this one switch.
   final offlineMode = OfflineMode(settings.offlineMode);
@@ -832,7 +836,7 @@ Future<void> main(List<String> args) async {
     unawaited(
       library.scan([...settings.libraryFolders, settings.downloadFolder]),
     );
-    if (settings.autoUpdate) unawaited(updater.check());
+    if (settings.autoUpdate && !Platform.isIOS) unawaited(updater.check());
     unawaited(startMediaSession(player));
     unawaited(DesktopWindow.startTray(player).then((_) async {
       await DesktopWindow.keepPlayingWhenClosed(settings.keepPlayingWhenClosed);

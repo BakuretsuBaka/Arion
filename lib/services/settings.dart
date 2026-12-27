@@ -736,6 +736,8 @@ class SettingsService extends ChangeNotifier {
   static String defaultMusicDir() {
     if (Platform.isAndroid) return '/storage/emulated/0/Music';
     final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '.';
+    // Only Documents shows in the Files app.
+    if (Platform.isIOS) return p.join(home, 'Documents', 'Music');
     return p.join(home, 'Music');
   }
 }

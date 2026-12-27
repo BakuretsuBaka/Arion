@@ -176,7 +176,7 @@ class _RecapPageState extends State<RecapPage> {
     super.dispose();
   }
 
-  static bool _upward(BuildContext context) => Theme.of(context).platform == TargetPlatform.android;
+  static bool _upward(BuildContext context) => Theme.of(context).platform == TargetPlatform.android || Theme.of(context).platform == TargetPlatform.iOS;
 
   void _go(int page, int count) {
     if (page < 0 || page >= count) return;

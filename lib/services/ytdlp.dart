@@ -24,6 +24,7 @@ import '../sources/source.dart' show httpClient;
 ///   support folder and replaced when yt-dlp publishes a new release.
 /// * Android: the youtubedl-android library bundles Python + yt-dlp; we talk to
 ///   it over a method channel (see AppActivity.kt).
+/// * iOS: the same channel, to a Python carried in the app (AppDelegate.swift).
 class YtDlp extends ChangeNotifier {
   YtDlp({Future<Directory> Function()? supportDir})
     : _supportDir = supportDir ?? getApplicationSupportDirectory;
@@ -52,6 +53,10 @@ class YtDlp extends ChangeNotifier {
     throw e;
   });
 
+  /// Phones can't start a program of their own: there yt-dlp runs inside the
+  /// app (AppActivity.kt on Android, AppDelegate.swift on iOS).
+  static bool get _inProcess => Platform.isAndroid || Platform.isIOS;
+
   // The method channel's native exceptions must enter the same retry and
   // fallback paths as a nonzero exit from the desktop executable.
   @visibleForTesting
@@ -59,9 +64,9 @@ class YtDlp extends ChangeNotifier {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } on PlatformException catch (error) {
-      throw YtDlpException(error.message ?? 'Android yt-dlp $method failed');
+      throw YtDlpException(error.message ?? 'yt-dlp $method failed');
     } on MissingPluginException {
-      throw YtDlpException('Android yt-dlp bridge is unavailable');
+      throw YtDlpException('The yt-dlp bridge is unavailable');
     }
   }
 
@@ -74,7 +79,7 @@ class YtDlp extends ChangeNotifier {
       throw YtDlpException('Request cancelled');
     }
     if (offline) throw YtDlpException('Offline mode');
-    if (Platform.isAndroid) {
+    if (_inProcess) {
       final processId = cancellation == null
           ? null
           : '99${(_nextSearchProcess++).toString().padLeft(18, '0')}';
@@ -146,7 +151,7 @@ class YtDlp extends ChangeNotifier {
     }
     try {
       await ensureReady();
-      if (Platform.isAndroid) {
+      if (_inProcess) {
         _set(busy: true, status: 'Checking for updates…');
         final v = await invokeAndroid<String>('update');
         version = v;
@@ -170,7 +175,7 @@ class YtDlp extends ChangeNotifier {
   // ---------- install ----------
 
   Future<void> _install() async {
-    if (Platform.isAndroid) {
+    if (_inProcess) {
       _set(busy: true, status: 'Preparing yt-dlp…');
       version = await invokeAndroid<String>('init');
       _set(busy: false, status: version ?? 'Installed');

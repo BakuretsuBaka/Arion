@@ -1,0 +1,109 @@
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    YtDlp.selfTestIfAsked()
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    YtDlp.register(with: engineBridge.applicationRegistrar.messenger())
+  }
+}
+
+/// The iOS side of the `arion/ytdlp` channel, as AppActivity.kt is Android's.
+enum YtDlp {
+  private static let queue = DispatchQueue(label: "arion.ytdlp", qos: .userInitiated, attributes: .concurrent)
+  // Cancelling and starting up must not wait behind the searches they concern.
+  private static let control = DispatchQueue(label: "arion.ytdlp.control", qos: .userInitiated)
+  private static var ready = false
+
+  private static func folder(_ directory: FileManager.SearchPathDirectory, _ name: String) -> String {
+    FileManager.default.urls(for: directory, in: .userDomainMask)[0].appendingPathComponent(name).path
+  }
+
+  private static func call(_ method: String, _ request: [String: Any]) -> [String: Any] {
+    guard let data = try? JSONSerialization.data(withJSONObject: request),
+          let json = String(data: data, encoding: .utf8) else { return ["error": "Bad request"] }
+    let answer = ArionPython.call(method, json: json)
+    let parsed = try? JSONSerialization.jsonObject(with: Data(answer.utf8))
+    return parsed as? [String: Any] ?? ["error": "Bad answer"]
+  }
+
+  /// Runs on [control]: the first call loads the interpreter and yt-dlp.
+  private static func start() -> [String: Any] {
+    let answer = call("init", ["support": folder(.applicationSupportDirectory, "yt-dlp-py")])
+    ready = answer["error"] == nil
+    return answer
+  }
+
+  static func perform(_ method: String, args: [String], processId: String?) -> [String: Any] {
+    let started = control.sync { ready ? [:] : start() }
+    if started["error"] != nil { return started }
+    switch method {
+    case "init": return control.sync { start() }
+    case "update": return call("update", ["support": folder(.applicationSupportDirectory, "yt-dlp-py")])
+    case "run":
+      var request: [String: Any] = ["args": args, "cache": folder(.cachesDirectory, "yt-dlp")]
+      if let processId { request["processId"] = processId }
+      return call("run", request)
+    default: return ["error": "Unknown method"]
+    }
+  }
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "arion/ytdlp", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      let arguments = call.arguments as? [String: Any]
+      let processId = arguments?["processId"] as? String
+      if call.method == "cancel" {
+        control.async {
+          if let processId { _ = self.call("cancel", ["processId": processId]) }
+          DispatchQueue.main.async { result(nil) }
+        }
+        return
+      }
+      guard ["init", "update", "run"].contains(call.method) else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      queue.async {
+        let answer = perform(call.method, args: arguments?["args"] as? [String] ?? [], processId: processId)
+        DispatchQueue.main.async {
+          if let error = answer["error"] as? String {
+            result(FlutterError(code: "ytdlp", message: error, details: nil))
+          } else {
+            result(answer["value"] as? String)
+          }
+        }
+      }
+    }
+  }
+
+  /// For the build's simulator check: resolves the given pages and prints what
+  /// came of each. Does nothing unless the variable is set.
+  static func selfTestIfAsked() {
+    guard let pages = ProcessInfo.processInfo.environment["ARION_YTDLP_SELFTEST"] else { return }
+    queue.async {
+      func report(_ name: String, _ answer: [String: Any]) {
+        let text = (answer["error"] as? String).map { "FAIL \($0)" } ?? "OK \(answer["value"] as? String ?? "")"
+        print("SELFTEST \(name): \(text.prefix(600))")
+        fflush(stdout)
+      }
+      report("init", perform("init", args: [], processId: nil))
+      for page in pages.split(separator: " ") {
+        report(String(page), perform("run", args: [
+          "--no-playlist", "-f", "ba[ext=m4a]/ba[ext=mp3]/ba[protocol^=http]/ba",
+          "--print", "%(title)s | %(format_id)s | %(protocol)s | %(url).80s", "--", String(page),
+        ], processId: nil))
+      }
+      print("SELFTEST done")
+      fflush(stdout)
+    }
+  }
+}

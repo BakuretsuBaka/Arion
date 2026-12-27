@@ -4,12 +4,18 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:share_plus/share_plus.dart';
 
 /// Asks where to save, and copies [file] there a piece at a time. False when
 /// you close the dialog. A file already there is only replaced by a whole copy.
-Future<bool> saveFileAs(String file, {required String name, @visibleForTesting bool? android}) async {
+Future<bool> saveFileAs(String file, {required String name, @visibleForTesting bool? android, @visibleForTesting bool? ios}) async {
   if (android ?? Platform.isAndroid) {
     return await const MethodChannel('arion/save').invokeMethod<bool>('save', {'path': file, 'name': name}) ?? false;
+  }
+  // iOS has no "save as": the share sheet has "Save to Files".
+  if (ios ?? (android == null && Platform.isIOS)) {
+    final result = await SharePlus.instance.share(ShareParams(files: [XFile(file)], fileNameOverrides: [name]));
+    return result.status == ShareResultStatus.success;
   }
   // Only asks for the place: the other picker writes there itself, emptying a
   // file you meant to replace before there is anything to put in it.

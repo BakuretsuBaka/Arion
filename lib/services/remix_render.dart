@@ -20,7 +20,7 @@ class RemixRender {
 
   /// Asks the library whether it can write FLAC; sets [available].
   static Future<void> check() async {
-    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux || Platform.isAndroid)) return;
+    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux || Platform.isAndroid || Platform.isIOS)) return;
     try {
       final library = NativeLibrary.path;
       available = await Isolate.run(() => _canWrite(library));

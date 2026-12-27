@@ -1128,32 +1128,35 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         SettingsWords([tr('Clear cache'), tr('Storage')], const _CacheTile()),
 
-        SettingsHeader(tr('Updates')),
-        SwitchListTile(
-          secondary: const Icon(Icons.update_rounded),
-          title: Text(tr('Check for updates on launch')),
-          value: s.autoUpdate,
-          onChanged: (v) => s.autoUpdate = v,
-        ),
-        SettingsWords([tr('Check for updates')], Builder(builder: (context) {
-          final u = context.watch<UpdateService>();
-          return ListTile(
-            leading: const Icon(Icons.system_update_rounded),
-            title: Text(tr('Check for updates')),
-            subtitle: Text(switch (u.state) {
-              UpdateState.checking => tr('Checking…'),
-              UpdateState.upToDate => tr('Arion {0} is up to date', [u.currentVersion]),
-              UpdateState.available => tr('Version {0} is available', [u.latest?.version]),
-              UpdateState.failed => tr('Could not check: {0}', [u.error]),
-              UpdateState.downloading || UpdateState.installing => tr('Updating…'),
-              UpdateState.idle => tr('Downloads new versions from GitHub Releases'),
-            }),
-            onTap: () async {
-              await u.check();
-              if (context.mounted && u.state == UpdateState.available) showUpdateDialog(context);
-            },
-          );
-        })),
+        // An iOS app can't update itself: SideStore does that.
+        if (!Platform.isIOS) ...[
+          SettingsHeader(tr('Updates')),
+          SwitchListTile(
+            secondary: const Icon(Icons.update_rounded),
+            title: Text(tr('Check for updates on launch')),
+            value: s.autoUpdate,
+            onChanged: (v) => s.autoUpdate = v,
+          ),
+          SettingsWords([tr('Check for updates')], Builder(builder: (context) {
+            final u = context.watch<UpdateService>();
+            return ListTile(
+              leading: const Icon(Icons.system_update_rounded),
+              title: Text(tr('Check for updates')),
+              subtitle: Text(switch (u.state) {
+                UpdateState.checking => tr('Checking…'),
+                UpdateState.upToDate => tr('Arion {0} is up to date', [u.currentVersion]),
+                UpdateState.available => tr('Version {0} is available', [u.latest?.version]),
+                UpdateState.failed => tr('Could not check: {0}', [u.error]),
+                UpdateState.downloading || UpdateState.installing => tr('Updating…'),
+                UpdateState.idle => tr('Downloads new versions from GitHub Releases'),
+              }),
+              onTap: () async {
+                await u.check();
+                if (context.mounted && u.state == UpdateState.available) showUpdateDialog(context);
+              },
+            );
+          })),
+        ],
 
         SettingsHeader(tr('About')),
         ListTile(

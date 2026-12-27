@@ -220,7 +220,7 @@ class DeviceSyncService extends ChangeNotifier {
     if (deviceName case final given?) return given;
     final host = Platform.localHostname.replaceFirst(RegExp(r'\.(local|lan|home|fritz\.box)$'), '');
     if (host.isNotEmpty && host != 'localhost') return host;
-    return Platform.isAndroid ? 'Android' : Platform.operatingSystem;
+    return Platform.isAndroid ? 'Android' : Platform.isIOS ? 'iPhone' : Platform.operatingSystem;
   }
 
   File get _file => File(p.join(directory.path, 'device_sync.json'));
