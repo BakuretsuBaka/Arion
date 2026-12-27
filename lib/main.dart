@@ -15,6 +15,7 @@ import 'core/track.dart';
 import 'core/track_query.dart';
 import 'core/upload_title.dart';
 import 'services/ios_container.dart';
+import 'services/snapshot_writer.dart';
 import 'services/next_preload.dart';
 import 'services/page_songs.dart';
 import 'services/artist_memory.dart';
@@ -114,10 +115,9 @@ Future<void> main(List<String> args) async {
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
-  String Function(String)? relocate;
-  if (Platform.isIOS) {
+    if (Platform.isIOS) {
     final home = SettingsService.iosHome = (await getApplicationDocumentsDirectory()).parent.path;
-    relocate = await followIosContainer(home: home, support: support, prefs: prefs);
+    movedPaths = await followIosContainer(home: home, support: support, prefs: prefs);
   }
   if (unused && !File(p.join(support.path, 'library.json')).existsSync()) settings.setupPending = true;
   // Every service that acts differently offline binds to this one switch.
@@ -127,7 +127,7 @@ Future<void> main(List<String> args) async {
   );
   offlineMode.bind((v) => artwork.offline = v);
   offlineMode.bind((v) => httpClient.offline = v);
-  final user = await UserLibrary.load(directory: support, relocate: relocate);
+  final user = await UserLibrary.load(directory: support);
   FieldQuery.fileOf = user.playableFileForDisplay;
   final library = LibraryService(
     user,

@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// record it.
 ///
 /// Returns null once everything is rewritten. When something couldn't be, the
-/// rewrite of one path, for what is read before the next start does the rest.
+/// rewrite of a saved file's text, for reading it until a later start has.
 Future<String Function(String path)?> followIosContainer({required String home, required Directory support, required SharedPreferences prefs}) async {
   if (prefs.getString('ios.container') == home) return null;
   // An app's folder is named anew each time, beside where the others were.
@@ -24,6 +24,8 @@ Future<String Function(String path)?> followIosContainer({required String home, 
     text = text.replaceAll(elsewhere, home);
     if (!lost) return text;
     for (final wrong in const ['./Documents/', '/Documents/']) {
+      // As a path, and inside a local file's id.
+      text = text.replaceAll('local:$wrong', 'local:$home/Documents/');
       if (json) {
         text = text.replaceAll('"$wrong', '"$home/Documents/');
       } else if (text.startsWith(wrong)) {
@@ -35,7 +37,7 @@ Future<String Function(String path)?> followIosContainer({required String home, 
 
   final complete = await _rewrite(support, prefs, moved);
   // A full disk, say: the old marks stay, and the next start does the rest.
-  if (!complete) return (path) => moved(path, json: false);
+  if (!complete) return (contents) => moved(contents, json: true);
   await prefs.remove('ios.home');
   // Last, so that a start cut short does the rest next time.
   await prefs.setString('ios.container', home);

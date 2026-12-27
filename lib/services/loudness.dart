@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/told_loudness.dart';
+import 'snapshot_writer.dart';
 
 /// How loud a song is: overall (LUFS) and its highest peak (dB).
 typedef Loudness = ({double lufs, double peak});
@@ -17,7 +18,7 @@ typedef Loudness = ({double lufs, double peak});
 class LoudnessService {
   LoudnessService(this.directory, {Future<Loudness?> Function(Media media)? meter}) : _meter = meter ?? _EngineMeter().measure {
     try {
-      final j = jsonDecode(_file.readAsStringSync()) as Map<String, dynamic>;
+      final j = jsonDecode(savedText(_file.readAsStringSync())) as Map<String, dynamic>;
       for (final e in j.entries) {
         final v = e.value as List;
         _known[e.key] = (lufs: (v[0] as num).toDouble(), peak: (v[1] as num).toDouble());

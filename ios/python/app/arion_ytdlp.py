@@ -67,6 +67,10 @@ def _installed(folder):
     return None
 
 
+# The downloaded version in use, which stays until the next start.
+_running = None
+
+
 def _setup(support):
     """An update downloaded earlier goes ahead of the copy in the app, unless
     a newer app has since brought a newer one."""
@@ -79,6 +83,8 @@ def _setup(support):
     version = _installed(updated)
     if version and (bundled is None or _version_key(version) > _version_key(bundled)):
         sys.path.insert(0, updated)
+        global _running
+        _running = os.path.basename(updated)
 
 
 def _certificates():
@@ -163,7 +169,12 @@ def _update(support):
     """Fetches a newer yt-dlp. It is used from the next start of Arion."""
     latest = _json('https://pypi.org/pypi/yt-dlp/json')['info']['version']
     have = _version()
-    if _version_key(latest) <= _version_key(have):
+    try:
+        with open(os.path.join(support, 'current')) as f:
+            waiting = f.read().strip()
+    except OSError:
+        waiting = ''
+    if _version_key(latest) <= max(_version_key(have), _version_key(waiting)):
         return {'value': have}
     target = os.path.join(support, latest)
     staging = target + '.new'
@@ -180,9 +191,9 @@ def _update(support):
         f.write(latest)
     os.replace(os.path.join(support, 'current.new'), os.path.join(support, 'current'))
     for name in os.listdir(support):
-        if name not in (latest, 'current'):
+        if name not in (latest, 'current', _running):
             shutil.rmtree(os.path.join(support, name), ignore_errors=True)
-    return {'value': latest}
+    return {'value': have}
 
 
 def handle(method, request):

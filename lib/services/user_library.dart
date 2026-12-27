@@ -825,9 +825,7 @@ class UserLibrary extends ChangeNotifier {
     }
   }
 
-  /// [relocate] puts a saved path where its file is now, where the files were
-  /// moved and what is saved couldn't be rewritten yet.
-  static Future<UserLibrary> load({Directory? directory, String Function(String path)? relocate}) async {
+  static Future<UserLibrary> load({Directory? directory}) async {
     final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
     // Each song, playlist and setting is read on its own: one damaged entry
@@ -1035,9 +1033,6 @@ class UserLibrary extends ChangeNotifier {
             }
           }
         });
-        if (relocate != null) {
-          downloads.updateAll((_, path) => relocate(path));
-        }
         try {
           final existing = await _existingDisplayFiles(
             downloads.values.toSet().toList(),
@@ -1050,8 +1045,8 @@ class UserLibrary extends ChangeNotifier {
           }
           final managed = lib._downloads.values.toSet();
           each(j['unreadableDownloads'], (path) {
-            if (path is String && managed.contains(relocate?.call(path) ?? path)) {
-              lib._unreadableDownloads.add(relocate?.call(path) ?? path);
+            if (path is String && managed.contains(path)) {
+              lib._unreadableDownloads.add(path);
             }
           });
         } catch (e) {

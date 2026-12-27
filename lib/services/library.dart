@@ -24,6 +24,7 @@ import 'track_metadata.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
+import 'snapshot_writer.dart';
 
 class Album {
   Album(this.name, this.artist, this.tracks);
@@ -524,7 +525,7 @@ class LibraryService extends ChangeNotifier {
 
   Map<String, int> _readAdded() {
     try {
-      final data = jsonDecode(_addedFile?.readAsStringSync() ?? '{}') as Map;
+      final data = jsonDecode(savedText(_addedFile?.readAsStringSync() ?? '{}')) as Map;
       return {
         for (final MapEntry(:key, :value) in data.entries)
           if (value is int) key as String: value,
@@ -879,7 +880,7 @@ Iterable<File> _libraryFiles(List<String> directories) sync* {
 Map<String, dynamic> _readScanCache(File? file) {
   if (file == null) return const {};
   try {
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+    return jsonDecode(savedText(file.readAsStringSync())) as Map<String, dynamic>;
   } catch (_) {
     return const {};
   }

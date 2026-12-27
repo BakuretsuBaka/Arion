@@ -559,26 +559,42 @@ class DeviceSyncService extends ChangeNotifier {
         if (known[f.abs]?.first != f.digest) f.abs: f.digest,
     };
     if (changed.isEmpty) return false;
-    final paths = changed.keys.toList();
+    final wanted = [
+      for (final f in _files)
+        if (changed.containsKey(f.abs)) (f.abs, f.size, f.modifiedMs),
+    ];
+    // A file that couldn't be read, or changed meanwhile, is left out: what
+    // is known about it stays, and it is looked at again.
     final sounds = await Isolate.run(() async {
-      final out = <String?>[];
-      for (final path in paths) {
+      final out = <String, String?>{};
+      for (final (path, size, modified) in wanted) {
         try {
-          out.add(await audioDigest(File(path)));
-        } on FileSystemException {
-          out.add(null);
+          final sound = await audioDigest(File(path));
+          final stat = await File(path).stat();
+          if (stat.size == size && stat.modified.millisecondsSinceEpoch == modified) out[path] = sound;
+        } catch (_) {
+          // Next time.
         }
       }
       return out;
     });
     var replaced = false;
-    for (final (i, path) in paths.indexed) {
-      final before = known[path]?.elementAtOrNull(1), now = sounds[i];
+    for (final path in sounds.keys) {
+      final before = known[path]?.elementAtOrNull(1), now = sounds[path];
       if (before != null && now != null && before != now && ids.containsKey(path)) {
         ids[path] = changed[path]!;
         replaced = true;
       }
       known[path] = [changed[path], now];
+    }
+    // The new ids first: cut short in between, the next start sees the change
+    // again. The other way round it would keep the old id for good.
+    if (replaced) {
+      await _saveIds();
+      if (_writer.failed(_idsFile)) {
+        _sounds = null;
+        return true;
+      }
     }
     await _writer.saveLatestJson(cache, known, background: known.length > 200);
     return replaced;
@@ -760,12 +776,13 @@ class DeviceSyncService extends ChangeNotifier {
   /// Music being copied from a device: which, how many are here, of how many.
   ({String device, int done, int total})? copying;
 
-  /// One at a time from each device: both its round and ours ask for it, and
-  /// two would write the same partial file.
-  final _pulling = <String, Future<void>>{};
+  /// One copy at a time, whichever device it is from: two of them may have
+  /// the same file, which would be written to the same partial file twice.
+  Future<void> _pulling = Future.value();
   Future<void> _pull(PairedDevice peer) {
-    final before = _pulling[peer.id] ?? Future<void>.value();
-    return _pulling[peer.id] = before.catchError((Object _) {}).then((_) => _pullNow(peer));
+    final pull = _pulling.then((_) => _pullNow(peer));
+    _pulling = pull.catchError((Object _) {});
+    return pull;
   }
 
   /// Copies the files [peer] has and this device never did.

@@ -41,7 +41,7 @@ class PodcastLibrary extends ChangeNotifier {
   static Future<PodcastLibrary> load(Directory directory) async {
     final library = PodcastLibrary(File('${directory.path}${Platform.pathSeparator}podcasts.json'));
     try {
-      final json = jsonDecode(await library._file.readAsString());
+      final json = jsonDecode(savedText(await library._file.readAsString()));
       if (json is Map) {
         for (final s in json['shows'] as List? ?? const []) {
           if (PodcastShow.fromJson(s) case final show?) library._shows.add(show);

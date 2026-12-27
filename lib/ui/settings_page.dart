@@ -1123,7 +1123,7 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoragePage())),
         ),
-        if (Platform.isAndroid)
+        if (Platform.isAndroid || Platform.isIOS)
           SwitchListTile(
             secondary: const Icon(Icons.wifi_rounded),
             title: Text(tr('Download on Wi-Fi only')),

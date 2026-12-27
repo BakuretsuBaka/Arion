@@ -9,6 +9,7 @@ import '../core/request_cancellation.dart';
 import 'archive_account.dart';
 import '../sources/resolver.dart';
 import '../sources/source.dart' show httpClient, userAgent;
+import 'snapshot_writer.dart';
 
 class DownloadHttpException implements Exception {
   DownloadHttpException(this.status);
@@ -200,7 +201,7 @@ class _ResumeInfo {
 
   static Future<_ResumeInfo?> read(File file) async {
     try {
-      final json = jsonDecode(await file.readAsString()) as Map;
+      final json = jsonDecode(savedText(await file.readAsString())) as Map;
       return _ResumeInfo(
         json['resource'] as String,
         json['validator'] as String,

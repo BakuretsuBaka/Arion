@@ -367,7 +367,7 @@ class ArtistMemory {
     final file = _file;
     if (file == null || !await file.exists()) return;
     try {
-      for (final json in jsonDecode(await file.readAsString()) as List) {
+      for (final json in jsonDecode(savedText(await file.readAsString())) as List) {
         if (_Artist.fromJson(json) case final a?) _artists.add(a);
       }
     } catch (e) {

@@ -793,6 +793,28 @@ void main() {
     expect(copies(), 2);
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a replaced recording that couldn’t be noted is noticed again after a restart', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    List<int> mp3(String sound) => [0xff, 0xfb, ...sound.codeUnits];
+    final file = File(p.join(mac.music.path, 'song.mp3'))..writeAsBytesSync(mp3('the first recording'));
+    await mac.library.scan([mac.music.path]);
+    await join(phone, mac);
+    await phone.sync.syncNow(force: true);
+    final data = p.join(mac.root.path, 'data');
+    String saved(String name) => File(p.join(data, name)).readAsStringSync();
+    final sounds = saved('device-sync-audio.json');
+
+    // The ids can't be written: what was last known of the sound stays.
+    final blocker = Directory(p.join(data, 'device-sync-ids.json.tmp'))..createSync();
+    file.writeAsBytesSync(mp3('quite another recording, longer'));
+    await mac.library.scan([mac.music.path]);
+    int copies() => Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')).length;
+    await settle(phone, () => copies() == 2);
+    expect(saved('device-sync-audio.json'), sounds);
+    blocker.deleteSync();
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a paired device can offer the same recording under another source ID', () async {
     final mac = await _Device.open('equivalent-source'), phone = await _Device.open('needs-equivalent');
     addTearDown(() async {

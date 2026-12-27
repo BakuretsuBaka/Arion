@@ -126,7 +126,7 @@ void main() {
 
   test('Wi-Fi only stops what is fetched ahead when Wi-Fi goes, or is switched on away from it', () async {
     stall = true;
-    downloads.onAndroid = true;
+    downloads.onPhone = true;
     for (final (i, leave) in [
       () {
         downloads.wifiOnly = true;

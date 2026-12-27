@@ -32,6 +32,8 @@ class SnapshotWriter {
   /// that went away): its newest contents aren't on disk.
   bool get healthy => _failed.isEmpty;
 
+  bool failed(File file) => _failed.contains(file.path);
+
   final _latest = <String, _PendingSnapshot>{};
 
   /// Coalesces updates waiting behind an in-flight write.
@@ -101,8 +103,15 @@ class _PendingSnapshot {
   late Future<void> completion;
 }
 
+/// Set where saved files name paths that have since moved and couldn't be
+/// rewritten yet (see ios_container.dart): puts them right as they're read.
+String Function(String contents)? movedPaths;
+
+/// A saved file's text as it should be read.
+String savedText(String contents) => movedPaths?.call(contents) ?? contents;
+
 Future<Map<String, dynamic>> readJsonMap(File file) async =>
-    decodeJsonMap(await file.readAsString());
+    decodeJsonMap(savedText(await file.readAsString()));
 
 /// Decodes a JSON object, off the UI thread when it's large.
 Future<Map<String, dynamic>> decodeJsonMap(String contents) async {

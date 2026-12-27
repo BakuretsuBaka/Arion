@@ -26,6 +26,7 @@ import 'square_cover.dart';
 import 'track_metadata.dart';
 import 'ytdlp.dart' show YtDlpException;
 import '../core/errors.dart';
+import 'snapshot_writer.dart';
 
 export '../core/task_slots.dart' show TaskSlots;
 
@@ -82,11 +83,11 @@ class DownloadService extends ChangeNotifier {
 
   final Map<String, DownloadJob> jobs = {};
 
-  /// Mobile networks, and "only over Wi-Fi", are Android's.
+  /// Mobile networks, and "only over Wi-Fi", are a phone's.
   @visibleForTesting
-  bool onAndroid = Platform.isAndroid;
+  bool onPhone = Platform.isAndroid || Platform.isIOS;
 
-  /// Android: only download over Wi-Fi (or a cable); wait otherwise.
+  /// A phone: only download over Wi-Fi (or a cable); wait otherwise.
   bool _wifiOnly = false;
   bool get wifiOnly => _wifiOnly;
   set wifiOnly(bool value) {
@@ -125,7 +126,7 @@ class DownloadService extends ChangeNotifier {
 
   /// False when "Download on Wi-Fi only" says not to use this network.
   Future<bool> mayFetchNow() async =>
-      !wifiOnly || !onAndroid || _unmetered(await Connectivity().checkConnectivity());
+      !wifiOnly || !onPhone || _unmetered(await Connectivity().checkConnectivity());
 
   /// [track]'s audio as a file in [folder], fetched the way a download is but
   /// kept out of the library: for the player to have the next song ready.
@@ -155,7 +156,7 @@ class DownloadService extends ChangeNotifier {
 
   /// Wi-Fi can drop halfway: stops [cancellation] then, where only Wi-Fi may
   /// be used.
-  StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation) => !onAndroid
+  StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation) => !onPhone
       ? null
       : Connectivity().onConnectivityChanged.listen(
           (results) {
@@ -180,7 +181,7 @@ class DownloadService extends ChangeNotifier {
     DownloadJob job,
     RequestCancellation cancellation,
   ) async {
-    if (!wifiOnly || !onAndroid) return;
+    if (!wifiOnly || !onPhone) return;
     final allowed = _anyNetwork.future;
     final connectivity = Connectivity();
     if (_unmetered(await connectivity.checkConnectivity()) ||
@@ -376,7 +377,7 @@ class DownloadService extends ChangeNotifier {
       if (_disposed) return;
       if (entry is! File || p.extension(entry.path) != '.json') continue;
       try {
-        final data = jsonDecode(await entry.readAsString()) as Map;
+        final data = jsonDecode(savedText(await entry.readAsString())) as Map;
         final track = Track.fromJson((data['track'] as Map).cast());
         final folder = data['folder'] as String;
         if (!track.isDownloadable || jobs.containsKey(track.id)) continue;
@@ -544,7 +545,14 @@ class DownloadService extends ChangeNotifier {
     if (downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
       jobs.remove(track.id);
       _retryAt.remove(track.id);
+      _pending.remove(track.id);
       _notify();
+      final record = _record(track);
+      if (record != null) {
+        await _recordSlots.run(() async {
+          if (await record.exists()) await record.delete();
+        });
+      }
       return false;
     }
     final cancellation = _active[track.id] = RequestCancellation();
@@ -685,7 +693,8 @@ class DownloadService extends ChangeNotifier {
   Future<bool> _transfer(DownloadJob job, String folder, File? record, RequestCancellation cancellation) async {
     final track = job.track;
     if (cancellation.isCancelled) throw const SocketException('Download paused');
-    if (shouldRestore?.call(track) == false) {
+    // Nor when another copy has served it since it was asked for.
+    if (shouldRestore?.call(track) == false || downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
       if (record != null && await record.exists()) await record.delete();
       return false;
     }

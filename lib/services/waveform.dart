@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
+import 'snapshot_writer.dart';
 
 /// One reading of a song's loudness: the time in seconds and the level (dB).
 typedef Level = (double time, double loudness);
@@ -18,7 +19,7 @@ class WaveformService extends ChangeNotifier {
   WaveformService(this.directory, {Future<List<Level>> Function(String path)? meter, this.retryAfter = const Duration(minutes: 2)})
       : _meter = meter ?? _EngineLevels().read {
     try {
-      final j = jsonDecode(_file.readAsStringSync()) as Map<String, dynamic>;
+      final j = jsonDecode(savedText(_file.readAsStringSync())) as Map<String, dynamic>;
       for (final e in j.entries) {
         _known[e.key] = base64Decode(e.value as String);
       }

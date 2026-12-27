@@ -22,6 +22,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- Every year’s Top Songs cover gets colours of its own, instead of the same four taking turns.
 - **Share this device’s music** and **Get music from another device** are gone: pair the devices instead, and your music files copy by themselves, with their progress on the Sync page.
 - A download your other device already has is taken from it over Wi-Fi, and if one device can’t get a song, the other fetches it.
 - On a phone, tapping something in Recent searches puts the keyboard away and keeps the list open, with the playing song in your accent colour; Cancel closes it.
@@ -52,6 +53,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- A download that is tried again no longer fetches a song you meanwhile have from another source, and a WAV replaced by one that only plays differently is synced as new.
 - The year picker in the Yearly Recap is readable with a light theme.
 - Paired devices find each other again by themselves after a change of network.
 - Sync no longer removes a playlist or song cover from your other device when one device can’t read its own copy of the picture.

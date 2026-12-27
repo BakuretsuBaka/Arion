@@ -85,13 +85,19 @@ Future<List<(int, int)>> _sound(RandomAccessFile f, int length, String ext) asyn
       }
       return found;
     case '.wav':
+      // The samples, and the format that says how they play.
+      final found = <(int, int)>[];
+      var samples = false;
       for (var at = 12; at + 8 <= length;) {
         final head = await _read(f, at, 8);
         final size = _little(head, 4);
-        if (_is(head, 0, 'data')) return [(at + 8, (at + 8 + size).clamp(at + 8, length))];
+        if (_is(head, 0, 'fmt ') || _is(head, 0, 'data')) {
+          found.add((at + 8, (at + 8 + size).clamp(at + 8, length)));
+          samples = samples || _is(head, 0, 'data');
+        }
         at += 8 + size + (size & 1);
       }
-      return const [];
+      return samples ? found : const [];
   }
   return const [];
 }
