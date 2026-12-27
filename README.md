@@ -119,6 +119,8 @@ From version 1.23.0 (1 January 2027), for iOS 15 or newer. `Arion-ios-unsigned.i
 
 With a free Apple ID the app stops opening after 7 days: install it again over the old one, with the same Apple ID. Don't delete it first, or your library and downloads go with it. New versions are installed the same way.
 
+To open a music link in Arion, share it from Safari or another app and choose **Arion**. iOS doesn't let other sites' links open in Arion by themselves.
+
 Compared with the other platforms, iPhone has no home screen widget, Discord status or built-in updater. Downloads can pause when Arion is in the background and nothing is playing. Synced devices are paired with a code as usual, but the iPhone can't search the network for them: if an address changes, pair them again.
 
 ## Using Arion

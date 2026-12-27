@@ -2,6 +2,15 @@ import 'package:arion/services/links.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('a link shared on iPhone is taken out of its arion: wrapper', () {
+    const link = 'https://music.youtube.com/watch?v=abc&si=x';
+    expect(sharedLink(Uri.parse('arion://open?link=${Uri.encodeComponent(link)}')), link);
+    // Only web links are handed on: no files, and nothing else in disguise.
+    expect(sharedLink(Uri.parse('arion://open?link=file%3A%2F%2F%2Ftmp%2Fa.mp3')), isNull);
+    expect(sharedLink(Uri.parse('arion:playlist/abc')), isNull);
+    expect(sharedLink(Uri.parse(link)), isNull);
+  });
+
   MusicLink? p(String s) => MusicLink.parse(s);
   test('YouTube Music', () {
     expect(p('https://music.youtube.com/watch?v=abc123&si=x'), const MusicLink('youtube', LinkKind.song, 'abc123'));

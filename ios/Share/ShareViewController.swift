@@ -1,0 +1,57 @@
+import UIKit
+import UniformTypeIdentifiers
+
+/// "Share → Arion": hands the shared link to the app, which opens it as it
+/// does a link on Android.
+class ShareViewController: UIViewController {
+  private var handed = false
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    if handed { return }
+    handed = true
+    let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
+    let providers = items.flatMap { $0.attachments ?? [] }
+    // A link as such, else one inside shared text.
+    let type = [UTType.url, UTType.plainText].first { type in
+      providers.contains { $0.hasItemConformingToTypeIdentifier(type.identifier) }
+    }
+    guard let type, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(type.identifier) }) else {
+      return done()
+    }
+    provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+      let text = (item as? URL)?.absoluteString ?? item as? String ?? ""
+      DispatchQueue.main.async {
+        self.open(text)
+        self.done()
+      }
+    }
+  }
+
+  private func open(_ text: String) {
+    let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    let found = detector?.matches(in: text, range: NSRange(text.startIndex..., in: text))
+      .compactMap { $0.url }
+      .first { $0.scheme == "https" || $0.scheme == "http" }
+    var link = URLComponents()
+    link.scheme = "arion"
+    link.host = "open"
+    // Everything but letters and digits escaped: the link has its own "&".
+    guard let found, let value = found.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
+    link.percentEncodedQuery = "link=" + value
+    guard let url = link.url else { return }
+    // An extension has no call of its own for opening its app.
+    var responder: UIResponder? = self
+    while let current = responder {
+      if let application = current as? UIApplication {
+        application.open(url, options: [:], completionHandler: nil)
+        return
+      }
+      responder = current.next
+    }
+  }
+
+  private func done() {
+    extensionContext?.completeRequest(returningItems: nil)
+  }
+}

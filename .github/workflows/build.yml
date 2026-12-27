@@ -212,6 +212,7 @@ jobs:
           test -d "$APP/app_packages/yt_dlp"
           test -f "$APP/app/arion_ytdlp.py"
           test -d "$APP/Frameworks/_ssl.framework"
+          test -f "$APP/PlugIns/Share.appex/Share"
           mkdir -p Payload dist
           cp -R "$APP" Payload/
           zip -qry dist/Arion-ios-unsigned.ipa Payload

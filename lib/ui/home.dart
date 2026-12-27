@@ -98,13 +98,13 @@ class _HomePageState extends State<HomePage> {
         });
       });
     }
-    if (Platform.isAndroid || Platform.isMacOS || Platform.isWindows) {
+    if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS || Platform.isWindows) {
       _links = AppLinks().uriLinkStream.listen((uri) {
         if (!mounted) return;
         // Closed to the tray: what a link opens should be seen.
         if (WindowState.supported) unawaited(DesktopWindow.show());
         () async {
-          final link = uri.toString();
+          final link = sharedLink(uri) ?? uri.toString();
           if (await _openFile(link) || !mounted || offlineLink(context, link)) return;
           if (await openPlaylistCode(context, link) || !mounted) return;
           if (!await openMusicLink(context, link) && mounted) {

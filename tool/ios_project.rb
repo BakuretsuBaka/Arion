@@ -1,4 +1,4 @@
-# Adds what yt-dlp needs to the Xcode project. Run once, after
+# Adds what yt-dlp and "Share → Arion" need to the Xcode project. Run once, after
 # tool/ios_python.py, on the machine that builds (it has the xcodeproj gem,
 # which comes with CocoaPods).
 require 'xcodeproj'
@@ -47,4 +47,34 @@ target.build_configurations.each do |config|
   config.build_settings['FRAMEWORK_SEARCH_PATHS'] = ['$(inherited)', '$(PROJECT_DIR)']
   config.build_settings['HEADER_SEARCH_PATHS'] = ['$(inherited)', '"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"']
 end
+
+# "Share → Arion": a second small program inside the app.
+share = project.new_target(:app_extension, 'Share', :ios, '15.0')
+project.build_configurations.each { |c| share.add_build_configuration(c.name, c.type) }
+folder = project.main_group.new_group('Share', 'Share')
+share.add_file_references([folder.new_file('ShareViewController.swift')])
+folder.new_file('Info.plist')
+# For the version numbers, which have to match the app's.
+generated = project.files.find { |f| f.path.to_s.end_with?('Generated.xcconfig') }
+abort 'No Generated.xcconfig' unless generated
+share.build_configurations.each do |config|
+  config.base_configuration_reference = generated
+  config.build_settings.merge!(
+    'PRODUCT_BUNDLE_IDENTIFIER' => 'io.github.bakuretsubaka.arion.share',
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
+    'INFOPLIST_FILE' => 'Share/Info.plist',
+    'SWIFT_VERSION' => '5.0',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'SKIP_INSTALL' => 'YES',
+    # Opening the app isn't among the calls meant for extensions.
+    'APPLICATION_EXTENSION_API_ONLY' => 'NO'
+  )
+end
+target.add_dependency(share)
+plugins = target.new_copy_files_build_phase('Embed App Extensions')
+plugins.symbol_dst_subfolder_spec = :plug_ins
+plugins.add_file_reference(share.product_reference).settings = { 'ATTRIBUTES' => %w[RemoveHeadersOnCopy] }
+# Before Flutter's own script phases, or Xcode sees a cycle.
+target.build_phases.delete(plugins)
+target.build_phases.insert(target.build_phases.index(target.resources_build_phase) + 1, plugins)
 project.save

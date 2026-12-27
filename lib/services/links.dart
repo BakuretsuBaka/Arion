@@ -57,6 +57,14 @@ import '../l10n/tr.dart';
 enum LinkKind { song, album, playlist, artist }
 
 /// What a music link points at: [source] id, kind and the source's own id.
+/// The web link inside "arion://open?link=…", which iPhone's "Share → Arion"
+/// sends. Null for anything else: only web links are handed on.
+String? sharedLink(Uri uri) {
+  if (uri.scheme != 'arion' || uri.host != 'open') return null;
+  final link = uri.queryParameters['link'];
+  return link != null && RegExp(r'^https?://', caseSensitive: false).hasMatch(link) ? link : null;
+}
+
 class MusicLink {
   const MusicLink(this.source, this.kind, this.id);
   final String source;
