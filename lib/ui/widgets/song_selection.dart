@@ -16,6 +16,9 @@ class Selection extends ChangeNotifier {
   final _ids = <String>{};
   String? _anchor;
 
+  /// The press that landed on a song row, so it isn't taken for one elsewhere.
+  int? _rowPointer;
+
   bool get isEmpty => _ids.isEmpty;
   bool contains(Track t) => _ids.contains(t.id);
 
@@ -87,6 +90,26 @@ class _Selected extends InheritedNotifier<Selection> {
 class _SongSelectionState extends State<SongSelection> {
   final _selection = Selection();
 
+  /// Where a mouse button went down, to tell a click from a drag (of the
+  /// scroll bar, say).
+  (int, Offset)? _press;
+
+  /// Like a file manager: a click beside the songs lets go of them.
+  void _onDown(PointerDownEvent e) {
+    final keys = HardwareKeyboard.instance;
+    _press = e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryButton &&
+            !keys.isMetaPressed && !keys.isControlPressed && !keys.isShiftPressed
+        ? (e.pointer, e.position)
+        : null;
+  }
+
+  void _onUp(PointerUpEvent e) {
+    final press = _press;
+    _press = null;
+    if (press == null || press.$1 != e.pointer || _selection._rowPointer == e.pointer) return;
+    if ((e.position - press.$2).distance <= 8) _selection.clear();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -122,7 +145,23 @@ class _SongSelectionState extends State<SongSelection> {
     _selection
       ..tracks = widget.tracks
       ..playlist = widget.playlist;
-    return _Selected(selection: _selection, child: widget.child);
+    // Only clicks within the list: those in a menu over it don't come here.
+    return _Selected(
+      selection: _selection,
+      child: Listener(behavior: HitTestBehavior.translucent, onPointerDown: _onDown, onPointerUp: _onUp, child: widget.child),
+    );
+  }
+}
+
+/// Marks a song row: a click on it is not a click elsewhere.
+class SelectableRow extends StatelessWidget {
+  const SelectableRow({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final selection = SongSelection.maybeOf(context);
+    return Listener(onPointerDown: (e) => selection?._rowPointer = e.pointer, child: child);
   }
 }
 

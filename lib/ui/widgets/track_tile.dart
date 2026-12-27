@@ -206,7 +206,7 @@ class TrackTile extends StatelessWidget {
     }
 
     // Right-click opens the same menu as ⋮ (desktop).
-    final row = GestureDetector(
+    final row = SelectableRow(child: GestureDetector(
       onSecondaryTapUp: (d) {
         if (showForSelection(d.globalPosition)) return;
         showTrackMenuAt(context, track, d.globalPosition, playlist: playlist);
@@ -385,7 +385,7 @@ class TrackTile extends StatelessWidget {
               ],
             ),
       ),
-    );
+    ));
     // With the mouse, a song can be dragged onto a playlist.
     final dragged = selected ? selection!.chosen : [track];
     final tile = track.isRadio || !track.isPlayable
