@@ -98,6 +98,34 @@ class RemoteState {
   final double? volume;
 }
 
+/// Where a paired device can have moved to: the others on the local networks
+/// this one is on, its own 256 addresses first and then their neighbours, as
+/// home routers often hand out four such blocks. Never a mobile or VPN network.
+List<String> lanHosts(List<LocalAddress> own) {
+  final usable = [
+    for (final a in own)
+      if ((a.ip[0] == 10 || (a.ip[0] == 172 && a.ip[1] >= 16 && a.ip[1] <= 31) || (a.ip[0] == 192 && a.ip[1] == 168)) &&
+          !RegExp(r'^(pdp_ip|rmnet|ccmni|utun|tun|ppp|ipsec)').hasMatch(a.interfaceName.toLowerCase()))
+        a,
+  ].take(2).toList();
+  final hosts = <String>{};
+  void block(List<int> ip, int third) {
+    for (var last = 1; last < 255; last++) {
+      hosts.add('${ip[0]}.${ip[1]}.$third.$last');
+    }
+  }
+
+  for (final a in usable) {
+    block(a.ip, a.ip[2]);
+  }
+  for (final a in usable) {
+    for (var third = a.ip[2] & ~3, end = third + 4; third < end; third++) {
+      block(a.ip, third);
+    }
+  }
+  return (hosts..removeAll([for (final a in own) a.text])).toList();
+}
+
 class PairedDevice {
   PairedDevice(this.id, this.name, this.key, this.host, this.port);
   final String id;
@@ -170,6 +198,7 @@ class DeviceSyncService extends ChangeNotifier {
     this.bindAddress,
     this.discovery = true,
     Future<List<LocalAddress>> Function()? findAddresses,
+    this.candidates,
   }) : _findAddresses = findAddresses ?? localAddresses;
 
   final Directory directory;
@@ -194,6 +223,9 @@ class DeviceSyncService extends ChangeNotifier {
   final InternetAddress? bindAddress;
   final bool discovery;
   final Future<List<LocalAddress>> Function() _findAddresses;
+
+  /// Where to look for a device that moved; else [lanHosts].
+  final Future<List<String>> Function()? candidates;
 
   static const _port = 47831, _discoveryPort = 47832;
 
@@ -895,9 +927,60 @@ class DeviceSyncService extends ChangeNotifier {
   /// Until your folders have been read, a song can look gone when it isn't.
   bool get _ready => library.hasScanned && !library.scanning;
 
+  /// The networks each device was last looked for on, and when.
+  final _searched = <String, (String, DateTime)>{};
+  final _searching = <String>{};
+  static const searchEvery = Duration(minutes: 2);
+
+  /// Looks for [peer] at its new address. Announcements aren't enough: iOS
+  /// lets none through, and after a network change both can hold stale ones.
+  /// Only the device that has the pairing's key can answer the ping.
+  Future<void> _search(PairedDevice peer, bool force) async {
+    if (!_searching.add(peer.id)) return;
+    try {
+      final own = await _findAddresses();
+      final networks = own.map((a) => a.text).join(',');
+      final last = _searched[peer.id];
+      if (!force && last != null && last.$1 == networks && DateTime.now().difference(last.$2) < searchEvery) return;
+      _searched[peer.id] = (networks, DateTime.now());
+      final hosts = await candidates?.call() ?? lanHosts(own);
+      final ports = {peer.port, _port};
+      // A few at a time: iOS allows an app 256 open files.
+      for (var from = 0; from < hosts.length; from += 32) {
+        if (_disposed || _server == null || peer.reachable || !devices.contains(peer)) return;
+        final open = await Future.wait([
+          for (final host in hosts.skip(from).take(32))
+            for (final port in ports) _listening(host, port),
+        ]);
+        for (final (host, port) in open.nonNulls) {
+          if (await _get(PairedDevice(peer.id, peer.name, peer.key, host, port), '/ping') == null) continue;
+          if (_disposed || !devices.contains(peer)) return;
+          peer
+            ..host = host
+            ..port = port;
+          await _save();
+          unawaited(syncNow());
+          return;
+        }
+      }
+    } finally {
+      _searching.remove(peer.id);
+    }
+  }
+
+  Future<(String, int)?> _listening(String host, int port) async {
+    try {
+      (await Socket.connect(host, port, timeout: const Duration(milliseconds: 700))).destroy();
+      return (host, port);
+    } on SocketException {
+      return null;
+    }
+  }
+
   Future<void> _round(PairedDevice peer, bool force) async {
     final ping = await _get(peer, '/ping');
     peer.reachable = ping != null;
+    if (ping == null && !peer.outdated) unawaited(_search(peer, force));
     if (ping == null || !_ready) return;
     final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
     var (state, _, _) = await _snapshot(peer.id);

@@ -68,7 +68,7 @@ class _Device {
   final player = _Player();
   final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
 
-  static Future<_Device> open(String name) async {
+  static Future<_Device> open(String name, {Future<List<String>> Function()? candidates}) async {
     final d = _Device();
     d.root = Directory.systemTemp.createTempSync('arion_sync_$name');
     d.music = Directory(p.join(d.root.path, 'Music'))..createSync();
@@ -93,6 +93,7 @@ class _Device {
       bindAddress: InternetAddress.loopbackIPv4,
       discovery: false,
       findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])],
+      candidates: candidates,
     );
     await d.sync.start();
     await d.library.scan([d.music.path]);
@@ -305,6 +306,46 @@ void main() {
     await sync();
     expect(phone.user.playlists.single.cover, isNull);
     expect(phone.user.coverPath('saavn:one'), isNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('where a moved device is looked for: the local network, not the mobile one', () {
+    final hosts = lanHosts(const [
+      LocalAddress('en0', [192, 168, 5, 20]),
+      LocalAddress('pdp_ip0', [10, 9, 8, 7]),
+    ]);
+    // Its own block first, then the three beside it; never itself.
+    expect(hosts.first, '192.168.5.1');
+    expect(hosts, contains('192.168.4.117'));
+    expect(hosts, hasLength(4 * 254 - 1));
+    expect(hosts, isNot(contains('192.168.5.20')));
+    expect(hosts.any((h) => h.startsWith('10.')), isFalse);
+    expect(lanHosts(const [LocalAddress('lo', [127, 0, 0, 1])]), isEmpty);
+  });
+
+  test('paired devices find each other again after a network change', () async {
+    Future<List<String>> here() async => ['127.0.0.1'];
+    final mac = await _Device.open('mac', candidates: here), phone = await _Device.open('phone', candidates: here);
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    // Both still hold the address the other had on the last network.
+    phone.sync.devices.single.host = '127.0.0.9';
+    mac.sync.devices.single.host = '127.0.0.9';
+    mac.user.like(online('later'));
+    for (var i = 0; i < 100 && !phone.liked.contains('later'); i++) {
+      await phone.sync.syncNow(force: true);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    expect(phone.liked, ['later']);
+    expect(phone.sync.devices.single.host, '127.0.0.1');
+    expect(mac.sync.devices.single.host, '127.0.0.1');
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('paired devices share what was played, once each', () async {
