@@ -1,3 +1,4 @@
+import 'song_match.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -1893,6 +1894,19 @@ class UserLibrary extends ChangeNotifier {
     _changed();
     if (added.isNotEmpty) onLiked?.call(added);
     return added.length;
+  }
+
+  /// [likeAll] for songs found for an imported list: one you already like as
+  /// another copy (another album page, another source) isn't liked twice.
+  int likeImported(Iterable<Track> tracks, {Map<String, DateTime>? at}) {
+    final liked = librarySongLookup([
+      for (final id in _liked.keys)
+        if (_tracks[id] case final t?) _withEditedTags(t),
+    ], hasFile: (_) => false, isLiked: (_) => true);
+    return likeAll([
+      for (final t in tracks)
+        if (!isLiked(t) && liked.ofTrack(t) == null) t,
+    ], at: at);
   }
 
   void unlikeAll(Iterable<Track> tracks) {

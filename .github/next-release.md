@@ -42,6 +42,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- Importing your Liked Songs no longer likes a song a second time when it is found as another copy of one you already have.
 - A downloaded song that had just played no longer shows “Couldn’t reach Musify’s audio server”, and offline a download that gives trouble is no longer set aside.
 - The computer mini player no longer cuts off the cover, and its play button is round and clear of the progress bar.
 - The computer mini player has one fixed size, and you can drag its progress bar to move through the song.

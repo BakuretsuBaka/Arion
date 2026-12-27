@@ -167,7 +167,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
             final t = tracks[i], d = list.songs[i].addedAt;
             if (t != null && d != null) byTrack.putIfAbsent(t.id, () => d);
           }
-          likedAdded = user.likeAll(found, at: byTrack);
+          likedAdded = user.likeImported(found, at: byTrack);
         } else {
           pl = user.createPlaylist(list.name, tracks: found);
         }
