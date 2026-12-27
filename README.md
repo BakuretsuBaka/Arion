@@ -177,15 +177,15 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - Use the download button on a song, album, playlist or Liked Songs.
 - The download button on **Liked Songs** downloads every song you like, and removes the download when you unlike it.
 - If a download fails for good, Arion takes the same song from another source.
-- When a song won't stream from any source, Arion can borrow the copy a synced device has downloaded, over Wi-Fi.
+- A download a synced device already has is taken from it over Wi-Fi, and stays a download of the song from its own source. When one device can't get a song, the other fetches it for it.
+- When a song won't stream from any source, Arion can borrow the copy a synced device has downloaded.
 - **Download on Wi-Fi only** waits for Wi-Fi.
 - **Offline mode** shows and plays only what is on the device.
 - **Settings → Storage** shows what takes up space and clears the cache.
 - On a Mac, downloads can also be added to Apple's Music app.
 
-### Sync, copying and backup
+### Sync and backup
 - **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, your music files and the links known for them.
-- **Get music from another device** copies the songs from its music folders once.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 

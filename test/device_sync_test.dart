@@ -481,6 +481,68 @@ void main() {
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a download takes the paired device’s copy and stays the song from its own source', () async {
+    final mac = await _Device.open('has'), phone = await _Device.open('wants');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    final song = online('shared');
+    final file = File(p.join(mac.root.path, 'shared.aac'))..writeAsStringSync('the whole song');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, file.path);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await phone.sync.syncNow(force: true);
+    phone.downloads.fromPaired = (track, staging, cancelled, flacOnly) =>
+        phone.sync.borrow(track, staging, cancelled: cancelled, reachableOnly: true, flacOnly: flacOnly);
+
+    await phone.downloads.download(song, p.join(phone.root.path, 'Downloads'));
+
+    final copy = phone.user.downloadedPath(song)!;
+    expect(File(copy).readAsStringSync(), 'the whole song');
+    expect(p.basename(copy), 'x - shared.aac');
+    final kept = phone.user.stored(song.id)!;
+    expect((kept.origin, kept.uri), (song.origin, song.uri));
+    expect(phone.library.tracks.where((t) => t.isLocal), isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a song one device can’t get is fetched by the other', () async {
+    final web = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => web.close(force: true));
+    web.listen((request) async {
+      request.response.write('the whole song');
+      await request.response.close();
+    });
+    final mac = await _Device.open('can'), phone = await _Device.open('cannot');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    final song = Track(id: 'link:hard', title: 'hard', artist: 'x', origin: TrackOrigin.link, uri: 'http://127.0.0.1:${web.port}/hard.mp3');
+    phone.user.like(song);
+    phone.downloads.jobs[song.id] = DownloadJob(song)..error = 'No luck';
+
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    for (var i = 0; i < 200 && phone.user.downloadedPath(song) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+
+    expect(File(phone.user.downloadedPath(song)!).readAsStringSync(), 'the whole song');
+    expect(phone.downloads.failed, isEmpty);
+    // It only passed the song on.
+    expect(mac.user.downloadedPaths, isEmpty);
+    expect(mac.downloads.jobs, isEmpty);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a paired device can offer the same recording under another source ID', () async {
     final mac = await _Device.open('equivalent-source'), phone = await _Device.open('needs-equivalent');
     addTearDown(() async {

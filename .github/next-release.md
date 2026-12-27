@@ -21,6 +21,8 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- **Share this device’s music** and **Get music from another device** are gone: pair the devices instead, and your music files copy by themselves, with their progress on the Sync page.
+- A download your other device already has is taken from it over Wi-Fi, and if one device can’t get a song, the other fetches it.
 - On a phone, tapping something in Recent searches puts the keyboard away and keeps the list open, with the playing song in your accent colour; Cancel closes it.
 - On a phone, swipe the song in the small player, or the cover in the large one, left for the next song and right for the one before, with a sliding animation.
 - Synced devices now share your listening history too, so smart playlists and the Yearly Recap count what you played on each of them.
@@ -52,7 +54,6 @@
 - Paired devices find each other again by themselves after a change of network.
 - Sync no longer removes a playlist or song cover from your other device when one device can’t read its own copy of the picture.
 - On iPhone, other devices can reach Arion again after it was in the background.
-- “Share this device’s music” shows that it is reading your music while the code is still being made.
 - Downloading many songs at once, like all of Liked Songs, no longer makes them fail right away on iPhone.
 - Removing the download mark from a playlist or album also clears its songs’ failed and waiting downloads.
 - Importing your Liked Songs no longer likes a song a second time when it is found as another copy of one you already have.

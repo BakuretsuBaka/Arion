@@ -210,6 +210,11 @@ class DownloadService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// A paired device's download of the song, fetched into [staging]; null when
+  /// none that answers has it. With [flacOnly], only a lossless one. The song
+  /// is saved as its own, the same as from its source.
+  Future<File?> Function(Track track, Directory staging, bool Function() cancelled, bool flacOnly)? fromPaired;
+
   /// Called with the track and the saved file path.
   void Function(Track track, String path)? onDownloaded;
 
@@ -672,9 +677,14 @@ class DownloadService extends ChangeNotifier {
       // Looked up while the audio downloads.
       final details = completeDetails?.call(track) ?? Future.value(track);
       final exact = exactOnly?.call(track) ?? false;
+      // Your own network first: quicker, and nothing is asked of the source.
+      // Not where this very recording is needed.
+      final borrowed = exact || cancellation.isCancelled
+          ? null
+          : await fromPaired?.call(track, staging, () => cancellation.isCancelled, flac?.wants(track) ?? false);
       File staged;
       try {
-        staged = await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
+        staged = borrowed ?? await _fetchWithRetries(track, staging, job, cancellation, exact: exact);
       } catch (error) {
         // Not for a full disk, nor while it may still work out on its own.
         if (cancellation.isCancelled ||

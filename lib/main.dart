@@ -52,7 +52,6 @@ import 'services/music_app.dart';
 import 'services/lyrics.dart';
 import 'l10n/tr.dart';
 import 'services/desktop_window.dart';
-import 'services/file_sync.dart';
 import 'services/jam.dart';
 import 'services/loudness.dart';
 import 'services/waveform.dart';
@@ -713,7 +712,6 @@ Future<void> main(List<String> args) async {
     fetch: podcastSource.feed,
     playingId: () => player.current?.id,
   ).start(player);
-  final fileSync = FileSyncService(digestCache: File(p.join(support.path, 'sync-digests.json')));
 
   final deviceSync = DeviceSyncService(
     directory: support,
@@ -734,6 +732,8 @@ Future<void> main(List<String> args) async {
   } on FileSystemException catch (e) {
     debugPrint('Could not clear borrowed songs: ${e.runtimeType}');
   }
+  downloads.fromPaired = (song, staging, cancelled, flacOnly) =>
+      deviceSync.borrow(song, staging, cancelled: cancelled, reachableOnly: true, flacOnly: flacOnly);
   player.borrowFromPaired = (song, cancelled) async {
     final file = await deviceSync.borrow(song, borrowed, cancelled: cancelled);
     return file == null
@@ -771,7 +771,6 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: library),
         Provider<List<OnlineSource>>.value(value: onlineSources),
         ChangeNotifierProvider.value(value: jam),
-        ChangeNotifierProvider.value(value: fileSync),
         ChangeNotifierProvider.value(value: deviceSync),
         ChangeNotifierProvider.value(value: podcasts),
         Provider.value(value: podcastSource),

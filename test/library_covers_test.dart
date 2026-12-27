@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
-import 'package:arion/services/file_sync.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/settings.dart';
@@ -48,7 +47,6 @@ void main() {
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: JamService(_Player(), const [])),
-        ChangeNotifierProvider.value(value: FileSyncService()),
       ],
       child: MaterialApp(
         theme: ThemeData(visualDensity: VisualDensity.compact, listTileTheme: const ListTileThemeData(minVerticalPadding: 6)),

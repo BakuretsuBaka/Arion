@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
-import '../../services/file_sync.dart';
 import '../../services/jam.dart';
 import '../../services/library.dart';
 import '../../services/user_library.dart';
@@ -379,11 +378,7 @@ class _Playlists extends StatelessWidget {
                 child: const Icon(Icons.sync_alt_rounded),
               ),
               title: Text(tr('Sync')),
-              subtitle: Text(
-                context.select((FileSyncService s) => s.sharing)
-                    ? tr('Sharing your music')
-                    : tr('Keep your devices up to date over Wi-Fi'),
-              ),
+              subtitle: Text(tr('Keep your devices up to date over Wi-Fi')),
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SyncPage())),
