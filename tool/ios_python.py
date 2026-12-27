@@ -59,8 +59,9 @@ def main():
     if sys.version_info[:2] == (3, 13):
         import compileall
         import py_compile
-        for folder in (packages, IOS / 'python' / 'app'):
-            compileall.compile_dir(folder, quiet=1, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        # The standard library too, which is inside the framework.
+        for folder in (packages, IOS / 'python' / 'app', IOS / 'Python.xcframework'):
+            compileall.compile_dir(folder, quiet=2, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
     else:
         print('Not Python 3.13: the packages are left uncompiled')
 

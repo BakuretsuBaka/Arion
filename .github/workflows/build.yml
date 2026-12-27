@@ -212,6 +212,8 @@ jobs:
           # Without these yt-dlp can't start, and nothing else would say so.
           test -d "$APP/app_packages/yt_dlp"
           test -f "$APP/app/arion_ytdlp.py"
+          # Without it the standard library is compiled at every start.
+          test -n "$(find "$APP/python/lib" -name 'abc.cpython-313.pyc')"
           test -d "$APP/Frameworks/_ssl.framework"
           test -f "$APP/PlugIns/Share.appex/Share"
           # Reverb, pitch, fades and volume levelling need these.

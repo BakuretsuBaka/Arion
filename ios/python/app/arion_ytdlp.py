@@ -91,6 +91,15 @@ def _version():
     return __version__
 
 
+def _warm():
+    """Loads what the first song needs, before one is asked for."""
+    try:
+        import yt_dlp
+        yt_dlp.YoutubeDL({'quiet': True}).get_info_extractor('Youtube')
+    except Exception:
+        pass  # the first run says what is wrong
+
+
 def _run(args, cache, process_id):
     import yt_dlp
     out, err = io.StringIO(), io.StringIO()
@@ -183,6 +192,7 @@ def handle(method, request):
             os.makedirs(data['support'], exist_ok=True)
             _setup(data['support'])
             _certificates()
+            _warm()
             answer = {'value': _version()}
         elif method == 'run':
             answer = _run(data['args'], data['cache'], data.get('processId'))

@@ -26,9 +26,14 @@ import '../sources/source.dart' show httpClient;
 ///   it over a method channel (see AppActivity.kt).
 /// * iOS: the same channel, to a Python carried in the app (AppDelegate.swift).
 class YtDlp extends ChangeNotifier {
-  YtDlp({Future<Directory> Function()? supportDir})
-    : _supportDir = supportDir ?? getApplicationSupportDirectory;
+  YtDlp({Future<Directory> Function()? supportDir, bool? startEarly})
+    : _supportDir = supportDir ?? getApplicationSupportDirectory,
+      _startEarly = startEarly ?? Platform.isIOS;
   final Future<Directory> Function() _supportDir;
+
+  /// The iPhone's Python takes seconds to load, which the first song would
+  /// otherwise wait for.
+  final bool _startEarly;
 
   static int _nextSearchProcess = DateTime.now().microsecondsSinceEpoch;
   static const _channel = MethodChannel('arion/ytdlp');
@@ -141,6 +146,7 @@ class YtDlp extends ChangeNotifier {
 
   /// Checks for a newer yt-dlp and installs it (at most once a day unless [force]).
   Future<void> update({bool force = false}) async {
+    if (_startEarly) unawaited(ensureReady().catchError((Object _) {}));
     if (offline) return;
     final prefs = await SharedPreferences.getInstance();
     final last = DateTime.tryParse(prefs.getString('ytdlp.checked') ?? '');
