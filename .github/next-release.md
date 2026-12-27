@@ -48,6 +48,8 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- “Share this device’s music” shows that it is reading your music while the code is still being made.
+- Downloading many songs at once, like all of Liked Songs, no longer makes them fail right away on iPhone.
 - Removing the download mark from a playlist or album also clears its songs’ failed and waiting downloads.
 - Importing your Liked Songs no longer likes a song a second time when it is found as another copy of one you already have.
 - A downloaded song that had just played no longer shows “Couldn’t reach Musify’s audio server”, and offline a download that gives trouble is no longer set aside.

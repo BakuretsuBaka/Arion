@@ -745,6 +745,7 @@ const Map<String, String> fr = {
   'Source code': 'Code source',
   'Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.': 'Sources interrogées par la recherche normale. Les sources décochées ne sont recherchées que si vous touchez leur pastille au-dessus des résultats – pratique pour les sources lentes ou spécialisées.',
   'Start a Jam': 'Lancer une Jam',
+  'Reading your music… The first time, this can take a few minutes.': 'Lecture de votre musique… La première fois, cela peut prendre quelques minutes.',
   'Start sharing': 'Lancer le partage',
   'Start song radio': 'Lancer la radio du titre',
   'Starting radio…': 'Lancement de la radio…',

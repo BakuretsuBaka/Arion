@@ -61,6 +61,23 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('a long queue is worked on a few songs at a time', () async {
+    var busy = 0, most = 0;
+    downloads.completeDetails = (t) async {
+      most = ++busy > most ? busy : most;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      busy--;
+      return t;
+    };
+    await Future.wait([
+      for (var i = 0; i < 24; i++)
+        downloads.download(Track(id: 'saavn:q$i', title: 'Song $i', artist: 'Paper Ferries', origin: TrackOrigin.saavn, uri: 'http://127.0.0.1:${server.port}/$i.mp3'), dir.path),
+    ]);
+    expect(downloads.failed, isEmpty);
+    expect(downloads.jobs.values.where((job) => job.done), hasLength(24));
+    expect(most, lessThanOrEqualTo(8));
+  });
+
   test('a failed download goes once its song is no longer wanted', () async {
     var wanted = true;
     downloads.shouldRestore = (_) => wanted;

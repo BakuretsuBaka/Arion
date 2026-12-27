@@ -757,6 +757,7 @@ const Map<String, String> es = {
   'Sources': 'Fuentes',
   'Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.': 'Fuentes que consulta la búsqueda normal. Las que no estén marcadas solo se buscan al tocar su etiqueta sobre los resultados; útil para fuentes lentas o especializadas.',
   'Start a Jam': 'Iniciar una Jam',
+  'Reading your music… The first time, this can take a few minutes.': 'Leyendo tu música… La primera vez puede tardar unos minutos.',
   'Start sharing': 'Empezar a compartir',
   'Start song radio': 'Iniciar radio de la canción',
   'Starting radio…': 'Iniciando radio…',

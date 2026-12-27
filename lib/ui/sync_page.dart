@@ -224,6 +224,13 @@ class _ShareState extends State<_Share> {
               icon: const Icon(Icons.wifi_tethering_rounded),
               label: Text(tr('Start sharing')),
             ),
+            // Every file is read before there is a code to show.
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 6),
+              Text(tr('Reading your music… The first time, this can take a few minutes.'), style: TextStyle(color: scheme.onSurfaceVariant)),
+            ],
           ] else ...[
             Text(tr('Sharing {0} songs ({1}). Enter this code on the other device.', ['${sync.fileCount}', formatBytes(sync.totalBytes)]),
                 style: TextStyle(color: scheme.onSurfaceVariant)),

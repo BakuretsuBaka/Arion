@@ -760,6 +760,7 @@ const Map<String, String> ru = {
   'Sources': 'Источники',
   'Sources the normal search asks. Unticked ones are only searched when you tap their chip above the results — handy for slow or niche sources.': 'Источники для обычного поиска. Неотмеченные ищутся только при нажатии на их метку над результатами — удобно для медленных или узких источников.',
   'Start a Jam': 'Начать Jam',
+  'Reading your music… The first time, this can take a few minutes.': 'Чтение вашей музыки… В первый раз это может занять несколько минут.',
   'Start sharing': 'Начать передачу',
   'Start song radio': 'Запустить радио по песне',
   'Starting radio…': 'Запуск радио…',

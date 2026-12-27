@@ -248,6 +248,11 @@ class DownloadService extends ChangeNotifier {
     _notify();
   }
 
+  /// However many songs are queued, only this many are worked on at once:
+  /// each holds files and connections open, and iOS and macOS allow an app 256.
+  final _jobSlots = TaskSlots(8);
+  final _recordSlots = TaskSlots(8);
+
   /// yt-dlp downloads are separate processes; run a few at a time.
   /// A short pause after each one before the next starts, so a big batch
   /// (importing a library with downloads on) trickles instead of hammering
@@ -605,18 +610,58 @@ class DownloadService extends ChangeNotifier {
     _notify();
     final record = _record(track);
     var paused = false;
-    StreamSubscription<List<ConnectivityResult>>? network;
+    var unwanted = false;
     try {
-      await _writeRecord(record, track, folder);
+      await _recordSlots.run(() => _writeRecord(record, track, folder));
       // Ask once per run: on Android 13+ this permission no longer exists and
       // always reads as denied, so asking before every download did nothing.
       if (Platform.isAndroid && !_askedStorage) {
         _askedStorage = true;
         if (await Permission.storage.isDenied) await Permission.storage.request();
       }
+      await _waitForWifi(job, cancellation);
+      unwanted = !await _jobSlots.run(() => _transfer(job, folder, record, cancellation));
+    } catch (error) {
+      paused = cancellation.isCancelled;
+      if (!paused) {
+        job.error = friendlyError(error);
+        if (!job.done) {
+          // The journal keeps the song, so the next launch tries it again.
+          if (_triesLater(job, error)) {
+            final delay = retryDelay * (1 << (2 * job._deferredAttempts++));
+            _retryAt[track.id] = DateTime.now().add(delay);
+            job.retryScheduled = true;
+          }
+        }
+      }
+    } finally {
+      _active.remove(track.id);
+      job.waiting = paused;
+      // Unmarked while it was still being tried: no failure to show for it.
+      if (job.error != null && shouldRestore?.call(track) == false) forget(track);
+      if (unwanted) {
+        jobs.remove(track.id);
+        _pending.remove(track.id);
+      }
+      _notify();
+      if (paused && !offline && !_disposed) unawaited(_run(job, folder));
+      _scheduleRetries();
+    }
+  }
+
+  /// Fetches and saves [job]'s song. False when it stopped being wanted while
+  /// it waited for its turn.
+  Future<bool> _transfer(DownloadJob job, String folder, File? record, RequestCancellation cancellation) async {
+    final track = job.track;
+    if (cancellation.isCancelled) throw const SocketException('Download paused');
+    if (shouldRestore?.call(track) == false) {
+      if (record != null && await record.exists()) await record.delete();
+      return false;
+    }
+    StreamSubscription<List<ConnectivityResult>>? network;
+    try {
       final staging = Directory(p.join(folder, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
-      await _waitForWifi(job, cancellation);
       // Stopped if Wi-Fi drops, and goes on when it is back.
       network = _stopOnMetered(cancellation);
       // The network may have changed before that was listening.
@@ -662,28 +707,9 @@ class DownloadService extends ChangeNotifier {
       } on FileSystemException {
         // The completed song has already been moved out of staging.
       }
-    } catch (error) {
-      paused = cancellation.isCancelled;
-      if (!paused) {
-        job.error = friendlyError(error);
-        if (!job.done) {
-          // The journal keeps the song, so the next launch tries it again.
-          if (_triesLater(job, error)) {
-            final delay = retryDelay * (1 << (2 * job._deferredAttempts++));
-            _retryAt[track.id] = DateTime.now().add(delay);
-            job.retryScheduled = true;
-          }
-        }
-      }
+      return true;
     } finally {
       unawaited(network?.cancel());
-      _active.remove(track.id);
-      job.waiting = paused;
-      // Unmarked while it was still being tried: no failure to show for it.
-      if (job.error != null && shouldRestore?.call(track) == false) forget(track);
-      _notify();
-      if (paused && !offline && !_disposed) unawaited(_run(job, folder));
-      _scheduleRetries();
     }
   }
 
