@@ -445,6 +445,12 @@ void main() {
     expect(other.obsession, isNull);
   });
 
+  test('each year has colours of its own, the same every time', () {
+    final years = [for (var y = 2026; y < 2126; y++) TopSongsArt.scheme(y).join()];
+    expect(years.toSet(), hasLength(100));
+    expect(TopSongsArt.scheme(2027).join(), years[1]);
+  });
+
   test('a highlight starts just before the loudest part', () {
     final bars = Uint8List(200)..fillRange(0, 200, 100);
     bars.fillRange(100, 110, 255);

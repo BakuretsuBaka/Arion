@@ -18,12 +18,23 @@ class TopSongsArt extends CustomPainter {
   final ui.Image? logo;
   final bool title;
 
-  static const _schemes = [
-    [Color(0xFF12063A), Color(0xFF7B2FF7), Color(0xFFF72585), Color(0xFFFFB703)],
-    [Color(0xFF03203C), Color(0xFF0077B6), Color(0xFF00F5D4), Color(0xFF9B5DE5)],
-    [Color(0xFF2B0A1E), Color(0xFFD00000), Color(0xFFFF7B00), Color(0xFFFFD60A)],
-    [Color(0xFF052E16), Color(0xFF059669), Color(0xFFA3E635), Color(0xFF22D3EE)],
-  ];
+  /// The year's colours, from dark to bright: the background, two lights and
+  /// the accent. Each year turns the colour wheel by the golden angle, so
+  /// years near each other look nothing alike and none comes round again; how
+  /// the other colours sit to the first one varies as well.
+  @visibleForTesting
+  static List<Color> scheme(int year) {
+    final hue = (year * 137.508) % 360;
+    // Degrees from the first hue for the lights and the accent: neighbours, a
+    // wide sweep, opposites, thirds.
+    const harmonies = [[35, 70, 105], [-45, -100, -150], [30, 180, 210], [120, 240, 275]];
+    final turns = harmonies[Random(year).nextInt(harmonies.length)];
+    Color at(num turn, double saturation, double lightness) =>
+        HSLColor.fromAHSL(1, (hue + turn) % 360, saturation, lightness).toColor();
+    // The lights stay darker than the accent: in yellows and greens the rays
+    // would otherwise be lost in them.
+    return [at(0, 0.75, 0.11), at(turns[0], 0.85, 0.4), at(turns[1], 0.92, 0.45), at(turns[2], 0.95, 0.67)];
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -34,7 +45,7 @@ class TopSongsArt extends CustomPainter {
     const square = Rect.fromLTWH(0, 0, 1000, 1000);
     // The same songs make the same picture on every device.
     final random = Random(plays.fold<int>(year, (seed, n) => seed * 31 + n));
-    final colors = _schemes[year % _schemes.length];
+    final colors = scheme(year);
     canvas.drawRect(square, Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(1000, 1000), [colors[0], Color.lerp(colors[0], colors[1], 0.7)!]));
     // Soft lights.
     for (var i = 0; i < 5; i++) {
