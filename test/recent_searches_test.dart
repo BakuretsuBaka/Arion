@@ -211,10 +211,11 @@ void main() {
     expect(find.text('Cancel'), findsNothing);
     await tester.tap(find.byType(EditableText));
     await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
     await tester.tap(find.text('Ferry'));
-    FocusManager.instance.primaryFocus?.unfocus();
     player.start(_song());
     await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(find.byType(RecentItemTile), findsOneWidget);
     final title = tester.widget<Text>(find.text('Ferry'));
     expect(title.style?.color, Theme.of(tester.element(find.text('Ferry'))).colorScheme.primary);

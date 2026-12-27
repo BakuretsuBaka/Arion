@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -56,6 +57,10 @@ class RecentItemTile extends StatelessWidget {
     void open() {
       // Opened again, it goes back to the top.
       settings.addRecentItem(item);
+      // On a phone the keyboard makes way, like Spotify's; the list stays.
+      if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
       if (track != null) {
         context.read<PlayerService>().playQueue([track], from: track.artist);
       } else if (artist && source != null) {
