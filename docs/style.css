@@ -118,7 +118,13 @@ em{font-style:italic;color:var(--hot)}
 .card{display:flex;flex-direction:column;gap:8px;padding:24px 20px;background:var(--lift);border:1px solid var(--line);border-radius:18px;text-decoration:none;transition:transform .15s,border-color .15s}
 .card:hover{transform:translateY(-4px);border-color:var(--hot)}
 .card[hidden]{display:none}
-@media (min-width:941px){.cards:has(.card[data-os="ios"]:not([hidden])){grid-template-columns:repeat(5,1fr)}}
+/* Five cards: one row where they fit, else rows that stay centred. */
+@media (min-width:481px){
+  .cards:has(.card[data-os="ios"]:not([hidden])){display:flex;flex-wrap:wrap;justify-content:center}
+  .cards:has(.card[data-os="ios"]:not([hidden])) .card{flex:0 0 calc((100% - 14px)/2)}
+}
+@media (min-width:720px){.cards:has(.card[data-os="ios"]:not([hidden])) .card{flex-basis:calc((100% - 28px)/3)}}
+@media (min-width:941px){.cards:has(.card[data-os="ios"]:not([hidden])) .card{flex-basis:calc((100% - 56px)/5)}}
 .card h3{font-size:1.7rem}
 .card code{font:.7rem var(--mono);color:var(--muted);overflow-wrap:anywhere}
 .card small{color:#8d877e;font-size:.82rem;line-height:1.45;flex:1}
@@ -127,6 +133,9 @@ em{font-style:italic;color:var(--hot)}
 .card:hover .go,.card.yours .go{background:var(--red)}
 .card.yours{border-color:var(--red)}
 .card.yours h3::after{content:"your system";font:600 .6rem var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--hot);margin-left:10px;vertical-align:middle}
+/* With five in a row there is no room beside the name: the tag sits on the edge. */
+.cards:has(.card[data-os="ios"]:not([hidden])) .card.yours{position:relative}
+.cards:has(.card[data-os="ios"]:not([hidden])) .card.yours h3::after{position:absolute;top:0;right:16px;transform:translateY(-50%);margin:0;padding:3px 8px;background:var(--lift);border:1px solid var(--red);border-radius:99px;white-space:nowrap}
 .download .note{margin-top:28px}
 
 .support{text-align:center;padding:80px 0 100px;border-top:1px solid var(--line)}
