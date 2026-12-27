@@ -28,6 +28,7 @@ class DesktopWindow {
       await windowManager.setMinimumSize(const Size(300, 130));
       await windowManager.setSize(const Size(360, 150));
       await windowManager.setAlwaysOnTop(true);
+      await _resizable(false);
       mini.value = true;
     } catch (_) {
       WindowState.suspended = false;
@@ -39,12 +40,24 @@ class DesktopWindow {
     mini.value = false;
     try {
       await windowManager.setAlwaysOnTop(false);
+      await _resizable(true);
       await windowManager.setMinimumSize(const Size(380, 520));
       if (_before != null) await windowManager.setBounds(_before!);
     } catch (e) {
       debugPrint('Could not restore the window: $e');
     }
     WindowState.suspended = false;
+  }
+
+  /// The mini player is one size: no dragging its edges, no zoom button.
+  static Future<void> _resizable(bool on) async {
+    try {
+      await windowManager.setResizable(on);
+      // Linux has no such switch.
+      if (!Platform.isLinux) await windowManager.setMaximizable(on);
+    } catch (e) {
+      debugPrint('Could not change whether the window resizes: $e');
+    }
   }
 
   static Future<void> show() async {

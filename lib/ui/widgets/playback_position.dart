@@ -100,7 +100,10 @@ class PlaybackProgressBar extends StatelessWidget {
 }
 
 class PlaybackSeekBar extends StatefulWidget {
-  const PlaybackSeekBar({super.key, this.compact = false, this.bottomBar = false, this.alwaysWaveform = false});
+  const PlaybackSeekBar({super.key, this.compact = false, this.bottomBar = false, this.alwaysWaveform = false, this.times = true});
+
+  /// Off, the compact bar stands alone, without the times beside it.
+  final bool times;
 
   final bool compact;
 
@@ -242,6 +245,7 @@ class _PlaybackSeekBarState extends State<PlaybackSeekBar> {
               width: timeWidth,
               child: Transform.translate(offset: Offset(0, drop), child: Text(text, style: style, textAlign: align)),
             );
+        if (compact && !widget.times) return slider;
         return compact
             ? Row(
                 children: [

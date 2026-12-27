@@ -40,7 +40,8 @@ class MiniWindow extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              // Title bars differ in height: under a tall one, all of it shrinks.
+              child: LayoutBuilder(builder: (context, room) => FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: room.maxWidth, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _inset(Text(t?.title ?? tr('Nothing playing'),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                 _inset(Text(t == null ? '' : (t.isRadio ? (liveTitle ?? tr('Live')) : t.artist),
@@ -63,10 +64,13 @@ class MiniWindow extends StatelessWidget {
                   ),
                 ]),
                 if (t != null && !t.isRadio && hasDuration) ...[
-                  const SizedBox(height: 8),
-                  _inset(const PlaybackProgressBar(height: 3)),
+                  // Its own drag, so moving along the song doesn't move the window.
+                  GestureDetector(
+                    onPanStart: (_) {},
+                    child: const SizedBox(height: 28, child: PlaybackSeekBar(compact: true, bottomBar: true, times: false)),
+                  ),
                 ],
-              ]),
+              ])))),
             ),
           ),
         ])),

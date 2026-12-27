@@ -43,6 +43,7 @@
 
 ## Fixed
 - The computer mini player no longer cuts off the cover, and its play button is round and clear of the progress bar.
+- The computer mini player has one fixed size, and you can drag its progress bar to move through the song.
 - Smart shuffle: restoring a queue no longer fails with it off, starting a Jam switches it off, turning down the last suggestion removes it, and one left behind after switching it off doesn’t come round again.
 - A saved artist photo is looked up again when another of your sources should be asked first, and a deleted one is fetched again; the old one stays until there is another.
 - `console:` also finds saved songs of soundtracks released for several consoles, or not ripped from a game.
