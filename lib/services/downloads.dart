@@ -528,7 +528,8 @@ class DownloadService extends ChangeNotifier {
   /// Songs whose download didn't work out.
   List<Track> get failed => [
     for (final job in jobs.values)
-      if (job.error != null && !job.done && !_active.containsKey(job.track.id)) job.track,
+      // One another copy of the song has since served isn't missing.
+      if (job.error != null && !job.done && !_active.containsKey(job.track.id) && downloadedPath?.call(job.track) == null) job.track,
   ];
 
   /// Completes a failed download with a file got some other way (from your
@@ -539,11 +540,21 @@ class DownloadService extends ChangeNotifier {
       Future<File?> Function(Directory staging, RequestCancellation cancellation) fetch) async {
     final job = jobs[track.id];
     if (_disposed || offline || job == null || job.done || _active.containsKey(track.id)) return false;
+    // A file that is already here does: nothing is fetched beside it.
+    if (downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
+      jobs.remove(track.id);
+      _retryAt.remove(track.id);
+      _notify();
+      return false;
+    }
     final cancellation = _active[track.id] = RequestCancellation();
     final target = _pending[track.id]?.$2 ?? p.normalize(p.absolute(folder));
     // While the other device's copy comes; back if it doesn't work out.
     final retry = _retryAt.remove(track.id);
+    // "Wi-Fi only" holds for what comes from your other device too.
+    final network = _stopOnMetered(cancellation);
     try {
+      if (!await mayFetchNow()) return false;
       final staging = Directory(p.join(target, stagingFolder, _key(track.id)));
       await staging.create(recursive: true);
       var staged = await fetch(staging, cancellation);
@@ -570,6 +581,7 @@ class DownloadService extends ChangeNotifier {
       }
       return true;
     } finally {
+      unawaited(network?.cancel());
       _active.remove(track.id);
       if (!job.done && job.error != null && retry != null) {
         _retryAt[track.id] = retry;

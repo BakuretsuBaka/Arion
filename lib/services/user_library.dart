@@ -825,7 +825,9 @@ class UserLibrary extends ChangeNotifier {
     }
   }
 
-  static Future<UserLibrary> load({Directory? directory}) async {
+  /// [relocate] puts a saved path where its file is now, where the files were
+  /// moved and what is saved couldn't be rewritten yet.
+  static Future<UserLibrary> load({Directory? directory, String Function(String path)? relocate}) async {
     final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
     // Each song, playlist and setting is read on its own: one damaged entry
@@ -1033,6 +1035,9 @@ class UserLibrary extends ChangeNotifier {
             }
           }
         });
+        if (relocate != null) {
+          downloads.updateAll((_, path) => relocate(path));
+        }
         try {
           final existing = await _existingDisplayFiles(
             downloads.values.toSet().toList(),
@@ -1045,8 +1050,8 @@ class UserLibrary extends ChangeNotifier {
           }
           final managed = lib._downloads.values.toSet();
           each(j['unreadableDownloads'], (path) {
-            if (path is String && managed.contains(path)) {
-              lib._unreadableDownloads.add(path);
+            if (path is String && managed.contains(relocate?.call(path) ?? path)) {
+              lib._unreadableDownloads.add(relocate?.call(path) ?? path);
             }
           });
         } catch (e) {
@@ -2527,7 +2532,7 @@ class UserLibrary extends ChangeNotifier {
     Uint8List? bytes, {
     String ext = 'jpg',
   }) async {
-    _deleteCover(pl);
+    // The new one is written first: a full disk leaves the old picture.
     if (bytes != null) {
       final dir = Directory(
         p.join(
@@ -2544,7 +2549,10 @@ class UserLibrary extends ChangeNotifier {
         ),
       );
       await file.writeAsBytes(bytes);
+      _deleteCover(pl);
       pl.cover = file.path;
+    } else {
+      _deleteCover(pl);
     }
     _changed(tracksChanged: false);
   }

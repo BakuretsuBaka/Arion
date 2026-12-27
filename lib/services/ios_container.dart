@@ -9,15 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// been seen before, paths into any other app folder are written anew, before
 /// anything reads them. Whichever folder it was: earlier builds did not always
 /// record it.
-Future<void> followIosContainer({required String home, required Directory support, required SharedPreferences prefs}) async {
-  if (prefs.getString('ios.container') == home) return;
+///
+/// Returns null once everything is rewritten. When something couldn't be, the
+/// rewrite of one path, for what is read before the next start does the rest.
+Future<String Function(String path)?> followIosContainer({required String home, required Directory support, required SharedPreferences prefs}) async {
+  if (prefs.getString('ios.container') == home) return null;
   // An app's folder is named anew each time, beside where the others were.
   final apps = p.posix.dirname(home).replaceFirst(RegExp('^/private'), '');
   final elsewhere = RegExp('(?:/private)?${RegExp.escape(apps)}/[^/"\\\\]+(?=[/"]|\$)');
   // Test builds looked for the folder in the wrong place and saved paths like
   // "./Documents/…", which lead nowhere.
   final lost = prefs.getString('ios.home') == '';
-  final complete = await _rewrite(support, prefs, (text, {required json}) {
+  String moved(String text, {required bool json}) {
     text = text.replaceAll(elsewhere, home);
     if (!lost) return text;
     for (final wrong in const ['./Documents/', '/Documents/']) {
@@ -28,12 +31,15 @@ Future<void> followIosContainer({required String home, required Directory suppor
       }
     }
     return text;
-  });
+  }
+
+  final complete = await _rewrite(support, prefs, moved);
   // A full disk, say: the old marks stay, and the next start does the rest.
-  if (!complete) return;
+  if (!complete) return (path) => moved(path, json: false);
   await prefs.remove('ios.home');
   // Last, so that a start cut short does the rest next time.
   await prefs.setString('ios.container', home);
+  return null;
 }
 
 /// Puts every setting and saved file through [moved]. False when a file that

@@ -70,8 +70,10 @@ void main() {
     // In the way of the rewrite, as a full disk would be.
     final blocker = Directory('${library.path}.moving')..createSync();
 
-    await followIosContainer(home: '$apps/NEW', support: dir, prefs: prefs);
+    final relocate = await followIosContainer(home: '$apps/NEW', support: dir, prefs: prefs);
     expect(prefs.getString('ios.container'), isNull);
+    // What is read before the next start is read from where it is now.
+    expect(relocate!('$apps/OLD/a.jpg'), '$apps/NEW/a.jpg');
 
     blocker.deleteSync();
     await followIosContainer(home: '$apps/NEW', support: dir, prefs: prefs);

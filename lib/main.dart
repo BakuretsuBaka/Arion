@@ -114,9 +114,10 @@ Future<void> main(List<String> args) async {
   final windowReady = WindowState.restore(prefs);
   final settings = SettingsService(prefs);
   final support = await supportFuture;
+  String Function(String)? relocate;
   if (Platform.isIOS) {
     final home = SettingsService.iosHome = (await getApplicationDocumentsDirectory()).parent.path;
-    await followIosContainer(home: home, support: support, prefs: prefs);
+    relocate = await followIosContainer(home: home, support: support, prefs: prefs);
   }
   if (unused && !File(p.join(support.path, 'library.json')).existsSync()) settings.setupPending = true;
   // Every service that acts differently offline binds to this one switch.
@@ -126,7 +127,7 @@ Future<void> main(List<String> args) async {
   );
   offlineMode.bind((v) => artwork.offline = v);
   offlineMode.bind((v) => httpClient.offline = v);
-  final user = await UserLibrary.load(directory: support);
+  final user = await UserLibrary.load(directory: support, relocate: relocate);
   FieldQuery.fileOf = user.playableFileForDisplay;
   final library = LibraryService(
     user,

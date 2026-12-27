@@ -53,6 +53,8 @@
 ## Fixed
 - Paired devices find each other again by themselves after a change of network.
 - Sync no longer removes a playlist or song cover from your other device when one device can’t read its own copy of the picture.
+- Sync no longer removes a cover when the picture fails to arrive on your other device; it’s tried again.
+- Sync now copies a music file you replaced with another recording under the same name (MP3, AAC, M4A, FLAC and WAV).
 - On iPhone, other devices can reach Arion again after it was in the background.
 - Downloading many songs at once, like all of Liked Songs, no longer makes them fail right away on iPhone.
 - Removing the download mark from a playlist or album also clears its songs’ failed and waiting downloads.

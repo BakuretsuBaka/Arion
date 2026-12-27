@@ -67,9 +67,9 @@ class _Device {
   late final ListeningHistory history;
   bool records = true;
   final player = _Player();
-  final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
+  late final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), downloadedPath: (t) => user.downloadedPath(t));
 
-  static Future<_Device> open(String name, {Future<List<String>> Function()? candidates, DateTime Function()? now}) async {
+  static Future<_Device> open(String name, {Future<List<String>> Function()? candidates, DateTime Function()? now, int mostAsked = 2000}) async {
     final d = _Device();
     d.root = Directory.systemTemp.createTempSync('arion_sync_$name');
     d.music = Directory(p.join(d.root.path, 'Music'))..createSync();
@@ -96,6 +96,7 @@ class _Device {
       findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])],
       candidates: candidates,
       now: now,
+      mostAsked: mostAsked,
     );
     await d.sync.start();
     await d.library.scan([d.music.path]);
@@ -689,6 +690,107 @@ void main() {
     await join(phone, mac);
     await phone.sync.syncNow(force: true);
     expect(Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')), hasLength(1));
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  /// Forced rounds both ways, until [done].
+  Future<void> settle(_Device d, bool Function() done) async {
+    for (var i = 0; i < 40 && !done(); i++) {
+      await d.sync.syncNow(force: true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  test('a picture that didn’t arrive isn’t taken for a removal', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+    final support = Directory.systemTemp.createTempSync('arion_covers');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var asked = 0;
+    // One folder for each device's pictures.
+    messenger.setMockMethodCallHandler(paths, (_) async => Directory(p.join(support.path, '${asked++}')).path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      support.deleteSync(recursive: true);
+    });
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    final list = mac.user.createPlaylist('Mine');
+    await mac.user.setPlaylistCover(list, Uint8List.fromList([1, 2, 3]));
+    final picture = File(list.cover!);
+    // It can be listed but not handed over, as when the transfer drops.
+    var sending = false;
+    phone.sync.pictureArrives = () => sending;
+    await join(phone, mac);
+    for (var i = 0; i < 3; i++) {
+      await phone.sync.syncNow(force: true);
+      await mac.sync.syncNow(force: true);
+    }
+    expect(mac.user.playlists.single.cover, picture.path);
+    expect(picture.existsSync(), isTrue);
+    expect(phone.user.playlists.single.cover, isNull);
+
+    sending = true;
+    await settle(phone, () => phone.user.playlists.single.cover != null);
+    expect(File(phone.user.playlists.single.cover!).readAsBytesSync(), [1, 2, 3]);
+    expect(picture.existsSync(), isTrue);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a long list of failed songs is worked through to the end', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone', mostAsked: 2);
+    addTearDown(() => stopAll([mac, phone]));
+    mac.downloads.offline = true;
+    for (var i = 0; i < 4; i++) {
+      fail(phone, online('gone$i'));
+    }
+    final song = online('there');
+    fail(phone, song);
+    final file = File(p.join(mac.root.path, 'there.aac'))..writeAsStringSync('the whole song');
+    mac.user.like(song);
+    mac.user.markDownloaded(song, file.path);
+    await join(phone, mac);
+    await rounds(phone, () => phone.user.downloadedPath(song) != null);
+    expect(phone.user.downloadedPath(song), isNotNull);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a failed song that another copy has since served isn’t fetched again', () async {
+    final phone = await _Device.open('phone');
+    addTearDown(() => stopAll([phone]));
+    final song = online('served');
+    fail(phone, song);
+    final file = File(p.join(phone.root.path, 'served.aac'))..writeAsStringSync('already here');
+    phone.user.markDownloaded(song, file.path);
+    expect(phone.downloads.failed, isEmpty);
+    var fetched = false;
+    await phone.downloads.accept(song, phone.root.path, (_, _) async {
+      fetched = true;
+      return null;
+    });
+    expect(fetched, isFalse);
+    expect(phone.user.downloadedPath(song), file.path);
+  });
+
+  test('another recording under the same name is copied; new tags are not', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    List<int> mp3(String tag, String sound) => [...'ID3'.codeUnits, 3, 0, 0, 0, 0, 0, tag.length, ...tag.codeUnits, 0xff, 0xfb, ...sound.codeUnits];
+    final file = File(p.join(mac.music.path, 'song.mp3'))..writeAsBytesSync(mp3('old', 'the first recording'));
+    await mac.library.scan([mac.music.path]);
+    await join(phone, mac);
+    await phone.sync.syncNow(force: true);
+    int copies() => Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')).length;
+    expect(copies(), 1);
+
+    // Another size too, so that it is seen at once.
+    file.writeAsBytesSync(mp3('new tags!', 'the first recording'));
+    await mac.library.scan([mac.music.path]);
+    await settle(phone, () => false);
+    expect(copies(), 1);
+
+    file.writeAsBytesSync(mp3('new tags!', 'quite another recording'));
+    await mac.library.scan([mac.music.path]);
+    await settle(phone, () => copies() == 2);
+    expect(copies(), 2);
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a paired device can offer the same recording under another source ID', () async {
