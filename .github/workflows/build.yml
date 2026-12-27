@@ -203,6 +203,7 @@ jobs:
       - run: flutter pub get
       - run: python3 tool/ios_python.py
       - run: ruby tool/ios_project.rb
+      - run: python3 tool/audio_libs.py ios
       - name: Build the app, unsigned
         run: flutter build ios --release --no-codesign $BUILD_ARGS
       - name: Package the IPA
@@ -213,6 +214,8 @@ jobs:
           test -f "$APP/app/arion_ytdlp.py"
           test -d "$APP/Frameworks/_ssl.framework"
           test -f "$APP/PlugIns/Share.appex/Share"
+          # Reverb, pitch, fades and volume levelling need these.
+          python3 tool/check_audio_filters.py --names "$APP/Frameworks/Avfilter.framework/Avfilter"
           mkdir -p Payload dist
           cp -R "$APP" Payload/
           zip -qry dist/Arion-ios-unsigned.ipa Payload

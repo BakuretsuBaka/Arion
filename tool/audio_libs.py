@@ -5,6 +5,7 @@ media_kit ships libmpv with only an equalizer filter, so "Normalize volume"
 before building:
 
     python3 tool/audio_libs.py macos
+    python3 tool/audio_libs.py ios
     python tool/audio_libs.py windows
     python3 tool/audio_libs.py android <folder with the jars from build_android_audio.sh>
 
@@ -22,6 +23,7 @@ import urllib.request
 
 # The macOS build with every filter, from the same release media_kit uses.
 MACOS_SHA256 = '56b83f14b795a9c7557f5469ea1903e53c94380bd8631180c47de33134397731'
+IOS_SHA256 = 'ad9c9468814b9f04c5418fcfb75f7f65bf8e4b7746c082eb5ac078a0518bf4f8'
 
 
 WINDOWS_SHA256 = '9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5'
@@ -37,10 +39,18 @@ def package(name):
 
 
 def macos():
-    folder = package('media_kit_libs_macos_audio') / 'macos'
+    darwin('macos', MACOS_SHA256)
+
+
+def ios():
+    darwin('ios', IOS_SHA256)
+
+
+def darwin(system, sha256):
+    folder = package(f'media_kit_libs_{system}_audio') / system
     makefile = folder / 'Makefile'
     text = makefile.read_text().replace('audio-default', 'audio-encodersgpl')
-    text, n = re.subn(r'(MPV_XCFRAMEWORKS_SHA256SUM=)\w*', r'\g<1>' + MACOS_SHA256, text)
+    text, n = re.subn(r'(MPV_XCFRAMEWORKS_SHA256SUM=)\w*', r'\g<1>' + sha256, text)
     assert n == 1 and 'audio-encodersgpl' in text, 'media_kit changed its Makefile'
     makefile.write_text(text)
     # Anything fetched before would be used instead.
@@ -86,4 +96,4 @@ def android(jars):
 
 
 if __name__ == '__main__':
-    {'macos': macos, 'windows': windows, 'android': android}[sys.argv[1]](*sys.argv[2:])
+    {'macos': macos, 'ios': ios, 'windows': windows, 'android': android}[sys.argv[1]](*sys.argv[2:])
