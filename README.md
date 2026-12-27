@@ -182,7 +182,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - On a Mac, downloads can also be added to Apple's Music app.
 
 ### Sync, copying and backup
-- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, where you left off, your music files and the links known for them.
+- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, your music files and the links known for them.
 - **Get music from another device** copies the songs from its music folders once.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
@@ -196,7 +196,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - **Upload your playlists for links** (off by default, Settings → Sharing): **Copy playlist link** then uploads the playlist file to [catbox.moe](https://catbox.moe), after asking, and gives that short link, however long the playlist is. It also gives the playlist an Arion code. The file holds the songs, description, cover and your sharing name; anyone with the link can get it and you can’t delete it yourself.
 
 ### History and statistics
-With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. History stays on your devices and in your backups, and you can clear it at any time.
+With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. Synced devices share their history. It goes nowhere but to them and into your backups, and you can clear it at any time.
 
 You can also scrobble to **ListenBrainz** by pasting your user token in Settings. It is off until you do.
 

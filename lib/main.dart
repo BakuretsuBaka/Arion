@@ -720,6 +720,8 @@ Future<void> main(List<String> args) async {
     podcasts: podcasts,
     player: player,
     downloads: downloads,
+    history: history,
+    recordsHistory: () => settings.recordHistory,
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );

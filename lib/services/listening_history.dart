@@ -13,8 +13,9 @@ import 'settings.dart';
 import 'snapshot_writer.dart';
 import 'year_recap.dart';
 
-/// What you played and when, kept on this device only, and only while you
-/// have it switched on. Smart playlists are made from it.
+/// What you played and when, kept only while you have it switched on. It
+/// leaves this device only in your backups and to the devices you sync with.
+/// Smart playlists are made from it.
 class ListeningHistory extends ChangeNotifier {
   ListeningHistory._(this._file);
 
@@ -59,6 +60,13 @@ class ListeningHistory extends ChangeNotifier {
     }
     return same[id] ?? id;
   }
+
+  /// When the history was last cleared here: syncing brings nothing back
+  /// from before that.
+  int _clearedAt = 0;
+
+  /// Changes when a play is added or taken away, for sync to notice.
+  String get syncMark => '${_plays.length}:${_plays.lastOrNull?.$2}';
 
   bool get isEmpty => _plays.isEmpty;
   int get length => _plays.length;
@@ -116,6 +124,62 @@ class ListeningHistory extends ChangeNotifier {
     _plays.clear();
     _heardMs.clear();
     _smart.clear();
+    _clearedAt = DateTime.now().millisecondsSinceEpoch;
+    _save();
+  }
+
+  /// For a paired device. A file of yours goes by the name both devices know
+  /// it by ([out]), and is left out when it has none.
+  Map<String, dynamic> toSync(String? Function(String id) out) {
+    final tracks = <String, Object>{};
+    final plays = <List<Object>>[];
+    for (final (id, at) in _plays) {
+      final track = _tracks[id];
+      if (track == null) continue;
+      final sent = track.isLocal ? out(id) : id;
+      if (sent == null) continue;
+      if (!track.isLocal) tracks[sent] ??= track.toPortableJson();
+      plays.add([sent, at, ?_heardMs[(id, at)]]);
+    }
+    return {'tracks': tracks, 'plays': plays};
+  }
+
+  /// Adds a paired device's plays. [local] finds this device's file for one
+  /// of its files; plays of a song that isn't here are left for later.
+  void mergeSynced(Map<String, dynamic> j, {required Track? Function(String sent) local}) {
+    final plays = j['plays'];
+    final tracks = j['tracks'];
+    if (plays is! List || tracks is! Map) return;
+    // By time alone: the same play can name another copy of the song on
+    // each device, and two plays never start in the same millisecond.
+    final mine = {for (final (id, at) in _plays) at: id};
+    var changed = false;
+    for (final play in plays) {
+      if (play case [final String sent, final int at, ...final rest] when at > _clearedAt) {
+        var id = mine[at];
+        if (id == null) {
+          Track? track;
+          try {
+            track = sent.startsWith('file:') ? local(sent) : _tracks[sent] ?? trackFromExternalJson(tracks[sent]);
+          } catch (_) {
+            continue; // One damaged entry doesn't cost the rest.
+          }
+          if (track == null || (!sent.startsWith('file:') && (track.id != sent || track.isLocal))) continue;
+          _tracks.putIfAbsent(track.id, () => track!);
+          id = mine[at] = track.id;
+          _plays.add((id, at));
+          changed = true;
+        }
+        if (rest.firstOrNull case final int ms when ms > (_heardMs[(id, at)] ?? 0)) {
+          _heardMs[(id, at)] = ms;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) return;
+    _plays.sort((a, b) => a.$2.compareTo(b.$2));
+    _trim(DateTime.now());
+    // The smart lists stay as made: they change every few days, not per sync.
     _save();
   }
 
@@ -142,6 +206,7 @@ class ListeningHistory extends ChangeNotifier {
 
   void _add(Map<String, dynamic> j, {bool external = false}) {
     // Only from this device's own file; a backup's lists aren't taken over.
+    if (!external && j['clearedAt'] is int) _clearedAt = j['clearedAt'] as int;
     if (!external && j['smart'] is Map) {
       for (final MapEntry(:key, :value) in (j['smart'] as Map).entries) {
         if (key is String && value is List && value.length == 2) {
@@ -206,6 +271,7 @@ class ListeningHistory extends ChangeNotifier {
       'plays': [for (final (id, at) in _plays) [id, at, ?_heardMs[(id, at)]]],
       'smart': {for (final MapEntry(:key, :value) in _smart.entries) key: [value.$1, value.$2]},
       'recapPlaylists': {for (final e in _recapPlaylists.entries) '${e.key}': e.value},
+      if (_clearedAt > 0) 'clearedAt': _clearedAt,
     }, background: _plays.length > 500);
   }
 

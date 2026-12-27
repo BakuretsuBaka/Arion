@@ -14,6 +14,7 @@ import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'downloads.dart';
 import 'file_sync.dart';
+import 'listening_history.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
 import 'podcast_library.dart';
@@ -163,6 +164,8 @@ class DeviceSyncService extends ChangeNotifier {
     this.podcasts,
     this.player,
     this.downloads,
+    this.history,
+    this.recordsHistory,
     this.deviceName,
     this.bindAddress,
     this.discovery = true,
@@ -177,6 +180,10 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// A download that failed here can come from a device that has the song.
   final DownloadService? downloads;
+
+  /// What was played, shared with paired devices while [recordsHistory] is on.
+  final ListeningHistory? history;
+  final bool Function()? recordsHistory;
 
   /// Your music folders.
   final List<String> Function() folders;
@@ -844,7 +851,7 @@ class DeviceSyncService extends ChangeNotifier {
     final playing = session == null
         ? ''
         : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}|$place';
-    return _sha(utf8.encode('$fetched|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
+    return _sha(utf8.encode('$fetched|${_shared?.syncMark}|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 
   /// Brings this device and every paired one that answers up to date.
@@ -905,12 +912,28 @@ class DeviceSyncService extends ChangeNotifier {
       ..had = _have
       ..seen.addAll(_paths.keys);
     await _saveBase(peer.id);
+    // An older Arion doesn't know this and says nothing.
+    if (_shared case final plays?) {
+      final theirPlays = await _post(peer, '/history', {'port': _openPort, 'history': plays.toSync(_out)});
+      _takeHistory(theirPlays?['history']);
+    }
     final done = await _post(peer, '/ack', {'port': _openPort});
     if (done == null) return;
     peer.syncedAt = DateTime.now();
     await _save();
     final (after, _, _) = await _snapshot(peer.id);
     _last[peer.id] = (await _stamp(after), done['stamp'] as String);
+  }
+
+  // ---- listening history ----
+  ListeningHistory? get _shared => recordsHistory?.call() ?? true ? history : null;
+
+  void _takeHistory(Object? theirs) {
+    if (theirs is! Map) return;
+    _shared?.mergeSynced(theirs.cast(), local: (sent) {
+      final id = _in(sent);
+      return id == null ? null : library.byId(id);
+    });
   }
 
   // ---- where you left off ----
@@ -1343,6 +1366,12 @@ class DeviceSyncService extends ChangeNotifier {
           } finally {
             _answering--;
           }
+        case 'history':
+          await _list();
+          // Ours before theirs is added: they have theirs already.
+          final ours = _shared?.toSync(_out);
+          _takeHistory(j['history']);
+          await json({'history': ?ours});
         case 'ack':
           if (_unacknowledged.remove(peer.id) case (final merged, final had)) {
             final base = await _base(peer.id);

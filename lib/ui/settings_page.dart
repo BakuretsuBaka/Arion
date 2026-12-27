@@ -982,7 +982,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           secondary: const Icon(Icons.timeline_rounded),
           title: Text(tr('Listening history')),
-          subtitle: Text(tr('Remembers what you play, on this device and in your backups.')),
+          subtitle: Text(tr('Remembers what you play, on this device, your synced devices and in your backups.')),
           value: s.recordHistory,
           onChanged: (v) => s.recordHistory = v,
         ),

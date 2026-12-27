@@ -11,6 +11,7 @@ import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/services/jam.dart' show LocalAddress;
 import 'package:arion/services/library.dart';
+import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/sync_merge.dart';
 import 'package:arion/services/user_library.dart';
@@ -61,6 +62,8 @@ class _Device {
   late final LibraryService library;
   late final PodcastLibrary podcasts;
   late final DeviceSyncService sync;
+  late final ListeningHistory history;
+  bool records = true;
   final player = _Player();
   final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
 
@@ -73,6 +76,7 @@ class _Device {
     d.library = LibraryService(d.user, artworkDirectory: Directory(p.join(data.path, 'covers')));
     d.downloads.onDownloaded = d.user.markDownloaded;
     d.podcasts = await PodcastLibrary.load(data);
+    d.history = await ListeningHistory.load(File(p.join(data.path, 'history.json')));
     d.sync = DeviceSyncService(
       directory: data,
       user: d.user,
@@ -80,6 +84,8 @@ class _Device {
       podcasts: d.podcasts,
       player: d.player,
       downloads: d.downloads,
+      history: d.history,
+      recordsHistory: () => d.records,
       folders: () => [d.music.path],
       incoming: () => p.join(d.music.path, 'Synced'),
       deviceName: name,
@@ -248,6 +254,57 @@ void main() {
       await d.user.flush();
     }
   }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('paired devices share what was played, once each', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<void> sync() async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await mac.sync.syncNow(force: true);
+    }
+
+    await mac.song('mine');
+    await sync();
+    await phone.library.scan([phone.music.path]);
+
+    // One second apart: two plays never share a time.
+    final start = DateTime.now().subtract(const Duration(hours: 1));
+    final onMac = mac.history.record(online('one'), start);
+    mac.history.heard('saavn:one', onMac, const Duration(minutes: 2));
+    mac.history.record(mac.local('mine'), start.add(const Duration(seconds: 1)));
+    phone.history.record(online('two'), start.add(const Duration(seconds: 2)));
+    await sync();
+    await sync();
+    expect(mac.history.length, 3);
+    expect(phone.history.length, 3);
+    final recap = phone.history.recap(start.year)!;
+    expect({for (final s in recap.topSongs) s.track.title}, {'one', 'two', 'mine'});
+    // Your file is the phone's own copy, not the Mac's path.
+    expect(recap.topSongs.map((s) => s.track).singleWhere((t) => t.isLocal).path, phone.local('mine').path);
+
+    // Cleared here: it does not come back, and the other device keeps its own.
+    phone.history.clear();
+    await sync();
+    expect(phone.history.length, 0);
+    expect(mac.history.length, 3);
+
+    // Switched off: nothing is taken or given.
+    phone.records = false;
+    mac.history.record(online('three'));
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    phone.history.record(online('four'));
+    await sync();
+    expect(phone.history.length, 1);
+    expect(mac.history.length, 4);
+  });
 
   test('the links known for your files travel to your other device', () async {
     final mac = await _Device.open('links-mac'), phone = await _Device.open('links-phone');

@@ -102,7 +102,7 @@ class _DevicesState extends State<_Devices> {
           Text(tr('Keep my devices in sync'), style: text.titleMedium),
           const SizedBox(height: 6),
           Text(
-            tr('Paired devices update each other while Arion is open on both and they’re on the same Wi-Fi: liked songs, playlists, albums, podcasts, recently played, where you left off, and your music files.'),
+            tr('Paired devices update each other while Arion is open on both and they’re on the same Wi-Fi: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, and your music files.'),
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 6),
