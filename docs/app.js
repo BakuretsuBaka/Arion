@@ -24,23 +24,12 @@ const os = /Android/.test(ua) ? 'android'
 
 function pointAtYours() {
   const card = os && document.querySelector(`.card[data-os="${os}"]`);
-  if (!card || card.hidden) return;
+  if (!card) return;
   card.classList.add('yours');
   const button = document.getElementById('smart');
   button.textContent = `Download for ${card.querySelector('h3').textContent} — free`;
 }
 pointAtYours();
-
-// iPhone shows up once the latest release has a build for it, so that nothing
-// here links to a file that isn't there yet.
-function showIos() {
-  const card = document.querySelector('.card[data-os="ios"]');
-  if (!card) return;
-  card.hidden = false;
-  document.getElementById('platforms').textContent = 'Android · iPhone · macOS · Windows · Linux';
-  document.getElementById('platform-count').textContent = '5';
-  pointAtYours();
-}
 
 // How often Arion has been downloaded, counted by GitHub across all releases.
 (async () => {
@@ -73,21 +62,19 @@ function showIos() {
 (async () => {
   const out = document.getElementById('version');
   if (!out) return;
-  const show = (tag, ios) => {
+  const show = tag => {
     if (/^\d+(\.\d+)+$/.test(tag)) out.textContent = tag;
-    if (ios) showIos();
   };
   try {
     const kept = JSON.parse(localStorage.getItem('arion-version') || 'null');
-    if (kept && Date.now() - kept.at < 600e3) return show(kept.tag, kept.ios);
+    if (kept && Date.now() - kept.at < 600e3) return show(kept.tag);
   } catch {}
   try {
     const r = await fetch('https://api.github.com/repos/BakuretsuBaka/Arion/releases/latest');
     if (!r.ok) return;
     const release = await r.json();
     const tag = String(release.tag_name || '').replace(/^v/, '');
-    const ios = (release.assets || []).some(a => a.name === 'Arion-ios-unsigned.ipa');
-    show(tag, ios);
-    try { localStorage.setItem('arion-version', JSON.stringify({ tag, ios, at: Date.now() })); } catch {}
+    show(tag);
+    try { localStorage.setItem('arion-version', JSON.stringify({ tag, at: Date.now() })); } catch {}
   } catch {}
 })();
