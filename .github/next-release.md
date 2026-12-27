@@ -20,6 +20,7 @@
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
 
 ## Changed
+- Your recap’s top genres count every genre of a song, not just the first.
 - An artist’s followers and monthly listeners are looked up once and then kept. Reload the page to ask again.
 - You choose what song menus offer (Settings → Song menu); the “Watch music video” switch is now one of those ticks.
 - On Android, the Yearly Recap is swiped up and down, like TikTok.

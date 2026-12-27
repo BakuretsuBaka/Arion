@@ -303,13 +303,15 @@ void main() {
     play('c', 5);
     play('d', 1);
     final r = YearRecap.of(2026, plays, tracks)!;
-    // Only the first genre of a song counts, and unknown ones don't.
-    expect(r.topGenres, [(name: 'Pop', plays: 6), (name: 'Rock', plays: 3)]);
+    // Every genre of a song counts, and unknown ones don't.
+    expect(r.topGenres, [(name: 'Pop', plays: 9), (name: 'Rock', plays: 3)]);
     expect(r.genrePlays, 9);
     expect(r.plays, 15);
+    // The top genre's songs include one that only lists it second.
+    expect([for (final t in r.genreSongs) t.id], contains('b'));
     expect([for (final t in r.needGenres) t.id], ['c', 'd']);
     final looked = YearRecap.of(2026, plays, tracks, genreOf: (t) => t.id == 'c' ? ['Jazz'] : t.genres)!;
-    expect(looked.topGenres.take(2), [(name: 'Pop', plays: 6), (name: 'Jazz', plays: 5)]);
+    expect(looked.topGenres.take(2), [(name: 'Pop', plays: 9), (name: 'Jazz', plays: 5)]);
   });
 
   test('genres are read from a file’s tags', () async {

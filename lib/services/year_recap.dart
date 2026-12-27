@@ -124,11 +124,13 @@ class YearRecap {
         seconds += t.duration?.inSeconds ?? average;
       }
       bySong[id] = ((bySong[id]?.$1 ?? 0) + 1, at);
-      final genre = (genreOf?.call(t) ?? t.genres).firstOrNull;
-      if (genre != null) {
+      // A play counts for every genre the song has, and once among the plays
+      // with a known genre.
+      final genres = (genreOf?.call(t) ?? t.genres).toSet();
+      for (final genre in genres) {
         byGenre[genre] = (byGenre[genre] ?? 0) + 1;
-        genrePlays++;
       }
+      if (genres.isNotEmpty) genrePlays++;
       final artist = Track.primaryArtist(t.artist);
       final a = byArtist[artist.toLowerCase()];
       byArtist[artist.toLowerCase()] = ((a?.$1 ?? 0) + 1, at, a?.$3 ?? t);
@@ -201,7 +203,7 @@ class YearRecap {
       topAlbums: albums,
       artistSongs: [for (final a in artists) songsWhere((t) => Track.primaryArtist(t.artist).toLowerCase() == a.name.toLowerCase())],
       albumSongs: albums.isEmpty ? const [] : songsWhere((t) => t.album != 'Unknown album' && t.albumKey == albums.first.track.albumKey),
-      genreSongs: genres.isEmpty ? const [] : songsWhere((t) => (genreOf?.call(t) ?? t.genres).firstOrNull == genres.first.key),
+      genreSongs: genres.isEmpty ? const [] : songsWhere((t) => (genreOf?.call(t) ?? t.genres).contains(genres.first.key)),
       monthSongs: [for (final id in monthSongs.take(20)) tracks[id]!],
       topGenres: [for (final e in genres.take(5)) (name: e.key, plays: e.value)],
       genrePlays: genrePlays,
