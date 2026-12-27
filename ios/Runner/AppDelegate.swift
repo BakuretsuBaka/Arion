@@ -1,3 +1,4 @@
+import AVKit
 import Flutter
 import UIKit
 
@@ -14,6 +15,29 @@ import UIKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     YtDlp.register(with: engineBridge.applicationRegistrar.messenger())
+    AudioOutputs.register(with: engineBridge.applicationRegistrar.messenger())
+  }
+}
+
+/// The player's devices button: iOS's own list of speakers and headphones.
+enum AudioOutputs {
+  // Stays in the window: the list it opens belongs to it.
+  private static let picker = AVRoutePickerView(frame: .zero)
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "arion/output", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      if call.method == "show" { result(show()) } else { result(FlutterMethodNotImplemented) }
+    }
+  }
+
+  private static func show() -> Bool {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    guard let window = windows.first(where: { $0.isKeyWindow }) else { return false }
+    if picker.superview !== window { window.addSubview(picker) }
+    // The list only opens from the picker's own button.
+    guard let button = picker.subviews.compactMap({ $0 as? UIButton }).first else { return false }
+    button.sendActions(for: .touchUpInside)
+    return true
   }
 }
 

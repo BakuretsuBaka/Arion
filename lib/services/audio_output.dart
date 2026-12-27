@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Android's own "play on" picker: phone speaker, headphones, Bluetooth.
+/// The phone's own "play on" picker: speaker, headphones, Bluetooth, and
+/// AirPlay on iPhone.
 /// False when nothing could be opened.
 Future<bool> showAudioOutputs() async {
   try {

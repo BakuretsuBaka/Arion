@@ -30,6 +30,7 @@ import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
 import 'widgets/pointer_popup.dart';
 import 'widgets/shuffle_icon.dart';
+import 'widgets/swipe_song.dart';
 
 /// An album or artist opened from the player replaces it, so Back goes to
 /// where you were before, not into the player again (as in Spotify).
@@ -304,7 +305,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         // share and queue on the right.
         if (phone)
           Row(children: [
-            if (defaultTargetPlatform == TargetPlatform.android)
+            if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
               Transform.translate(
                 offset: const Offset(-12, 0),
                 child: IconButton(
@@ -484,7 +485,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                     child: Column(
                       children: [
-                        Expanded(child: Center(child: art)),
+                        // Swipe the cover to go on or back in the queue.
+                        Expanded(
+                          child: Center(
+                            child: SwipeSong(onNext: player.next, onPrevious: () => player.previous(restart: false), child: art),
+                          ),
+                        ),
                         const SizedBox(height: 28),
                         controls,
                       ],

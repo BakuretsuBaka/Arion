@@ -13,6 +13,7 @@ import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
 import 'playback_position.dart';
+import 'swipe_song.dart';
 import 'live_badge.dart';
 import 'artist_links.dart';
 import 'text_link.dart';
@@ -145,12 +146,6 @@ class _PhoneMiniPlayer extends StatelessWidget {
           onLongPress: () => showTrackActions(context, t, nowPlaying: true),
           onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition, nowPlaying: true),
           child: GestureDetector(
-            // Like Spotify: swipe the bar left for the next song, right for the previous one.
-            onHorizontalDragEnd: (d) {
-              final v = d.primaryVelocity ?? 0;
-              if (v < -300) player.next();
-              if (v > 300) player.previous();
-            },
             onVerticalDragEnd: (d) {
               if ((d.primaryVelocity ?? 0) < -300) _openNowPlaying(context);
             },
@@ -158,35 +153,46 @@ class _PhoneMiniPlayer extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
                 child: Row(children: [
-                  Hero(
-                      tag: 'artwork',
-                      child: Artwork(
-                          track: t,
-                  bytes: t.artBytes,
-                          url: t.artUrl,
-                          size: 42,
-                          radius: 6,
-                          icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                name: t.isRadio ? t.title : null)),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      // Keep the title left-aligned (the default centers it).
-                      layoutBuilder: (current, previous) =>
-                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                      child: Column(
-                        key: ValueKey(t.id),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(t.title,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          Text(t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-                        ],
+                    // Like Spotify: swipe the song left for the next one,
+                    // right for the one before.
+                    child: SwipeSong(
+                      clip: true,
+                      onNext: player.next,
+                      onPrevious: () => player.previous(restart: false),
+                      child: Row(children: [
+                    Hero(
+                        tag: 'artwork',
+                        child: Artwork(
+                            track: t,
+                    bytes: t.artBytes,
+                            url: t.artUrl,
+                            size: 42,
+                            radius: 6,
+                            icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+                  name: t.isRadio ? t.title : null)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        // Keep the title left-aligned (the default centers it).
+                        layoutBuilder: (current, previous) =>
+                            Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                        child: Column(
+                          key: ValueKey(t.id),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(t.title,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                          ],
+                        ),
                       ),
+                    ),
+                      ]),
                     ),
                   ),
                   if (t.isPlayable) LikeButton(track: t),

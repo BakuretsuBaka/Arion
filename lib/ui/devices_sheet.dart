@@ -115,7 +115,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('Devices'), style: Theme.of(context).textTheme.titleLarge),
         for (final device in sync.devices) _device(context, sync, device, playingHere),
-        if (defaultTargetPlatform == TargetPlatform.android)
+        if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.speaker_group_outlined),

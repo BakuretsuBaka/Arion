@@ -1999,7 +1999,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (i != null) await _playAt(i);
   }
 
-  Future<void> previous() async {
+  /// The previous button goes back to the song's start first; a swipe
+  /// ([restart] off) goes straight to the song before.
+  Future<void> previous({bool restart = true}) async {
     _picked();
     // A station has no start to go back to: previous is the station before.
     if (current?.isRadio ?? false) {
@@ -2009,7 +2011,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       return;
     }
-    if (position > const Duration(seconds: 3) || index <= 0) {
+    if (restart && position > const Duration(seconds: 3) || index <= 0) {
       // seek, not _player.seek: a restored session that isn't open yet
       // must also forget where it would have resumed.
       _turn++;

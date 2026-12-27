@@ -62,4 +62,42 @@ void main() {
       expect(find.textContaining('Playback speed'), findsOneWidget);
     });
   }
+
+  testWidgets('swiping the phone player skips on and back, also slowly and from blank space', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-player-swipe');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.reset);
+    Track song(String id) => Track(id: 'saavn:$id', title: 'Song $id', artist: 'Me', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$id.mp3');
+    await tester.runAsync(() => player.playQueue([song('a'), song('b')]));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider(create: (_) => LibraryService(user)),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider(create: (_) => DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+      ],
+      child: const MaterialApp(home: Scaffold(bottomNavigationBar: MiniPlayer())),
+    ));
+    await tester.pump(const Duration(milliseconds: 300));
+    // Between the title and the buttons, where nothing is drawn.
+    await tester.timedDragFrom(Offset(230, tester.getCenter(find.text('Song a')).dy), const Offset(-180, 0), const Duration(seconds: 1));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(player.current?.title, 'Song b');
+
+    // And back: a short, quick flick to the right.
+    await tester.fling(find.text('Song b'), const Offset(80, 0), 1000);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(player.current?.title, 'Song a');
+  });
 }
