@@ -1,6 +1,7 @@
 **Happy New Year! 🎆** Thank you for using Arion. I wish you a wonderful 2027 full of good music.
 
 ## New
+- The Yearly Recap shows your year month by month, your first song, the song you played most in one day, when you listen, how old your music is, where it came from, and how the year compares with the one before.
 - **Arion for iPhone** (iOS 15 or newer). Download `Arion-ios-unsigned.ipa` and install it with a sideloading tool such as iloader. With a free Apple ID, install it again every 7 days, over the old one so nothing is lost. It doesn’t update itself. To open a music link in Arion, share it and choose Arion.
 - **Smart shuffle** (turn it on in Settings): press shuffle a second time on a playlist or Liked Songs and Arion mixes in similar songs, one after every three (or as many as you set). Keep one with +, or remove it so it isn’t suggested again. Not available offline.
 - If GitHub can’t be reached, Arion’s updater gets new versions from GitLab instead.
@@ -51,6 +52,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- The year picker in the Yearly Recap is readable with a light theme.
 - Paired devices find each other again by themselves after a change of network.
 - Sync no longer removes a playlist or song cover from your other device when one device can’t read its own copy of the picture.
 - Sync no longer removes a cover when the picture fails to arrive on your other device; it’s tried again.

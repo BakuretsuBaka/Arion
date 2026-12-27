@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import '../services/recap_season.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../services/waveform.dart';
+import '../services/year_lookup.dart';
 import '../services/year_recap.dart';
 import 'playlist_page.dart';
 import 'widgets/artwork.dart';
@@ -22,7 +25,17 @@ class RecapPage extends StatefulWidget {
   const RecapPage({super.key});
 
   /// The slides in the order they are shown: some years lack albums or genres.
-  static List<int> slideIds(YearRecap r) => [0, 1, 2, 3, 4, if (r.topAlbums.isNotEmpty) 5, if (r.topGenres.isNotEmpty) 8, 6, 7];
+  static List<int> slideIds(YearRecap r) => [
+    0, 1, 9, 2, 3, 4,
+    if (r.topAlbums.isNotEmpty) 5,
+    if (r.topGenres.isNotEmpty) 8,
+    if (r.decades.isNotEmpty) 13,
+    10,
+    if (r.obsession != null) 11,
+    6, 12, 14,
+    if (r.before != null) 15,
+    7,
+  ];
 
   /// A song for each slide that fits what it shows, no song twice while there
   /// are others. Those [can] turns down are left out.
@@ -38,6 +51,9 @@ class RecapPage extends StatefulWidget {
       // The other artists on the list, the second one first.
       4: fit(r.artistSongs.length > 1 ? [for (final songs in r.artistSongs.skip(1)) ...songs] : r.artistSongs.firstOrNull ?? const []),
       6: fit(r.monthSongs),
+      9: fit([r.first]),
+      11: fit([?r.obsession?.track]),
+      13: fit([?r.oldest]),
     }..removeWhere((slide, songs) => songs.isEmpty || !slides.contains(slide));
     final used = <String>{};
     final chosen = <int, Track>{};
@@ -194,6 +210,7 @@ class _RecapPageState extends State<RecapPage> {
     final recap = history.recap(year);
     final shown = recap != null && recap.isWorthShowing ? recap : null;
     if (shown != null) GenreLookup.shared?.want(shown.needGenres);
+    if (shown != null) YearLookup.shared?.want(shown.needYears);
     final slides = shown == null ? const <Widget>[] : _slides(context, shown);
     _syncMusic(shown, year);
     final dark = Theme.of(context).copyWith(brightness: Brightness.dark);
@@ -227,6 +244,9 @@ class _RecapPageState extends State<RecapPage> {
                   value: year,
                   underline: const SizedBox.shrink(),
                   dropdownColor: Colors.grey.shade900,
+                  // The app's own theme may be light.
+                  style: const TextStyle(color: Colors.white, fontSize: 16),
+                  iconEnabledColor: Colors.white,
                   items: [for (final y in years) DropdownMenuItem(value: y, child: Text('$y'))],
                   onChanged: (y) => setState(() {
                     _year = y;
@@ -309,7 +329,8 @@ class _RecapPageState extends State<RecapPage> {
     String month(int m) => l.formatMonthYear(DateTime(r.year, m)).replaceAll('${r.year}', '').trim();
     final minutes = r.listened.inMinutes;
     final top = r.topArtists.first;
-    return [
+    final slides = <int, Widget>{};
+    for (final slide in [
       _Slide(0, children: [
         _Big(tr('Your {0} recap', ['${r.year}'])),
         const SizedBox(height: 16),
@@ -369,7 +390,107 @@ class _RecapPageState extends State<RecapPage> {
         _Fact(tr('Days you listened'), '${r.days}'),
       ]),
       _Slide(7, children: [_Playlist(r)]),
-    ];
+      _Slide(9, children: [
+        _Small(tr('Your first song of {0}', ['${r.year}'])),
+        const SizedBox(height: 16),
+        _Cover(r.first, 190),
+        const SizedBox(height: 16),
+        _Big(r.first.title, size: 34),
+        const SizedBox(height: 8),
+        _Small(r.first.artist),
+        Text(l.formatMediumDate(r.firstAt), style: const TextStyle(color: Colors.white70, fontSize: 15)),
+      ]),
+      _Slide(10, children: [
+        _Small(tr('Month by month')),
+        const SizedBox(height: 12),
+        for (final (i, m) in r.months.indexed.take(r.months.lastIndexWhere((m) => m.plays > 0) + 1))
+          _Bar(
+            month(i + 1).characters.take(3).toString(),
+            m.plays / r.months.map((m) => m.plays).reduce(math.max),
+            m.artist ?? '',
+          ),
+      ]),
+      if (r.obsession case final song?)
+        _Slide(11, children: [
+          _Small(tr('Your obsession')),
+          const SizedBox(height: 16),
+          _Cover(song.track, 190),
+          const SizedBox(height: 16),
+          _Big(song.name, size: 34),
+          const SizedBox(height: 8),
+          _Small(song.track.artist),
+          const SizedBox(height: 16),
+          _Fact(l.formatMediumDate(r.obsessionDay!), _plays(song.plays)),
+        ]),
+      _Slide(12, children: [
+        _Small(tr('When you listen')),
+        const SizedBox(height: 8),
+        _Big([tr('Early bird'), tr('Afternoon listener'), tr('Evening listener'), tr('Night owl')][r.byTimeOfDay.indexOf(r.byTimeOfDay.reduce(math.max))], size: 38),
+        const SizedBox(height: 20),
+        for (final (i, name) in [tr('Morning'), tr('Afternoon'), tr('Evening'), tr('Night')].indexed)
+          _Bar(name, r.byTimeOfDay[i] / r.byTimeOfDay.reduce(math.max), '${(r.byTimeOfDay[i] * 100 / r.plays).round()}%', labelWidth: 104),
+        const SizedBox(height: 16),
+        _Small(_week(r)),
+      ]),
+      if (r.decades.isNotEmpty)
+        _Slide(13, children: [
+          _Small(tr('Your music’s age')),
+          const SizedBox(height: 12),
+          for (final d in r.decades)
+            _Bar(tr('{0}s', ['${d.decade}']), d.plays / r.decades.map((d) => d.plays).reduce(math.max), '${(d.plays * 100 / r.yearPlays).round()}%', labelWidth: 80),
+          if (r.oldest case final song?) ...[
+            const SizedBox(height: 20),
+            _Small(tr('Your oldest favourite')),
+            _Row(null, song, song.title, song.artist, '${r.oldestYear}'),
+          ],
+          if (r.yearPlays * 10 < r.plays * 9) ...[
+            const SizedBox(height: 16),
+            _Note(tr('Based on the {0}% of your plays that have a known release year.', ['${(r.yearPlays * 100 / r.plays).round()}'])),
+          ],
+        ]),
+      _Slide(14, children: [
+        _Small(tr('Where it came from')),
+        const SizedBox(height: 12),
+        for (final s in r.sources.take(5))
+          _Bar(
+            s.origin == TrackOrigin.local ? tr('Your files') : tr(s.origin.label),
+            s.plays / r.sources.first.plays,
+            '${(s.plays * 100 / r.plays).round()}%',
+            labelWidth: 124,
+          ),
+        if (r.remixes.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _Small(tr('Your most played remixes')),
+          for (final (i, s) in r.remixes.indexed) _Row(i + 1, s.track, s.name, s.track.artist, _plays(s.plays)),
+        ],
+      ]),
+      if (r.before case final before?)
+        _Slide(15, children: [
+          _Small(tr('Compared with {0}', ['${r.year - 1}'])),
+          const SizedBox(height: 12),
+          _Big(_change(r.listened, before.listened), size: 36),
+          const SizedBox(height: 20),
+          if (before.newArtists > 0) _Fact(tr('New this year'), before.found.join(', ')),
+          if (before.dropped.isNotEmpty) _Fact(tr('Not played this year'), before.dropped.join(', ')),
+        ]),
+    ].whereType<_Slide>()) {
+      slides[slide.index] = slide;
+    }
+    return [for (final id in RecapPage.slideIds(r)) slides[id]!];
+  }
+
+  static String _week(YearRecap r) {
+    // Per day: there are five weekdays to two days of weekend.
+    final weekday = r.weekdayPlays / 5, weekend = r.weekendPlays / 2;
+    if (weekend > weekday * 1.15) return tr('You listen more on weekends.');
+    if (weekday > weekend * 1.15) return tr('You listen more on weekdays.');
+    return tr('You listen as much on weekdays as on weekends.');
+  }
+
+  static String _change(Duration now, Duration before) {
+    final percent = before.inSeconds == 0 ? 0 : ((now.inSeconds - before.inSeconds) * 100 / before.inSeconds).round();
+    if (percent.abs() < 5) return tr('About as much listening');
+    return percent > 0 ? tr('{0}% more listening', ['$percent']) : tr('{0}% less listening', ['${-percent}']);
   }
 
   static String _plays(int n) => n == 1 ? tr('1 play') : tr('{0} plays', ['$n']);
@@ -409,6 +530,14 @@ const _palette = [
   [Color(0xFF831843), Color(0xFFA78BFA)],
   [Color(0xFF14532D), Color(0xFFA3E635)],
   [Color(0xFF4B2A8C), Color(0xFFEC4899)],
+  [Color(0xFF0F4C75), Color(0xFF3BB4C1)],
+  [Color(0xFF134E4A), Color(0xFF60A5FA)],
+  [Color(0xFF9F1239), Color(0xFFFB7185)],
+  [Color(0xFF312E81), Color(0xFF6366F1)],
+  [Color(0xFF713F12), Color(0xFFEAB308)],
+  [Color(0xFF581C87), Color(0xFFD946EF)],
+  [Color(0xFF064E3B), Color(0xFF10B981)],
+  [Color(0xFF7F1D1D), Color(0xFFEA580C)],
 ];
 
 class _Slide extends StatelessWidget {
@@ -492,7 +621,7 @@ class _ArtistPicture extends StatelessWidget {
 class _Row extends StatelessWidget {
   const _Row(this.rank, this.track, this.title, this.subtitle, this.plays, {this.picture});
   final Widget? picture;
-  final int rank;
+  final int? rank;
   final Track track;
   final String title, subtitle, plays;
 
@@ -500,7 +629,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(children: [
-      SizedBox(width: 28, child: Text('$rank', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
+      if (rank != null) SizedBox(width: 28, child: Text('$rank', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900))),
       picture ?? _Cover(track, 52),
       const SizedBox(width: 12),
       Expanded(
@@ -543,6 +672,43 @@ class _Fact extends StatelessWidget {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(color: Colors.white70, fontSize: 15)),
       _Big(value, size: 30),
+    ]),
+  );
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: Colors.white60, fontSize: 12));
+}
+
+/// A named bar, [share] of the longest, with [value] after it.
+class _Bar extends StatelessWidget {
+  const _Bar(this.label, this.share, this.value, {this.labelWidth = 48});
+  final String label, value;
+  final double share, labelWidth;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(children: [
+      SizedBox(width: labelWidth, child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
+      const SizedBox(width: 8),
+      Expanded(
+        flex: 5,
+        child: FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: share.clamp(0.02, 1),
+          child: Container(height: 14, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(7))),
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        flex: 4,
+        child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+      ),
     ]),
   );
 }

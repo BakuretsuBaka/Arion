@@ -8,6 +8,7 @@ import '../core/external_track.dart';
 import '../core/song_identity.dart';
 import '../core/track.dart';
 import 'genre_lookup.dart';
+import 'year_lookup.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'snapshot_writer.dart';
@@ -287,6 +288,8 @@ class ListeningHistory extends ChangeNotifier {
     _tracks,
     heard: {for (final MapEntry(key: (id, at), :value) in _heardMs.entries) (_counted(id), at): value},
     genreOf: (t) => GenreLookup.shared?.of(t) ?? t.genres,
+    yearOf: YearLookup.yearFor,
+    asPlayed: _plays,
   );
 
   /// The "Your Top Songs" playlist made for each year, so deleting it

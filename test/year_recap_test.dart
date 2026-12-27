@@ -269,12 +269,13 @@ void main() {
     expect(player.previewing, isTrue);
     expect(player.current?.id, 'saavn:11');
     expect(user.recent, isEmpty);
-    for (var i = 0; i < 7; i++) {
+    final slides = RecapPage.slideIds(history.recap(2026)!).length;
+    for (var i = 0; i < slides - 1; i++) {
       await tester.tap(find.widgetWithIcon(IconButton, Icons.keyboard_arrow_down_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       // The top artist's slide shows the artist, not one of their covers.
-      if (i == 1) expect(find.byType(ArtistArtwork), findsWidgets);
+      if (i == 2) expect(find.byType(ArtistArtwork), findsWidgets);
     }
     expect(find.text('Your Top Songs 2026'), findsOneWidget);
     expect(find.text('Play top songs'), findsOneWidget);
@@ -302,11 +303,11 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpAndSettle();
     expect(find.byType(SingleChildScrollView), findsNothing);
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < slides; i++) {
       final at = page();
       await tester.fling(find.byType(PageView), const Offset(0, -250), 1500);
       await tester.pumpAndSettle();
-      expect(page(), at < 7 ? at + 1 : at);
+      expect(page(), at < slides - 1 ? at + 1 : at);
     }
     expect(tester.takeException(), isNull);
     // Leaving puts the quiet back.
@@ -400,6 +401,50 @@ void main() {
     expect(['saavn:0', 'saavn:1', 'saavn:2'], contains(RecapPage.musicFor(recap, 8)!.id));
   });
 
+  test('the first song, months, the obsession, times of day, decades, sources and the year before', () async {
+    Track made(int n, {int? year, TrackOrigin origin = TrackOrigin.saavn, String artist = 'Band'}) => Track(
+        id: 'x:$n', title: 'Song $n', artist: artist, year: year, origin: origin, uri: 'https://x.invalid/$n', duration: const Duration(minutes: 3));
+    final tracks = {
+      for (final t in [
+        made(1, year: 1987, origin: TrackOrigin.local, artist: 'Old'),
+        made(2, year: 1994),
+        made(3, origin: TrackOrigin.remix),
+        made(4, artist: 'Gone'),
+      ]) t.id: t,
+    };
+    int at(int y, int m, int d, int h) => DateTime(y, m, d, h).millisecondsSinceEpoch;
+    final plays = [
+      // The year before, from January: ten plays of an artist since dropped.
+      for (var d = 1; d <= 10; d++) ('x:4', at(2025, 1, d, 9)),
+      ('x:2', at(2026, 1, 1, 23)),
+      // Four times on one Saturday night.
+      for (var k = 0; k < 4; k++) ('x:1', at(2026, 3, 7, 22)),
+      ('x:2', at(2026, 3, 9, 8)),
+      ('x:3', at(2026, 5, 4, 13)),
+    ];
+    final r = YearRecap.of(2026, plays, tracks)!;
+    expect((r.first.id, r.firstAt), ('x:2', DateTime(2026, 1, 1, 23)));
+    expect([for (final m in r.months.take(5)) (m.plays, m.artist)], [(1, 'Band'), (0, null), (5, 'Old'), (0, null), (1, 'Band')]);
+    expect((r.obsession!.track.id, r.obsession!.plays, r.obsessionDay), ('x:1', 4, DateTime(2026, 3, 7)));
+    expect(r.byTimeOfDay, [1, 1, 0, 5]);
+    expect((r.weekdayPlays, r.weekendPlays), (3, 4));
+    expect(r.decades, [(decade: 1980, plays: 4), (decade: 1990, plays: 2)]);
+    expect((r.yearPlays, r.oldest!.id, r.oldestYear), (6, 'x:1', 1987));
+    expect([for (final t in r.needYears) t.id], ['x:3']);
+    expect([for (final s in r.sources) (s.origin, s.plays)], [(TrackOrigin.local, 4), (TrackOrigin.saavn, 2), (TrackOrigin.remix, 1)]);
+    expect(r.remixes.single.track.id, 'x:3');
+    expect(r.before!.listened, const Duration(minutes: 30));
+    expect(r.before!.newArtists, 2);
+    expect(r.before!.found, ['Old', 'Band']);
+    expect(r.before!.dropped, ['Gone']);
+
+    // A year recorded only from the autumn is nothing to compare with.
+    final late = [for (var d = 1; d <= 20; d++) ('x:4', at(2025, 10, d, 9)), ('x:1', at(2026, 3, 7, 22))];
+    final other = YearRecap.of(2026, late, tracks)!;
+    expect(other.before, isNull);
+    expect(other.obsession, isNull);
+  });
+
   test('a highlight starts just before the loudest part', () {
     final bars = Uint8List(200)..fillRange(0, 200, 100);
     bars.fillRange(100, 110, 255);
@@ -411,7 +456,7 @@ void main() {
 
   test('which song goes with which slide', () async {
     final (_, history, _) = await open();
-    for (var n = 0; n < 12; n++) {
+    for (var n = 0; n < 20; n++) {
       for (var k = 0; k <= n; k++) {
         history.record(song(n, artist: n.isEven ? 'Even' : 'Odd', album: 'A$n'), DateTime(2026, 4, 1 + k));
       }
@@ -434,7 +479,8 @@ void main() {
     expect(Track.primaryArtist(RecapPage.musicFor(recap, 4)!.artist), 'Even');
     expect(id(5), isNotNull);
     // The page's position is not the slide: albums and genres may be missing.
-    expect(RecapPage.slideIds(recap), [0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(RecapPage.slideIds(recap), [0, 1, 9, 2, 3, 4, 5, 10, 6, 12, 14, 7]);
+    expect(id(9), recap.first.id);
   });
 }
 
