@@ -49,6 +49,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- Sync no longer removes a playlist or song cover from your other device when one device can’t read its own copy of the picture.
 - On iPhone, other devices can reach Arion again after it was in the background.
 - “Share this device’s music” shows that it is reading your music while the code is still being made.
 - Downloading many songs at once, like all of Liked Songs, no longer makes them fail right away on iPhone.

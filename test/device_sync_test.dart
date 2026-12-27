@@ -16,6 +16,7 @@ import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/sync_merge.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -253,6 +254,57 @@ void main() {
       await d.sync.stop();
       await d.user.flush();
     }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('a picture that can’t be read is not taken off the other device', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // The binding would answer every request itself; these go over loopback.
+    HttpOverrides.global = null;
+    final support = Directory.systemTemp.createTempSync('arion_sync_support');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, (_) async => support.path);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, null);
+      support.deleteSync(recursive: true);
+    });
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<void> sync() async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow(force: true);
+    }
+
+    final mix = mac.user.createPlaylist('Road', tracks: [online('one')]);
+    await mac.user.setPlaylistCover(mix, Uint8List.fromList([1, 2, 3]));
+    await mac.user.setCover('saavn:one', Uint8List.fromList([4, 5, 6]));
+    await sync();
+    final theirs = phone.user.playlists.single;
+    expect(File(theirs.cover!).readAsBytesSync(), [1, 2, 3]);
+
+    // The phone loses track of its files, as after its folder moved.
+    File(theirs.cover!).deleteSync();
+    File(phone.user.coverPath('saavn:one')!).deleteSync();
+    phone.user.setPlaylistDetails(theirs, name: 'Trip');
+    await sync();
+    await sync();
+    expect(mac.user.playlists.single.name, 'Trip');
+    expect(File(mac.user.playlists.single.cover!).readAsBytesSync(), [1, 2, 3]);
+    expect(File(mac.user.coverPath('saavn:one')!).readAsBytesSync(), [4, 5, 6]);
+
+    // Removing one on purpose still travels.
+    await mac.user.setPlaylistCover(mac.user.playlists.single, null);
+    mac.user.removeCover('saavn:one');
+    await sync();
+    expect(phone.user.playlists.single.cover, isNull);
+    expect(phone.user.coverPath('saavn:one'), isNull);
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('paired devices share what was played, once each', () async {

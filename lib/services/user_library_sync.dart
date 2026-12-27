@@ -4,7 +4,7 @@ part of 'user_library.dart';
 /// song's id as the other device knows it (null: can't be sent), [local] turns
 /// it back into this device's (null: not here).
 extension UserLibrarySync on UserLibrary {
-  SyncState syncState(String? Function(String id) out, Map<String, String> coverShas) {
+  SyncState syncState(String? Function(String id) out, Map<String, String> coverShas, {SyncState last = const {}}) {
     final state = SyncState();
     // A remix has its own record, the only one that says what it is made from.
     void song(String id) {
@@ -55,7 +55,9 @@ extension UserLibrarySync on UserLibrary {
         'pinned': pl.pinned,
         'folder': pl.folder,
         'savedFrom': pl.savedFrom,
-        'cover': coverShas[pl.cover],
+        // A picture that can't be read wasn't removed: it stays as last
+        // agreed, or the other device would drop its own.
+        'cover': pl.cover == null ? null : coverShas[pl.cover] ?? (last['pl:${pl.id}'] as Map?)?['cover'],
       };
       list('plsong', pl);
     }
@@ -93,12 +95,12 @@ extension UserLibrarySync on UserLibrary {
     }
     for (final MapEntry(key: id, value: name) in _covers.entries) {
       final sent = _isNamedCover(id) ? id : out(id);
-      final sha = coverShas[p.join(_coverFolder.path, name)];
+      final sha = coverShas[p.join(_coverFolder.path, name)] ?? last['cover:$sent'];
       if (sent != null && sha != null) state['cover:$sent'] = sha;
     }
     for (final MapEntry(key: id, value: name) in _albumCovers.entries) {
       final sent = out(id);
-      final sha = coverShas[p.join(_coverFolder.path, name)];
+      final sha = coverShas[p.join(_coverFolder.path, name)] ?? last['albumcover:$sent'];
       if (sent != null && sha != null) state['albumcover:$sent'] = sha;
     }
     for (final MapEntry(key: id, value: edit) in _appEdits.entries) {

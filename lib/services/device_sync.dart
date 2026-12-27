@@ -577,11 +577,11 @@ class DeviceSyncService extends ChangeNotifier {
   Future<(SyncState, SyncState, SyncState)> _snapshot(String peer) async {
     await _list();
     user.resolveRemixFiles(_in, _paths.keys);
+    final base = await _base(peer);
     final own = {
-      ...user.syncState(_out, _pictures),
+      ...user.syncState(_out, _pictures, last: base.state),
       ...?podcasts?.syncState(),
     };
-    final base = await _base(peer);
     // An emptied library (reset, damaged file) must not empty the other one.
     if (!own.keys.any((k) => !k.startsWith('recent:')) && base.state.length > 20) {
       base.state = {};
