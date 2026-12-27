@@ -61,6 +61,24 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('a failed download goes once its song is no longer wanted', () async {
+    var wanted = true;
+    downloads.shouldRestore = (_) => wanted;
+    Track gone(String id) => Track(id: id, title: id, artist: 'Paper Ferries', origin: TrackOrigin.saavn, uri: 'http://127.0.0.1:1/own.mp3');
+
+    await downloads.download(gone('saavn:2'), dir.path);
+    expect(downloads.failed, hasLength(1));
+    downloads.forgetUnwanted();
+    expect(downloads.failed, hasLength(1), reason: 'still wanted');
+    wanted = false;
+    downloads.forgetUnwanted();
+    expect(downloads.jobs, isEmpty);
+
+    // Unmarked while still being tried.
+    await downloads.download(gone('saavn:3'), dir.path);
+    expect(downloads.jobs, isEmpty);
+  });
+
   test('a remix’s original is fetched as it is, whatever version you prefer', () async {
     var looked = 0;
     final hifi = Track(id: 'hifi:7', title: 'Ferry', artist: 'Paper Ferries', duration: const Duration(seconds: 200), origin: TrackOrigin.hifi, uri: 'hifi:7');

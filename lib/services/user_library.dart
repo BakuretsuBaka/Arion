@@ -614,6 +614,9 @@ class UserLibrary extends ChangeNotifier {
   /// Called when a song is unliked, after its downloaded copy was deleted.
   void Function(Track track)? onUnliked;
 
+  /// Songs may have stopped being wanted offline.
+  void Function()? onPruned;
+
   /// Called with songs that should be downloaded (offline playlists).
   void Function(List<Track> tracks)? onWantOffline;
 
@@ -1767,6 +1770,8 @@ class UserLibrary extends ChangeNotifier {
         if (_tracks[id] case final t?) onUnliked?.call(t);
       }
     }
+    // Songs without a file yet: their failed or queued downloads.
+    onPruned?.call();
   }
 
   // ---- downloaded Liked Songs ----

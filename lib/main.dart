@@ -242,6 +242,7 @@ Future<void> main(List<String> args) async {
     }
   };
   user.onUnliked = downloads.forget;
+  user.onPruned = downloads.forgetUnwanted;
   downloads
     ..shareCopy = user.shareDownload
     ..sameSong = user.sameDownload;

@@ -62,7 +62,10 @@ void main() {
     user.unlike(source);
     await settle();
     expect(file.existsSync(), isTrue);
+    var pruned = 0;
+    user.onPruned = () => pruned++;
     user.setOffline(pl, false);
+    expect(pruned, 1);
     await settle();
     expect(file.existsSync(), isFalse);
   });

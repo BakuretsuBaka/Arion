@@ -231,6 +231,23 @@ class DownloadService extends ChangeNotifier {
     }
   }
 
+  /// Drops failed and queued downloads of songs no longer wanted offline,
+  /// e.g. of a playlist that isn't marked for download any more.
+  void forgetUnwanted() {
+    final gone = [
+      for (final job in jobs.values)
+        if (!job.done && !_active.containsKey(job.track.id) && shouldRestore?.call(job.track) == false) job.track.id,
+    ];
+    if (gone.isEmpty) return;
+    for (final id in gone) {
+      jobs.remove(id);
+      _pending.remove(id);
+      _retryAt.remove(id);
+    }
+    _scheduleRetries();
+    _notify();
+  }
+
   /// yt-dlp downloads are separate processes; run a few at a time.
   /// A short pause after each one before the next starts, so a big batch
   /// (importing a library with downloads on) trickles instead of hammering
@@ -662,6 +679,8 @@ class DownloadService extends ChangeNotifier {
       unawaited(network?.cancel());
       _active.remove(track.id);
       job.waiting = paused;
+      // Unmarked while it was still being tried: no failure to show for it.
+      if (job.error != null && shouldRestore?.call(track) == false) forget(track);
       _notify();
       if (paused && !offline && !_disposed) unawaited(_run(job, folder));
       _scheduleRetries();
