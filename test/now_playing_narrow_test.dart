@@ -132,6 +132,51 @@ void main() {
     player.dispose();
   });
 
+  testWidgets('on a phone the player is pulled down by its cover or its top bar', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-pulled-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+        ChangeNotifierProvider.value(value: DownloadService(resolver)),
+      ],
+      child: MaterialApp(navigatorKey: key, home: const Text('home')),
+    ));
+    final page = find.byType(NowPlayingPage);
+    for (final from in [find.byWidgetPredicate((w) => w is Artwork && w.radius == 28), find.text('NOW PLAYING')]) {
+      NowPlayingPage.open(key.currentState!);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getTopLeft(page).dy, 0);
+      final finger = await tester.startGesture(tester.getCenter(from));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(0, 40));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.getTopLeft(page).dy, inInclusiveRange(340, 401));
+      await finger.up();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(page, findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('the large player on desktop stays put when lyrics appear, unless switched off', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-steady-player');
     addTearDown(() => dir.deleteSync(recursive: true));
