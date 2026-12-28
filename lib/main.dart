@@ -418,6 +418,28 @@ Future<void> main(List<String> args) async {
     player.refreshTrack(full);
   }
 
+  // A KHInsider song opened while the mirror was away knows little of itself:
+  // its album is asked for again when it plays, and any album read fills in
+  // what saved songs of it lack.
+  khinsider.onRead = (songs) {
+    final lacking = [
+      for (final s in songs)
+        if (user.stored(s.id) case final kept? when KhinsiderSource.lacksDetails(kept)) s,
+    ];
+    if (lacking.isNotEmpty) user.fillIn(lacking, KhinsiderSource.filled);
+    final playing = player.current;
+    if (playing == null || !KhinsiderSource.lacksDetails(playing)) return;
+    final full = songs.where((s) => s.id == playing.id).firstOrNull;
+    if (full != null) player.refreshTrack(library.resolve(KhinsiderSource.filled(playing, full)));
+  };
+  String? khinsiderAsked;
+  player.addListener(() {
+    final t = player.current;
+    if (t == null || !player.playing || t.id == khinsiderAsked || settings.offlineMode) return;
+    khinsiderAsked = t.id;
+    unawaited(khinsider.completeLater(t));
+  });
+
   String? albumAsked;
   player.addListener(() {
     final t = player.current;

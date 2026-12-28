@@ -2200,6 +2200,19 @@ class UserLibrary extends ChangeNotifier {
     if (recent) _saveHistory();
   }
 
+  /// [complete] gives a saved song that lacks something its details, once its
+  /// album could be read.
+  void fillIn(Iterable<Track> songs, Track Function(Track stored, Track full) complete) {
+    var changed = false;
+    for (final full in songs) {
+      final stored = _tracks[full.id];
+      if (stored == null) continue;
+      _tracks[full.id] = _withFileTags(complete(stored, full));
+      changed = true;
+    }
+    if (changed) _changed();
+  }
+
   /// A download found the song's real album and cover.
   void applyDetails(Track full) {
     final stored = _tracks[full.id];

@@ -214,7 +214,8 @@ class KhinsiderSource extends OnlineSource {
     );
     // The album says more than the song's own page, but the mirror can take
     // most of a minute, or not answer at all.
-    listed.ignore();
+    Track? late;
+    listed.then((t) => late = t).ignore();
     try {
       if (await listed.timeout(patience) case final t?) return t;
     } catch (_) {
@@ -229,6 +230,8 @@ class KhinsiderSource extends OnlineSource {
     } catch (e) {
       debugPrint('Could not read the details in a KHInsider file: ${e.runtimeType}');
     }
+    // The mirror answered meanwhile after all.
+    if (late case final t?) return t;
     final artist = cleanTag(tags?.artist ?? '');
     return Track(
       id: '$scheme$page',
@@ -287,7 +290,49 @@ class KhinsiderSource extends OnlineSource {
           ),
     ];
     unawaited(read?.note(url, songs));
+    _albumsRead.add(url);
+    onRead?.call(songs);
     return songs;
+  }
+
+  /// Told of every album's songs: one saved while the mirror was away gets
+  /// what it lacks from them.
+  void Function(List<Track> songs)? onRead;
+
+  final _albumsRead = <String>{};
+  final _albumsTried = <String, DateTime>{};
+
+  /// Whether [t] was opened from its own page only, or has gaps like one that
+  /// was.
+  static bool lacksDetails(Track t) =>
+      t.origin == TrackOrigin.khinsider && (t.rawArtist == 'Unknown artist' || t.artUrl == null);
+
+  /// [t] with what it lacks from [full], the same song as its album lists it.
+  static Track filled(Track t, Track full) => t.copyWith(
+    artist: t.rawArtist == 'Unknown artist' ? full.rawArtist : null,
+    album: t.album == 'Unknown album' ? full.album : null,
+    artUrl: t.artUrl ?? full.artUrl,
+    duration: t.duration ?? full.duration,
+    year: t.year ?? full.year,
+    trackNumber: t.trackNumber ?? full.trackNumber,
+    gameRipPlatform: t.gameRipPlatform ?? full.gameRipPlatform,
+    consoles: t.consoles ?? full.consoles,
+  );
+
+  /// Reads the album of [t] if [t] lacks details, for [onRead] to fill them
+  /// in. Once is enough for an album that was read, as it may not say more
+  /// itself; a mirror that didn't answer is left alone for ten minutes.
+  Future<void> completeLater(Track t) async {
+    final game = t.albumId;
+    if (!lacksDetails(t) || game == null || _albumsRead.contains(game)) return;
+    final now = DateTime.now();
+    if (_albumsTried[game] case final at? when now.difference(at) < const Duration(minutes: 10)) return;
+    _albumsTried[game] = now;
+    try {
+      await album(game);
+    } catch (e) {
+      debugPrint('KHInsider’s mirror still has no details: ${e.runtimeType}');
+    }
   }
 
   @override
