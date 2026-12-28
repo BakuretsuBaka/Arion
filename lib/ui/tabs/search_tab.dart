@@ -27,6 +27,7 @@ import '../../sources/source.dart';
 import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
+import '../widgets/chip_pages.dart';
 import '../podcast_pages.dart';
 import '../../services/podcast_links.dart';
 import '../widgets/open_once.dart';
@@ -706,6 +707,31 @@ class _SearchTabState extends State<SearchTab>
       });
     }
     final local = offline ? _libraryMatches(context) : const <Track>[];
+    final chips = [
+      for (final (f, label) in [
+        (SearchFilter.all, tr('All')),
+        (SearchFilter.songs, tr('Songs')),
+        (SearchFilter.albums, tr('Albums')),
+        (SearchFilter.playlists, tr('Playlists')),
+        // The sources, in the order you arranged them in Settings.
+        ...context.read<SettingsService>().inSourceOrder(const [
+          (SearchFilter.saavn, 'Saavn'),
+          (SearchFilter.youtube, 'YouTube Music'),
+          (SearchFilter.soundcloud, 'SoundCloud'),
+          (SearchFilter.musify, 'Musify'),
+          (SearchFilter.archive, 'Archive'),
+          (SearchFilter.khinsider, 'KHInsider'),
+          (SearchFilter.zophar, "Zophar's Domain"),
+          (SearchFilter.bandcamp, 'Bandcamp'),
+          (SearchFilter.audius, 'Audius'),
+          (SearchFilter.mailru, 'Mail.ru'),
+          (SearchFilter.listenfree, 'ListenFree'),
+          (SearchFilter.hifi, 'HiFi'),
+        ], (chip) => _sourceOf(chip.$1)!),
+        (SearchFilter.podcasts, tr('Podcasts')),
+      ])
+        if (_filterEnabled(f)) (f, label),
+    ];
     return Column(
       children: [
         Padding(
@@ -782,42 +808,11 @@ class _SearchTabState extends State<SearchTab>
         if (!offline && _query.isNotEmpty)
           SizedBox(
             height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
+            child: ChipRow(
+              chips: chips,
+              selected: filter,
+              onSelected: _select,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                for (final (f, label) in [
-                  (SearchFilter.all, tr('All')),
-                  (SearchFilter.songs, tr('Songs')),
-                  (SearchFilter.albums, tr('Albums')),
-                  (SearchFilter.playlists, tr('Playlists')),
-                  // The sources, in the order you arranged them in Settings.
-                  ...context.read<SettingsService>().inSourceOrder(const [
-                    (SearchFilter.saavn, 'Saavn'),
-                    (SearchFilter.youtube, 'YouTube Music'),
-                    (SearchFilter.soundcloud, 'SoundCloud'),
-                    (SearchFilter.musify, 'Musify'),
-                    (SearchFilter.archive, 'Archive'),
-                    (SearchFilter.khinsider, 'KHInsider'),
-                    (SearchFilter.zophar, "Zophar's Domain"),
-                    (SearchFilter.bandcamp, 'Bandcamp'),
-                    (SearchFilter.audius, 'Audius'),
-                    (SearchFilter.mailru, 'Mail.ru'),
-                    (SearchFilter.listenfree, 'ListenFree'),
-                    (SearchFilter.hifi, 'HiFi'),
-                  ], (chip) => _sourceOf(chip.$1)!),
-                  (SearchFilter.podcasts, tr('Podcasts')),
-                ])
-                  if (_filterEnabled(f))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(label),
-                        selected: filter == f,
-                        onSelected: (_) => _select(f),
-                      ),
-                    ),
-              ],
             ),
           ),
         if (!offline && _stillSearching(filter)) const LinearProgressIndicator(minHeight: 2),
@@ -829,11 +824,18 @@ class _SearchTabState extends State<SearchTab>
                     : local.isEmpty
                     ? Center(child: Text(tr('No songs found')))
                     : _songList(local))
-              : KeyedSubtree(
-                  key: ValueKey(filter),
-                  child: _query.isEmpty
-                      ? _beforeSearching(context)
-                      : _results(context, filter),
+              : SwipeChips(
+                  chips: chips,
+                  selected: filter,
+                  onSelected: _select,
+                  // The chips only show once something is searched.
+                  enabled: _query.isNotEmpty,
+                  child: KeyedSubtree(
+                    key: ValueKey(filter),
+                    child: _query.isEmpty
+                        ? _beforeSearching(context)
+                        : _results(context, filter),
+                  ),
                 ),
         ),
       ],

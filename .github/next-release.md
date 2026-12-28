@@ -34,6 +34,7 @@
 - An artist’s followers and monthly listeners are looked up once and then kept. Reload the page to ask again.
 - You choose what song menus offer (Settings → Song menu); the “Watch music video” switch is now one of those ticks.
 - On a phone, swiping a song right to add it to the queue feels like Spotify: the row stays by your finger, lights up with a small buzz once it is far enough, and springs straight back when you let go.
+- In Your Library and in search results, a long swipe left or right moves to the next chip or the one before. Swiping a song right still adds it to the queue.
 - On a phone, the large player follows your finger when you pull it down, closes as one piece with rounded corners instead of its cover flying off, and comes back if you change your mind.
 - On iPhones with a 60 Hz screen, scrolling and swiping should stutter less.
 - On a phone, the large player shows a radio station’s genres under its name and its country, smaller, below them, so a long country name no longer cuts the genres off.

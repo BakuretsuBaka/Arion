@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/library.dart';
+import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/ui/tabs/library_tab.dart';
@@ -14,6 +15,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements JamPlayer {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Idle extends ChangeNotifier implements PlayerService {
+  @override
+  Track? get current => null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -46,6 +54,7 @@ void main() {
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider<PlayerService>.value(value: _Idle()),
         ChangeNotifierProvider.value(value: JamService(_Player(), const [])),
       ],
       child: MaterialApp(
@@ -61,5 +70,15 @@ void main() {
       final size = tester.getSize(find.byWidget(t.leading!));
       expect(size.width, size.height, reason: '${t.title is Text ? (t.title as Text).data : t.title}: $size');
     }
+
+    // A long swipe to the left is the next chip, to the right the one before.
+    ChoiceChip chip(String label) => tester.widget(find.widgetWithText(ChoiceChip, label));
+    expect(chip('Playlists').selected, isTrue);
+    await tester.timedDrag(find.text('Plain'), const Offset(-500, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect((chip('Playlists').selected, chip('Albums').selected), (false, true));
+    await tester.timedDragFrom(const Offset(200, 400), const Offset(500, 0), const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(chip('Playlists').selected, isTrue);
   });
 }

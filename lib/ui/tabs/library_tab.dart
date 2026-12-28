@@ -1,5 +1,6 @@
 import '../audio_lab_page.dart';
 import '../saved_episodes.dart';
+import '../widgets/chip_pages.dart';
 import '../widgets/findable.dart';
 import '../widgets/reload.dart';
 import 'package:flutter/material.dart';
@@ -60,33 +61,29 @@ class _LibraryTabState extends State<LibraryTab> {
     LibraryView.podcasts: tr('Podcasts'),
   };
 
+  void _show(LibraryView v) => setState(() {
+    view = v;
+    _search.clear();
+  });
+
   @override
   Widget build(BuildContext context) {
     final podcasts = context.select<SettingsService, bool>((s) => s.podcasts);
     // Switched off while showing: fall back to the first list.
     final shown = !podcasts && view == LibraryView.podcasts ? LibraryView.playlists : view;
+    final chips = [
+      for (final v in LibraryView.values)
+        if (v != LibraryView.podcasts || podcasts) (v, labels[v]!),
+    ];
     return Reloadable(onReload: () => rescanLibrary(context), child: Column(
       children: [
         SizedBox(
           height: 52,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
+          child: ChipRow(
+            chips: chips,
+            selected: shown,
+            onSelected: _show,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            children: [
-              for (final v in LibraryView.values)
-                if (v != LibraryView.podcasts || podcasts)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(labels[v]!),
-                    selected: shown == v,
-                    onSelected: (_) => setState(() {
-                      view = v;
-                      _search.clear();
-                    }),
-                  ),
-                ),
-            ],
           ),
         ),
         if (shown != LibraryView.stations && shown != LibraryView.podcasts)
@@ -153,7 +150,7 @@ class _LibraryTabState extends State<LibraryTab> {
             ),
           ),
         Expanded(
-          child: switch (shown) {
+          child: SwipeChips(chips: chips, selected: shown, onSelected: _show, child: switch (shown) {
             LibraryView.playlists => _Playlists(onGoSearch: widget.onGoSearch, query: _search.text),
             LibraryView.albums => AlbumsTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.artists => AlbumsTab(
@@ -165,7 +162,7 @@ class _LibraryTabState extends State<LibraryTab> {
             LibraryView.songs => SongsTab(onGoOnline: widget.onGoSearch, query: _search.text),
             LibraryView.stations => const _Stations(),
             LibraryView.podcasts => PodcastsLibraryView(onGoSearch: widget.onGoSearch),
-          },
+          }),
         ),
       ],
     ));
