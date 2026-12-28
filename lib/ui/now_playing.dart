@@ -15,6 +15,7 @@ import '../services/library.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../sources/musify.dart';
+import '../sources/radio_browser.dart';
 import 'devices_sheet.dart';
 import 'lyrics_view.dart';
 import '../services/device_sync.dart';
@@ -149,6 +150,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final steadyTitle = !(Platform.isAndroid || Platform.isIOS) &&
         MediaQuery.sizeOf(context).width > 760 &&
         context.select<SettingsService, bool>((s) => s.steadyPlayer && s.lyricsEnabled);
+    // On a phone a station's genres stand where a song's artist does, its
+    // country below: side by side, a long country cuts them off.
+    final (credit, country) = phone && t.isRadio ? RadioBrowser.linesOf(t) : (t.artist, null);
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -186,7 +190,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         child: t.isPodcast
                             ? TextLink(text: t.artist, style: style, onTap: () => _leave(context, () => openArtistOf(context, t)))
                             : ArtistLinks(
-                                artists: t.artist,
+                                artists: credit,
                                 style: style,
                                 onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => _leave(context, () => openArtistOf(context, t, named: name)),
                               ),
@@ -213,7 +217,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
           ],
         ),
-        const SizedBox(height: 20),
+        if (country != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: TextLink(text: country, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+          ),
+        // The country takes most of its room from the gap above LIVE.
+        SizedBox(height: country == null ? 20 : 8),
         // A station has no length: LIVE and what's on air instead of the seek bar.
         if (t.isRadio)
           Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: LiveStatus(title: player.liveTitle))
