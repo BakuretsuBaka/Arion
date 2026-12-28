@@ -109,6 +109,11 @@ class _StoragePageState extends State<StoragePage> {
               await _dirSize(Directory(p.join(support, 'local_covers'))) +
               await _dirSize(Directory(p.join(support, 'song_covers'))),
           tr('Artist photos and playlist covers')),
+      _Part(
+          tr('Game song lists'),
+          Icons.sports_esports_rounded,
+          await _dirSize(Directory(p.join(support, 'khinsider_songs'))) + await _dirSize(Directory(p.join(support, 'read_games'))),
+          tr('For finding songs of game soundtracks by title')),
     ];
   }
 
@@ -140,7 +145,7 @@ class _StoragePageState extends State<StoragePage> {
       (library) => library.scanning,
     );
     final progress = _coverProgress;
-    final colors = [scheme.primary, scheme.tertiary, scheme.secondary, scheme.outline];
+    final colors = [scheme.primary, scheme.tertiary, scheme.secondary, scheme.outline, scheme.error];
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Storage'))),

@@ -20,6 +20,8 @@
 - Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
 - Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods), and from Audius (trending, underground, playlists), SoundCloud (trending, curated playlists) and Bandcamp (best sellers).
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
+- **KHInsider songs in Search:** download a list of its 3.4 million song titles once (41 MB, in Settings or under Search’s KHInsider chip) and Search finds single songs there, not only albums.
+- Songs of KHInsider and Zophar’s Domain soundtracks you have opened before are found by title too, without downloading anything.
 
 ## Changed
 - Every year’s Top Songs cover gets colours of its own, instead of the same four taking turns.
@@ -59,6 +61,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- KHInsider songs start faster, and still play and download when the mirror Arion gets its albums from is slow or down.
 - Opening an artist from a Bandcamp song or album opens their Bandcamp page, not another source’s. Another source is only used when Bandcamp has no page for them or can’t be reached. Search finds Bandcamp artists too.
 - A download that is tried again no longer fetches a song you meanwhile have from another source, and a WAV replaced by one that only plays differently is synced as new.
 - The year picker in the Yearly Recap is readable with a light theme.

@@ -86,6 +86,7 @@ import 'sources/bandcamp.dart';
 import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
 import 'sources/hifi.dart';
+import 'services/game_songs.dart';
 import 'sources/khinsider.dart';
 import 'sources/zophar.dart';
 import 'sources/musify.dart';
@@ -161,7 +162,10 @@ Future<void> main(List<String> args) async {
   final musify = MusifySource();
   final ytdlp = YtDlp();
   offlineMode.bind((v) => ytdlp.offline = v);
-  final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac);
+  final readGames = ReadGames(Directory(p.join(support.path, 'read_games')));
+  late final DownloadService downloads;
+  final khinsiderSongs = KhinsiderSongs(Directory(p.join(support.path, 'khinsider_songs')), allowed: () => downloads.mayFetchNow());
+  final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac, songs: khinsiderSongs, read: readGames);
   final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac);
   final youtube = YouTubeMusicSource();
   final artistImages = ArtistImageService(youtube);
@@ -175,7 +179,7 @@ Future<void> main(List<String> args) async {
     hifi: hifi,
   );
   resolver.anyPage = settings.mayOpenAnyPage;
-  final downloads = DownloadService(
+  downloads = DownloadService(
     resolver,
     artwork: artwork,
     downloadedPath: user.downloadedPath,
@@ -517,7 +521,7 @@ Future<void> main(List<String> args) async {
     AudiusSource(),
     MailRuSource(),
     listenFree,
-    ZopharSource(preferFlac: () => settings.preferFlac),
+    ZopharSource(preferFlac: () => settings.preferFlac, read: readGames),
     hifi,
   ];
   artistImages.allSources = () => onlineSources;
@@ -775,6 +779,7 @@ Future<void> main(List<String> args) async {
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),
         Provider<List<OnlineSource>>.value(value: onlineSources),
+        ChangeNotifierProvider.value(value: khinsiderSongs),
         ChangeNotifierProvider.value(value: jam),
         ChangeNotifierProvider.value(value: deviceSync),
         ChangeNotifierProvider.value(value: podcasts),

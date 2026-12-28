@@ -1097,4 +1097,10 @@ const Map<String, String> fr = {
   'This song isn’t available offline.': 'Ce titre n’est pas disponible hors connexion.',
   'Copying music: {0} of {1}': 'Copie de la musique : {0} sur {1}',
   'A download the other device already has is taken from there. If one can’t get a song, the other fetches it.': 'Ce que l’autre appareil a déjà téléchargé vient de là. Si l’un n’arrive pas à obtenir un titre, l’autre le récupère.',
+  'Find KHInsider songs by title': 'Trouver des titres KHInsider par nom',
+  'Search then finds single songs there too, not only albums. Downloads a list of all titles once ({0}).': 'La recherche y trouve alors aussi des titres, pas seulement des albums. Télécharge une fois la liste de tous les titres ({0}).',
+  'The list changed while it was downloading. Try again.': 'La liste a changé pendant le téléchargement. Réessayez.',
+  'Game song lists': 'Listes de titres de jeux',
+  'For finding songs of game soundtracks by title': 'Pour trouver par nom des titres de musiques de jeux',
+  'Downloading… {0}%': 'Téléchargement… {0} %',
 };
