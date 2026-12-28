@@ -422,7 +422,7 @@ class _GuestState extends State<_Guest> {
                   tooltip: tr('More'),
                   itemBuilder: (_) {
                     void move(int by) {
-                      final i = jam.upNext.indexWhere((x) => x.id == t.id);
+                      final i = jam.upNext.indexWhere((x) => x.id == t.id && x.entry == t.entry);
                       if (i >= 0) jam.moveSong(t, i + by);
                     }
 
@@ -434,7 +434,7 @@ class _GuestState extends State<_Guest> {
                     ];
                   },
                 )
-              : jam.mine.contains(t.id)
+              : t.yours ?? jam.mine.contains(t.id)
                   ? IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => jam.removeSong(t))
                   : null,
         ),

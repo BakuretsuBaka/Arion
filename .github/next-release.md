@@ -66,6 +66,10 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- In a Jam, the same song added twice is two entries, each removed and moved by its own, and a song the host can’t play is no longer reported as added.
+- In a Jam, a paused seek reaches everyone, a station or episode is never replaced by a song of the same name, private podcast feeds aren’t shared, and a guest can’t make the host open addresses on their home network.
+- Shuffling an artist page reaches their other songs again.
+- KHInsider: a song found in Search and then in its album is one song, both discs of a soundtrack are found, and searches in Cyrillic or with accents ignore capitals.
 - KHInsider songs start faster, and still play and download when the mirror Arion gets its albums from is slow or down.
 - Opening an artist from a Bandcamp song or album opens their Bandcamp page, not another source’s. Another source is only used when Bandcamp has no page for them or can’t be reached. Search finds Bandcamp artists too.
 - A download that is tried again no longer fetches a song you meanwhile have from another source, and a WAV replaced by one that only plays differently is synced as new.

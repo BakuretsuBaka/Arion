@@ -119,6 +119,17 @@ class JamFollower {
     unawaited(_apply());
   }
 
+  /// Told once, and left alone for a while.
+  void _cantPlay(JamTrack now) {
+    final wait = retryAfter * (1 << (_misses < 4 ? _misses : 4));
+    _misses++;
+    _retryAt = _clock().add(wait > retryMost ? retryMost : wait);
+    if (_failed != now.id) {
+      _failed = now.id;
+      onUnavailable?.call(now);
+    }
+  }
+
   Future<void> _run(Future<void> Function() job) async {
     _busy++;
     try {
@@ -169,20 +180,11 @@ class JamFollower {
       _lookup = null;
       if (_rendered == now.id || _opening) return;
       if (song == null) {
-        final wait = retryAfter * (1 << (_misses < 4 ? _misses : 4));
-        _misses++;
-        _retryAt = _clock().add(wait > retryMost ? retryMost : wait);
-        if (_failed != now.id) {
-          _failed = now.id;
-          onUnavailable?.call(now);
-        }
+        _cantPlay(now);
         if (player.playing && _rendered != null) await _run(player.pause);
         _rendered = null;
         return;
       }
-      _failed = null;
-      _misses = 0;
-      onAvailable?.call(now);
       // Paused while it was looked for: it stays silent.
       if (pausedForSelf) return;
       _rendered = now.id;
@@ -190,12 +192,23 @@ class JamFollower {
       try {
         // Alone: nothing queued on this device plays in the host's place.
         await _run(() => player.playQueue([song], alone: true));
+        // The player can refuse it (a blocked artist, offline): what plays is
+        // then still the song before, not to be taken for the host's.
+        if (_active && player.current?.id != song.id && !player.queue.any((t) => t.id == song.id)) {
+          _rendered = null;
+          _cantPlay(now);
+          if (player.playing) await _run(player.pause);
+          return;
+        }
         if (!_active) {
           // Left while it was opening: it must not start playing now.
           if (player.current?.id == song.id) await _run(player.pause);
           return;
         }
         if (gen == _gen) {
+          _failed = null;
+          _misses = 0;
+          onAvailable?.call(now);
           if (!song.isRadio) await _run(() => player.seek(_expected));
           if (!_hostPlaying) await _run(player.pause);
         }

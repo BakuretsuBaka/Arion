@@ -416,6 +416,16 @@ Future<List<ListedSong>> findGameSongs(String path, String query) async {
   final hits = <ListedSong>[];
   // More than these can only be a word like "track".
   const enough = 60000;
+  // Lower and upper case beyond ASCII aren't bytes apart: compared as text.
+  final foreign = [for (final w in words) w.codeUnits.any((c) => c >= 0x80)];
+  bool holds(Uint8List b, int from, int to, int i) {
+    if (!foreign[i]) return _holds(b, from, to, bytes[i]);
+    for (var k = from; k < to; k++) {
+      if (b[k] >= 0x80) return utf8.decode(Uint8List.sublistView(b, from, to), allowMalformed: true).toLowerCase().contains(words[i]);
+    }
+    return false;
+  }
+
   var header = Uint8List(0);
   var inAlbum = <bool>[];
   List<String>? album;
@@ -424,13 +434,13 @@ Future<List<ListedSong>> findGameSongs(String path, String query) async {
     if (from >= to) return;
     if (b[from] == _albumMark) {
       header = Uint8List.fromList(Uint8List.sublistView(b, from + 1, to));
-      inAlbum = [for (final w in bytes) _holds(header, 0, header.length, w)];
+      inAlbum = [for (var i = 0; i < bytes.length; i++) holds(header, 0, header.length, i)];
       album = null;
       return;
     }
     var any = false;
     for (var i = 0; i < bytes.length; i++) {
-      if (_holds(b, from, to, bytes[i])) {
+      if (holds(b, from, to, i)) {
         any = true;
       } else if (!inAlbum[i]) {
         return;
@@ -476,8 +486,7 @@ Future<List<ListedSong>> findGameSongs(String path, String query) async {
   return rank(query, hits, (s) => (s.title, s.album)).take(_most).toList();
 }
 
-/// Whether [word], in lower case, is in [b] from [from] to [to]. May say yes
-/// too often for letters beyond ASCII, never for others.
+/// Whether [word], in lower case ASCII, is in [b] from [from] to [to].
 bool _holds(Uint8List b, int from, int to, List<int> word) {
   final last = to - word.length, first = word[0];
   for (var i = from; i <= last; i++) {
@@ -491,4 +500,4 @@ bool _holds(Uint8List b, int from, int to, List<int> word) {
   return false;
 }
 
-bool _same(int byte, int lower) => byte == lower || (byte | 0x20) == lower && (lower >= 0x80 || lower >= 0x61 && lower <= 0x7a);
+bool _same(int byte, int lower) => byte == lower || (byte | 0x20) == lower && lower >= 0x61 && lower <= 0x7a;

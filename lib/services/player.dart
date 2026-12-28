@@ -1415,7 +1415,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Adds to the queue numbered [queue] songs of the same, found since.
   /// Nothing once another has taken its place, or in a Jam.
   void mixIn(List<Track> more, {required int queue}) {
-    if (queueSerial != queue || previewing || jamPlay != null) return;
+    if (queueSerial != queue || previewing || jamOn) return;
     final add = more.map(user.resolveForDisplay).where((t) => !user.blocks(t) && canPlay(t)).toList();
     if (!_queue.mixIn(add, shuffle: shuffle)) return;
     _savedQueue = null;

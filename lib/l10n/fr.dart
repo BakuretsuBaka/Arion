@@ -297,6 +297,8 @@ const Map<String, String> fr = {
   'About as much listening': 'À peu près autant d’écoute',
   'New this year': 'Nouveaux cette année',
   'Not played this year': 'Pas écoutés cette année',
+  'No answer from the host: check the queue to see whether it was added':
+      'Pas de réponse de l’hôte : vérifiez dans la file si l’ajout a eu lieu',
   'Busiest month': 'Mois le plus actif',
   'Busiest day': 'Jour le plus actif',
   'Longest streak': 'Plus longue série',
