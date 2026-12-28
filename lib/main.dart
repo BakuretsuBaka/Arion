@@ -683,6 +683,7 @@ Future<void> main(List<String> args) async {
     ..sourceOn = ((id) => !settings.offlineMode && settings.sourceEnabled(id))
     ..onNotice = toastAnywhere
     ..myName = (() => settings.shareName)
+    ..myPicture = (() => settings.profilePicture)
     ..onlineCopy = user.onlineCopy
     ..sourceOf = user.sourceOf
     ..useLinks = (() => settings.jamLinks)
@@ -694,6 +695,7 @@ Future<void> main(List<String> args) async {
         return null;
       }
     };
+  watch(() => (settings.shareName, settings.profilePicture), (_) => jam.introduce());
   user
     ..keepCopy = jam.keepCopy
     ..onCopyAdded = ((pl) => toastAnywhere(tr('Added to “{0}”', [pl.name])))

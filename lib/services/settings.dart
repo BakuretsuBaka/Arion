@@ -10,6 +10,7 @@ import '../core/genres.dart';
 import 'genre_lookup.dart';
 import 'local_upload.dart';
 import 'recent_item.dart';
+import 'profile_picture.dart';
 
 class SettingsService extends ChangeNotifier {
   SettingsService(this._prefs);
@@ -86,6 +87,11 @@ class SettingsService extends ChangeNotifier {
   /// Only stored here; not an account.
   String get shareName => _prefs.getString('shareName') ?? '';
   set shareName(String v) => _set(() => _prefs.setString('shareName', v.trim()));
+
+  /// Your picture for a Jam, a small JPEG as text; empty when there is none.
+  /// Only stored here, and given to the others in a Jam.
+  String get profilePicture => _prefs.getString('profilePicture') ?? '';
+  set profilePicture(String v) => _set(() => v.isEmpty ? _prefs.remove('profilePicture') : _prefs.setString('profilePicture', v));
 
   /// Whether liking a file from outside your music folders copies it into
   /// Arion's folder.
@@ -635,7 +641,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'artistsTogether', 'artistsApart',
     'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
-    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'skipUnplayable', 'smartPlaylists',
+    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -700,6 +706,7 @@ class SettingsService extends ChangeNotifier {
     'radioCountry': (v) => v is String && RegExp(r'^[A-Za-z]{2}$').hasMatch(v) ? v.toUpperCase() : null,
     'defaultSource': (v) => v is String && v.length <= 40 ? v : null,
     'shareName': (v) => v is String && v.length <= 100 ? v.trim() : null,
+    'profilePicture': (v) => readProfilePicture(v) == null ? null : v,
     // Arion sends searches to this server, so only a web address is taken.
     'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
     'songMenuHidden': (v) => _strings(v, songMenuEntries.contains),
