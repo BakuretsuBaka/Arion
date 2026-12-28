@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -74,11 +75,17 @@ class _SwipeToQueueState extends State<SwipeToQueue> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onHorizontalDragStart: _start,
-      onHorizontalDragUpdate: (d) => _move(d.delta.dx),
-      onHorizontalDragEnd: (_) => _end(add: true),
-      onHorizontalDragCancel: () => _end(add: false),
+    return RawGestureDetector(
+      gestures: {
+        _RightSwipe: GestureRecognizerFactoryWithHandlers<_RightSwipe>(_RightSwipe.new, (swipe) {
+          swipe
+            ..onStart = _start
+            ..onUpdate = ((d) => _move(d.delta.dx))
+            ..onEnd = ((_) => _end(add: true))
+            ..onCancel = (() => _end(add: false))
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context);
+        }),
+      },
       child: AnimatedBuilder(
         animation: _at,
         builder: (context, row) {
@@ -111,4 +118,11 @@ class _SwipeToQueueState extends State<SwipeToQueue> with SingleTickerProviderSt
       ),
     );
   }
+}
+
+/// Only to the right: a swipe to the left is left to the page (see SwipeChips).
+class _RightSwipe extends HorizontalDragGestureRecognizer {
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
+      globalDistanceMoved > 0 && super.hasSufficientGlobalDistanceToAccept(pointerDeviceKind, deviceTouchSlop);
 }
