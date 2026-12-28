@@ -140,37 +140,26 @@ class PlayQueue {
   }
 
   /// The next song [canPlay] accepts after the current one; with [wrap] it
-  /// continues from the top (repeat all), without the songs added with "Add to
-  /// queue" that have been played.
+  /// continues from the top (repeat all).
   int? nextPlayable(bool Function(Track) canPlay, {required bool wrap}) {
     if (index < 0) return null;
     final limit = wrap ? _order.length : _order.length - index - 1;
     for (var step = 1; step <= limit; step++) {
       final i = (index + step) % _order.length;
-      if (i < index && _queued[i]) continue;
       if (canPlay(_order[i])) return i;
     }
     return null;
   }
 
-  /// Moves on to the song at [to] and returns where it is now. Songs added with
-  /// "Add to queue" stay where they were, so skipping back and forth goes
-  /// through the same songs. With [lap], repeat starts over from the top: those
-  /// that have played are taken out, as they play once. [drop] takes out the
-  /// song left behind; [keep] leaves it, for one that never played.
-  int goTo(int to, {bool keep = false, bool lap = false, bool drop = false}) {
-    void take(int i) {
-      _order.removeAt(i);
-      _queued.removeAt(i);
-      if (to > i) to--;
-    }
-
-    final left = index;
-    if (!keep && to != left && (drop || lap && isQueued(left) || _retiring && isSuggested(left))) take(left);
-    if (lap) {
-      for (var i = left - 1; i >= 0; i--) {
-        if (i != to && _queued[i]) take(i);
-      }
+  /// Moves on to the song at [to] and returns where it is now. The song left
+  /// behind, if it was added with "Add to queue", has had its turn and is taken
+  /// out, like Spotify: repeating doesn't bring it back. [keep] leaves it, for
+  /// one that never played.
+  int goTo(int to, {bool keep = false}) {
+    if (!keep && to != index && (isQueued(index) || _retiring && isSuggested(index))) {
+      _order.removeAt(index);
+      _queued.removeAt(index);
+      if (to > index) to--;
     }
     return index = to;
   }

@@ -284,36 +284,19 @@ void main() {
       expect(player.current!.title, 'x');
       await player.next();
       expect(player.current!.title, 'b');
-      await player.next();
-      expect(player.current!.title, 'a');
       expect(ids(player.queue), ['a', 'b']);
+      await player.next();
       await player.next();
       expect(player.current!.title, 'b');
-      // The last song too, when repeat starts over from it.
+      // Going back from one drops it too.
       player.addToQueue(song('y'));
       await player.next();
-      await player.next();
-      expect(player.current!.title, 'a');
+      await player.previous();
+      expect(player.current!.title, 'b');
       expect(ids(player.queue), ['a', 'b']);
     });
 
-    test('skipping back and forth goes through the same songs, added or not', () async {
-      await player.playQueue([for (final n in ['a', 'b', 'c']) song(n)], shuffled: false);
-      player.addAllToQueue([song('x'), song('y'), song('z')]);
-      player.repeat = LoopMode.all;
-      Future<List<String>> skip(int times, Future<void> Function() go) async => [
-            for (var i = 0; i < times; i++) await go().then((_) => player.current!.title),
-          ];
-      expect(await skip(4, player.next), ['x', 'y', 'z', 'b']);
-      expect(await skip(4, player.previous), ['z', 'y', 'x', 'a']);
-      expect(await skip(2, player.next), ['x', 'y']);
-      expect(await skip(1, player.previous), ['x']);
-      expect(await skip(4, player.next), ['y', 'z', 'b', 'c']);
-      // The next round is without them.
-      expect(await skip(3, player.next), ['a', 'b', 'c']);
-    });
-
-    test('a played addition doesn’t come up again after a restart', () async {
+    test('a played addition stays gone after a restart', () async {
       final session = File('${dir.path}/queue.json');
       player.sessionFile = session;
       await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
@@ -328,10 +311,8 @@ void main() {
       again.sessionFile = session;
       await again.restoreSession();
       again.sessionFile = null;
+      expect(ids(again.queue), ['a', 'b']);
       expect(again.current!.title, 'b');
-      expect(again.upNext, isEmpty);
-      again.repeat = LoopMode.all;
-      expect(again.songAfter?.title, 'a');
     });
 
     test('the recap is never saved over your queue', () async {
