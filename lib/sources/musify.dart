@@ -513,9 +513,12 @@ class MusifySource extends OnlineSource {
     final seen = <String>{};
     for (final a in doc.querySelectorAll('h3 a[href*="/playlist/"]')) {
       final href = a.attributes['href']!.replaceFirst(RegExp(r'^/en/'), '/');
-      final card = a.parent?.parent?.parent;
       if (a.text.trim().isEmpty || !seen.add(href)) continue;
-      out.add(_list(a.text.trim(), href, art: _art(card?.querySelector('img')?.attributes['src'])));
+      // The picture is linked to the playlist too, beside its title. Never the
+      // first one further up: that is another playlist's.
+      final art = doc.querySelectorAll('a[href]').where((x) => x.attributes['href'] == a.attributes['href'])
+          .map((x) => x.querySelector('img')).nonNulls.firstOrNull;
+      out.add(_list(a.text.trim(), href, art: _art(art?.attributes['src'])));
     }
     return out;
   }
