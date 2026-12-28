@@ -233,7 +233,18 @@ void main() {
     test('can be saved, shared and passed on like any other', () {
       expect(trackFromExternalJson(listed.toPortableJson())?.uri, listed.uri);
       final link = MusicLink.parse(listed.pageUrl!)!;
-      expect((link.kind, link.id), (LinkKind.album, '$site/lantern-quest'));
+      // The very song, not its album.
+      expect((link.kind, link.id), (LinkKind.song, listed.pageUrl!));
+    });
+
+    test('is found again from the link to it, before it was ever played', () async {
+      final source = KhinsiderSource(
+        fetch: (uri) async => jsonEncode({'name': 'Lantern Quest', 'tracks': [
+          {'title': 'Up/Down 50%', 'number': 7, 'url': '$site/lantern-quest/right.mp3'},
+        ]}),
+        fetchPage: (_) async => throw const SocketException('challenge'),
+      );
+      expect((await source.song(MusicLink.parse(listed.pageUrl!)!.id))?.pageUrl, '$site/lantern-quest/right.mp3');
     });
 
     test('plays from the page its name leads to, looked for only once', () async {

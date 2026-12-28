@@ -253,7 +253,8 @@ class ListeningHistory extends ChangeNotifier {
     if (_plays.length - drop > _maxPlays) drop = _plays.length - _maxPlays;
     if (drop == 0) return;
     _plays.removeRange(0, drop);
-    _heardMs.removeWhere((key, _) => key.$2 < oldest);
+    final kept = {..._plays};
+    _heardMs.removeWhere((key, _) => !kept.contains(key));
     final used = {for (final p in _plays) p.$1};
     _tracks.removeWhere((id, _) => !used.contains(id));
   }
@@ -376,6 +377,9 @@ class PlayCounter {
 
   String? _id;
   Duration _last = Duration.zero, _heard = Duration.zero;
+
+  /// The time that took: at double speed, half as long as what was heard.
+  Duration _listened = Duration.zero;
   bool _counted = false;
   int? _playedAt;
 
@@ -388,6 +392,7 @@ class PlayCounter {
       _playedAt = null;
       _id = song.id;
       _heard = Duration.zero;
+      _listened = Duration.zero;
       _counted = false;
       _announced = false;
       _scrobbled = false;
@@ -398,16 +403,17 @@ class PlayCounter {
     _last = at;
     if (!player.playing || step <= Duration.zero || step > const Duration(seconds: 2)) return;
     _heard += step;
+    _listened += step * (1 / player.rate);
     _scrobble(song);
     // Past the point where it counted, the rest of the song adds to its time.
-    if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _heard);
+    if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _listened);
     var needed = const Duration(seconds: 30);
     if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
     if (_counted || _heard < needed) return;
     _counted = true;
     if (settings.recordHistory && !song.isRadio && !song.isPodcast && !player.previewing && !song.fromJamHost) {
       _playedAt = history.record(song);
-      history.heard(song.id, _playedAt!, _heard);
+      history.heard(song.id, _playedAt!, _listened);
     }
   }
 

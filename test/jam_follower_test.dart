@@ -277,4 +277,18 @@ void main() {
     expect(lookups, 4);
     await follower.stop();
   });
+
+  test('a seek while the host is paused moves this device too', () async {
+    final player = _Own();
+    final follower = JamFollower(player: player, resolve: (t) async => own(t), clock: () => DateTime(2026, 12, 19, 12));
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    follower.start();
+    follower.onHost(now: jt('a'), playing: false, positionMs: 10000);
+    await settle();
+    follower.onPosition(id: 'a', playing: false, positionMs: 90000);
+    await settle();
+    expect(player.playing, isFalse);
+    expect(player.position, const Duration(seconds: 90));
+    follower.stop();
+  });
 }

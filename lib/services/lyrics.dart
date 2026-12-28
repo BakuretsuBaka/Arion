@@ -312,6 +312,8 @@ class LyricsService extends ChangeNotifier {
     // After the first await: get() is often called while a screen is being built.
     notifyListeners();
     final file = File(p.join(folder.path, _fileName(t.id)));
+    // What is saved, while it is asked once more for word-by-word timing.
+    Map<String, dynamic>? old;
     // An "instrumental" saved before other entries were looked at: asked once
     // more, and kept if that can't be done.
     Lyrics? unchecked;
@@ -332,6 +334,7 @@ class LyricsService extends ChangeNotifier {
           final wordsMissing = _wordByWord && j['wordsChecked'] != true && j['lrc'] != null;
           if (!wordsMissing && (j['instrumental'] != true || j['checked'] == true)) return (_keep(key, _fromJson(j)), untimed);
           unchecked = _fromJson(j);
+          if (wordsMissing) old = j;
         } else if (DateTime.now().difference(at) < _retryMissingAfter) {
           return (_keep(key, null), untimed);
         }
@@ -349,6 +352,13 @@ class LyricsService extends ChangeNotifier {
       final hit = await _fetch(t);
       final lyrics = hit == null ? null : _fromJson(hit);
       final result = (lyrics == null || lyrics.isEmpty) ? null : lyrics;
+      // Asking for something better never costs what is saved: timed lines
+      // aren't given up for none, or for plain text.
+      if (old != null && unchecked?.synced != null && result?.synced == null) {
+        _keep(key, unchecked);
+        await file.writeAsString(jsonEncode({...old, 'checked': true, 'wordsChecked': true}));
+        return (unchecked, untimed);
+      }
       _keep(key, result);
       await file.writeAsString(jsonEncode(result == null
           ? {'none': true, 'at': DateTime.now().toIso8601String()}

@@ -173,9 +173,11 @@ class MusicLink {
       case 'downloads.khinsider.com':
         if (seg.length < 3 || seg[0] != 'game-soundtracks' || seg[1] != 'album') return null;
         final game = 'https://downloads.khinsider.com/game-soundtracks/album/${seg[2]}';
-        return seg.length == 3
-            ? MusicLink('khinsider', LinkKind.album, game)
-            : MusicLink('khinsider', LinkKind.song, '$game/${Uri.encodeComponent(seg[3])}');
+        if (seg.length > 3) return MusicLink('khinsider', LinkKind.song, '$game/${Uri.encodeComponent(seg[3])}');
+        // "#disc-number-title": a song of the album's list.
+        return RegExp(r'^\d+-\d+-.').hasMatch(uri.fragment)
+            ? MusicLink('khinsider', LinkKind.song, '$game#${uri.fragment}')
+            : MusicLink('khinsider', LinkKind.album, game);
       case 'musify.club':
         if (seg.length != 2) return null;
         return switch (seg[0]) {
@@ -262,7 +264,7 @@ Future<bool> _playMatchedSong(BuildContext context, String text, _Request reques
 
 /// The album behind a Spotify, Deezer or Apple Music link, opened from the
 /// user's own sources. Nothing is imported or saved.
-Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
+Future<bool> _openMatchedAlbum(BuildContext context, String text, _Request request) async {
   final sources = context.read<List<OnlineSource>>();
   final settings = context.read<SettingsService>();
   final navigator = Navigator.of(context);
@@ -270,6 +272,8 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
   try {
     final wanted = await PlaylistImport.fromLink(text);
     final album = await findAlbumResult(wanted, [for (final s in sources) if (settings.sourceEnabled(s.id)) s]);
+    // A newer link has taken over meanwhile.
+    if (request.dropped) return true;
     if (album == null) throw Exception('Not found');
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final source = album.source;
@@ -289,17 +293,17 @@ Future<bool> _openMatchedAlbum(BuildContext context, String text) async {
     );
   } catch (e) {
     logError('Could not open an album link', e);
-    if (context.mounted) toast(context, tr('Couldn’t find that album in your sources.'));
+    if (context.mounted && !request.dropped) toast(context, tr('Couldn’t find that album in your sources.'));
   }
   return true;
 }
 
 /// The artist's page, from the user's own sources.
-Future<bool> _openArtistLink(BuildContext context, String text) async {
+Future<bool> _openArtistLink(BuildContext context, String text, _Request request) async {
   openingToast(context);
   try {
     final name = await PlaylistImport.artistFromLink(text);
-    if (!context.mounted) return true;
+    if (!context.mounted || request.dropped) return true;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final stand = Track(id: 'link:$text', title: name, artist: name, origin: TrackOrigin.link, uri: text);
     await openArtistOf(context, stand, named: name, online: true);
@@ -338,7 +342,7 @@ Future<bool> _openViaSongLink(BuildContext context, String text, _Request reques
     if (info.isAlbum) {
       final other = info.other;
       if (other == null) throw Exception('Not found');
-      return await _openMatchedAlbum(context, other);
+      return await _openMatchedAlbum(context, other, request);
     }
     // The same song on Deezer, Spotify or Apple Music has its exact length.
     ImportedSong? song;
@@ -359,7 +363,7 @@ Future<bool> _openViaSongLink(BuildContext context, String text, _Request reques
 }
 
 /// The artist's page in the source whose link it is.
-Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
+Future<bool> _openSourceArtist(BuildContext context, MusicLink link, _Request wanted) async {
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final navigator = Navigator.of(context);
@@ -375,12 +379,14 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link) async {
       'musify' => (src<MusifySource>(), await src<MusifySource>()?.artistAt(link.id)),
       _ => (null, null),
     };
+    // A newer link has taken over meanwhile.
+    if (wanted.dropped) return true;
     if (source == null || artist == null) throw Exception('Not found');
     if (context.mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     openOnce(navigator, artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source));
   } catch (e) {
     logError('Could not open an artist link', e);
-    if (context.mounted) toast(context, tr('No artist page found'));
+    if (context.mounted && !wanted.dropped) toast(context, tr('No artist page found'));
   }
   return true;
 }
@@ -633,8 +639,8 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     // Spotify, Deezer and Apple Music: their audio can't be played, so a
     // playlist is imported and a song is looked for in your sources.
     if (PlaylistImport.isShortLink(text)) return _openShortLink(context, text.trim(), wanted);
-    if (PlaylistImport.isArtistLink(text)) return _openArtistLink(context, text.trim());
-    if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim());
+    if (PlaylistImport.isArtistLink(text)) return _openArtistLink(context, text.trim(), wanted);
+    if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim(), wanted);
     if (PlaylistImport.isImportLink(text)) {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
       return true;
@@ -654,7 +660,8 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
   if (link.kind == LinkKind.artist && link.source == 'soundcloud') {
     final source = context.read<List<OnlineSource>>().whereType<SoundCloudSource>().firstOrNull;
     final artist = await source?.artistAt(link.id).catchError((Object _) => null);
-    if (!context.mounted) return true;
+    // A newer link has taken over meanwhile.
+    if (!context.mounted || wanted.dropped) return true;
     if (source != null && artist != null) {
       openOnce(Navigator.of(context), artistPageKey(artist.title), (_) => ArtistPage(artist: artist, source: source));
       return true;
@@ -662,7 +669,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     // Without a page to show, their songs as a list.
     songList = true;
   }
-  if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link);
+  if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link, wanted);
   final sources = context.read<List<OnlineSource>>();
   T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
@@ -765,6 +772,8 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionType: link.kind == LinkKind.playlist ? 'playlist' : 'album', collectionId: link.id)) ?? const [],
       _ => const [],
     };
+    // A newer link has taken over while this one was being read.
+    if (wanted.dropped) return true;
     if (tracks.isEmpty) throw Exception('Nothing playable there');
     // An item that is one video is one song, not an album.
     if (link.source == 'archive' && tracks.length == 1 && ArchiveSource.isVideoFile(tracks.first.uri!)) {

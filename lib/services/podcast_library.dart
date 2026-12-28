@@ -119,6 +119,7 @@ class PodcastLibrary extends ChangeNotifier {
         case 'pos':
           _positions.remove(id);
           _started.remove(id);
+          _lastSaved.remove(id);
           if (value case {'ms': final int ms}) {
             _positions[id] = ms;
             if (value['track'] case final Map track) _started[id] = track.cast();
@@ -214,6 +215,7 @@ class PodcastLibrary extends ChangeNotifier {
     final changed = played ? _played.add(t.id) : _played.remove(t.id);
     final cleared = _positions.remove(t.id) != null;
     _started.remove(t.id);
+    _lastSaved.remove(t.id);
     if (changed || cleared) _changed();
   }
 

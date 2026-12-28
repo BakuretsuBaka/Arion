@@ -102,6 +102,8 @@ class FlacFirst {
       final timed = a != null && b != null && a > Duration.zero;
       if (timed && (a - b).abs() > const Duration(seconds: 3)) continue;
       // Explicit and clean editions share a name: keep to the song's own.
+      // An explicit song is never swapped for the clean edit.
+      if (song.explicit && !c.explicit) continue;
       final score = matchScore(name, c) + (c.explicit == song.explicit ? 0.01 : 0);
       if (score < (timed ? 0.9 : 0.999) || score <= bestScore || !sameNames(song, c)) continue;
       best = c;

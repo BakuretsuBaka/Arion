@@ -213,6 +213,8 @@ class KhinsiderSource extends OnlineSource {
       return text;
     }
 
+    // A link to a song of the list, as one not played yet is shared.
+    if (_place.firstMatch(page) case final place?) page = await _pageOfListed(page, place);
     final wanted = plain(page);
     final game = page.substring(0, page.lastIndexOf('/'));
     final listed = album(game).then<Track?>(
