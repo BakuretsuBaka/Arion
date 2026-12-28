@@ -88,7 +88,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | **Mail.ru** | Songs uploaded by its users |
 | **Internet Archive** | Items as albums, and its podcast collection as podcasts. Sign in under Settings → Sources to play members-only items |
 | **Musify** | Songs. Its pictures are small, so Arion fetches larger ones from Apple; **Settings → Musify covers** picks which |
-| **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks |
+| **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks. Single songs can be found too, with a [list of all titles](https://github.com/nmt3325/khinsider-index) you download once in Settings |
 | **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
 
 In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
@@ -160,7 +160,7 @@ An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a s
 - Your own playlists get a code only with **Upload your playlists for links** on (see below).
 
 ### Bring your playlists with you
-**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), an M3U playlist, or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since they only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
+**Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), an M3U playlist, or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since their own searches only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
 Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.

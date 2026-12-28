@@ -1102,4 +1102,10 @@ const Map<String, String> ru = {
   'This song isn’t available offline.': 'Эта песня недоступна офлайн.',
   'Copying music: {0} of {1}': 'Копирование музыки: {0} из {1}',
   'A download the other device already has is taken from there. If one can’t get a song, the other fetches it.': 'Уже скачанное на другом устройстве берётся оттуда. Если одно не может получить песню, её скачивает другое.',
+  'Find KHInsider songs by title': 'Искать песни KHInsider по названию',
+  'Search then finds single songs there too, not only albums. Downloads a list of all titles once ({0}).': 'Поиск будет находить там и отдельные песни, а не только альбомы. Один раз загружается список всех названий ({0}).',
+  'The list changed while it was downloading. Try again.': 'Список изменился во время загрузки. Попробуйте ещё раз.',
+  'Game song lists': 'Списки песен из игр',
+  'For finding songs of game soundtracks by title': 'Чтобы находить песни из саундтреков игр по названию',
+  'Downloading… {0}%': 'Загрузка… {0}%',
 };

@@ -28,6 +28,8 @@ import '../../sources/saavn.dart';
 import '../artist_page.dart';
 import '../widgets/artwork.dart';
 import '../widgets/chip_pages.dart';
+import '../widgets/khinsider_songs_tile.dart';
+import '../../services/game_songs.dart';
 import '../podcast_pages.dart';
 import '../../services/podcast_links.dart';
 import '../widgets/open_once.dart';
@@ -681,9 +683,12 @@ class _SearchTabState extends State<SearchTab>
     // Which sources are on and in the normal search: what is shown was found
     // with these.
     final sources = _sources;
-    final scope = context.select<SettingsService, String>(
+    // A list of songs that has come, changed or gone makes for other results.
+    final list = context.select<KhinsiderSongs?, DateTime?>((s) => s?.from);
+    final chosen = context.select<SettingsService, String>(
       (s) => [for (final x in sources) if (s.sourceEnabled(x.id)) '${x.id}${s.inAllSearch(x.id)}', s.podcasts].join(','),
     );
+    final scope = '$list $chosen';
     context.select<SettingsService, String>((s) => s.sourceOrderKey);
     final filter = _filterEnabled(_filter) ? _filter : SearchFilter.all;
     if (_wasOffline != null && _wasOffline != offline && _query.isNotEmpty) {
@@ -1331,6 +1336,7 @@ class _SearchTabState extends State<SearchTab>
     final source = _sources.where((s) => s.id == sourceId).firstOrNull;
     if (source == null) return _all(context);
     final error = _errors[source.name];
+    final offer = sourceId == 'khinsider' && context.select<KhinsiderSongs?, bool>((s) => s != null && !s.ready);
     if (songs.isEmpty &&
         albums.isEmpty &&
         artists.isEmpty &&
@@ -1338,7 +1344,7 @@ class _SearchTabState extends State<SearchTab>
       if ((_outstanding[sourceId] ?? 0) > 0) {
         return _searching(tr('Searching {0}…', [source.name]));
       }
-      return Center(
+      final none = Center(
         child: Text(
           error == null
               ? tr('No results on this source')
@@ -1346,6 +1352,7 @@ class _SearchTabState extends State<SearchTab>
           textAlign: TextAlign.center,
         ),
       );
+      return offer ? Column(children: [const KhinsiderSongsTile(), Expanded(child: none)]) : none;
     }
     return SongSelection(tracks: songs, child: CustomScrollView(
       slivers: [
@@ -1392,7 +1399,8 @@ class _SearchTabState extends State<SearchTab>
                 ],
               ),
             ],
-            if (songs.isNotEmpty) _heading(tr('Songs')),
+            if (songs.isNotEmpty || offer) _heading(tr('Songs')),
+            if (offer) const KhinsiderSongsTile(),
           ],
         ),
         SliverList.builder(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
@@ -5,16 +7,20 @@ import 'package:html/parser.dart' as html;
 import '../core/link_text.dart';
 import '../core/game_soundtrack.dart';
 import '../core/track.dart';
+import '../services/game_songs.dart';
 import 'source.dart';
 
 /// Game rips listed on Zophar's Domain, with one MP3 per track.
 class ZopharSource extends OnlineSource {
-  ZopharSource({Future<String> Function(Uri)? fetch, bool Function()? preferFlac})
+  ZopharSource({Future<String> Function(Uri)? fetch, bool Function()? preferFlac, this.read})
     : _fetch = fetch ?? getText,
       _preferFlac = preferFlac ?? (() => false);
 
   /// Asked when a game's songs are listed: the FLAC where the game has one.
   final bool Function() _preferFlac;
+
+  /// The games Arion has read before.
+  final ReadGames? read;
 
   static final _site = Uri.https('www.zophar.net', '/music');
   static final _variantFile = RegExp(r'^\d+([a-z]) ');
@@ -131,9 +137,19 @@ class ZopharSource extends OnlineSource {
     );
   }
 
-  // Zophar's search indexes game names. Open a game to see its tracks.
+  /// Zophar's own search only knows the names of games, so songs are found in
+  /// those read before.
   @override
-  Future<List<OnlineResult>> search(String query) async => const [];
+  Future<List<OnlineResult>> search(String query) async => [
+    for (final t in await read?.search(TrackOrigin.zophar, query) ?? const <Track>[])
+      OnlineResult(title: t.title, subtitle: t.album, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: _asPreferred(t)),
+  ];
+
+  /// [t] as a file of the kind you prefer now, not when its game was read. A
+  /// FLAC may not be there, so only the way back to MP3 is certain.
+  Track _asPreferred(Track t) => _preferFlac() || t.downloadExtension != 'flac' || !t.id.startsWith('zophar:/')
+      ? t
+      : Track.fromJson({...t.toJson(), 'uri': 'https://fi.zophar.net${t.id.substring('zophar:'.length)}', 'ext': 'mp3'});
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async {
@@ -261,6 +277,7 @@ class ZopharSource extends OnlineSource {
         ),
       );
     }
+    unawaited(read?.note(albumUrl, tracks));
     return tracks;
   }
 

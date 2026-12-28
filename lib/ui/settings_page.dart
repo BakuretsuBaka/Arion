@@ -37,6 +37,7 @@ import 'storage_page.dart';
 import 'update_dialog.dart';
 import 'write_genres_dialog.dart';
 import 'widgets/color_picker.dart';
+import 'widgets/khinsider_songs_tile.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show isPhone, toast;
 import '../l10n/tr.dart';
@@ -718,6 +719,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
           ],
         )),
+        if (s.sourceEnabled('khinsider'))
+          SettingsWords([
+            tr('Find KHInsider songs by title'),
+            tr('Search then finds single songs there too, not only albums. Downloads a list of all titles once ({0}).'),
+          ], const KhinsiderSongsTile()),
         SettingsWords([tr('archive.org account')], Builder(builder: (context) {
           final a = context.watch<ArchiveAccount>();
           return ListTile(

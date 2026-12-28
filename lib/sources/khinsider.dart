@@ -1,28 +1,51 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:html/parser.dart' as html;
 
 import '../core/link_text.dart';
 import '../core/game_soundtrack.dart';
 import '../core/track.dart';
+import '../services/game_songs.dart';
+import '../services/search_ranking.dart';
+import 'api_host_pool.dart' show SourceHttpException;
 import 'resolver.dart';
 import 'source.dart';
 
+/// The files a song's page offers, and the names it gives.
+typedef _SongPage = ({String mp3, String? flac, String title, String album});
+
 /// KHInsider game soundtracks, through the khinsider.squid.wtf mirror's API
-/// (the main site sits behind a browser check). Songs carry a
-/// `khinsider:<song page>` uri that is resolved to the MP3 on the file server
-/// at play / download time.
+/// (the main site's search and albums sit behind a browser check). Songs carry
+/// a `khinsider:<song page>` uri that is resolved to the MP3 on the file server
+/// at play / download time. A song's own page has no such check, so its files
+/// are read there first and the mirror is only asked when that fails.
 class KhinsiderSource extends OnlineSource {
-  KhinsiderSource({Future<String> Function(Uri)? fetch, bool Function()? preferFlac})
+  KhinsiderSource({Future<String> Function(Uri)? fetch, Future<String?> Function(Uri)? fetchPage, bool Function()? preferFlac, this.songs, this.read})
     : _fetch = fetch ?? _fetchFromMirror,
+      _fetchPage = fetchPage ?? _fetchFromSite,
       _preferFlac = preferFlac ?? (() => false);
 
   /// Asked each time a song is played or downloaded.
   final bool Function() _preferFlac;
 
+  /// The list of its songs, once you have downloaded it.
+  final KhinsiderSongs? songs;
+
+  /// The albums Arion has read before.
+  final ReadGames? read;
+
+  /// What a search finds changes with the list.
+  @override
+  Object? get configKey => songs?.from;
+
   static const base = 'https://khinsider.squid.wtf';
   static const scheme = 'khinsider:';
   final Future<String> Function(Uri) _fetch;
+
+  /// A page of KHInsider itself; null when it has none there.
+  final Future<String?> Function(Uri) _fetchPage;
 
   @override
   bool get findsSongs => false;
@@ -57,9 +80,55 @@ class KhinsiderSource extends OnlineSource {
     }
   }
 
-  /// Search returns albums only; songs are found by opening an album.
+  static Future<String?> _fetchFromSite(Uri uri) async {
+    final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent}, timeout: const Duration(seconds: 8));
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw SourceHttpException(uri, res.statusCode);
+    return res.body;
+  }
+
+  /// What the song page at [address] offers. Null when there is no such song;
+  /// throws when the site can't be asked.
+  Future<_SongPage?> _songPage(String address) async {
+    final uri = Uri.parse(address);
+    if (uri.scheme != 'https' || uri.host != 'downloads.khinsider.com') return null;
+    final body = await _fetchPage(uri);
+    if (body == null) return null;
+    final document = html.parse(body);
+    String? file(String extension) {
+      for (final link in document.querySelectorAll('#pageContent a[href], audio[src]')) {
+        final url = Uri.tryParse(link.attributes['href'] ?? link.attributes['src'] ?? '');
+        // Links back to song pages end in .mp3 too.
+        if (url != null && url.scheme == 'https' && url.host != uri.host && url.path.toLowerCase().endsWith(extension)) return '$url';
+      }
+      return null;
+    }
+
+    final mp3 = file('.mp3');
+    // A page for a song that isn't there says so with a normal status.
+    if (mp3 == null) return null;
+    final names = document.querySelectorAll('.song-metadata b');
+    return (
+      mp3: mp3,
+      flac: file('.flac'),
+      title: names.length == 2 ? names[1].text.trim() : '',
+      album: names.length == 2 ? names[0].text.trim() : '',
+    );
+  }
+
+  /// The site finds albums only: songs come from the albums read before, and
+  /// from the list of all songs where you have it.
   @override
-  Future<List<OnlineResult>> search(String query) async => const [];
+  Future<List<OnlineResult>> search(String query) async {
+    final known = await read?.search(TrackOrigin.khinsider, query) ?? const <Track>[];
+    final listed = await songs?.search(query) ?? const <Track>[];
+    String key(Track t) => '${t.albumId}\n${t.title.toLowerCase()}';
+    final seen = {for (final t in known) key(t)};
+    return [
+      for (final t in rank(query, [...known, ...listed.where((t) => !seen.contains(key(t)))], (t) => (t.title, t.album)))
+        OnlineResult(title: t.title, subtitle: t.album, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t),
+    ];
+  }
 
   @override
   Future<List<OnlineResult>> searchAlbums(String query) async {
@@ -134,9 +203,37 @@ class KhinsiderSource extends OnlineSource {
     }
 
     final wanted = plain(page);
-    final songs = await album(page.substring(0, page.lastIndexOf('/')));
-    return songs.where((t) => t.pageUrl != null && plain(t.pageUrl!) == wanted).firstOrNull;
+    final game = page.substring(0, page.lastIndexOf('/'));
+    final listed = album(game).then<Track?>(
+      (songs) => songs.where((t) => t.pageUrl != null && plain(t.pageUrl!) == wanted).firstOrNull,
+    );
+    // The album says more than the song's own page, but the mirror can take
+    // most of a minute, or not answer at all.
+    listed.ignore();
+    try {
+      if (await listed.timeout(patience) case final t?) return t;
+    } catch (_) {
+      // The song's page may still answer.
+    }
+    final own = await _songPage(page).catchError((Object _) => null);
+    if (own == null || own.title.isEmpty) return listed;
+    return Track(
+      id: '$scheme$page',
+      title: own.title,
+      artist: 'Unknown artist',
+      album: own.album.isEmpty ? 'Unknown album' : own.album,
+      albumId: game,
+      origin: TrackOrigin.khinsider,
+      uri: '$scheme$page',
+      pageUrl: page,
+      downloadExtension: 'mp3',
+    );
   }
+
+  /// How long a pasted link waits for the mirror before the song's own page
+  /// has to do.
+  @visibleForTesting
+  Duration patience = const Duration(seconds: 6);
 
   /// All songs of an album (its downloads.khinsider.com URL).
   Future<List<Track>> album(String url) async {
@@ -151,7 +248,7 @@ class KhinsiderSource extends OnlineSource {
         ? khinsiderGamePlatform(albumName, url, platforms: _platforms(j['platforms']))
         : null;
     final named = _platforms(j['platforms']).join(', ');
-    return [
+    final songs = [
       for (final t in ((j['tracks'] as List?) ?? const []).cast<Map<String, dynamic>>())
         if (t['url'] case final String page)
           Track(
@@ -172,6 +269,8 @@ class KhinsiderSource extends OnlineSource {
             downloadExtension: 'mp3',
           ),
     ];
+    unawaited(read?.note(url, songs));
+    return songs;
   }
 
   @override
@@ -181,10 +280,58 @@ class KhinsiderSource extends OnlineSource {
   /// The MP3 on KHInsider's file server for a `khinsider:` track, or its FLAC
   /// when you asked for FLAC and the album has one.
   Future<ResolvedStream> stream(Track t) async {
-    final j = await _get('/api/resolve', {'url': t.uri!.substring(scheme.length)});
+    var page = t.uri!.substring(scheme.length);
+    if (_place.firstMatch(page) case final place?) page = await _pageOfListed(page, place);
+    try {
+      if (await _songPage(page) case final own?) return _file(own.mp3, own.flac);
+    } catch (e) {
+      debugPrint('KHInsider’s song page did not answer: ${e.runtimeType}');
+    }
+    final j = await _get('/api/resolve', {'url': page});
+    final mp3 = j['mp3'] as String? ?? j['directUrl'] as String?;
     final flac = j['flac'];
-    final mp3 = _preferFlac() && flac is String && flac.isNotEmpty ? flac : j['mp3'] as String? ?? j['directUrl'] as String?;
-    if (mp3 == null) throw Exception('KHInsider has no file for this song');
-    return ResolvedStream(mp3, {'User-Agent': userAgent});
+    if (mp3 == null && !(_preferFlac() && flac is String && flac.isNotEmpty)) throw Exception('KHInsider has no file for this song');
+    return _file(mp3 ?? '', flac);
   }
+
+  /// A song of the list, by its place: the album's address, then
+  /// "#disc-number-title". A song page has another "/" instead.
+  static final _place = RegExp(r'^(https://[^/]+/game-soundtracks/album/[^/#]+)#(\d+)-(\d+)-(.+)$');
+  final _pages = <String, String>{};
+
+  /// The page of a song from the list. Most file names follow one of a few
+  /// patterns, and trying those is quicker than the mirror, which has to have
+  /// the rest.
+  Future<String> _pageOfListed(String place, RegExpMatch parts) async {
+    if (_pages[place] case final known?) return known;
+    final disc = int.parse(parts[2]!), number = int.parse(parts[3]!), title = Uri.decodeComponent(parts[4]!);
+    final album = parts[1]!;
+    String two(int n) => '$n'.padLeft(2, '0');
+    // The title alone last: a song of that name can be on two discs.
+    final names = {
+      if (disc > 0) ...['$disc-${two(number)}. $title', '$disc-${two(number)} $title', '$disc${two(number)}. $title', '$disc-${two(number)} - $title'],
+      for (final n in {two(number), '$number'.padLeft(3, '0'), '$number'}) ...['$n. $title', '$n $title', '$n - $title'],
+      title,
+    };
+    try {
+      for (final name in names) {
+        // The site writes file names escaped twice.
+        final page = '$album/${Uri.encodeComponent(Uri.encodeComponent('$name.mp3'))}';
+        if (await _songPage(page) != null) return _pages[place] = page;
+      }
+    } catch (e) {
+      debugPrint('KHInsider’s song pages did not answer: ${e.runtimeType}');
+    }
+    final wanted = title.toLowerCase();
+    final same = [
+      for (final t in await this.album(album))
+        if (t.title.toLowerCase() == wanted) t,
+    ];
+    final song = same.where((t) => t.trackNumber == number).firstOrNull ?? same.firstOrNull;
+    if (song?.pageUrl == null) throw Exception('KHInsider has no file for this song');
+    return _pages[place] = song!.pageUrl!;
+  }
+
+  ResolvedStream _file(String mp3, Object? flac) =>
+      ResolvedStream(_preferFlac() && flac is String && flac.isNotEmpty ? flac : mp3, {'User-Agent': userAgent});
 }
