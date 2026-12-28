@@ -33,6 +33,7 @@
 - On a phone, the large player shows the album below the artists, so several artists fit.
 - On a phone, scrolling search results (also in an album or playlist) puts the keyboard away.
 - An album’s or online playlist’s page keeps ♡, download, play and shuffle, with everything else (queue, add to playlist, share, Arion code, edit) in one ⋯ menu.
+- **Edit album** is only offered on your own version of an album, not on the online one that “Show full album” opens.
 - On a phone, the small player has a button for where the sound comes out, and is a little lower.
 - “Added to queue” has a button that opens the queue.
 - Every year’s Top Songs cover gets colours of its own, instead of the same four taking turns.

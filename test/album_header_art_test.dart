@@ -48,8 +48,7 @@ void main() {
     final library = LibraryService(user);
     final player = _Player();
     final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
-    // As a Home tile opens an album of your own files: tracks, no picture.
-    await tester.pumpWidget(MultiProvider(
+    Widget page(Widget home) => MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: user),
@@ -58,10 +57,12 @@ void main() {
         Provider<List<OnlineSource>>.value(value: const []),
         ChangeNotifierProvider<PlayerService>(create: (_) => player),
       ],
-      child: MaterialApp(home: CollectionPage(title: 'Tape', subtitle: 'x', isAlbum: true, tracks: [
-        Track(id: 'local:/a.mp3', title: 'a', artist: 'x', album: 'Tape', origin: TrackOrigin.local, uri: '/a.mp3', artPath: cover.path),
-      ])),
-    ));
+      child: MaterialApp(home: home),
+    );
+    // As a Home tile opens an album of your own files: tracks, no picture.
+    await tester.pumpWidget(page(CollectionPage(title: 'Tape', subtitle: 'x', isAlbum: true, tracks: [
+      Track(id: 'local:/a.mp3', title: 'a', artist: 'x', album: 'Tape', origin: TrackOrigin.local, uri: '/a.mp3', artPath: cover.path),
+    ])));
     final header = tester.widget<Artwork>(find.descendant(of: find.byType(EditableCover), matching: find.byType(Artwork)));
     expect(header.file, cover.path);
     expect(tester.widget<EditableCover>(find.byType(EditableCover)).onEdit, isNull);
@@ -79,6 +80,22 @@ void main() {
     await tester.tap(find.text('Add to queue'));
     await tester.pumpAndSettle();
     expect(player.queued, ['a']);
+    expect(find.text('Edit album'), findsNothing);
+
+    // The album as its source lists it isn't yours to edit.
+    await tester.pumpWidget(page(CollectionPage(
+      key: UniqueKey(),
+      title: 'Tape',
+      subtitle: 'x',
+      isAlbum: true,
+      loader: () async => [Track(id: 'saavn:a', title: 'a', artist: 'x', album: 'Tape', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a')],
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('More options for Tape'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Add to queue'), findsOneWidget);
     expect(find.text('Edit album'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     library.dispose();
