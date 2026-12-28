@@ -1,4 +1,5 @@
 import '../l10n/tr.dart';
+import '../core/names.dart';
 import '../core/song_tags.dart';
 import 'dart:convert';
 
@@ -124,6 +125,45 @@ class BandcampSource extends OnlineSource {
           pageUrl: '${e['item_url_path']}',
         ),
   ];
+
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) async => parseArtists(await _find(query, 'b'));
+
+  static List<OnlineResult> parseArtists(List<Map<String, dynamic>> found) => [
+    for (final e in found)
+      if (isPage('${e['item_url_root']}'))
+        OnlineResult(
+          title: '${e['name']}',
+          subtitle: 'Artist',
+          kind: ResultKind.artist,
+          artUrl: e['img'] as String?,
+          collectionId: _musicPage('${e['item_url_root']}'),
+          pageUrl: _musicPage('${e['item_url_root']}'),
+        ),
+  ];
+
+  /// The releases page of the account [url] is on. The bare address can show
+  /// a single release instead.
+  static String _musicPage(String url) => 'https://${Uri.parse(url).host}/music';
+
+  /// The account a song is on is its artist's, unless a label uploaded it.
+  /// Several artists here can share a name.
+  @override
+  Future<OnlineResult?> artistOf(Track t, String name) async {
+    final uri = t.uri ?? '';
+    final page = [?t.pageUrl, if (uri.startsWith(scheme)) uri.substring(scheme.length)].where(isPage).firstOrNull;
+    if (page == null) return null;
+    try {
+      final account = await artistAt(_musicPage(page));
+      if (account == null) return null;
+      // A name of only signs has nothing left to compare once normalized.
+      final wanted = normalizeName(name);
+      final same = wanted.isEmpty ? account.title.trim() == name.trim() : normalizeName(account.title) == wanted;
+      return same ? account : null;
+    } catch (_) {
+      return null; // Searched for by name.
+    }
+  }
 
   /// The data a track or album page carries about its songs.
   static Map<String, dynamic> pageData(String html) {
