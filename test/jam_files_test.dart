@@ -14,6 +14,8 @@ import 'package:path/path.dart' as p;
 class _Player extends ChangeNotifier implements JamPlayer {
   final songs = <Track>[];
   @override
+  Future<void> previous() async {}
+  @override
   int index = 0;
   @override
   bool playing = false;

@@ -23,7 +23,12 @@
 - **KHInsider songs in Search:** download a list of its 3.4 million song titles once (41 MB, in Settings or under Search’s KHInsider chip) and Search finds single songs there, not only albums.
 - Songs of KHInsider and Zophar’s Domain soundtracks you have opened before are found by title too, without downloading anything.
 
+- **A Jam feels like part of Arion, like on Spotify.** A line on top of the small player shows whose Jam it is and who is in it, and opens the Jam’s queue from any page: who added each song, moving and removing songs, inviting others (guests can too) and leaving. Guests get the usual large player with the seek bar, previous, pause and next, and the heart. Pausing, seeking and going back need this version on the host’s device too.
+- **Every source works in a Jam:** a guest can add songs from all of them, also KHInsider and Zophar’s Domain, links, websites, remixes, podcasts and radio stations, as long as the host has that source on. Both devices need this version.
+
 ## Changed
+- On a phone, the small player has a button for where the sound comes out, and is a little lower.
+- “Added to queue” has a button that opens the queue.
 - Every year’s Top Songs cover gets colours of its own, instead of the same four taking turns.
 - **Share this device’s music** and **Get music from another device** are gone: pair the devices instead, and your music files copy by themselves, with their progress on the Sync page.
 - A download your other device already has is taken from it over Wi-Fi, and if one device can’t get a song, the other fetches it.

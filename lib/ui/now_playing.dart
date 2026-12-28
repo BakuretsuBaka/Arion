@@ -1,6 +1,5 @@
 import 'widgets/artist_links.dart';
 import 'widgets/skip_icon.dart';
-import '../services/audio_output.dart';
 import '../services/lyrics.dart';
 import 'widgets/reload.dart';
 import 'dart:io';
@@ -18,8 +17,8 @@ import '../sources/musify.dart';
 import '../sources/radio_browser.dart';
 import 'devices_sheet.dart';
 import 'lyrics_view.dart';
-import '../services/device_sync.dart';
-import 'queue_page.dart';
+import 'jam_player.dart';
+import 'jam_sheet.dart';
 import 'widgets/scrolling_line.dart';
 import 'widgets/sheet_route.dart';
 import 'widgets/sleep_timer.dart';
@@ -92,7 +91,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     // On a phone only the ⋮ menu is at the top right, holding the sleep timer;
     // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
-    void openQueue() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
     Widget cover(Track song) => Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
@@ -299,15 +297,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
               Transform.translate(
                 offset: const Offset(-12, 0),
-                child: IconButton(
-                  tooltip: tr('Devices'),
-                  icon: const Icon(Icons.speaker_group_outlined),
-                  onPressed: () async {
-                    // With a paired device, one list holds both, like Spotify's.
-                    if (context.read<DeviceSyncService?>()?.devices.isNotEmpty ?? false) return showDevices(context);
-                    if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
-                  },
-                ),
+                child: const OutputButton(),
               ),
             const Spacer(),
             IconButton(
@@ -317,13 +307,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ),
             Transform.translate(
               offset: const Offset(12, 0),
-              child: IconButton(tooltip: tr('Queue'), icon: const Icon(Icons.queue_music_rounded), onPressed: openQueue),
+              child: const QueueButton(),
             ),
           ])
         else
           Center(
             child: TextButton.icon(
-              onPressed: openQueue,
+              onPressed: () => openQueue(context),
               icon: const Icon(Icons.queue_music_rounded),
               // Spaced capitals like "PLAYING FROM"; the title stays as written.
               label: Text.rich(
@@ -394,7 +384,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           if (!phone) IconButton(
             tooltip: tr('Queue'),
             icon: const Icon(Icons.queue_music_rounded),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
+            onPressed: () => openQueue(context),
           ),
           if (phone)
             IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),

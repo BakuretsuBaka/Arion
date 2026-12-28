@@ -107,7 +107,7 @@ class RecentItemTile extends StatelessWidget {
     return SwipeToQueue(
       onQueue: () {
         context.read<PlayerService>().addToQueue(track);
-        toast(context, tr('Added to queue'));
+        queuedToast(context);
       },
       child: row,
     );

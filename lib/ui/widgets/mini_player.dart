@@ -6,11 +6,12 @@ import '../../services/desktop_window.dart';
 import '../../services/jam.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
-import '../jam_page.dart';
+import '../jam_player.dart';
+import '../jam_sheet.dart';
 import '../devices_sheet.dart';
 import '../lyrics_view.dart';
 import '../now_playing.dart';
-import '../queue_page.dart';
+import 'jam_parts.dart';
 import 'artwork.dart';
 import 'playback_position.dart';
 import 'song_slide.dart';
@@ -54,14 +55,24 @@ class MiniPlayer extends StatelessWidget {
       );
     });
     final t = player.current;
-    if (t == null) return const SizedBox.shrink();
-    if (wide) return _PlayerBar(player: player, track: t);
+    if (t == null) {
+      // A Jam without a song yet still shows who is there.
+      if (!_jamOn(context)) return const SizedBox.shrink();
+      return SafeArea(
+        top: false,
+        bottom: wide || !aboveNavBar,
+        child: wide
+            ? const JamStrip()
+            : Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 4), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: const JamStrip())),
+      );
+    }
+    if (wide) return _WithJam(child: _PlayerBar(player: player, track: t));
     return SafeArea(top: false, bottom: !aboveNavBar, child: _PhoneMiniPlayer(player: player, track: t));
   }
 }
 
-/// A guest's player: what the host is playing and the next button, in place
-/// of the bar for your own songs. The sound comes from the host's device.
+/// A guest's player: what the host is playing, in place of the bar for your
+/// own songs and used like it. The sound comes from the host's device.
 class _JamBar extends StatelessWidget {
   const _JamBar({required this.wide});
   final bool wide;
@@ -72,14 +83,10 @@ class _JamBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final now = jam.nowPlaying;
     final row = Row(children: [
-      if (now != null) Artwork(url: now.artUrl, size: wide ? 56 : 42, radius: 6) else Icon(Icons.groups_rounded, size: wide ? 40 : 30, color: scheme.primary),
-      const SizedBox(width: 12),
+      if (now != null) Artwork(track: now.track, url: now.artUrl, size: wide ? 56 : 42, radius: 6) else Icon(Icons.groups_rounded, size: wide ? 40 : 30, color: scheme.primary),
+      SizedBox(width: wide ? 12 : 10),
       Expanded(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            jam.reconnecting ? tr('Reconnecting to the Jam…') : now == null ? tr('Jam') : '${tr('Jam')} · ${jam.playing ? tr('Now playing') : tr('Paused')}',
-            style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
           Text(
             now?.title ?? tr('Nothing is playing. Add a song!'),
             maxLines: 1,
@@ -89,37 +96,112 @@ class _JamBar extends StatelessWidget {
           if (now != null) Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
         ]),
       ),
-      if (now != null && jam.hostAllowsControl) IconButton(tooltip: tr('Next'), onPressed: jam.skip, icon: const Icon(Icons.skip_next_rounded)),
+      if (now != null) ...[
+        if (!wide)
+          IconButton(
+            tooltip: tr('Listen on this device'),
+            iconSize: 22,
+            onPressed: () => listenToJamHere(context, !jam.listenHere),
+            icon: Icon(jam.listenHere ? Icons.headphones_rounded : Icons.headphones_outlined, color: jam.listenHere ? scheme.primary : null),
+          ),
+        JamHeart(now),
+        if (jam.canControl)
+          IconButton(
+            tooltip: jam.playing ? tr('Pause') : tr('Play'),
+            onPressed: jam.toggle,
+            icon: Icon(jam.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 30),
+          ),
+        // On a phone the large player has it, as for your own songs.
+        if (jam.hostAllowsControl && (wide || !jam.canControl)) IconButton(tooltip: tr('Next'), onPressed: jam.skip, icon: const Icon(Icons.skip_next_rounded)),
+      ],
     ]);
-    void open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JamPage()));
+    void open() => JamPlayerPage.open(Navigator.of(context));
+    final length = now?.durationMs ?? 0;
+    final progress = JamPosition(
+      builder: (_, position) => LinearProgressIndicator(
+        value: length <= 0 ? 0 : (position.inMilliseconds / length).clamp(0, 1),
+        minHeight: 2,
+        backgroundColor: scheme.onSurface.withValues(alpha: .12),
+      ),
+    );
     if (wide) {
       return Material(
         color: scheme.surfaceContainerLow,
         child: InkWell(
           onTap: open,
-          child: Container(
-            height: 84,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.4)))),
-            child: row,
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            progress,
+            Container(height: 84, padding: const EdgeInsets.symmetric(horizontal: 12), child: row),
+          ]),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-      child: Material(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(onTap: open, child: Padding(padding: const EdgeInsets.fromLTRB(8, 8, 4, 8), child: row)),
-      ),
+    return _PhoneCard(
+      onTap: open,
+      onSwipeUp: open,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: _phonePadding, child: row),
+        progress,
+      ]),
     );
   }
 }
 
+const _phonePadding = EdgeInsets.fromLTRB(8, 8, 4, 8);
+
+/// The small player's card on a phone, with the Jam's line on top while one
+/// is on.
+class _PhoneCard extends StatelessWidget {
+  const _PhoneCard({required this.onTap, required this.onSwipeUp, required this.child, this.onLongPress, this.onSecondaryTapUp});
+  final VoidCallback onTap, onSwipeUp;
+  final VoidCallback? onLongPress;
+  final GestureTapUpCallback? onSecondaryTapUp;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_jamOn(context)) const JamStrip(),
+            InkWell(
+              onTap: onTap,
+              onLongPress: onLongPress,
+              onSecondaryTapUp: onSecondaryTapUp,
+              child: GestureDetector(
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < -300) onSwipeUp();
+                },
+                // The buttons are no taller than the cover: they would make the
+                // whole card taller.
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(minimumSize: const Size(40, 40), maximumSize: const Size(44, 42), padding: EdgeInsets.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+bool _jamOn(BuildContext context) => context.select<JamService?, bool>((jam) => jam?.active ?? false);
+
+/// A wide window's bar, below the Jam's line while one is on.
+class _WithJam extends StatelessWidget {
+  const _WithJam({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _jamOn(context) ? Column(mainAxisSize: MainAxisSize.min, children: [const JamStrip(), child]) : child;
+}
+
 void _openNowPlaying(BuildContext context) => NowPlayingPage.open(Navigator.of(context));
-void _openQueue(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
 
 Widget _playPauseIcon(PlayerService p, {double size = 30, Color? color}) => p.buffering && !p.playing
     ? SizedBox(width: size * 0.8, height: size * 0.8, child: CircularProgressIndicator(strokeWidth: 2.5, color: color))
@@ -135,23 +217,14 @@ class _PhoneMiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = track;
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-      child: Material(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+    return _PhoneCard(
           onTap: () => _openNowPlaying(context),
+          onSwipeUp: () => _openNowPlaying(context),
           onLongPress: () => showTrackActions(context, t, nowPlaying: true),
           onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition, nowPlaying: true),
-          child: GestureDetector(
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) < -300) _openNowPlaying(context);
-            },
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
+                padding: _phonePadding,
                 child: Row(children: [
                   Expanded(
                     // Like Spotify: swipe the song left for the next one,
@@ -194,6 +267,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                       ]),
                     ),
                   ),
+                  if (OutputButton.available) const OutputButton(iconSize: 22),
                   if (t.isPlayable) LikeButton(track: t),
                   IconButton(
                     tooltip: player.playing ? tr('Pause') : tr('Play'),
@@ -207,9 +281,6 @@ class _PhoneMiniPlayer extends StatelessWidget {
               else
                 PlaybackProgressBar(height: 2, backgroundColor: scheme.onSurface.withValues(alpha: 0.12)),
             ]),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -319,7 +390,7 @@ class _PlayerBar extends StatelessWidget {
           tooltip: tr('Mini player'), iconSize: 20, onPressed: DesktopWindow.enterMini, icon: const Icon(Icons.picture_in_picture_alt_rounded)),
       if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
         IconButton(tooltip: tr('Lyrics'), iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
-      IconButton(tooltip: tr('Queue'), iconSize: 20, onPressed: () => _openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
+      IconButton(tooltip: tr('Queue'), iconSize: 20, onPressed: () => openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
       const DevicesButton(iconSize: 20),
       IconButton(
         tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
