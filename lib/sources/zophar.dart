@@ -198,9 +198,12 @@ class ZopharSource extends OnlineSource {
   Future<List<Track>> expand(OnlineResult result) =>
       album(result.collectionId ?? '', artUrl: result.artUrl);
 
-  Future<List<Track>> album(String url, {String? artUrl}) async {
+  Future<List<Track>> album(String url, {String? artUrl}) async => (await game(url, artUrl: artUrl)).songs;
+
+  /// A game's songs, and the games its page says others liked too.
+  Future<({List<Track> songs, List<OnlineResult> liked})> game(String url, {String? artUrl}) async {
     final page = albumPage(url);
-    if (page == null) return const [];
+    if (page == null) return (songs: const <Track>[], liked: const <OnlineResult>[]);
     final document = html.parse(await _fetch(page));
     final info = document.querySelector('#music_info');
     final title = info?.querySelector('h2')?.text.trim();
@@ -278,7 +281,16 @@ class ZopharSource extends OnlineSource {
       );
     }
     unawaited(read?.note(albumUrl, tracks));
-    return tracks;
+    final liked = [
+      for (final card in document.querySelectorAll('#game_related .gameIcon'))
+        ?_result(
+          card.querySelectorAll('a').where((link) => link.text.trim().isNotEmpty).firstOrNull,
+          card.querySelector('.category_name')?.text.trim() ?? '',
+          '',
+          card.querySelector('img')?.attributes['src'],
+        ),
+    ];
+    return (songs: tracks, liked: liked);
   }
 
   static Duration? _duration(String? text) {

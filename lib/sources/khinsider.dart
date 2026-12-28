@@ -142,10 +142,24 @@ class KhinsiderSource extends OnlineSource {
   }
 
   @override
-  Future<List<OnlineResult>> searchAlbums(String query) async {
-    final j = await _get('/api/search', {'q': query});
-    return [
-      for (final i in ((j['items'] as List?) ?? const []).take(30).cast<Map<String, dynamic>>())
+  Future<List<OnlineResult>> searchAlbums(String query) async => _listed(await _find(query));
+
+  Future<List<Map<String, dynamic>>> _find(String query) async =>
+      (((await _get('/api/search', {'q': query}))['items'] as List?) ?? const []).cast<Map<String, dynamic>>();
+
+  static bool _byFans(Map<String, dynamic> item) => const ['Arrangement', 'Remix', 'Inspired By'].contains(item['albumType']);
+
+  /// What games themselves sound like, for a radio: most of what a search
+  /// finds is arrangements and remixes. Those are only taken when [album], where
+  /// the radio starts, is one too.
+  Future<List<OnlineResult>> soundtracks(String query, {String? album}) async {
+    final items = await _find(query);
+    final own = items.where((i) => i['url'] == album).firstOrNull;
+    return _listed(own != null && _byFans(own) ? items : items.where((i) => !_byFans(i)));
+  }
+
+  static List<OnlineResult> _listed(Iterable<Map<String, dynamic>> items) => [
+      for (final i in items.take(30))
         OnlineResult(
           title: '${i['title']}',
           subtitle: [i['albumType'], i['year']].where((x) => x != null && '$x'.isNotEmpty).join(' • '),
@@ -155,8 +169,7 @@ class KhinsiderSource extends OnlineSource {
           pageUrl: i['url'] as String?,
           console: _console(i),
         ),
-    ];
-  }
+  ];
 
   /// The names in a list of platforms, written either way.
   static List<String> _platforms(Object? list) => [
