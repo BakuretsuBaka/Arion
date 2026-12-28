@@ -83,7 +83,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | **HiFi** | TIDAL music through third-party servers, also lossless |
 | **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
 | **SoundCloud** (via yt-dlp) | Tracks, sets and artists. Some are only offered as 30-second previews |
-| **Bandcamp** | Songs and albums |
+| **Bandcamp** | Songs, albums and artists |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
 | **Internet Archive** | Items as albums, and its podcast collection as podcasts. Sign in under Settings → Sources to play members-only items |

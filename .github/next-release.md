@@ -53,6 +53,7 @@
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
 
 ## Fixed
+- Opening an artist from a Bandcamp song or album opens their Bandcamp page, not another source’s. Another source is only used when Bandcamp has no page for them or can’t be reached. Search finds Bandcamp artists too.
 - A download that is tried again no longer fetches a song you meanwhile have from another source, and a WAV replaced by one that only plays differently is synced as new.
 - The year picker in the Yearly Recap is readable with a light theme.
 - Paired devices find each other again by themselves after a change of network.

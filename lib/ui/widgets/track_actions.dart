@@ -354,8 +354,7 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
         ];
   for (final s in ordered) {
     try {
-      final hits = await s.searchArtists(name);
-      final hit = bestArtist(hits, name);
+      final hit = (s.id == t.origin.name ? await s.artistOf(t, name) : null) ?? bestArtist(await s.searchArtists(name), name);
       if (hit != null) {
         _openingArtists.remove(page);
         openOnce(nav, page, (_) => ArtistPage(artist: hit, source: s));

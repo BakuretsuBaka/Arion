@@ -85,6 +85,11 @@ abstract class OnlineSource {
   /// Artist search. Defaults to none.
   Future<List<OnlineResult>> searchArtists(String query) async => const [];
 
+  /// The page of [name] that [t], a song from here, itself leads to: surer
+  /// than a search by name, which can find a namesake. Null when it doesn't
+  /// say, and they are searched for instead.
+  Future<OnlineResult?> artistOf(Track t, String name) async => null;
+
   /// Playlist search. Defaults to none.
   Future<List<OnlineResult>> searchPlaylists(String query) async => const [];
 
