@@ -216,7 +216,7 @@ class _JamSheetState extends State<JamSheet> {
             art: Artwork(url: t.artUrl, size: 48, radius: 6),
             title: t.title,
             artist: t.artist,
-            addedBy: t.addedBy,
+            addedBy: jam.adderOf(t),
             onTap: jam.hostAllowsControl ? () => jam.playNow(t) : null,
             trailing: [
               if (jam.hostAllowsControl || (t.yours ?? jam.mine.contains(t.id)))
@@ -257,10 +257,10 @@ class _JamSheetState extends State<JamSheet> {
                   const Spacer(),
                   TextButton(style: red, onPressed: () => _leave(jam), child: Text(host ? tr('End') : tr('Leave'))),
                 ]),
-                if (jam.people.any((name) => name.isNotEmpty))
+                if (jam.people.any((p) => p.name.isNotEmpty))
                   Padding(
                     padding: const EdgeInsets.only(top: 4, right: 8),
-                    child: Text(jam.people.where((name) => name.isNotEmpty).join(', '),
+                    child: Text(jam.people.map((p) => p.name).where((name) => name.isNotEmpty).join(', '),
                         maxLines: 2, overflow: TextOverflow.ellipsis, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                   ),
               ]),
@@ -320,7 +320,7 @@ class _Row extends StatelessWidget {
   final bool playing;
 
   /// The guest who added it.
-  final String? addedBy;
+  final JamPerson? addedBy;
 
   /// Its place in the list, where it can be moved.
   final int? index;
@@ -338,8 +338,8 @@ class _Row extends StatelessWidget {
         title: Text(title,
             maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: playing ? scheme.primary : null)),
         subtitle: Row(children: [
-          if (addedBy case final name?) ...[
-            Tooltip(message: tr('Added by {0}', [name]), child: JamAvatar(name, size: 16)),
+          if (addedBy case final person?) ...[
+            Tooltip(message: tr('Added by {0}', [person.name]), child: JamAvatar(person, size: 16)),
             const SizedBox(width: 6),
           ],
           Flexible(child: Text(artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant))),

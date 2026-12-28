@@ -20,6 +20,7 @@ import 'jam_files.dart';
 import 'jam_follower.dart';
 import 'local_upload.dart';
 import 'podcast_share.dart';
+import 'profile_picture.dart';
 import 'song_match.dart' show bestMatch, matchScore;
 import 'wrong_code_guard.dart';
 import '../core/errors.dart';
@@ -102,9 +103,13 @@ JamAddress? decodeJamCode(String text) {
   return JamAddress('${b[0]}.${b[1]}.${b[2]}.${b[3]}', port, b[6] << 8 | b[7]);
 }
 
+/// Someone in the Jam. [named] is false for one who gave no name, though they
+/// may be called "Guest 2"; [picture] is a small JPEG they picked.
+typedef JamPerson = ({String name, bool named, Uint8List? picture});
+
 /// What a guest sees of a song.
 class JamTrack {
-  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page, this.original, this.fx, this.track, this.addedBy, this.entry, this.yours, this.kind});
+  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page, this.original, this.fx, this.track, this.addedBy, this.addedById, this.entry, this.yours, this.kind});
 
   /// The song itself, with where it plays from, for the one that is on: a
   /// device that listens too then plays exactly this one, and it can be liked.
@@ -112,6 +117,7 @@ class JamTrack {
 
   /// The guest who put it into the queue.
   final String? addedBy;
+  final int? addedById;
 
   /// Which time of the song in the queue this is, as the host numbers them,
   /// and whether this guest added that one.
@@ -161,6 +167,7 @@ class JamTrack {
         if (original != null) 'original': original!.toJson(),
         if (fx != null) 'fx': fx,
         if (addedBy != null) 'by': addedBy,
+        if (addedById != null) 'byId': addedById,
         if (entry != null) 'n': entry,
         if (yours != null) 'yours': yours,
         if (kind != null) 'kind': kind,
@@ -187,6 +194,7 @@ class JamTrack {
         _ => null,
       },
       addedBy: j['by'] is String ? j['by'] as String : null,
+      addedById: j['byId'] is int ? j['byId'] as int : null,
       entry: j['n'] is int ? j['n'] as int : null,
       yours: j['yours'] is bool ? j['yours'] as bool : null,
       kind: const ['radio', 'podcast'].contains(j['kind']) ? j['kind'] as String : null,
@@ -220,7 +228,12 @@ class _Peer {
   final int id;
   final WebSocket socket;
   String name = '';
+  bool named = false;
   bool joined = false;
+
+  /// Their picture as it was sent, and how often they changed it.
+  String? picture;
+  int pictures = 0;
 }
 
 /// IPv4 addresses of this device that others on the same network can reach,
@@ -399,6 +412,59 @@ class JamService extends ChangeNotifier {
   /// What this device's user calls themselves, for the guests to see.
   String Function() myName = () => '';
 
+  /// This device's user's picture as text (see [makeProfilePicture]); empty
+  /// for none.
+  String Function() myPicture = () => '';
+
+  /// Everyone's picture by their number in the Jam; the host is 0. Kept as
+  /// read, so that it isn't decoded again for every redraw.
+  final Map<int, Uint8List> _pictures = {};
+
+  /// The most pictures kept: those of guests who left go first.
+  static const _mostPictures = 40;
+
+  /// How often one guest may change their picture.
+  static const _mostChanges = 20;
+
+  void _setPicture(int id, Uint8List? picture) {
+    _pictures.remove(id);
+    if (picture == null) return;
+    _pictures[id] = picture;
+    while (_pictures.length > _mostPictures) {
+      _pictures.remove(_pictures.keys.firstWhere((id) => id != 0));
+    }
+  }
+
+  /// Guests who gave no name, for a guest.
+  final Set<int> _nameless = {};
+
+  JamPerson _guest(_Peer p) => (name: p.name, named: p.named, picture: _pictures[p.id]);
+
+  /// Tells the others of a new name (a host's) or picture.
+  void introduce() {
+    if (role == JamRole.host) {
+      _showMyPicture();
+      _sendAll();
+      notifyListeners();
+    } else if (role == JamRole.guest) {
+      _sendMyPicture();
+    }
+  }
+
+  void _showMyPicture() {
+    _setPicture(0, readProfilePicture(myPicture()));
+    _sendPicture(0, myPicture());
+  }
+
+  void _sendMyPicture() => _ws?.add(jsonEncode({'t': 'picture', 'jpg': myPicture()}));
+
+  /// Gives every guest the picture of [id]; empty when they have none (now).
+  void _sendPicture(int id, String picture) {
+    for (final p in _peers.values.where((p) => p.joined)) {
+      _send(p, {'t': 'picture', 'id': id, 'jpg': picture});
+    }
+  }
+
   static String _shortName(String name) => String.fromCharCodes(name.trim().runes.take(24));
 
   /// What a host says it can do beyond the first version: songs of every
@@ -530,17 +596,31 @@ class JamService extends ChangeNotifier {
   }
 
   /// Everyone in the Jam, the host first; an empty name is one not known.
-  List<String> get people => role == JamRole.host ? [_shortName(myName()), ...guestNames] : [hostName, ...others];
+  List<JamPerson> get people {
+    final host = role == JamRole.host ? _shortName(myName()) : hostName;
+    return [
+      (name: host, named: host.isNotEmpty, picture: _pictures[0]),
+      if (role == JamRole.host)
+        for (final p in _peers.values) if (p.joined) _guest(p),
+      if (role != JamRole.host)
+        for (final (i, name) in others.indexed) _person(i < _otherIds.length ? _otherIds[i] : null, name),
+    ];
+  }
+
+  JamPerson _person(int? id, String name) => (name: name, named: !_nameless.contains(id), picture: _pictures[id]);
+
+  /// Who added [t], for a guest; null for the host's own.
+  JamPerson? adderOf(JamTrack t) => t.addedBy == null ? null : _person(t.addedById, t.addedBy!);
 
   /// Who added each of [up], the songs coming up: null for the host's own.
-  List<String?> addersOf(List<Track> up) {
+  List<JamPerson?> addersOf(List<Track> up) {
     _follow();
-    final names = {for (final p in [..._away.values, ..._peers.values]) p.id: p.name};
+    final guests = {for (final p in [..._away.values, ..._peers.values]) p.id: _guest(p)};
     final entries = _upcoming;
-    return [for (var i = 0; i < up.length; i++) i < entries.length ? names[entries[i].owner] : null];
+    return [for (var i = 0; i < up.length; i++) i < entries.length ? guests[entries[i].owner] : null];
   }
   List<String> get guestNames => [for (final p in _peers.values) if (p.joined) p.name];
-  List<(int, String)> get guests => [for (final p in _peers.values) if (p.joined) (p.id, p.name)];
+  List<(int, JamPerson)> get guests => [for (final p in _peers.values) if (p.joined) (p.id, _guest(p))];
 
   // ---- guest ----
   WebSocket? _ws;
@@ -552,6 +632,7 @@ class JamService extends ChangeNotifier {
   List<JamTrack> upNext = const [];
   int moreCount = 0;
   List<String> others = const [];
+  List<int> _otherIds = const [];
   bool hostAllowsControl = true;
 
   /// What the host calls themselves; empty when they gave no name.
@@ -606,6 +687,8 @@ class JamService extends ChangeNotifier {
     address = addresses.first;
     role = JamRole.host;
     _lastKey = '';
+    _pictures.clear();
+    _showMyPicture();
     _server!.listen(_onRequest, onError: (_) {});
     player.addListener(_onPlayer);
     // Guests listening on their own devices keep their place against this.
@@ -842,7 +925,11 @@ class JamService extends ChangeNotifier {
     }
     p
       ..key = key
+      ..picture = old.picture
+      ..pictures = old.pictures
       ..sent = old.sent;
+    _setPicture(p.id, _pictures[old.id]);
+    _pictures.remove(old.id);
     p.finds.addAll(old.finds);
     p.added.addAll(old.added);
     for (final e in _entries) {
@@ -883,10 +970,12 @@ class JamService extends ChangeNotifier {
       if (now != null) 'now': {..._shown(now).toJson(), 'track': ?_asSent(now)},
       'up': [
         for (final (i, t) in shown.indexed)
-          {..._shown(t).toJson(), 'by': ?by[i], if (i < entries.length) 'n': entries[i].number, if (i < entries.length) 'yours': entries[i].owner == p.id},
+          {..._shown(t).toJson(), 'by': ?by[i]?.name, if (by[i] != null) 'byId': entries[i].owner, if (i < entries.length) 'n': entries[i].number, if (i < entries.length) 'yours': entries[i].owner == p.id},
       ],
       'more': max(0, up.length - 40),
       'guests': [for (final q in _peers.values) if (q.joined) q.name],
+      'ids': [for (final q in _peers.values) if (q.joined) q.id],
+      'nameless': [for (final q in [..._away.values, ..._peers.values]) if (!q.named) q.id],
       'control': allowControl,
       // What guests of an earlier version read.
       'skip': allowControl,
@@ -921,7 +1010,7 @@ class JamService extends ChangeNotifier {
   }
 
   Future<void> _onGuestMessage(_Peer p, dynamic data) async {
-    if (data is! String || data.length > 8000) return;
+    if (data is! String || data.length > profilePictureLength + 100) return;
     final Map<String, dynamic> m;
     try {
       final j = jsonDecode(data);
@@ -935,6 +1024,7 @@ class JamService extends ChangeNotifier {
         if (p.joined) return;
         var name = (m['name'] is String ? m['name'] as String : '').trim();
         name = String.fromCharCodes(name.runes.take(24));
+        p.named = name.isNotEmpty;
         p.name = name.isEmpty ? tr('Guest {0}', ['${p.id}']) : name;
         final was = m['was'];
         final returning = was is String && (_away.containsKey(was) || _peers.values.any((q) => q.joined && q.key == was));
@@ -945,6 +1035,23 @@ class JamService extends ChangeNotifier {
         notifyListeners();
         _lastKey = '';
         _sendAll();
+        // The pictures there are; theirs comes in a message of its own.
+        _send(p, {'t': 'picture', 'id': 0, 'jpg': myPicture()});
+        for (final q in [..._away.values, ..._peers.values]) {
+          if (q.picture case final jpg? when q != p) _send(p, {'t': 'picture', 'id': q.id, 'jpg': jpg});
+        }
+        // One who came back has a new number.
+        if (p.picture case final jpg?) _sendPicture(p.id, jpg);
+      case 'picture':
+        final jpg = m['jpg'] is String ? m['jpg'] as String : '';
+        if (!p.joined || jpg == (p.picture ?? '') || p.pictures >= _mostChanges) return;
+        final read = readProfilePicture(jpg);
+        if (read == null && jpg.isNotEmpty) return;
+        p.pictures++;
+        p.picture = read == null ? null : jpg;
+        _setPicture(p.id, read);
+        _sendPicture(p.id, jpg);
+        notifyListeners();
       case 'search':
         if (!p.joined) return;
         final id = m['id'];
@@ -1197,6 +1304,9 @@ class JamService extends ChangeNotifier {
     upNext = const [];
     moreCount = 0;
     others = const [];
+    _otherIds = const [];
+    _nameless.clear();
+    _pictures.clear();
     hostName = '';
     _hostVersion = 1;
     _hostMs = null;
@@ -1241,7 +1351,10 @@ class JamService extends ChangeNotifier {
     // The key of an earlier connection to this Jam: the host then knows which
     // guest is back, and whose songs are theirs.
     ws.add(jsonEncode({'t': 'hello', 'name': _guestName, 'was': ?(_resumeKey ?? _fileKey)}));
-    return first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
+    final err = await first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
+    // A host of an earlier version pays no attention to it.
+    if (err == null && identical(ws, _ws)) _sendMyPicture();
+    return err;
   }
 
   /// The connection to the host broke, and is being made again.
@@ -1435,6 +1548,8 @@ class JamService extends ChangeNotifier {
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
         moreCount = m['more'] is int ? m['more'] as int : 0;
         others = [for (final x in (m['guests'] is List ? m['guests'] as List : const [])) '$x'];
+        _otherIds = [for (final x in (m['ids'] is List ? m['ids'] as List : const [])) if (x is int) x];
+        if (m['nameless'] is List) _nameless..clear()..addAll((m['nameless'] as List).whereType<int>());
         hostAllowsControl = (m['control'] ?? m['skip']) != false;
         mine = {for (final x in (m['mine'] is List ? m['mine'] as List : const [])) '$x'};
         _hostMs = m['pos'] is int ? m['pos'] as int : 0;
@@ -1444,6 +1559,12 @@ class JamService extends ChangeNotifier {
         _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _hostMs!);
         if (role == JamRole.guest) notifyListeners();
         return true;
+      case 'picture':
+        final id = m['id'];
+        if (id is int) {
+          _setPicture(id, readProfilePicture(m['jpg']));
+          notifyListeners();
+        }
       case 'pos':
         final id = m['id'], ms = m['ms'];
         if (id is String && ms is int) {

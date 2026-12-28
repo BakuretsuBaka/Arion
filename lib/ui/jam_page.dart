@@ -217,11 +217,11 @@ class _Host extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Text(jam.guests.isEmpty ? tr('Nobody has joined yet') : tr('In the Jam'), style: text.titleSmall),
       ),
-      for (final (id, name) in jam.guests)
+      for (final (id, person) in jam.guests)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.person_rounded),
-          title: Text(name),
+          leading: JamAvatar(person, size: 36),
+          title: Text(person.name),
           trailing: IconButton(
             tooltip: tr('Remove'),
             icon: const Icon(Icons.person_remove_rounded),

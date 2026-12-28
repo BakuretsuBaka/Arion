@@ -22,6 +22,8 @@ import '../services/hls.dart' show hlsCacheDirectory;
 import '../services/library.dart';
 import '../services/lyrics.dart';
 import '../services/app_icon.dart';
+import '../services/profile_picture.dart';
+import '../services/square_cover.dart';
 import '../services/settings.dart';
 import '../services/local_upload.dart';
 import '../services/sharing.dart';
@@ -32,11 +34,13 @@ import '../sources/hifi.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'app_pages.dart';
+import 'crop_dialog.dart';
 import 'equalizer_page.dart';
 import 'storage_page.dart';
 import 'update_dialog.dart';
 import 'write_genres_dialog.dart';
 import 'widgets/color_picker.dart';
+import 'widgets/jam_parts.dart' show JamAvatar;
 import 'widgets/khinsider_songs_tile.dart';
 import 'widgets/mini_player.dart' show MiniPlayer;
 import 'widgets/track_actions.dart' show isPhone, toast;
@@ -827,6 +831,19 @@ class _SettingsPageState extends State<SettingsPage> {
               : tr('Shared playlists say “{0} shared a playlist”', [s.shareName])),
           onTap: () => _editShareName(context, s),
         ),
+        ListTile(
+          leading: _MyPicture(name: s.shareName, picture: s.profilePicture),
+          title: Text(tr('Your picture')),
+          subtitle: Text(tr('Shown to the others in a Jam. Without one, it’s the first letter of your name.')),
+          trailing: s.profilePicture.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: tr('Remove your picture'),
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => s.profilePicture = '',
+                ),
+          onTap: () => _pickPicture(context, s),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.qr_code_rounded),
           title: Text(tr('Copy Arion links')),
@@ -1261,6 +1278,21 @@ class _SettingsPageState extends State<SettingsPage> {
     if (value != null) s.shareName = value;
   }
 
+  Future<void> _pickPicture(BuildContext context, SettingsService s) async {
+    try {
+      final bytes = await (await FilePicker.pickFile(type: FileType.image, dialogTitle: tr('Choose a photo')))?.readAsBytes();
+      if (bytes == null) return;
+      final picture = await compute(readPicture, bytes);
+      if (picture == null) throw const FormatException();
+      if (!context.mounted) return;
+      final square = await cropPicture(context, picture);
+      if (square == null) return;
+      s.profilePicture = await compute(makeProfilePicture, square) ?? (throw const FormatException());
+    } catch (_) {
+      if (context.mounted) toast(context, tr('Couldn’t open that picture'));
+    }
+  }
+
   Future<void> _editHifiHost(BuildContext context, SettingsService s) async {
     final form = GlobalKey<FormState>();
     var host = s.hifiHost;
@@ -1643,4 +1675,26 @@ Future<void> _cleanFiles(BuildContext context, SettingsService settings) async {
     ),
   );
   if (go == true) settings.cleanNamesInFiles = true;
+}
+
+/// You as a Jam shows you. Reads the picture once, not for every redraw.
+class _MyPicture extends StatefulWidget {
+  const _MyPicture({required this.name, required this.picture});
+  final String name, picture;
+
+  @override
+  State<_MyPicture> createState() => _MyPictureState();
+}
+
+class _MyPictureState extends State<_MyPicture> {
+  late Uint8List? _read = readProfilePicture(widget.picture);
+
+  @override
+  void didUpdateWidget(_MyPicture old) {
+    super.didUpdateWidget(old);
+    if (old.picture != widget.picture) _read = readProfilePicture(widget.picture);
+  }
+
+  @override
+  Widget build(BuildContext context) => JamAvatar((name: widget.name, named: widget.name.isNotEmpty, picture: _read), size: 32);
 }

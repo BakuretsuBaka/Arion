@@ -24,6 +24,7 @@
 - Songs of KHInsider and Zophar’s Domain soundtracks you have opened before are found by title too, without downloading anything.
 
 - **A Jam feels like part of Arion, like on Spotify.** A line on top of the small player shows whose Jam it is and who is in it, and opens the Jam’s queue from any page: who added each song, moving and removing songs, inviting others (guests can too) and leaving. Guests get the usual large player with the seek bar, previous, pause and next, and the heart. Pausing, seeking and going back need this version on the host’s device too.
+- **Your picture in a Jam:** pick one in Settings → Sharing, and the others see it. Without one it is the first letter of your name. Both devices need this version.
 - **Every source works in a Jam:** a guest can add songs from all of them, also KHInsider and Zophar’s Domain, links, websites, remixes, podcasts and radio stations, as long as the host has that source on. Both devices need this version.
 
 ## Changed

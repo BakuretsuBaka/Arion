@@ -1,3 +1,5 @@
+import 'package:arion/services/profile_picture.dart';
+import 'package:image/image.dart' as img;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -577,6 +579,53 @@ void main() {
     expect(player.queue.length, 1);
   });
 
+  test('everyone in a Jam sees the pictures the others picked', () async {
+    String picture(int red) => makeProfilePicture(img.encodePng(img.fill(img.Image(width: 300, height: 300), color: img.ColorRgb8(red, 0, 0))))!;
+    var mine = picture(250);
+    final host = JamService(FakePlayer(), const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
+      ..myName = (() => 'Kim')
+      ..myPicture = () => picture(10);
+    final sam = JamService(FakePlayer(), const [])..myPicture = () => mine;
+    final other = JamService(FakePlayer(), const [])..myPicture = () => 'not a picture';
+    addTearDown(() async {
+      await sam.stop();
+      await other.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await sam.join(host.code!, 'Sam'), isNull);
+    expect(await other.join(host.code!, ''), isNull);
+    for (final jam in [host, sam, other]) {
+      await until(() => jam.people.length == 3 && jam.people[0].picture != null && jam.people[1].picture != null);
+      expect(jam.people[0].picture, readProfilePicture(picture(10)));
+      expect(jam.people[1].picture, readProfilePicture(mine));
+      expect(jam.people[2].picture, isNull);
+      // "Guest 2" is not a name of theirs, so its letter isn't shown.
+      expect(jam.people.map((p) => p.named), [true, true, false]);
+    }
+    mine = '';
+    sam.introduce();
+    await until(() => host.people[1].picture == null && other.people[1].picture == null);
+  });
+
+  test('a picture is made small, and loses where it was taken', () {
+    final photo = img.Image(width: 1000, height: 1000);
+    for (final p in photo) {
+      p.setRgb((p.x * 7919 + p.y * 104729) % 256, (p.x * p.y) % 256, (p.x ^ p.y) % 256);
+    }
+    photo.exif.imageIfd['Make'] = 'SecretCam';
+    final jpg = img.encodeJpg(photo);
+    expect(latin1.decode(jpg), contains('SecretCam'));
+    final text = makeProfilePicture(jpg)!;
+    expect(text.length, lessThanOrEqualTo(profilePictureLength));
+    final read = readProfilePicture(text)!;
+    expect(latin1.decode(read), isNot(contains('SecretCam')));
+    expect(img.decodeJpg(read)!.width, 128);
+    // One of another size or kind isn't taken.
+    expect(readProfilePicture(base64Encode(img.encodeJpg(img.Image(width: 4000, height: 10)))), isNull);
+    expect(readProfilePicture(base64Encode(img.encodePng(img.Image(width: 9, height: 9)))), isNull);
+  });
+
   test('a song of any source goes into the Jam as it is, though no search finds it', () async {
     final player = FakePlayer();
     final host = JamService(player, [for (final id in ['khinsider', 'zophar', 'archive', 'bandcamp', 'soundcloud', 'saavn']) NamedSource(id, const [])],
@@ -589,7 +638,7 @@ void main() {
     });
     expect(await host.startHosting(), isNull);
     expect(await guest.join(host.code!, 'Sam'), isNull);
-    expect(guest.people, ['Kim', 'Sam']);
+    expect(guest.people.map((p) => p.name), ['Kim', 'Sam']);
     expect(guest.inviteCode, host.code);
 
     const page = 'https://downloads.khinsider.com/game-soundtracks/album/some-kart-racing-game-original-soundtrack-2014/1-01.%2520Main%2520Theme%2520of%2520the%2520Game.mp3';

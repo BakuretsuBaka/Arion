@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,16 +21,34 @@ void listenToJamHere(BuildContext context, bool on) {
   toast(context, on ? tr('The Jam plays on this device too') : tr('The music only plays on the host’s device.'));
 }
 
-/// Someone in the Jam: the first letter of their name, on a colour that is
-/// always theirs.
+/// Someone in the Jam: the picture they picked, else the first letter of their
+/// name, on a colour that is always theirs.
 class JamAvatar extends StatelessWidget {
-  const JamAvatar(this.name, {super.key, this.size = 24});
+  JamAvatar(JamPerson person, {super.key, this.size = 24})
+      : name = person.named ? person.name : '',
+        seed = person.name,
+        picture = person.picture;
+
+  /// Empty for someone who gave none.
   final String name;
+
+  /// What the colour is made from.
+  final String seed;
+  final Uint8List? picture;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final sum = name.runes.fold(7, (int h, c) => (h * 31 + c) & 0xffffff);
+    if (picture case final bytes?) {
+      return ClipOval(
+        child: Image.memory(bytes, width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _letter()),
+      );
+    }
+    return _letter();
+  }
+
+  Widget _letter() {
+    final sum = seed.runes.fold(7, (int h, c) => (h * 31 + c) & 0xffffff);
     return Container(
       width: size,
       height: size,
@@ -49,7 +68,7 @@ class JamAvatar extends StatelessWidget {
 /// Everyone in the Jam in a row, each a little over the one before.
 class JamAvatars extends StatelessWidget {
   const JamAvatars(this.people, {super.key, this.size = 24, this.most = 4});
-  final List<String> people;
+  final List<JamPerson> people;
   final double size;
 
   /// More than this are a number.
@@ -60,14 +79,14 @@ class JamAvatars extends StatelessWidget {
     final shown = people.take(most).toList(), more = people.length - shown.length;
     final step = size * .72;
     return Semantics(
-      label: '${tr('In the Jam')}: ${people.where((name) => name.isNotEmpty).join(', ')}',
+      label: '${tr('In the Jam')}: ${people.map((p) => p.name).where((name) => name.isNotEmpty).join(', ')}',
       child: ExcludeSemantics(
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
             width: shown.isEmpty ? 0 : size + step * (shown.length - 1),
             height: size,
             child: Stack(children: [
-              for (final (i, name) in shown.indexed) Positioned(left: step * i, child: JamAvatar(name, size: size)),
+              for (final (i, person) in shown.indexed) Positioned(left: step * i, child: JamAvatar(person, size: size)),
             ]),
           ),
           if (more > 0)
