@@ -203,6 +203,16 @@ class RadioBrowser {
         .map((t) => t[0].toUpperCase() + t.substring(1))
         .toList();
     final parts = [if (country.isNotEmpty) country, if (tags.isNotEmpty) tags.join(', ')];
-    return parts.isEmpty ? 'Radio' : parts.join(' • ');
+    return parts.isEmpty ? 'Radio' : parts.join(_between);
+  }
+
+  static const _between = ' • ';
+
+  /// What [describe] put together, apart again: the genres, and the country
+  /// under them. A station with only one of the two has just that.
+  static (String, String?) linesOf(Track station) {
+    final at = station.artist.indexOf(_between);
+    if (at < 0) return (station.artist, null);
+    return (station.artist.substring(at + _between.length), station.artist.substring(0, at));
   }
 }

@@ -132,6 +132,60 @@ void main() {
     player.dispose();
   });
 
+  testWidgets('on a phone a station shows its genres under its name and its country, smaller, above LIVE', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-station-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    Future<void> show(String about) async {
+      await tester.runAsync(() => player.playQueue([Track(id: 'radio:$about', title: 'Station', artist: about, origin: TrackOrigin.radio, uri: 'https://a.invalid/live')]));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+          ChangeNotifierProvider.value(value: DownloadService(resolver)),
+        ],
+        child: const MaterialApp(home: NowPlayingPage()),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull, reason: about);
+    }
+
+    Finder line(String text) => find.text(text, findRichText: true);
+    await show('The United States Of America • News, Talk');
+    final name = tester.getRect(line('Station').last), genres = tester.getRect(line('News, Talk').first);
+    final country = tester.getRect(line('The United States Of America').first), live = tester.getRect(find.text('LIVE'));
+    expect(genres.top, greaterThanOrEqualTo(name.bottom));
+    expect(country.top, greaterThanOrEqualTo(genres.bottom));
+    expect(live.top, greaterThan(country.bottom));
+    expect(country.height, lessThan(genres.height));
+    expect({name.left, genres.left, country.left}, hasLength(1));
+
+    // Only one of the two: it stays under the name.
+    for (final only in ['Germany', 'Radio']) {
+      await show(only);
+      expect(tester.getRect(line(only).first).top, closeTo(genres.top, 12));
+    }
+
+    // On a computer both stay on one line.
+    tester.view.physicalSize = const Size(1400, 900);
+    await show('Germany • News, Talk');
+    expect(line('Germany • News, Talk'), findsWidgets);
+    expect(line('Germany'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('on a phone the player is pulled down by its cover or its top bar', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-pulled-player');
     addTearDown(() => dir.deleteSync(recursive: true));
