@@ -17,6 +17,7 @@ import 'artist_links.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
 import 'song_selection.dart';
+import 'swipe_to_queue.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 import 'track_table.dart';
@@ -399,32 +400,11 @@ class TrackTile extends StatelessWidget {
     // Only on touch screens: on a laptop, a sideways trackpad scroll would
     // count as a swipe and queue songs by accident (the menu has Add to queue).
     if (!swipeToQueue || !track.isPlayable || !(Platform.isAndroid || Platform.isIOS)) return tile;
-    return Dismissible(
+    return SwipeToQueue(
       key: ValueKey(track.id),
-      direction: DismissDirection.startToEnd,
-      dismissThresholds: const {DismissDirection.startToEnd: 0.25},
-      background: Container(
-        color: scheme.primaryContainer,
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.only(left: 24),
-        child: Row(
-          children: [
-            Icon(Icons.queue_music_rounded, color: scheme.onPrimaryContainer),
-            const SizedBox(width: 12),
-            Text(
-              tr('Add to queue'),
-              style: TextStyle(
-                color: scheme.onPrimaryContainer,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-      confirmDismiss: (_) async {
+      onQueue: () {
         context.read<PlayerService>().addToQueue(track);
         toast(context, tr('Added to queue'));
-        return false; // the row springs back
       },
       child: tile,
     );

@@ -33,6 +33,7 @@
 - Your recap’s top genres count every genre of a song, not just the first.
 - An artist’s followers and monthly listeners are looked up once and then kept. Reload the page to ask again.
 - You choose what song menus offer (Settings → Song menu); the “Watch music video” switch is now one of those ticks.
+- On a phone, swiping a song right to add it to the queue feels like Spotify: the row stays by your finger, lights up with a small buzz once it is far enough, and springs straight back when you let go.
 - On Android, the Yearly Recap is swiped up and down, like TikTok.
 - “Finding genres for your songs…” only shows when there is a lot to look up, not for a few new songs or repeat lookups.
 - An artist’s picture is now asked first from the source you have most of their songs from.
