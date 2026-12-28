@@ -20,7 +20,7 @@
 - Artist pages add up followers from Audius, Deezer, JioSaavn, SoundCloud and YouTube Music. Can be turned off in Settings.
 - Discover has shelves from Musify (new releases, popular albums, charts, playlists, moods) and Mail.ru (recommended songs, new playlists, moods), and from Audius (trending, underground, playlists), SoundCloud (trending, curated playlists) and Bandcamp (best sellers).
 - “Watch music video” in a song’s menu opens its video on YouTube; a song added from a video link (YouTube, Vimeo, Odysee, …) opens that video. Can be turned off in Settings.
-- **KHInsider songs in Search:** download a list of its 3.4 million song titles once (41 MB, in Settings or under Search’s KHInsider chip) and Search finds single songs there, not only albums.
+- **KHInsider songs in Search:** download a list of its 3.4 million song titles once (41 MB, in Settings or under Search’s Game soundtracks chip) and Search finds single songs there, not only albums.
 - Songs of KHInsider and Zophar’s Domain soundtracks you have opened before are found by title too, without downloading anything.
 
 - **A Jam feels like part of Arion, like on Spotify.** A line on top of the small player shows whose Jam it is and who is in it, and opens the Jam’s queue from any page: who added each song, moving and removing songs, inviting others (guests can too) and leaving. Guests get the usual large player with the seek bar, previous, pause and next, and the heart. Pausing, seeking and going back need this version on the host’s device too.
@@ -28,6 +28,8 @@
 - **Every source works in a Jam:** a guest can add songs from all of them, also KHInsider and Zophar’s Domain, links, websites, remixes, podcasts and radio stations, as long as the host has that source on. Both devices need this version.
 
 ## Changed
+- **Search has fewer chips:** Catalog, Independent, Game soundtracks, Archive and Podcasts, instead of one for every source and for songs, albums and playlists. The sources you have on still decide what they find. For the old ones, choose “Every source” under Search chips in Settings.
+- While a song you added to the queue plays, the large player says it plays from the queue, not from the playlist around it.
 - On a phone, the large player shows the album below the artists, so several artists fit.
 - On a phone, scrolling search results (also in an album or playlist) puts the keyboard away.
 - An album’s or online playlist’s page keeps ♡, download, play and shuffle, with everything else (queue, add to playlist, share, Arion code, edit) in one ⋯ menu.

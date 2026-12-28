@@ -633,6 +633,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   List<Track> get upNext => _queue.upNext;
 
+  /// Whether what is playing was added with "Add to queue", and so isn't from
+  /// what [playingFrom] names.
+  bool get playingQueued => current != null && _queue.isQueued(index) && !isPrank(current!);
+
   /// How many of [upNext] (from the start) were added with "Add to queue".
   int get queuedCount => _queue.queuedCount;
 

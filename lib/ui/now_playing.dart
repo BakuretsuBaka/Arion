@@ -365,11 +365,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         // "Playing from Liked Songs", like Spotify.
         title: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
-            player.playingFrom == null ? tr('NOW PLAYING') : tr('PLAYING FROM'),
+            player.playingFrom == null && !player.playingQueued ? tr('NOW PLAYING') : tr('PLAYING FROM'),
             style: TextStyle(fontSize: 11, letterSpacing: 1.2, color: scheme.onSurfaceVariant),
           ),
           Text(
-            player.playingFrom ?? t.origin.label,
+            player.playingQueued ? tr('Queue') : player.playingFrom ?? t.origin.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),

@@ -71,8 +71,19 @@ enum SearchFilter {
   mailru,
   listenfree,
   hifi,
+  catalog,
+  independent,
+  games,
   podcasts,
 }
+
+/// The chips that stand for several sources (Settings → Search chips). The
+/// Internet Archive keeps its own chip.
+const searchGroups = {
+  SearchFilter.catalog: {'saavn', 'youtube', 'listenfree', 'hifi', 'musify', 'mailru'},
+  SearchFilter.independent: {'soundcloud', 'bandcamp', 'audius'},
+  SearchFilter.games: {'khinsider', 'zophar'},
+};
 
 typedef _CachedSearch = ({
   DateTime at,
@@ -137,8 +148,8 @@ class _SearchTabState extends State<SearchTab>
   /// "Searching…" until it has actually answered.
   final Map<String, int> _outstanding = {};
 
-  /// The sources the shown search went to: one source's chip asks only that
-  /// one, the other views all of those the normal search includes.
+  /// The sources the shown search went to: a source's or a group's chip asks
+  /// only those, the other views all of those the normal search includes.
   Set<String> _asked = {};
 
   /// What it asked them for: the Songs, Albums and Playlists chips only theirs.
@@ -177,20 +188,21 @@ class _SearchTabState extends State<SearchTab>
   /// chip is tapped. Kept apart so they don't show up under All.
   final Map<String, _CachedSearch> _extra = {};
 
-  static String? _sourceOf(SearchFilter f) => switch (f) {
+  /// The sources a chip stands for; null for those that show all of them.
+  static Set<String>? _sourcesOf(SearchFilter f) => switch (f) {
     SearchFilter.all ||
     SearchFilter.songs ||
     SearchFilter.albums ||
     SearchFilter.playlists ||
     SearchFilter.podcasts => null,
-    _ => f.name,
+    _ => searchGroups[f] ?? {f.name},
   };
 
   void _select(SearchFilter f) {
     setState(() => _filter = f);
     if (_query.isEmpty || f == SearchFilter.podcasts) return;
-    final id = _sourceOf(f);
-    if (id == null) {
+    final ids = _sourcesOf(f);
+    if (ids == null) {
       // Less was asked so far than this view shows: the rest is wanted too.
       final wanted = {for (final s in _defaultSources) s.id};
       if (_asked.length != wanted.length || !_asked.containsAll(wanted) || !_askedKinds.containsAll(_kindsFor(f))) {
@@ -198,13 +210,14 @@ class _SearchTabState extends State<SearchTab>
       }
       return;
     }
-    if (_extra.containsKey(id)) return;
-    if (_asked.contains(id)) {
-      if (!_askedKinds.containsAll(_kindsFor(f))) _run(_query, force: true);
+    final more = [for (final s in _sources) if (ids.contains(s.id) && !_extra.containsKey(s.id)) s];
+    if (more.any((s) => _asked.contains(s.id)) && !_askedKinds.containsAll(_kindsFor(f))) {
+      _run(_query, force: true);
       return;
     }
-    final src = _sources.where((s) => s.id == id).firstOrNull;
-    if (src != null) _searchExtra(src, _query, _generation);
+    for (final s in more) {
+      if (!_asked.contains(s.id)) _searchExtra(s, _query, _generation);
+    }
   }
 
   // Independent source limits keep a slow provider from blocking a faster one.
@@ -515,9 +528,9 @@ class _SearchTabState extends State<SearchTab>
       _errors.clear();
     });
 
-    final chip = _filterEnabled(_filter, listen: false) ? _sourceOf(_filter) : null;
+    final chip = _filterEnabled(_filter, listen: false) ? _sourcesOf(_filter) : null;
     final sources = chip != null
-        ? _sources.where((s) => s.id == chip).toList()
+        ? _sources.where((s) => chip.contains(s.id)).toList()
         : _filter == SearchFilter.podcasts
         ? const <OnlineSource>[]
         : _defaultSources;
@@ -713,12 +726,19 @@ class _SearchTabState extends State<SearchTab>
       });
     }
     final local = offline ? _libraryMatches(context) : const <Track>[];
+    final grouped = context.select<SettingsService, bool>((s) => s.searchChips == 'groups');
+    // The kinds are under All already: only the one opened there with "See all"
+    // has a chip, to show where you are.
+    bool shown(SearchFilter f) => !grouped || f == SearchFilter.all || f == filter || _sourcesOf(f) != null || f == SearchFilter.podcasts;
     final chips = [
       for (final (f, label) in [
         (SearchFilter.all, tr('All')),
         (SearchFilter.songs, tr('Songs')),
         (SearchFilter.albums, tr('Albums')),
         (SearchFilter.playlists, tr('Playlists')),
+        (SearchFilter.catalog, tr('Catalog')),
+        (SearchFilter.independent, tr('Independent')),
+        (SearchFilter.games, tr('Game soundtracks')),
         // The sources, in the order you arranged them in Settings.
         ...context.read<SettingsService>().inSourceOrder(const [
           (SearchFilter.saavn, 'Saavn'),
@@ -733,10 +753,10 @@ class _SearchTabState extends State<SearchTab>
           (SearchFilter.mailru, 'Mail.ru'),
           (SearchFilter.listenfree, 'ListenFree'),
           (SearchFilter.hifi, 'HiFi'),
-        ], (chip) => _sourceOf(chip.$1)!),
+        ], (chip) => chip.$1.name),
         (SearchFilter.podcasts, tr('Podcasts')),
       ])
-        if (_filterEnabled(f)) (f, label),
+        if (_filterEnabled(f) && shown(f)) (f, label),
     ];
     return Column(
       children: [
@@ -848,13 +868,16 @@ class _SearchTabState extends State<SearchTab>
     );
   }
 
-  /// Source chips only for sources that are switched on.
+  /// Source chips only for sources that are switched on, and either each on
+  /// its own or in groups.
   bool _filterEnabled(SearchFilter f, {bool listen = true}) {
     bool setting(bool Function(SettingsService) read) =>
         listen ? context.select<SettingsService, bool>(read) : read(context.read<SettingsService>());
     if (f == SearchFilter.podcasts) return setting((s) => s.podcasts);
-    final id = _sourceOf(f);
-    return id == null || setting((s) => s.sourceEnabled(id));
+    final ids = _sourcesOf(f);
+    if (ids == null) return true;
+    return setting((s) =>
+        (f == SearchFilter.archive || searchGroups.containsKey(f) == (s.searchChips == 'groups')) && ids.any(s.sourceEnabled));
   }
 
   // ---------- empty state ----------
@@ -960,12 +983,12 @@ class _SearchTabState extends State<SearchTab>
 
   // ---------- results ----------
   /// Shown instead of an empty-results message while sources are still answering.
-  /// Whether what [filter] shows is still on its way: on one source's view only
-  /// that source counts, and podcasts have their own.
+  /// Whether what [filter] shows is still on its way: on a source's or a group's
+  /// view only those sources count, and podcasts have their own.
   bool _stillSearching(SearchFilter filter) {
     if (filter == SearchFilter.podcasts) return false;
-    final source = _sourceOf(filter);
-    return source == null ? _loading : (_outstanding[source] ?? 0) > 0;
+    final ids = _sourcesOf(filter);
+    return ids == null ? _loading : ids.any((id) => (_outstanding[id] ?? 0) > 0);
   }
 
   Widget _searching([String? text]) => Center(
@@ -994,7 +1017,7 @@ class _SearchTabState extends State<SearchTab>
         _albums.isEmpty &&
         _artists.isEmpty &&
         _playlists.isEmpty;
-    final combined = _sourceOf(filter) == null && filter != SearchFilter.podcasts;
+    final combined = _sourcesOf(filter) == null && filter != SearchFilter.podcasts;
     if (combined && _loading && nothing) return _searching();
     if (combined &&
         !_loading &&
@@ -1046,18 +1069,7 @@ class _SearchTabState extends State<SearchTab>
             ? _searching()
             : Center(child: Text(tr('No playlists found'))),
       SearchFilter.podcasts => PodcastSearchResults(key: ValueKey(_reloads), query: _query, onOpen: _opened),
-      SearchFilter.saavn ||
-      SearchFilter.youtube ||
-      SearchFilter.soundcloud ||
-      SearchFilter.musify ||
-      SearchFilter.archive ||
-      SearchFilter.khinsider ||
-      SearchFilter.zophar ||
-      SearchFilter.bandcamp ||
-      SearchFilter.audius ||
-      SearchFilter.mailru ||
-      SearchFilter.hifi ||
-      SearchFilter.listenfree => _sourceView(context, filter.name),
+      _ => _sourceView(context, filter),
     };
   }
 
@@ -1321,35 +1333,45 @@ class _SearchTabState extends State<SearchTab>
     ));
   }
 
-  Widget _sourceView(BuildContext context, String sourceId) {
-    final extra = _extra[sourceId];
-    final songs = [
-      ..._songs,
-      ...?extra?.songs,
-    ].where((t) => t.origin.name == sourceId).toList();
-    bool mine(_AlbumHit a) => a.source.id == sourceId;
-    final albums = [..._albums, ...?extra?.albums].where(mine).toList();
-    final artists = [..._artists, ...?extra?.artists].where(mine).toList();
-    final playlists = [
-      ..._playlists,
-      ...?extra?.playlists,
-    ].where(mine).toList();
-    final source = _sources.where((s) => s.id == sourceId).firstOrNull;
-    if (source == null) return _all(context);
-    final error = _errors[source.name];
-    final offer = sourceId == 'khinsider' && context.select<KhinsiderSongs?, bool>((s) => s != null && !s.ready);
+  /// What one source has, or the sources of a group together.
+  Widget _sourceView(BuildContext context, SearchFilter filter) {
+    final ids = _sourcesOf(filter)!;
+    final group = searchGroups.containsKey(filter);
+    final sources = [for (final s in _sources) if (ids.contains(s.id)) s];
+    if (sources.isEmpty) return _all(context);
+    final extras = [for (final s in sources) ?_extra[s.id]];
+    final asked = FieldQuery(_query).plain;
+    // Sources asked later than the rest are sorted in among them.
+    List<T> together<T>(List<T> found, List<T> Function(_CachedSearch) more, String Function(T) source, (String, String) Function(T)? fields) {
+      final lists = [
+        [for (final x in found) if (ids.contains(source(x))) x],
+        for (final extra in extras) [for (final x in more(extra)) if (ids.contains(source(x))) x],
+      ];
+      final all = interleave(lists);
+      return !group || extras.isEmpty || fields == null ? all : rank(asked, all, fields, catalog: (x) => catalogSources.contains(source(x)));
+    }
+
+    String from(_AlbumHit a) => a.source.id;
+    final found = together(_songs, (e) => e.songs, (t) => t.origin.name, (t) => (t.title, t.artist));
+    final songs = group ? _preferOwn(context, found) : found;
+    final albums = together(_albums, (e) => e.albums, from, (a) => (a.result.title, a.result.subtitle));
+    final artists = together(_artists, (e) => e.artists, from, (a) => (a.result.title, ''));
+    final playlists = together(_playlists, (e) => e.playlists, from, null);
+    final errors = {for (final s in sources) s.name: ?_errors[s.name]};
+    final searching = _stillSearching(filter);
+    final offer = sources.any((s) => s.id == 'khinsider') && context.select<KhinsiderSongs?, bool>((s) => s != null && !s.ready);
     if (songs.isEmpty &&
         albums.isEmpty &&
         artists.isEmpty &&
         playlists.isEmpty) {
-      if ((_outstanding[sourceId] ?? 0) > 0) {
-        return _searching(tr('Searching {0}…', [source.name]));
-      }
+      if (searching) return _searching(sources.length > 1 ? null : tr('Searching {0}…', [sources.single.name]));
       final none = Center(
         child: Text(
-          error == null
-              ? tr('No results on this source')
-              : tr('Search failed: {0}', [error]),
+          errors.isNotEmpty
+              ? tr('Search failed: {0}', [group ? [for (final e in errors.entries) '${e.key}: ${e.value}'].join('\n') : errors.values.first])
+              : group
+              ? tr('No results for “{0}”', [_query])
+              : tr('No results on this source'),
           textAlign: TextAlign.center,
         ),
       );
@@ -1359,6 +1381,7 @@ class _SearchTabState extends State<SearchTab>
       slivers: [
         SliverList.list(
           children: [
+            if (group && !searching && errors.isNotEmpty) SourceErrors(errors: errors),
             if (artists.isNotEmpty) ...[
               _heading(tr('Artists')),
               CardRow(
@@ -1372,7 +1395,7 @@ class _SearchTabState extends State<SearchTab>
             ],
             if (albums.isNotEmpty) ...[
               _heading(
-                sourceId == 'archive' ? tr('Collections') : tr('Albums'),
+                filter == SearchFilter.archive ? tr('Collections') : tr('Albums'),
               ),
               CardRow(
                 children: [
@@ -1380,7 +1403,7 @@ class _SearchTabState extends State<SearchTab>
                     CollectionCard(
                       result: a.result,
                       source: a.source,
-                      showSource: false,
+                      showSource: sources.length > 1,
                       onOpen: () => _opened(a.source.id, a.result),
                     ),
                 ],
@@ -1394,7 +1417,7 @@ class _SearchTabState extends State<SearchTab>
                     CollectionCard(
                       result: a.result,
                       source: a.source,
-                      showSource: false,
+                      showSource: sources.length > 1,
                       onOpen: () => _opened(a.source.id, a.result),
                     ),
                 ],
