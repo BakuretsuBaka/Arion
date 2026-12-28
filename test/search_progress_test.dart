@@ -79,7 +79,7 @@ void main() {
     String? file;
     FieldQuery.fileOf = (t) => file;
     addTearDown(() => FieldQuery.fileOf = null);
-    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -122,7 +122,7 @@ void main() {
       final fast = _CollectionsSource('fast-test');
       final slow = _CollectionsSource('slow-test');
 
-      SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+      SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
       final settings = SettingsService(await SharedPreferences.getInstance());
       await tester.pumpWidget(
         MultiProvider(
@@ -168,7 +168,7 @@ void main() {
     final library = LibraryService(user);
     addTearDown(library.dispose);
     final done = _CollectionsSource('saavn'), slow = _CollectionsSource('musify');
-    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -205,7 +205,7 @@ void main() {
     final library = LibraryService(user);
     addTearDown(library.dispose);
     final saavn = _CollectionsSource('saavn'), musify = _CollectionsSource('musify');
-    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -254,7 +254,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final source = _Counting();
-    SharedPreferences.setMockInitialValues({'podcasts': true, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': true, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -311,7 +311,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final source = _Counting();
-    SharedPreferences.setMockInitialValues({'podcasts': true, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': true, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [

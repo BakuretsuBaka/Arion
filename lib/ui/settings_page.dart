@@ -561,6 +561,25 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.searchCategories,
           onChanged: (v) => s.searchCategories = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.filter_list_rounded),
+          title: Text(tr('Search chips')),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.searchChips == 'groups'
+                ? tr('Catalog, Independent, Game soundtracks and Archive, from the sources you have on')
+                : tr('Songs, Albums, Playlists and every source you have on')),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 'groups', label: Text(tr('Grouped'))),
+                ButtonSegment(value: 'sources', label: Text(tr('Every source'))),
+              ],
+              selected: {s.searchChips},
+              onSelectionChanged: (v) => s.searchChips = v.first,
+            ),
+          ]),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.podcasts_rounded),
           title: Text(tr('Podcasts')),

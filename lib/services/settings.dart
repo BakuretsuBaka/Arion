@@ -335,6 +335,11 @@ class SettingsService extends ChangeNotifier {
   bool get searchCategories => _prefs.getBool('searchCategories') ?? true;
   set searchCategories(bool v) => _set(() => _prefs.setBool('searchCategories', v));
 
+  /// The chips above search results: 'groups' (Catalog, Independent, …) or
+  /// 'sources' (each on its own, with Songs, Albums and Playlists).
+  String get searchChips => _prefs.getString('searchChips') == 'sources' ? 'sources' : 'groups';
+  set searchChips(String v) => _set(() => _prefs.setString('searchChips', v));
+
   /// How often a song was played, beside it, where its source says.
   bool get playCounts => _prefs.getBool('playCounts') ?? false;
   set playCounts(bool v) => _set(() => _prefs.setBool('playCounts', v));
@@ -641,7 +646,7 @@ class SettingsService extends ChangeNotifier {
   static const _portable = {
     'artistsTogether', 'artistsApart',
     'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
-    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
+    'notInAllSearch', 'pureBlack', 'queueSearchResults', 'searchChips', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
@@ -697,6 +702,7 @@ class SettingsService extends ChangeNotifier {
     'startTab': (v) => v is int && v >= 0 && v <= 3 ? v : null,
     'themeMode': (v) => v is int && v >= 0 && v < ThemeMode.values.length ? v : null,
     'musifyCovers': (v) => const ['release', 'any', 'own'].contains(v) ? v : null,
+    'searchChips': (v) => const ['groups', 'sources'].contains(v) ? v : null,
     'lyricsInTags': (v) => const ['off', 'plain', 'timed'].contains(v) ? v : null,
     'producerCredits': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
     'featuredArtists': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,

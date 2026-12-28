@@ -341,7 +341,7 @@ void main() {
     // Outside the test's own clock, where files are really read.
     final songs = (await tester.runAsync(() async => KhinsiderSongs(Directory('${folder.path}/list'), send: server())))!;
     final source = KhinsiderSource(songs: songs, fetch: (_) async => '{"items":[]}', fetchPage: (_) async => null);
-    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [

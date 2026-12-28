@@ -28,7 +28,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 ## Features
 
 **Finding music**
-- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to one source or one kind, and then only that is asked for.
+- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to **Catalog**, **Independent**, **Game soundtracks**, **Archive** or **Podcasts**, and then only those sources are asked. Settings can show a chip for every source instead.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year. Shuffling an artist also mixes in their other songs, not only the popular ones.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
 - **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions.
@@ -91,7 +91,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks. Single songs can be found too, with a [list of all titles](https://github.com/nmt3325/khinsider-index) you download once in Settings |
 | **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
 
-In **Settings → Sources** you can turn each source off, limit it to its own filter chip and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
+In **Settings → Sources** you can turn each source off, leave it out of the main search, so only its chip asks it, and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
 
 The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android and iPhone, yt-dlp is bundled.
 

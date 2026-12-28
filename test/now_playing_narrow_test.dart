@@ -437,6 +437,15 @@ void main() {
     expect(album.top, greaterThanOrEqualTo(artists.bottom));
     expect(album.left, artists.left);
     expect(find.text(' • '), findsNothing);
+    // A song you added isn't from the playlist it plays in between.
+    await tester.runAsync(() => player.playQueue([player.current!], from: 'Road trip'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Road trip'), findsOneWidget);
+    player.addToQueue(player.current!.copyWith(id: 'saavn:added'));
+    await tester.runAsync(player.next);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Road trip'), findsNothing);
+    expect(find.text('Queue'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
