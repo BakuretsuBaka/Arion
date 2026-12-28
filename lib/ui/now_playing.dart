@@ -32,7 +32,7 @@ import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
 import 'widgets/pointer_popup.dart';
 import 'widgets/shuffle_icon.dart';
-import 'widgets/swipe_song.dart';
+import 'widgets/song_slide.dart';
 
 /// An album or artist opened from the player replaces it, so Back goes to
 /// where you were before, not into the player again (as in Spotify).
@@ -72,9 +72,6 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   /// More than the controls take, their occasional extra lines included.
   static const _controlsRoom = 440.0;
 
-  (String, String, String, String)? _coverKey;
-  Future<String?>? _sharpCover;
-
   late final _scroll = SheetScrollController(() => mounted ? SheetRoute.of(context) : null);
 
   @override
@@ -86,31 +83,17 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
-    final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final t = player.current;
     final scheme = Theme.of(context).colorScheme;
-    // The picture in the song's file, which the player's copy of it may not
-    // carry: that one is there at once.
-    final (ownPath, ownBytes) = context.select<LibraryService?, (String?, Uint8List?)>((library) {
-      final song = t == null ? null : library?.resolveForDisplay(t);
-      return (song?.artPath, song?.artBytes);
-    });
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('Nothing playing'))));
-    }
-    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null && ownPath == null && ownBytes == null
-        ? (t.artist, t.title, t.album, MusifySource.covers)
-        : null;
-    if (coverKey != _coverKey) {
-      _coverKey = coverKey;
-      _sharpCover = coverKey == null ? null : fetchedCover(MusifySource.largeCover(t), context.read<ArtworkCache?>());
     }
     final next = player.firstUpNext;
     // On a phone only the ⋮ menu is at the top right, holding the sleep timer;
     // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
     void openQueue() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
-    final art = Hero(
+    Widget cover(Track song) => Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
       child: Container(
@@ -122,26 +105,25 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
-            onTap: t.isRadio ? null : () => _leave(context, () => openAlbumOf(context, t)),
-            onSecondaryTapUp: (d) => showTrackMenuAt(context, t, d.globalPosition, nowPlaying: true),
-            child: FutureBuilder<String?>(
-              key: ValueKey(t.id),
-              future: _sharpCover,
-              initialData: coverKey == null ? null : MusifySource.knownLargeCover(t),
-              // A blank cover for a moment beats a blurry one.
-              builder: (context, sharp) => sharp.data == null && sharp.connectionState == ConnectionState.waiting
-                  ? const Artwork(radius: 28)
-                  : Artwork(
-                  track: t,
-                  bytes: t.artBytes ?? ownBytes,
-                  url: offline ? t.artUrl : sharp.data ?? t.artUrl,
-                  radius: 28,
-                  icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                  name: t.isRadio ? t.title : null),
-            ),
+            onTap: song.isRadio ? null : () => _leave(context, () => openAlbumOf(context, song)),
+            onSecondaryTapUp: (d) => showTrackMenuAt(context, song, d.globalPosition, nowPlaying: true),
+            child: _LargeCover(key: ValueKey(song.id), track: song),
           ),
         ),
       ),
+    );
+    // Swipe the cover to go on or back in the queue.
+    Widget slidingCover({double? bleed}) => SongSlide(
+      song: t,
+      index: player.index,
+      previous: player.songBefore,
+      next: player.songAfter,
+      onNext: player.next,
+      onPrevious: () => player.previous(restart: false),
+      // The margins on both sides: at rest the covers beside it are just out of view.
+      gap: bleed == null ? 48 : bleed * 2,
+      bleed: bleed,
+      builder: (_, song) => cover(song),
     );
 
     // On a desktop-wide window with "Keep the player still", the room for a
@@ -430,7 +412,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               padding: const EdgeInsets.all(40),
               child: Row(
                 children: [
-                  Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: art))),
+                  Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: Platform.isAndroid || Platform.isIOS ? slidingCover(bleed: 40) : cover(t)))),
                   const SizedBox(width: 48),
                   Expanded(
                     child: LayoutBuilder(builder: (context, box) {
@@ -480,12 +462,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
                     child: Column(
                       children: [
-                        // Swipe the cover to go on or back in the queue.
-                        Expanded(
-                          child: Center(
-                            child: SwipeSong(onNext: player.next, onPrevious: () => player.previous(restart: false), child: art),
-                          ),
-                        ),
+                        Expanded(child: Center(child: slidingCover())),
                         const SizedBox(height: 28),
                         controls,
                       ],
@@ -517,6 +494,54 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         }
       },
       child: child,
+    );
+  }
+}
+
+/// A song's cover as large as it comes.
+class _LargeCover extends StatefulWidget {
+  const _LargeCover({super.key, required this.track});
+  final Track track;
+
+  @override
+  State<_LargeCover> createState() => _LargeCoverState();
+}
+
+class _LargeCoverState extends State<_LargeCover> {
+  (String, String, String, String)? _coverKey;
+  Future<String?>? _sharpCover;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.track;
+    final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
+    // The picture in the song's file, which the player's copy of it may not
+    // carry: that one is there at once.
+    final (ownPath, ownBytes) = context.select<LibraryService?, (String?, Uint8List?)>((library) {
+      final song = library?.resolveForDisplay(t);
+      return (song?.artPath, song?.artBytes);
+    });
+    final coverKey = !offline && t.origin == TrackOrigin.musify && t.artBytes == null && t.artPath == null && ownPath == null && ownBytes == null
+        ? (t.artist, t.title, t.album, MusifySource.covers)
+        : null;
+    if (coverKey != _coverKey) {
+      _coverKey = coverKey;
+      _sharpCover = coverKey == null ? null : fetchedCover(MusifySource.largeCover(t), context.read<ArtworkCache?>());
+    }
+    return FutureBuilder<String?>(
+      future: _sharpCover,
+      initialData: coverKey == null ? null : MusifySource.knownLargeCover(t),
+      // A blank cover for a moment beats a blurry one.
+      builder: (context, sharp) => sharp.data == null && sharp.connectionState == ConnectionState.waiting
+          ? const Artwork(radius: 28)
+          : Artwork(
+              track: t,
+              bytes: t.artBytes ?? ownBytes,
+              url: offline ? t.artUrl : sharp.data ?? t.artUrl,
+              radius: 28,
+              icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+              name: t.isRadio ? t.title : null,
+            ),
     );
   }
 }
