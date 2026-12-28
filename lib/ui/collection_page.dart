@@ -629,7 +629,8 @@ class _CollectionPageState extends State<CollectionPage> {
       // An artist's page has these in its ⋯ menu.
       if (code != null && (widget.artistName == null || widget.generated))
         (Icons.qr_code_rounded, tr('Arion code'), () => showPageCode(context, code: code, title: codeTitle, subtitle: codeSubtitle)),
-      if (widget.isAlbum && !loading && list.isNotEmpty)
+      // Your own version of the album only, not the one its source lists.
+      if (widget.isAlbum && _future == null && widget.pageUrl == null && list.isNotEmpty)
         (Icons.edit_outlined, tr('Edit album'), () async {
           final name = await editAlbum(context, _albumName ?? widget.title, [
             for (final t in list) (user.resolveForDisplay(t), user.resolveForDisplay(t).path ?? ''),
