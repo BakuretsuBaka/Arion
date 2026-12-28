@@ -65,6 +65,7 @@
 - Band members on Musify artist pages show their pictures, open their own artist page where they have one, and are listed once with all their years.
 - Searching Settings also shows the options that belong to what it finds, such as all the lyrics options under Lyrics.
 - How long upload links last is now picked from a menu; it also applies to playlist links, and is there whenever playlist uploads or links for your own files are on.
+- Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
 - In a Jam, the same song added twice is two entries, each removed and moved by its own, and a song the host can’t play is no longer reported as added.
@@ -141,3 +142,8 @@
 - The recap only takes the plain arrow keys: Tab and keyboard shortcuts work there.
 - Radio country names that failed to load are fetched again on reload or when you come back to the tab.
 - Settings search also finds the text under settings with more than a title and a line, like the waveform seek bar.
+- Sync: changes made while a sync is running are no longer missed or written over, and nothing counts as synced before it is saved.
+- Jam: seeking while paused moves listeners too, a lost connection no longer adds a song twice, long sessions keep accepting songs, and the guest limit holds.
+- Explicit songs are no longer swapped for clean FLAC copies, album links no longer match an unrelated album of the same name, and a playlist import says when the link gave only part of it.
+- A slow link no longer opens over a newer one, and a link to a KHInsider song you haven't played yet opens that song.
+- Saved synced lyrics are kept when a better version can't be found; listening time counts real time at other speeds; podcast positions and preloading recover properly.

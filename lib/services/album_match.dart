@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 
 import '../core/names.dart';
@@ -57,6 +58,9 @@ Future<MatchedAlbum?> findAlbumResult(ImportedList wanted, List<OnlineSource> so
   int shared(MatchedAlbum album) => songs.intersection({for (final t in album.tracks) song(t.title)}).length;
   int off(MatchedAlbum album) => (album.tracks.length - wanted.songs.length).abs();
   for (final album in found.expand((albums) => albums)) {
+    // The name and artist alone aren't enough: half of its songs, or of the
+    // wanted ones where those are fewer, have to be there too.
+    if (songs.isNotEmpty && shared(album) * 2 < min(songs.length, album.tracks.length)) continue;
     if (best == null || shared(album) > shared(best) || (shared(album) == shared(best) && off(album) < off(best))) best = album;
   }
   return best;

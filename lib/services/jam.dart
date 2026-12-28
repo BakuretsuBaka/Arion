@@ -211,7 +211,12 @@ class _Peer {
   /// losing the connection keeps theirs.
   String key = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
   int sent = 0;
-  int finds = 0;
+
+  /// When each of their latest lookups was asked for.
+  final finds = <DateTime>[];
+
+  /// Their requests that have put a song into the queue.
+  final added = <String>{};
   final int id;
   final WebSocket socket;
   String name = '';
@@ -295,8 +300,43 @@ class JamService extends ChangeNotifier {
   /// Most songs one guest may send in a Jam.
   static const maxSent = 100;
 
-  /// Most songs one guest may ask the host to look up.
+  /// Most songs one guest may ask the host to look up within [findsWithin].
   static const maxFinds = 200;
+  static const findsWithin = Duration(minutes: 10);
+
+  /// Looks a name up, so that one pointing into your network isn't fetched.
+  @visibleForTesting
+  Future<List<InternetAddress>> Function(String host) lookUp = InternetAddress.lookup;
+
+  /// Whether one of [t]'s addresses is a public name for a private place.
+  Future<bool> _leadsHome(Track t) async {
+    final song = t.remix?.source ?? t;
+    for (final each in [?song.uri, ...song.alternateUris, ?t.artUrl]) {
+      final uri = Uri.tryParse(each.replaceFirst(StreamResolver.ytdlpScheme, ''));
+      if (uri == null || !const ['http', 'https'].contains(uri.scheme)) continue;
+      // A number was already judged for what it is.
+      if (InternetAddress.tryParse(uri.host) != null) continue;
+      try {
+        if ((await lookUp(uri.host).timeout(const Duration(seconds: 3))).any(_isHome)) return true;
+      } catch (_) {
+        // Unknown names play nowhere.
+      }
+    }
+    return false;
+  }
+
+  static bool _isHome(InternetAddress address) {
+    if (address.isLoopback || address.isLinkLocal) return true;
+    var raw = address.rawAddress;
+    if (raw.length == 16) {
+      // Unique local, or an IPv4 address written as IPv6.
+      if (raw[0] & 0xfe == 0xfc) return true;
+      if (raw.take(10).any((b) => b != 0) || raw[10] != 0xff || raw[11] != 0xff) return raw.every((b) => b == 0);
+      raw = raw.sublist(12);
+    }
+    final a = raw[0], b = raw[1];
+    return a == 0 || a == 10 || a == 127 || a == 169 && b == 254 || a == 172 && b >= 16 && b < 32 || a == 192 && b == 168 || a == 100 && b >= 64 && b < 128;
+  }
 
   /// Called with something to tell the user outside the Jam page.
   void Function(String message)? onNotice;
@@ -680,7 +720,7 @@ class JamService extends ChangeNotifier {
           res.statusCode = HttpStatus.unsupportedMediaType;
           return;
         }
-        if (!await _queue(peer, track, next: req.uri.queryParameters['next'] == '1', now: req.uri.queryParameters['now'] == '1')) {
+        if (!await _queue(peer, track, next: req.uri.queryParameters['next'] == '1', now: req.uri.queryParameters['now'] == '1', op: req.uri.queryParameters['op'])) {
           res.statusCode = HttpStatus.unprocessableEntity;
         }
       } else {
@@ -742,8 +782,10 @@ class JamService extends ChangeNotifier {
 
   /// False when the player didn't take it: a blocked artist, a song that
   /// can't be played, or one you don't have while offline.
-  Future<bool> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
+  Future<bool> _queue(_Peer p, Track t, {bool next = false, bool now = false, String? op}) async {
     if (!_stillHere(p)) return false;
+    // One request puts one song in, however many ways it arrived.
+    if (op != null && !p.added.add(op)) return true;
     final before = Set<Track>.identity()..addAll(player.queue);
     // A copy of its own, so that this time of it is told from any other.
     final copy = t.copyWith();
@@ -754,7 +796,10 @@ class JamService extends ChangeNotifier {
       player.addToQueue(copy, next: next || now && allowControl);
     }
     final added = player.queue.where((q) => q.id == t.id && !before.contains(q)).firstOrNull;
-    if (added == null) return false;
+    if (added == null) {
+      p.added.remove(op);
+      return false;
+    }
     _follow();
     _entries.where((e) => identical(e.track, added)).firstOrNull?.owner = p.id;
     if (!idle && now && allowControl) await player.next(picked: false);
@@ -797,8 +842,9 @@ class JamService extends ChangeNotifier {
     }
     p
       ..key = key
-      ..sent = old.sent
-      ..finds = old.finds;
+      ..sent = old.sent;
+    p.finds.addAll(old.finds);
+    p.added.addAll(old.added);
     for (final e in _entries) {
       if (e.owner == old.id) e.owner = p.id;
     }
@@ -890,7 +936,11 @@ class JamService extends ChangeNotifier {
         var name = (m['name'] is String ? m['name'] as String : '').trim();
         name = String.fromCharCodes(name.runes.take(24));
         p.name = name.isEmpty ? tr('Guest {0}', ['${p.id}']) : name;
-        if (m['was'] case final String key) _welcomeBack(p, key);
+        final was = m['was'];
+        final returning = was is String && (_away.containsKey(was) || _peers.values.any((q) => q.joined && q.key == was));
+        // Several can have been let in while there was room for one.
+        if (!returning && _peers.values.where((q) => q.joined).length >= maxGuests) return _drop(p);
+        if (was is String) _welcomeBack(p, was);
         p.joined = true;
         notifyListeners();
         _lastKey = '';
@@ -912,11 +962,20 @@ class JamService extends ChangeNotifier {
         // A song from anywhere in the guest's app: the very one where it
         // passes the checks of a shared playlist's songs, else the host looks
         // it up in its own sources.
-        if (!p.joined || p.finds >= maxFinds) return;
-        p.finds++;
+        if (!p.joined) return;
         final id = m['id'];
+        if (id is! int) return;
         final title = m['title'], artist = m['artist'];
-        if (id is! int || title is! String || artist is! String || title.trim().isEmpty || title.length > 200 || artist.length > 200) return;
+        final op = switch (m['op']) { final String op when op.length <= 40 => op, _ => null };
+        // Already in the queue, by the other way of sending it.
+        if (op != null && p.added.contains(op)) return _send(p, {'t': 'found', 'id': id, 'ok': true});
+        final asked = DateTime.now();
+        p.finds.removeWhere((at) => asked.difference(at) > findsWithin);
+        if (p.finds.length >= maxFinds || title is! String || artist is! String || title.trim().isEmpty || title.length > 200 || artist.length > 200) {
+          // Said at once, not left waiting.
+          return _send(p, {'t': 'found', 'id': id, 'ok': false});
+        }
+        p.finds.add(asked);
         final ms = m['ms'];
         Track? t;
         final link = m['link'];
@@ -925,6 +984,7 @@ class JamService extends ChangeNotifier {
           t = _exact(m['track']) ?? (link is String && useLinks() && LocalUpload.isLink(link)
               ? _uploaded(link, title.trim(), artist.trim(), ms is int && ms > 0 ? Duration(milliseconds: ms) : null)
               : await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms));
+          if (t != null && await _leadsHome(t)) t = null;
         } catch (_) {
           t = null;
         }
@@ -936,7 +996,7 @@ class JamService extends ChangeNotifier {
           t = null;
         }
         final here = _stillHere(p);
-        final added = t != null && here && await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
+        final added = t != null && here && await _queue(p, t, next: m['next'] == true, now: m['now'] == true, op: op);
         if (_stillHere(p)) _send(p, {'t': 'found', 'id': id, 'ok': added});
       case 'skip':
         if (p.joined && allowControl) await player.next(picked: false);
@@ -1431,13 +1491,13 @@ class JamService extends ChangeNotifier {
       Uri(scheme: 'http', host: _hostAddress!.host, port: _hostAddress!.port, path: '/jam/song', queryParameters: query);
 
   /// Sends one of your files into the host's queue.
-  Future<bool> sendSong(Track t, {bool next = false, bool now = false}) async {
+  Future<bool> sendSong(Track t, {bool next = false, bool now = false, String? op}) async {
     if (!canShareFiles || !working.add(t.id)) return false;
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final file = File(t.path!);
-      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last, if (next) 'next': '1', if (now) 'now': '1'}));
+      final request = await http.postUrl(_songUri({'name': file.uri.pathSegments.last, if (next) 'next': '1', if (now) 'now': '1', 'op': ?op}));
       request.headers.set('x-jam-key', _fileKey!);
       request.contentLength = file.lengthSync();
       await request.addStream(file.openRead());
@@ -1516,24 +1576,26 @@ class JamService extends ChangeNotifier {
     if (t.isLocal && t.path != null) {
       // Already on its way: that one answers.
       if (working.contains(t.id)) return false;
-      if (await sendSong(t, next: next, now: now)) return true;
+      // The same for every way it is sent: the host adds it once.
+      final op = 'op${++_req}';
+      if (await sendSong(t, next: next, now: now, op: op)) return true;
       if (!identical(ws, _ws)) return null;
       final online = onlineCopy?.call(t);
       if (online != null) {
-        final found = await _askHost(ws, online, next: next, now: now);
+        final found = await _askHost(ws, online, next: next, now: now, op: op);
         // No answer at all: it may still be added, so nothing more is sent.
         if (found != false) return found;
         if (!identical(ws, _ws)) return false;
       }
       final link = useLinks() ? uploadLink?.call(t) : null;
-      if (link != null) return _askHost(ws, t, link: link, next: next, now: now);
+      if (link != null) return _askHost(ws, t, link: link, next: next, now: now, op: op);
       // Never matched online: the host can still search by title and artist.
-      return online == null ? _askHost(ws, t, next: next, now: now) : false;
+      return online == null ? _askHost(ws, t, next: next, now: now, op: op) : false;
     }
     return _askHost(ws, t, next: next, now: now);
   }
 
-  Future<bool?> _askHost(WebSocket ws, Track t, {String? link, required bool next, required bool now}) async {
+  Future<bool?> _askHost(WebSocket ws, Track t, {String? link, String? op, required bool next, required bool now}) async {
     final id = ++_req;
     final c = Completer<bool?>();
     _finding[id] = c;
@@ -1547,6 +1609,7 @@ class JamService extends ChangeNotifier {
       if (!t.isLocal && !_privateEpisode(t) && t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
       'kind': ?JamTrack._kindOf(t),
       'link': ?link,
+      'op': ?op,
       // An earlier version doesn't read a message this long.
       if (takesAll) 'track': ?_asSent(t),
       if (t.duration != null) 'ms': t.duration!.inMilliseconds,

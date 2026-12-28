@@ -226,8 +226,11 @@ class JamFollower {
       if (player.current?.isRadio ?? false) return;
       final off = (player.position - _expected).abs();
       if (catchUp || off > maxDrift) await _run(() => player.seek(_expected));
-    } else if (player.playing) {
-      await _run(player.pause);
+    } else {
+      if (player.playing) await _run(player.pause);
+      // Moved while paused: here too, so that it goes on from the right place.
+      if (gen != _gen || (player.current?.isRadio ?? false)) return;
+      if ((player.position - _expected).abs() > maxDrift) await _run(() => player.seek(_expected));
     }
   }
 }

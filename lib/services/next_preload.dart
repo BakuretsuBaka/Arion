@@ -51,6 +51,12 @@ class NextPreload {
   /// another.
   void wantAll(List<({String id, Track track})> next, {String? current}) {
     final ids = {for (final n in next) n.id};
+    // A file the system has cleared away is fetched again.
+    final gone = [for (final e in _files.entries) if (!e.value.file.existsSync()) e.key];
+    for (final id in gone) {
+      _delete(_files.remove(id)!.folder);
+      _again = true;
+    }
     for (final old in [..._files.keys]) {
       if (!ids.contains(old) && old != current) _delete(_files.remove(old)!.folder);
     }
@@ -94,10 +100,17 @@ class NextPreload {
       }
       if (cancellation.isCancelled) return;
       // What an earlier run of the app left behind goes first.
-      final root = await (_root ??= _folder().then((folder) async {
-        if (await folder.exists()) await folder.delete(recursive: true);
-        return folder.create(recursive: true);
-      }));
+      final Directory root;
+      try {
+        root = await (_root ??= _folder().then((folder) async {
+          if (await folder.exists()) await folder.delete(recursive: true);
+          return folder.create(recursive: true);
+        }));
+      } catch (_) {
+        // Tried again next time, not remembered as failed for good.
+        _root = null;
+        rethrow;
+      }
       own = await Directory(p.join(root.path, '${_count++}')).create(recursive: true);
       final file = await _fetch(track, own, cancellation);
       if (cancellation.isCancelled) return _delete(own);

@@ -4,13 +4,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/pairing.dart';
 import 'package:arion/services/device_sync.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
-import 'package:arion/services/jam.dart' show LocalAddress;
+import 'package:arion/services/jam.dart' show LocalAddress, decodeJamCode;
 import 'package:arion/services/library.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/podcast_library.dart';
@@ -66,6 +67,7 @@ class _Device {
   late final DeviceSyncService sync;
   late final ListeningHistory history;
   bool records = true;
+  void Function()? onRecords;
   final player = _Player();
   late final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), downloadedPath: (t) => user.downloadedPath(t));
 
@@ -87,7 +89,10 @@ class _Device {
       player: d.player,
       downloads: d.downloads,
       history: d.history,
-      recordsHistory: () => d.records,
+      recordsHistory: () {
+        d.onRecords?.call();
+        return d.records;
+      },
       folders: () => [d.music.path],
       incoming: () => p.join(d.music.path, 'Synced'),
       deviceName: name,
@@ -119,6 +124,59 @@ void main() {
     final merged = merge3({'a': 1, 'b': 1, 'c': 1}, {'a': 1, 'c': 2, 'd': 1}, {'a': 1, 'b': 1, 'e': 1});
     // b was removed here, c changed here though removed there.
     expect(merged, {'a': 1, 'c': 2, 'd': 1, 'e': 1});
+  });
+
+  test('what changes while a round is being finished is sent in the next one', () async {
+    for (final onPhone in [true, false]) {
+      final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+      addTearDown(() async {
+        for (final d in [mac, phone]) {
+          await d.sync.stop();
+        }
+      });
+      expect(await mac.sync.showCode(), isNull);
+      expect(await phone.sync.pair(mac.sync.code!), isNull);
+      final here = onPhone ? phone : mac, there = onPhone ? mac : phone;
+      there.user.like(online('first'));
+      // Once what was there has arrived here, and before the round is over.
+      here.onRecords = () {
+        if (here.liked.length != 1) return;
+        here.onRecords = null;
+        here.user.like(online('meanwhile'));
+      };
+      await pumpEventQueue();
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow();
+      await phone.sync.syncNow();
+      expect(there.liked, ['first', 'meanwhile'], reason: onPhone ? 'changed on the phone' : 'changed on the Mac');
+    }
+  });
+
+  test('a code from someone who doesn’t know it pairs nothing', () async {
+    final mac = await _Device.open('mac');
+    addTearDown(mac.sync.stop);
+    expect(await mac.sync.showCode(), isNull);
+    final address = decodeJamCode(mac.sync.code!)!;
+    final http = HttpClient();
+    addTearDown(http.close);
+    Future<(int, String)> send(String path, Map<String, Object> body) async {
+      final request = await http.postUrl(Uri(scheme: 'http', host: '127.0.0.1', port: address.port, path: path));
+      request.write(jsonEncode(body));
+      final response = await request.close();
+      return (response.statusCode, await utf8.decoder.bind(response).join());
+    }
+
+    // As an earlier Arion asks, and with a wrong code.
+    expect((await send('/pair', {'token': address.token, 'id': '0123456789abcdef', 'name': 'x', 'port': 1, 'public': '5'})).$1, 403);
+    final guess = Pairing((address.token + 1) % 65536, typing: true);
+    final (status, said) = await send('/pair', {'v': 2, 'id': '0123456789abcdef', 'name': 'x', 'port': 1, 'public': guess.public});
+    expect(status, 200);
+    final j = jsonDecode(said) as Map;
+    final key = guess.key(j['public'] as String, ['0123456789abcdef', 'x', 1, j['id'] as String, j['name'] as String]);
+    expect((await send('/pair-confirm', {'public': guess.public, 'proof': Pairing.proof(key, 'typing')})).$1, 403);
+    expect(mac.sync.devices, isEmpty);
   });
 
   test('a Jam host’s files stay out of what paired devices get, and are not taken from them', () async {
@@ -699,6 +757,63 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
   }
+
+  test('a song added while a playlist’s picture is on its way stays in it', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+    final support = Directory.systemTemp.createTempSync('arion_meanwhile');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var asked = 0;
+    messenger.setMockMethodCallHandler(paths, (_) async => Directory(p.join(support.path, '${asked++}')).path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      support.deleteSync(recursive: true);
+    });
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    final list = mac.user.createPlaylist('Mine', tracks: [online('first')]);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await settle(phone, () => phone.user.playlists.isNotEmpty);
+    final there = phone.user.playlists.single;
+    await mac.user.setPlaylistCover(list, Uint8List.fromList([1, 2, 3]));
+    mac.user.addToPlaylist(list, online('second'));
+    var added = false;
+    phone.sync.pictureArrives = () {
+      if (!added) added = phone.user.addToPlaylist(there, online('meanwhile'));
+      return true;
+    };
+    await settle(phone, () => there.cover != null && list.trackIds.length == 3);
+    expect(added, isTrue);
+    expect(there.trackIds.toSet(), {'saavn:first', 'saavn:second', 'saavn:meanwhile'});
+    expect(list.trackIds.toSet(), there.trackIds.toSet());
+  });
+
+  test('what couldn’t be written isn’t agreed on as had', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await pumpEventQueue();
+    while (phone.sync.busy || mac.sync.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    List<File> bases() => [for (final f in Directory(p.join(phone.root.path, 'data')).listSync()) if (f is File && p.basename(f.path).startsWith('sync_base_')) f];
+    final before = bases().map((f) => f.readAsStringSync()).join();
+    // A folder where the library goes: it can't be written.
+    final library = File(p.join(phone.root.path, 'data', 'library.json'));
+    await phone.user.flush();
+    if (library.existsSync()) library.deleteSync();
+    Directory(library.path).createSync();
+    mac.user.like(online('unwritten'));
+    await phone.sync.syncNow(force: true);
+    expect(bases().map((f) => f.readAsStringSync()).join(), before);
+  });
 
   test('a picture that didn’t arrive isn’t taken for a removal', () async {
     TestWidgetsFlutterBinding.ensureInitialized();

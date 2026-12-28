@@ -228,6 +228,10 @@ extension UserLibrarySync on UserLibrary {
       }
     }
 
+    // Pictures are written last: the lists are changed in one go, with nothing
+    // of yours able to come in between.
+    final later = <Future<void> Function()>[];
+
     for (final (id, data) in entries('pl')) {
       var pl = playlists.where((x) => x.id == id).firstOrNull;
       if (data is! Map) {
@@ -255,8 +259,11 @@ extension UserLibrarySync on UserLibrary {
       final sha = data['cover'] as String?;
       final had = (before['pl:$id'] as Map?)?['cover'];
       if (sha != had) {
-        final bytes = sha == null ? null : await picture(sha);
-        if (sha == null || bytes != null) await setPlaylistCover(pl, bytes);
+        final list = pl;
+        later.add(() async {
+          final bytes = sha == null ? null : await picture(sha);
+          if (sha == null || bytes != null) await setPlaylistCover(list, bytes);
+        });
       }
     }
 
@@ -415,7 +422,9 @@ extension UserLibrarySync on UserLibrary {
       }
     }
     for (final MapEntry(key: sha, value: ids) in albumPictures.entries) {
-      if (await picture(sha) case final bytes?) await setAlbumCover(ids, bytes);
+      later.add(() async {
+        if (await picture(sha) case final bytes?) await setAlbumCover(ids, bytes);
+      });
     }
 
     for (final (sent, sha) in entries('cover')) {
@@ -424,8 +433,10 @@ extension UserLibrarySync on UserLibrary {
       if (sha is! String) {
         _deleteSongCover(id);
         _covers.remove(id);
-      } else if (await picture(sha) case final bytes?) {
-        await setCover(id, bytes);
+      } else {
+        later.add(() async {
+          if (await picture(sha) case final bytes?) await setCover(id, bytes);
+        });
       }
     }
 
@@ -466,6 +477,10 @@ extension UserLibrarySync on UserLibrary {
         ..clear()
         ..addAll(items);
       _saveHistory();
+    }
+
+    for (final write in later) {
+      await write();
     }
 
     _prune();

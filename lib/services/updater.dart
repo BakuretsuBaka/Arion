@@ -100,7 +100,8 @@ class UpdateService extends ChangeNotifier {
   bool offline = false;
 
   Future<void> check() async {
-    if (offline) return;
+    // Not over a download or an install that is under way.
+    if (offline || _installing) return;
     state = UpdateState.checking;
     error = null;
     notifyListeners();

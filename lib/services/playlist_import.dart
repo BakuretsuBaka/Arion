@@ -37,7 +37,10 @@ class ImportedSong {
 }
 
 class ImportedList {
-  const ImportedList(this.name, this.songs, {this.liked = false});
+  const ImportedList(this.name, this.songs, {this.liked = false, this.cut = false});
+
+  /// The link gave only the first songs of it.
+  final bool cut;
   final String name;
   final List<ImportedSong> songs;
 
@@ -225,7 +228,8 @@ class PlaylistImport {
       for (final t in tracks)
         if (t is Map && t['title'] != null)
           ImportedSong('${t['title']}', '${t['subtitle'] ?? ''}', duration: _ms(t['duration'])),
-    ]);
+      // The page stops at 100 and doesn't say how many there are.
+    ], cut: tracks.length >= 100);
   }
 
   static Future<ImportedList> _deezer(String kind, String id) async {
@@ -243,7 +247,8 @@ class PlaylistImport {
       }
       next = j['next'] as String?;
     }
-    return ImportedList('${head['title'] ?? 'Deezer playlist'}', songs);
+    final total = head['nb_tracks'];
+    return ImportedList('${head['title'] ?? 'Deezer playlist'}', songs, cut: next != null || total is int && songs.length < total);
   }
 
   static Future<ImportedList> _apple(Uri uri) async {
@@ -273,7 +278,8 @@ class PlaylistImport {
 
   /// Pages as UTF-8 text (some servers don't say so, and umlauts would break).
   static Future<String> _get(Uri uri) async {
-    final res = await httpClient.get(uri, headers: {'User-Agent': userAgent});
+    // With a limit on the whole answer: a server can stop halfway through it.
+    final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent}, timeout: const Duration(seconds: 30));
     if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
     return utf8.decode(res.bodyBytes, allowMalformed: true);
   }

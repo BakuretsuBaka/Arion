@@ -42,6 +42,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   /// Set when the file was the user's saved songs: how many are new in Liked Songs.
   int? _likedAdded;
 
+  /// How many songs were read, when the link didn't give all.
+  int? _cut;
+
   @override
   void initState() {
     super.initState();
@@ -173,6 +176,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         }
       }
       setState(() {
+        _cut = list.cut ? list.songs.length : null;
         _likedAdded = likedAdded;
         _result = pl;
         _found = found.length;
@@ -250,6 +254,11 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       ];
 
   List<Widget> _summary(ColorScheme scheme) => [
+        if (_cut != null) ...[
+          Text(tr('Only the first {0} songs could be read from this link, so some may be missing. An exported file (for example from Exportify) has them all.', [_cut]),
+              style: TextStyle(color: scheme.error)),
+          const SizedBox(height: 16),
+        ],
         if (_likedAdded != null) ...[
           Text(tr('Added to Liked Songs'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),

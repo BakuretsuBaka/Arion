@@ -18,6 +18,7 @@ import 'audio_digest.dart';
 import 'downloads.dart';
 import 'file_sync.dart';
 import 'listening_history.dart';
+import 'pairing.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
 import 'podcast_library.dart';
@@ -168,19 +169,6 @@ class _Base {
   /// here instead).
   Map<String, (String, String?)> owed = {};
 }
-
-/// Diffie–Hellman (RFC 3526, group 14): the key is never sent.
-final _prime = BigInt.parse(
-  'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74'
-  '020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F1437'
-  '4FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED'
-  'EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF05'
-  '98DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB'
-  '9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B'
-  'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718'
-  '3995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF',
-  radix: 16,
-);
 
 String _randomHex(int bytes) {
   final random = Random.secure();
@@ -421,23 +409,27 @@ class DeviceSyncService extends ChangeNotifier {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       await _listen();
-      final secret = BigInt.parse(_randomHex(32), radix: 16);
-      final request = await http.postUrl(Uri(scheme: 'http', host: address.host, port: address.port, path: '/pair'));
-      request.write(jsonEncode({
-        'token': address.token,
-        'id': id,
-        'name': name,
-        'port': _server!.port,
-        'public': BigInt.two.modPow(secret, _prime).toRadixString(16),
-      }));
-      final response = await request.close().timeout(const Duration(seconds: 20));
-      if (response.statusCode != HttpStatus.ok) {
-        return tr('The other device refused. Check the code and show a new one.');
+      final mine = Pairing(address.token, typing: true);
+      final port = _server!.port, called = name;
+      Future<Map?> send(String path, Map<String, Object> body) async {
+        final request = await http.postUrl(Uri(scheme: 'http', host: address.host, port: address.port, path: path));
+        request.write(jsonEncode(body));
+        final response = await request.close().timeout(const Duration(seconds: 20));
+        if (response.statusCode != HttpStatus.ok) return null;
+        return jsonDecode(await utf8.decoder.bind(response).join()) as Map;
       }
-      final j = jsonDecode(await utf8.decoder.bind(response).join()) as Map;
+
+      final refused = tr('The other device refused. Check the code, show a new one, and make sure both devices have the newest Arion.');
+      final j = await send('/pair', {'v': 2, 'id': id, 'name': called, 'port': port, 'public': mine.public});
+      if (j == null) return refused;
       final other = _device(j['id']);
       if (other == id) return tr('That is this device’s own code.');
-      await _add(PairedDevice(other, j['name'] as String, _key(j['public'] as String, secret, address.token), address.host, address.port));
+      final otherName = j['name'] as String;
+      final key = mine.key(j['public'] as String, [id, called, port, other, otherName]);
+      final done = await send('/pair-confirm', {'public': mine.public, 'proof': Pairing.proof(key, 'typing')});
+      // Proof that it is the device showing the code, not one in between.
+      if (done == null || done['proof'] != Pairing.proof(key, 'showing')) return refused;
+      await _add(PairedDevice(other, otherName, key, address.host, address.port));
       unawaited(syncNow());
       return null;
     } catch (_) {
@@ -451,12 +443,6 @@ class DeviceSyncService extends ChangeNotifier {
   static String _device(Object? id) {
     if (id is String && RegExp(r'^[0-9a-f]{16}$').hasMatch(id)) return id;
     throw const FormatException();
-  }
-
-  String _key(String theirs, BigInt secret, int token) {
-    final public = BigInt.parse(theirs, radix: 16);
-    if (public <= BigInt.one || public >= _prime - BigInt.one) throw const FormatException();
-    return _sha(utf8.encode('${public.modPow(secret, _prime).toRadixString(16)}|$token'));
   }
 
   Future<void> _add(PairedDevice device) async {
@@ -720,21 +706,43 @@ class DeviceSyncService extends ChangeNotifier {
     return value is Map ? value['cover'] as String? : null;
   }
 
-  Future<void> _apply(SyncState before, SyncState after, PairedDevice peer) async {
+  /// Brings what [change] makes of this device into it, and returns what was
+  /// merged with what is here afterwards. The pictures it needs are fetched
+  /// first: then this device is read and changed in one go, so nothing you do
+  /// meanwhile is written over.
+  Future<(SyncState, String)> _merge(PairedDevice peer, SyncState Function(SyncState mine, SyncState base) change) async {
+    final fetched = <String, Uint8List>{};
+    var (mine, base, own) = await _snapshot(peer.id);
+    final first = change(mine, base);
+    for (final key in first.keys) {
+      if (!key.startsWith('pl:') && !key.startsWith('cover:') && !key.startsWith('albumcover:')) continue;
+      final sha = _pictureIn(first, key);
+      if (sha == null || sha == _pictureIn(own, key) || fetched.containsKey(sha)) continue;
+      if (await _picture(peer, sha) case final bytes?) fetched[sha] = bytes;
+    }
+    (mine, base, own) = await _snapshot(peer.id);
+    final merged = change(mine, base);
+    await _apply(own, merged, peer, fetched);
+    final (_, _, applied) = await _snapshot(peer.id);
+    return (merged, jsonEncode(applied));
+  }
+
+  Future<void> _apply(SyncState before, SyncState after, PairedDevice peer, Map<String, Uint8List> fetched) async {
     final missed = <String>{};
-    await user.applySync(
+    final applying = user.applySync(
       before,
       after,
       local: _in,
       out: _out,
       find: library.byId,
       picture: (sha) async {
-        final bytes = await _picture(peer, sha);
+        final bytes = fetched[sha] ?? await _picture(peer, sha);
         if (bytes == null) missed.add(sha);
         return bytes;
       },
     );
     podcasts?.applySync(before, after);
+    await applying;
     final base = await _base(peer.id);
     // What the other device has since changed or removed isn't owed any more.
     base.owed.removeWhere((key, owed) => _pictureIn(after, key) != owed.$1);
@@ -824,7 +832,11 @@ class DeviceSyncService extends ChangeNotifier {
           inside = '${(rest.contains('/') ? rest : '${p.basename(root)}/$rest').replaceFirst(RegExp('${RegExp.escape(dot)}\$'), '')} ($n)$dot';
           entry = SyncEntry(f['i'] as int, inside, f['s'] as int, f['m'] as int, sha);
         }
-        if (await File(FileSyncClient.destination(under, entry)).exists()) continue;
+        // Every name is taken: said to be left over, not copied.
+        if (await File(FileSyncClient.destination(under, entry)).exists()) {
+          failed++;
+          continue;
+        }
         try {
           Directory(under).createSync(recursive: true);
           final put = await client.fetch(entry, under, keepExisting: true);
@@ -1274,15 +1286,22 @@ class DeviceSyncService extends ChangeNotifier {
     final answer = await _post(peer, '/sync', {'port': _openPort, 'state': state, 'session': session, 'fresh': fresh});
     if (answer == null) return;
     final merged = (answer['state'] as Map).cast<String, Object?>();
-    // What changed here meanwhile stays.
-    final (now, _, own) = await _snapshot(peer.id);
-    await _apply(own, merge3(state, now, merged), peer);
+    // What changed here meanwhile stays, and is still to be sent.
+    var changedSince = false;
+    final (_, applied) = await _merge(peer, (now, _) {
+      // [now] as it was sent, or changed since.
+      changedSince = jsonEncode(now) != jsonEncode(state);
+      return merge3(state, now, merged);
+    });
     await _adopt(answer['session']);
     final base = await _base(peer.id);
     base
       ..state = merged
       ..had = _have
       ..seen.addAll(_paths.keys);
+    // The library first: a base ahead of it would make what was never written
+    // look removed after a crash.
+    if (!await _written()) throw const FileSystemException('The library could not be saved');
     await _saveBase(peer.id);
     // An older Arion doesn't know this and says nothing.
     if (_shared case final plays?) {
@@ -1293,8 +1312,19 @@ class DeviceSyncService extends ChangeNotifier {
     if (done == null) return;
     peer.syncedAt = DateTime.now();
     await _save();
-    final (after, _, _) = await _snapshot(peer.id);
-    _last[peer.id] = (await _stamp(after), done['stamp'] as String);
+    final (after, _, ownAfter) = await _snapshot(peer.id);
+    // Something changed here that the other one hasn't been told: not settled.
+    if (changedSince || jsonEncode(ownAfter) != applied) {
+      _last.remove(peer.id);
+    } else {
+      _last[peer.id] = (await _stamp(after), done['stamp'] as String);
+    }
+  }
+
+  /// Waits for what was just changed to be on disk.
+  Future<bool> _written() async {
+    await podcasts?.flush();
+    return user.flushed();
   }
 
   // ---- listening history ----
@@ -1569,7 +1599,7 @@ class DeviceSyncService extends ChangeNotifier {
   final _nonces = <String>{};
 
   /// What was merged for a device, until it says it has it too.
-  final _unacknowledged = <String, (SyncState, Set<String>)>{};
+  final _unacknowledged = <String, (SyncState, Set<String>, String)>{};
 
   Future<Uint8List> _body(HttpRequest request, int limit) async {
     final bytes = BytesBuilder(copy: false);
@@ -1586,7 +1616,11 @@ class DeviceSyncService extends ChangeNotifier {
       final path = request.uri.pathSegments.firstOrNull ?? '';
       final from = request.connectionInfo?.remoteAddress.address ?? '';
       if (path == 'pair') {
-        await _answerPair(request, from);
+        await _answerPair(request);
+        return;
+      }
+      if (path == 'pair-confirm') {
+        await _confirmPair(request, from);
         return;
       }
       final peer = devices.where((d) => d.id == request.headers.value('x-arion-id')).firstOrNull;
@@ -1730,12 +1764,11 @@ class DeviceSyncService extends ChangeNotifier {
           }
           _answering++;
           try {
-            final (mine, base, own) = await _snapshot(peer.id);
-            final merged = merge3(j['fresh'] == true ? {} : base, mine, (j['state'] as Map).cast());
             final session = _outSession(player?.sessionSnapshot());
-            await _apply(own, merged, peer);
+            final theirs = (j['state'] as Map).cast<String, Object?>();
+            final (merged, applied) = await _merge(peer, (mine, base) => merge3(j['fresh'] == true ? {} : base, mine, theirs));
             await _adopt(j['session']);
-            _unacknowledged[peer.id] = (merged, _have);
+            _unacknowledged[peer.id] = (merged, _have, applied);
             await json({'state': merged, 'session': session});
           } finally {
             _answering--;
@@ -1747,7 +1780,10 @@ class DeviceSyncService extends ChangeNotifier {
           _takeHistory(j['history']);
           await json({'history': ?ours});
         case 'ack':
-          if (_unacknowledged.remove(peer.id) case (final merged, final had)) {
+          String? applied;
+          if (_unacknowledged.remove(peer.id) case (final merged, final had, final then)) {
+            applied = then;
+            if (!await _written()) throw const FileSystemException('The library could not be saved');
             final base = await _base(peer.id);
             base
               ..state = merged
@@ -1757,8 +1793,10 @@ class DeviceSyncService extends ChangeNotifier {
             peer.syncedAt = DateTime.now();
             await _save();
           }
-          final (state, _, _) = await _snapshot(peer.id);
-          await json({'stamp': await _stamp(state)});
+          final (state, _, own) = await _snapshot(peer.id);
+          // Changed since it was merged: a stamp that matches nothing, so the
+          // other one comes for it.
+          await json({'stamp': applied != null && jsonEncode(own) != applied ? '' : await _stamp(state)});
         default:
           response.statusCode = HttpStatus.notFound;
       }
@@ -1779,10 +1817,16 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
-  Future<void> _answerPair(HttpRequest request, String from) async {
+  /// Devices that have asked to pair and not yet shown they know the code, by
+  /// what they sent.
+  final _pairing = <String, (PairedDevice, String, int)>{};
+
+  Future<void> _answerPair(HttpRequest request) async {
     final response = request.response;
     final j = jsonDecode(utf8.decode(await _body(request, 8192))) as Map;
-    if (_code == null || !_guard.admit(correct: j['token'] == _token, from: from)) {
+    final code = _token;
+    // An earlier Arion would take any answer for a pairing.
+    if (_code == null || _guard.locked || j['v'] != 2) {
       response.statusCode = HttpStatus.forbidden;
       return;
     }
@@ -1792,13 +1836,32 @@ class DeviceSyncService extends ChangeNotifier {
       response.write(jsonEncode({'id': id}));
       return;
     }
-    final secret = BigInt.parse(_randomHex(32), radix: 16);
-    final device = PairedDevice(other, j['name'] as String, _key(j['public'] as String, secret, _token), from, j['port'] as int);
+    final theirs = j['public'] as String, theirName = j['name'] as String, port = j['port'] as int;
+    final mine = Pairing(code, typing: false);
+    final called = name;
+    final key = mine.key(theirs, [other, theirName, port, id, called]);
+    final from = request.connectionInfo?.remoteAddress.address ?? '';
+    if (_pairing.length >= 8) _pairing.remove(_pairing.keys.first);
+    _pairing[theirs] = (PairedDevice(other, theirName, key, from, port), key, code);
+    response.write(jsonEncode({'id': id, 'name': called, 'public': mine.public}));
+  }
+
+  Future<void> _confirmPair(HttpRequest request, String from) async {
+    final response = request.response;
+    final j = jsonDecode(utf8.decode(await _body(request, 8192))) as Map;
+    final asked = _pairing.remove(j['public']);
+    if (_code == null ||
+        asked == null ||
+        asked.$3 != _token ||
+        !_guard.admit(correct: j['proof'] == Pairing.proof(asked.$2, 'typing'), from: from)) {
+      response.statusCode = HttpStatus.forbidden;
+      return;
+    }
     // One code pairs one device.
-    final public = BigInt.two.modPow(secret, _prime).toRadixString(16);
     hideCode();
-    await _add(device);
-    response.write(jsonEncode({'id': id, 'name': name, 'public': public}));
+    _pairing.clear();
+    await _add(asked.$1);
+    response.write(jsonEncode({'proof': Pairing.proof(asked.$2, 'showing')}));
   }
 
   Future<void> stop() async {
