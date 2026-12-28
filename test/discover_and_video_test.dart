@@ -38,6 +38,11 @@ void main() {
     final playlist = MusifySource.parsePlaylists(themes).single;
     expect((playlist.title, playlist.collectionId, playlist.collectionType), ('Night', '/playlist/night-7', 'playlist'));
     expect(playlist.artUrl, isNotNull);
+    // Each has its own picture, or none, never its neighbour's.
+    String card(String name, String? picture) => '<div class="release-thumbnail"><a href="/playlist/$name-1">${picture == null ? '' : '<img src="$picture">'}</a>'
+        '<h3><a href="/playlist/$name-1">$name</a></h3></div>';
+    final grid = html.parse('<div>${card('one', 'https://a.invalid/1.jpg')}${card('two', 'https://a.invalid/2.jpg')}${card('three', null)}</div>');
+    expect([for (final p in MusifySource.parsePlaylists(grid)) p.artUrl], ['https://a.invalid/1.jpg', 'https://a.invalid/2.jpg', null]);
     final home = html.parse('<div id="topAlbums"><article class="release-thumbnail"><h3 class="release-thumbnail__title">'
         '<a href="/en/release/kites-2026-5">Kites</a></h3></article></div>');
     expect(MusifySource.releaseRow(home, '#topAlbums').single.collectionId, '/release/kites-2026-5');

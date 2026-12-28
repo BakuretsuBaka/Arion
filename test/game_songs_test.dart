@@ -331,7 +331,8 @@ void main() {
     });
   });
 
-  testWidgets('KHInsider’s results offer the list, and show songs once it is there', (tester) async {
+  for (final (chips, chip) in [('sources', 'KHInsider'), ('groups', 'Game soundtracks')]) {
+  testWidgets('$chip results offer the list, and show songs once it is there', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -341,7 +342,7 @@ void main() {
     // Outside the test's own clock, where files are really read.
     final songs = (await tester.runAsync(() async => KhinsiderSongs(Directory('${folder.path}/list'), send: server())))!;
     final source = KhinsiderSource(songs: songs, fetch: (_) async => '{"items":[]}', fetchPage: (_) async => null);
-    SharedPreferences.setMockInitialValues({'searchChips': 'sources', 'podcasts': false, 'smartPlaylists': false});
+    SharedPreferences.setMockInitialValues({'searchChips': chips, 'podcasts': false, 'smartPlaylists': false});
     final settings = SettingsService(await SharedPreferences.getInstance());
     await tester.pumpWidget(MultiProvider(
       providers: [
@@ -357,8 +358,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(KhinsiderSongsTile), findsNothing, reason: 'only under its own chip');
-    await tester.ensureVisible(find.text('KHInsider'));
-    await tester.tap(find.text('KHInsider'));
+    await tester.ensureVisible(find.text(chip));
+    await tester.tap(find.text(chip));
     await tester.pumpAndSettle();
     expect(find.byType(KhinsiderSongsTile), findsOneWidget);
     expect(find.textContaining('41 MB'), findsOneWidget);
@@ -371,4 +372,5 @@ void main() {
     expect(find.byType(KhinsiderSongsTile), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+  }
 }
