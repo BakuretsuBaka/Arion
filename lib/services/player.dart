@@ -388,9 +388,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final count = preloadCount?.call() ?? 1;
     final limit = repeat == LoopMode.all ? _order.length - 1 : _order.length - index - 1;
     for (var step = 1; step <= limit && coming.length < count; step++) {
-      final i = (index + step) % _order.length;
-      if (i < index && _queued[i]) continue; // it has played
-      final next = _order[i];
+      final next = _order[(index + step) % _order.length];
       if (next.id != song.id && canPlay(next)) coming[next.id] = next;
     }
     return [
@@ -489,12 +487,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     if (_order[i].id != appended.$1 || repeat == LoopMode.one) {
-      unawaited(repeat == LoopMode.one ? _playAt(index) : _playAt(i, lap: i <= index));
+      unawaited(_playAt(repeat == LoopMode.one ? index : i));
       return;
     }
     ++_generation;
     _turn++;
-    final track = _order[_goTo(i, lap: i <= index)];
+    final track = _order[_goTo(i)];
     // The song before's parts to skip are not this one's.
     unawaited(_loadSkips(track, _generation));
     _openHeaders = appended.$2.httpHeaders;
@@ -615,9 +613,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Track? get current => _queue.current;
 
   /// [PlayQueue.goTo]; a song that left the queue must leave the saved one too.
-  int _goTo(int i, {bool keep = false, bool lap = false}) {
+  int _goTo(int i, {bool keep = false}) {
     final before = _order.length;
-    final at = _queue.goTo(i, keep: keep, lap: lap, drop: current != null && isPrank(current!));
+    final at = _queue.goTo(i, keep: keep);
     if (_order.length != before) _savedQueue = null;
     return at;
   }
@@ -751,8 +749,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     bool play = true,
     String? excludeFormat,
     Duration? resumeAt,
-    /// Repeat goes back to the top.
-    bool lap = false,
   }) async {
     if (i < 0 || i >= _order.length) return;
     // (A retry of the song already on isn't a new pick.)
@@ -778,7 +774,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _playWhenLoaded = play;
     _cancelStreamRequests(keep: fresh ? null : _order[i].id);
     // A song that failed hasn't had its turn yet.
-    i = _goTo(i, keep: lastError != null, lap: lap);
+    i = _goTo(i, keep: lastError != null);
     // Past the last suggestion, more are looked for.
     if (smartShuffle && _queue.suggestionsAhead == 0 && _queue.upNextCount - _queue.queuedCount >= 1) unawaited(_suggest());
     if (_afterPrank case (final song, final at) when identical(_order[i], song)) {
@@ -2023,7 +2019,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// On to the next song, without your having asked.
   Future<void> _advance() async {
     final i = _nextPlayable();
-    if (i != null) await _playAt(i, lap: i <= index);
+    if (i != null) await _playAt(i);
   }
 
   /// The song [next] goes to.

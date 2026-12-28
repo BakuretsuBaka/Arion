@@ -28,7 +28,6 @@
 - **Every source works in a Jam:** a guest can add songs from all of them, also KHInsider and Zophar’s Domain, links, websites, remixes, podcasts and radio stations, as long as the host has that source on. Both devices need this version.
 
 ## Changed
-- Skipping back and forth goes through the same songs. Songs added to the queue used to disappear once you skipped past them.
 - On a phone, the large player shows the album below the artists, so several artists fit.
 - On a phone, scrolling search results (also in an album or playlist) puts the keyboard away.
 - An album’s or online playlist’s page keeps ♡, download, play and shuffle, with everything else (queue, add to playlist, share, Arion code, edit) in one ⋯ menu.
