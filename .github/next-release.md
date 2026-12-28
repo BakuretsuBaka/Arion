@@ -35,6 +35,7 @@
 - You choose what song menus offer (Settings → Song menu); the “Watch music video” switch is now one of those ticks.
 - On a phone, swiping a song right to add it to the queue feels like Spotify: the row stays by your finger, lights up with a small buzz once it is far enough, and springs straight back when you let go.
 - On a phone, the large player follows your finger when you pull it down, closes as one piece with rounded corners instead of its cover flying off, and comes back if you change your mind.
+- On iPhones with a 60 Hz screen, scrolling and swiping should stutter less.
 - On Android, the Yearly Recap is swiped up and down, like TikTok.
 - “Finding genres for your songs…” only shows when there is a lot to look up, not for a few new songs or repeat lookups.
 - An artist’s picture is now asked first from the source you have most of their songs from.
