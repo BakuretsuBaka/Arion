@@ -1949,6 +1949,10 @@ class UserLibrary extends ChangeNotifier {
 
   Track? stored(String id) => _tracks[id] ?? _historyTracks[id];
 
+  /// Songs you have liked, put in a playlist or downloaded whose id starts
+  /// with [prefix].
+  List<Track> storedUnder(String prefix) => [for (final t in _tracks.values) if (t.id.startsWith(prefix)) t];
+
   /// Finds the library identity of a file already managed by Arion.
   Track? trackForDownload(String path) {
     final opened = p.canonicalize(path);

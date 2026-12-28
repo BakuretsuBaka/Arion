@@ -421,6 +421,7 @@ Future<void> main(List<String> args) async {
   // A KHInsider song opened while the mirror was away knows little of itself:
   // its album is asked for again when it plays, and any album read fills in
   // what saved songs of it lack.
+  khinsider.savedFromList = (url) => user.storedUnder('${KhinsiderSource.scheme}$url#');
   khinsider.onRead = (songs) {
     final lacking = [
       for (final s in songs)

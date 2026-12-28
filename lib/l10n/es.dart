@@ -303,6 +303,8 @@ const Map<String, String> es = {
   'About as much listening': 'Más o menos la misma escucha',
   'New this year': 'Nuevos este año',
   'Not played this year': 'Sin escuchar este año',
+  'No answer from the host: check the queue to see whether it was added':
+      'El anfitrión no responde: mira en la cola si se ha añadido',
   'Busiest month': 'Mes más activo',
   'Busiest day': 'Día más activo',
   'Longest streak': 'Racha más larga',

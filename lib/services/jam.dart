@@ -104,7 +104,7 @@ JamAddress? decodeJamCode(String text) {
 
 /// What a guest sees of a song.
 class JamTrack {
-  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page, this.original, this.fx, this.track, this.addedBy});
+  const JamTrack({required this.id, required this.title, required this.artist, this.artUrl, this.durationMs, this.file = false, this.page, this.original, this.fx, this.track, this.addedBy, this.entry, this.yours, this.kind});
 
   /// The song itself, with where it plays from, for the one that is on: a
   /// device that listens too then plays exactly this one, and it can be liked.
@@ -112,6 +112,14 @@ class JamTrack {
 
   /// The guest who put it into the queue.
   final String? addedBy;
+
+  /// Which time of the song in the queue this is, as the host numbers them,
+  /// and whether this guest added that one.
+  final int? entry;
+  final bool? yours;
+
+  /// 'radio' or 'podcast': never looked for as a song.
+  final String? kind;
 
   /// For an Audio Lab remix: the song it is made from and the effects, so a
   /// guest's device can do the same to its own copy.
@@ -137,7 +145,10 @@ class JamTrack {
         artUrl: t.artUrl != null && t.artUrl!.startsWith('http') ? t.artUrl : null,
         durationMs: t.duration?.inMilliseconds,
         page: !t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300 ? t.pageUrl : null,
+        kind: _kindOf(t),
       );
+
+  static String? _kindOf(Track t) => t.isRadio ? 'radio' : (t.isPodcast ? 'podcast' : null);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -150,6 +161,9 @@ class JamTrack {
         if (original != null) 'original': original!.toJson(),
         if (fx != null) 'fx': fx,
         if (addedBy != null) 'by': addedBy,
+        if (entry != null) 'n': entry,
+        if (yours != null) 'yours': yours,
+        if (kind != null) 'kind': kind,
       };
 
   static JamTrack? fromJson(Object? j) {
@@ -173,8 +187,21 @@ class JamTrack {
         _ => null,
       },
       addedBy: j['by'] is String ? j['by'] as String : null,
+      entry: j['n'] is int ? j['n'] as int : null,
+      yours: j['yours'] is bool ? j['yours'] as bool : null,
+      kind: const ['radio', 'podcast'].contains(j['kind']) ? j['kind'] as String : null,
     );
   }
+}
+
+/// One song in the host's queue: the same song there twice is two of these.
+class _Entry {
+  _Entry(this.track, this.number);
+  Track track;
+  final int number;
+
+  /// The guest who added it.
+  int? owner;
 }
 
 class _Peer {
@@ -253,6 +280,7 @@ class JamService extends ChangeNotifier {
   /// A guest's way to the host's files.
   JamAddress? _hostAddress;
   String? _fileKey;
+  String? _resumeKey;
 
   /// Songs being sent or saved.
   final working = <String>{};
@@ -318,7 +346,9 @@ class JamService extends ChangeNotifier {
         fx: remix.fx.toJson(),
       );
     }
-    final shown = JamTrack.of(t);
+    var shown = JamTrack.of(t);
+    // A paid feed's cover and page addresses can hold the key too.
+    if (_privateEpisode(t)) shown = JamTrack(id: shown.id, title: shown.title, artist: shown.artist, durationMs: shown.durationMs, kind: shown.kind);
     if (!t.isLocal) return shown;
     _public[_publicId(t)] = t;
     return JamTrack(id: _publicId(t), title: shown.title, artist: shown.artist, durationMs: shown.durationMs, file: true);
@@ -350,25 +380,39 @@ class JamService extends ChangeNotifier {
   }
 
   /// Whether [t], as another device describes it, can be played here as it is:
-  /// from a source that is on, at an address of the kind that source has.
+  /// from a source that is on, at an address of the kind that source has. No
+  /// web address into someone's own network, whatever source it claims.
   bool _playsHere(Track t) {
     final song = t.remix?.source ?? t;
     final uri = song.uri;
     if (uri == null || song.isLocal || song.fromJamHost) return false;
-    if (!_elsewhere.contains(song.origin)) return _enabledSources.any((s) => s.id == song.origin.name);
-    if (LocalUpload.isLink(uri) && !useLinks()) return false;
-    return sourceOn(song.origin.name) && [uri, ...song.alternateUris].every(_outside);
+    final elsewhere = _elsewhere.contains(song.origin);
+    for (final each in [uri, ...song.alternateUris]) {
+      final address = each.replaceFirst(StreamResolver.ytdlpScheme, '');
+      final web = const ['http', 'https'].contains(Uri.tryParse(address)?.scheme);
+      // A source's own kind of address ("musify:12") is checked when read.
+      if (web ? !_outside(address) : elsewhere) return false;
+      if (LocalUpload.isLink(each) && !useLinks()) return false;
+    }
+    return elsewhere ? sourceOn(song.origin.name) : _enabledSources.any((s) => s.id == song.origin.name);
   }
+
+  /// A paid feed's episodes are as private as the feed.
+  static bool _privateEpisode(Track t) =>
+      t.origin == TrackOrigin.podcast && (PodcastShare.isPrivate(t.uri ?? '') || PodcastShare.isPrivate(t.albumId ?? ''));
 
   /// [t] as another device can play it; null for a file, and for a podcast
   /// whose address may hold the listener's own key.
   static Map<String, dynamic>? _asSent(Track t) {
     final song = t.remix?.source ?? t;
-    if (song.isLocal || song.fromJamHost || song.origin == TrackOrigin.podcast && PodcastShare.isPrivate(song.uri ?? '')) return null;
+    if (song.isLocal || song.fromJamHost || _privateEpisode(song)) return null;
     final sent = t.toPortableJson();
     // As it will be read: one that wouldn't be accepted isn't worth sending.
     if (trackFromExternalJson(sent) == null) return null;
-    if (song.origin == TrackOrigin.podcast && PodcastShare.isPrivate(song.albumId ?? '')) sent.remove('albumId');
+    // Its page or cover may carry the listener's own key.
+    if (song.origin == TrackOrigin.podcast) {
+      sent.removeWhere((key, value) => const ['pageUrl', 'artUrl'].contains(key) && PodcastShare.isPrivate('$value'));
+    }
     return jsonEncode(sent).length > 5000 ? null : sent;
   }
 
@@ -392,22 +436,42 @@ class JamService extends ChangeNotifier {
   /// Guests whose connection broke, by their key, in case they come back.
   final Map<String, _Peer> _away = {};
   final Map<String, Track> _found = {};
-  /// Who added each song, one entry per time it was added: the same song can
-  /// be in the queue more than once, from different guests.
-  final Map<String, List<int>> _addedBy = {};
+  /// The queue as guests know it, one for each song in it, in its order.
+  List<_Entry> _entries = [];
+  int _nextEntry = 1;
 
-  /// Forgets owners of songs that are no longer coming up (they played, or
-  /// were taken out), so a song added again later doesn't inherit them.
-  void _pruneOwners() {
-    final count = <String, int>{};
-    for (final t in player.upNext) {
-      count.update(_publicId(t), (n) => n + 1, ifAbsent: () => 1);
+  /// Brings [_entries] up to the player's queue: each keeps its number and
+  /// owner wherever it has moved to.
+  void _follow() {
+    final queue = player.queue;
+    final left = Map<Track, List<_Entry>>.identity();
+    for (final e in _entries) {
+      (left[e.track] ??= []).add(e);
     }
-    _addedBy.removeWhere((id, owners) {
-      final keep = count[id] ?? 0;
-      if (owners.length > keep) owners.removeRange(0, owners.length - keep);
-      return owners.isEmpty;
-    });
+    final found = [for (final t in queue) left[t]?.isNotEmpty ?? false ? left[t]!.removeAt(0) : null];
+    // A song swapped for an edited or downloaded copy keeps its place.
+    _Entry swapped(int i, Track t) {
+      if (queue.length == _entries.length) {
+        final e = _entries[i];
+        if ((left[e.track]?.contains(e) ?? false) && _publicId(e.track) == _publicId(t)) return e..track = t;
+      }
+      return _Entry(t, _nextEntry++);
+    }
+
+    _entries = [for (final (i, t) in queue.indexed) found[i] ?? swapped(i, t)];
+  }
+
+  List<_Entry> get _upcoming => player.index < 0 ? const [] : _entries.sublist(min(player.index + 1, _entries.length));
+
+  /// The upcoming song a guest means: by its number, else (a guest of an
+  /// earlier version) the last of that song, their own copy first.
+  _Entry? _meant(_Peer p, Map<String, dynamic> m) {
+    _follow();
+    final id = m['id'];
+    if (id is! String) return null;
+    if (m['n'] case final int n) return _upcoming.where((e) => e.number == n).firstOrNull;
+    final same = _upcoming.where((e) => _publicId(e.track) == id);
+    return same.where((e) => e.owner == p.id).lastOrNull ?? same.lastOrNull;
   }
   String _lastKey = '';
   Timer? _push;
@@ -430,19 +494,10 @@ class JamService extends ChangeNotifier {
 
   /// Who added each of [up], the songs coming up: null for the host's own.
   List<String?> addersOf(List<Track> up) {
-    if (_addedBy.isEmpty) return List.filled(up.length, null);
+    _follow();
     final names = {for (final p in [..._away.values, ..._peers.values]) p.id: p.name};
-    final seen = <String, int>{};
-    return [
-      for (final t in up)
-        () {
-          final id = t.isLocal ? _publicIds[t.id] : t.id;
-          final owners = _addedBy[id];
-          if (id == null || owners == null) return null;
-          final at = seen.update(id, (n) => n + 1, ifAbsent: () => 0);
-          return at < owners.length ? names[owners[at]] : null;
-        }(),
-    ];
+    final entries = _upcoming;
+    return [for (var i = 0; i < up.length; i++) i < entries.length ? names[entries[i].owner] : null];
   }
   List<String> get guestNames => [for (final p in _peers.values) if (p.joined) p.name];
   List<(int, String)> get guests => [for (final p in _peers.values) if (p.joined) (p.id, p.name)];
@@ -451,7 +506,7 @@ class JamService extends ChangeNotifier {
   WebSocket? _ws;
   int _req = 0;
   final Map<int, Completer<List<JamTrack>>> _pending = {};
-  final Map<int, Completer<bool>> _finding = {};
+  final Map<int, Completer<bool?>> _finding = {};
   JamTrack? nowPlaying;
   bool playing = false;
   List<JamTrack> upNext = const [];
@@ -527,7 +582,8 @@ class JamService extends ChangeNotifier {
     final old = _server;
     if (role != JamRole.host || old == null) return;
     try {
-      await old.close();
+      // Not waiting for a file a sleeping connection was being sent.
+      await old.close(force: true);
     } catch (_) {
       // The system had closed it.
     }
@@ -566,7 +622,11 @@ class JamService extends ChangeNotifier {
         return;
       }
       final joined = _peers.values.where((p) => p.joined).length;
-      final full = joined >= maxGuests || _peers.length - joined >= maxWaiting;
+      // A guest coming back takes their own place, though the old connection
+      // hasn't been noticed to be dead yet.
+      final back = req.uri.queryParameters['r'];
+      final returning = back != null && _peers.values.any((p) => p.joined && p.key == back);
+      final full = joined >= maxGuests && !returning || _peers.length - joined >= maxWaiting;
       if (req.uri.path != '/jam' ||
           !WebSocketTransformer.isUpgradeRequest(req) ||
           !_guard.admit(
@@ -620,7 +680,9 @@ class JamService extends ChangeNotifier {
           res.statusCode = HttpStatus.unsupportedMediaType;
           return;
         }
-        await _queue(peer, track, next: req.uri.queryParameters['next'] == '1', now: req.uri.queryParameters['now'] == '1');
+        if (!await _queue(peer, track, next: req.uri.queryParameters['next'] == '1', now: req.uri.queryParameters['now'] == '1')) {
+          res.statusCode = HttpStatus.unprocessableEntity;
+        }
       } else {
         // Only what is playing or coming up can be taken.
         final track = _public[req.uri.queryParameters['id']];
@@ -678,19 +740,27 @@ class JamService extends ChangeNotifier {
   /// finish after they were removed, or after the Jam ended.
   bool _stillHere(_Peer p) => role == JamRole.host && identical(_peers[p.id], p);
 
-  Future<void> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
-    if (!_stillHere(p)) return;
-    _addedBy.putIfAbsent(_publicId(t), () => []).add(p.id);
-    if (player.current == null) {
-      await player.playQueue([t]);
-    } else if (now && allowControl) {
-      player.addToQueue(t, next: true);
-      await player.next(picked: false);
+  /// False when the player didn't take it: a blocked artist, a song that
+  /// can't be played, or one you don't have while offline.
+  Future<bool> _queue(_Peer p, Track t, {bool next = false, bool now = false}) async {
+    if (!_stillHere(p)) return false;
+    final before = Set<Track>.identity()..addAll(player.queue);
+    // A copy of its own, so that this time of it is told from any other.
+    final copy = t.copyWith();
+    final idle = player.current == null;
+    if (idle) {
+      await player.playQueue([copy]);
     } else {
-      player.addToQueue(t, next: next);
+      player.addToQueue(copy, next: next || now && allowControl);
     }
+    final added = player.queue.where((q) => q.id == t.id && !before.contains(q)).firstOrNull;
+    if (added == null) return false;
+    _follow();
+    _entries.where((e) => identical(e.track, added)).firstOrNull?.owner = p.id;
+    if (!idle && now && allowControl) await player.next(picked: false);
     _lastKey = '';
     _onPlayer();
+    return true;
   }
 
   void _drop(_Peer p) {
@@ -729,10 +799,8 @@ class JamService extends ChangeNotifier {
       ..key = key
       ..sent = old.sent
       ..finds = old.finds;
-    for (final owners in _addedBy.values) {
-      for (var i = 0; i < owners.length; i++) {
-        if (owners[i] == old.id) owners[i] = p.id;
-      }
+    for (final e in _entries) {
+      if (e.owner == old.id) e.owner = p.id;
     }
   }
 
@@ -754,39 +822,46 @@ class JamService extends ChangeNotifier {
 
   Map<String, dynamic> _state(_Peer p) {
     final up = player.upNext;
-    final shown = up.take(40).toList(), by = addersOf(shown);
+    final shown = up.take(40).toList(), by = addersOf(shown), entries = _upcoming;
     final now = player.current;
     return {
       't': 'state',
       'v': _version,
       'host': _shortName(myName()),
       'you': p.id,
+      // To be known again after a broken connection, and to fetch files with.
+      'resume': p.key,
       if (files != null) 'key': p.key,
       'playing': player.playing,
       'pos': player.position.inMilliseconds,
       if (now != null) 'now': {..._shown(now).toJson(), 'track': ?_asSent(now)},
-      'up': [for (final (i, t) in shown.indexed) {..._shown(t).toJson(), 'by': ?by[i]}],
+      'up': [
+        for (final (i, t) in shown.indexed)
+          {..._shown(t).toJson(), 'by': ?by[i], if (i < entries.length) 'n': entries[i].number, if (i < entries.length) 'yours': entries[i].owner == p.id},
+      ],
       'more': max(0, up.length - 40),
       'guests': [for (final q in _peers.values) if (q.joined) q.name],
       'control': allowControl,
       // What guests of an earlier version read.
       'skip': allowControl,
-      'mine': [for (final e in _addedBy.entries) if (e.value.contains(p.id)) e.key],
+      'mine': [for (final e in entries) if (e.owner == p.id) _publicId(e.track)],
     };
   }
 
   void _sendAll() {
-    _pruneOwners();
     for (final p in _peers.values.where((p) => p.joined)) {
       _send(p, _state(p));
     }
   }
 
   void _onPlayer() {
-    if (role != JamRole.host || _peers.isEmpty) return;
+    if (role != JamRole.host || _peers.isEmpty && _away.isEmpty) return;
+    // At once, so that no change of the queue is missed.
+    _follow();
+    if (_peers.isEmpty) return;
     // The order of what is coming up counts too: moving a song changes
     // nothing else.
-    final key = '${player.current?.id}|${player.playing}|${player.index}|${player.queueLength}|${Object.hashAll(player.upNext.map((t) => t.id))}';
+    final key = '${player.current?.id}|${player.playing}|${player.index}|${player.queueLength}|${Object.hashAll(_upcoming.map((e) => e.number))}|${Object.hashAll(player.upNext.map((t) => t.id))}';
     if (key == _lastKey) return;
     _lastKey = key;
     _push?.cancel();
@@ -854,15 +929,15 @@ class JamService extends ChangeNotifier {
           t = null;
         }
         // Nothing found by searching is that station or episode.
-        final only = m['track'] is Map && const ['radio', 'podcast'].contains((m['track'] as Map)['origin']);
+        final only = m['kind'] != null || m['track'] is Map && const ['radio', 'podcast'].contains((m['track'] as Map)['origin']);
         try {
           if (!only) t ??= await _matchOnline('${artist.trim()} - ${title.trim()}', m['tid'], ms is int && ms > 0 ? Duration(milliseconds: ms) : null);
         } catch (_) {
           t = null;
         }
         final here = _stillHere(p);
-        if (t != null && here) await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
-        if (here) _send(p, {'t': 'found', 'id': id, 'ok': t != null});
+        final added = t != null && here && await _queue(p, t, next: m['next'] == true, now: m['now'] == true);
+        if (_stillHere(p)) _send(p, {'t': 'found', 'id': id, 'ok': added});
       case 'skip':
         if (p.joined && allowControl) await player.next(picked: false);
       case 'previous':
@@ -881,45 +956,42 @@ class JamService extends ChangeNotifier {
         await player.seek(Duration(milliseconds: to));
         _sendPosition();
       case 'remove':
-        final id = m['id'];
+        final e = p.joined ? _meant(p, m) : null;
         // Anyone may take back their own song; the rest only if allowed.
-        _pruneOwners();
-        if (!p.joined || id is! String || (!(_addedBy[id]?.contains(p.id) ?? false) && !allowControl)) return;
-        final at = _upcomingIndex(id);
-        if (at != null) {
-          player.removeAt(at);
-          // One of this guest's copies if they added it, else the host's rule
-          // lets them take out anyone's.
-          final owners = _addedBy[id];
-          if (owners != null) {
-            owners.remove(owners.contains(p.id) ? p.id : owners.first);
-            if (owners.isEmpty) _addedBy.remove(id);
-          }
-        }
+        if (e == null || e.owner != p.id && !allowControl) return;
+        player.removeAt(_entries.indexOf(e));
       case 'play':
         // A song in the queue, now.
-        final id = m['id'];
-        if (!p.joined || !allowControl || id is! String) return;
-        final at = _upcomingIndex(id);
-        if (at == null) return;
-        player.move(at, player.index + 1);
+        final e = p.joined && allowControl ? _meant(p, m) : null;
+        if (e == null) return;
+        player.move(_entries.indexOf(e), player.index + 1);
         await player.next(picked: false);
       case 'move':
-        final id = m['id'], to = m['to'];
-        if (!p.joined || !allowControl || id is! String || to is! int) return;
-        final at = _upcomingIndex(id);
-        final count = player.upNext.length;
-        if (at == null || count == 0) return;
-        final target = player.index + 1 + to.clamp(0, count - 1);
+        final to = m['to'];
+        final e = p.joined && allowControl && to is int ? _meant(p, m) : null;
+        if (e == null || to is! int) return;
+        final at = _entries.indexOf(e);
+        final target = player.index + 1 + to.clamp(0, player.upNext.length - 1);
         if (target != at) player.move(at, target);
     }
   }
 
   /// The song another device sent as it is, when it can be played here.
   Track? _exact(Object? sent) {
-    final t = trackFromExternalJson(sent);
+    final t = trackFromExternalJson(_withoutHomeAddresses(sent));
     return t != null && _playsHere(t) ? t : null;
   }
+
+  /// A song's covers and pages are fetched too: none from your own network.
+  static Object? _withoutHomeAddresses(Object? value) => switch (value) {
+    final Map map => <String, dynamic>{
+      for (final e in map.entries)
+        if (!(const ['artUrl', 'pageUrl', 'albumUrl'].contains(e.key) && e.value is String && (e.value as String).startsWith('http') && !_outside(e.value as String)))
+          '${e.key}': _withoutHomeAddresses(e.value),
+    },
+    final List list => [for (final v in list) _withoutHomeAddresses(v)],
+    _ => value,
+  };
 
   static final _khinsiderPage = RegExp(r'^https://downloads\.khinsider\.com/game-soundtracks/album/[^/?#]+/[^/?#]+\.mp3$');
 
@@ -1004,15 +1076,6 @@ class JamService extends ChangeNotifier {
     return bestMatch(query, [for (final tracks in results) ...tracks], duration: duration);
   }
 
-  /// Where the upcoming song a guest means is in the queue.
-  int? _upcomingIndex(String publicId) {
-    final q = player.queue;
-    for (var i = q.length - 1; i > player.index; i--) {
-      if (_publicId(q[i]) == publicId) return i;
-    }
-    return null;
-  }
-
   /// Songs for a guest's search: a few of the best from each of the main
   /// sources, mixed. Only these can be added, which is what keeps guests from
   /// making the host open anything else.
@@ -1066,6 +1129,7 @@ class JamService extends ChangeNotifier {
     _hostAddress = a;
     _guestName = name.trim();
     _fileKey = null;
+    _resumeKey = null;
     working.clear();
     _copiedIds.clear();
     nowPlaying = null;
@@ -1116,7 +1180,7 @@ class JamService extends ChangeNotifier {
     );
     // The key of an earlier connection to this Jam: the host then knows which
     // guest is back, and whose songs are theirs.
-    ws.add(jsonEncode({'t': 'hello', 'name': _guestName, 'was': ?_fileKey}));
+    ws.add(jsonEncode({'t': 'hello', 'name': _guestName, 'was': ?(_resumeKey ?? _fileKey)}));
     return first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
   }
 
@@ -1155,7 +1219,9 @@ class JamService extends ChangeNotifier {
       if (!wanted()) return;
       final WebSocket ws;
       try {
-        ws = await WebSocket.connect(_hostAddress!.uri.toString()).timeout(const Duration(seconds: 6));
+        final at = _hostAddress!.uri;
+        final url = _resumeKey == null ? at : at.replace(queryParameters: {...at.queryParameters, 'r': _resumeKey});
+        ws = await WebSocket.connect(url.toString()).timeout(const Duration(seconds: 6));
       } catch (_) {
         continue;
       }
@@ -1254,6 +1320,8 @@ class JamService extends ChangeNotifier {
         remix: Remix(source, RemixFx.fromJson(t.fx)),
       );
     }
+    // A station or an episode is that one or nothing.
+    if (t.kind != null) return null;
     // One of the host's own files is played straight from the host.
     if (t.file) {
       if (!canShareFiles) return null;
@@ -1302,6 +1370,7 @@ class JamService extends ChangeNotifier {
         _hostVersion = m['v'] is int ? m['v'] as int : 1;
         hostName = m['host'] is String ? _shortName(m['host'] as String) : '';
         if (m['key'] case final String key) _fileKey = key;
+        if (m['resume'] case final String key) _resumeKey = key;
         nowPlaying = JamTrack.fromJson(m['now']);
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
         moreCount = m['more'] is int ? m['more'] as int : 0;
@@ -1320,11 +1389,12 @@ class JamService extends ChangeNotifier {
         if (id is String && ms is int) {
           // Kept even while this device isn't listening, for when it starts.
           if (nowPlaying?.id == id) {
-            final was = playing;
+            final was = playing, at = _hostMs;
             playing = m['playing'] == true;
             _hostMs = ms;
             _hostAt = DateTime.now();
-            if (was != playing) notifyListeners();
+            // Paused, nothing else redraws the place in the song.
+            if (was != playing || !playing && at != ms) notifyListeners();
           }
           _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms);
         }
@@ -1439,32 +1509,33 @@ class JamService extends ChangeNotifier {
   /// sent over, any other is looked up by the host. A file that can't be sent
   /// goes as the online song it is, else as its upload link. False when it
   /// didn't work.
-  Future<bool> addFromAnywhere(Track t, {bool next = false, bool now = false}) async {
+  /// Null when no answer came: it may or may not have been added.
+  Future<bool?> addFromAnywhere(Track t, {bool next = false, bool now = false}) async {
     final ws = _ws;
     if (ws == null || (t.isRadio || t.isPodcast) && !takesAll) return false;
     if (t.isLocal && t.path != null) {
       // Already on its way: that one answers.
       if (working.contains(t.id)) return false;
       if (await sendSong(t, next: next, now: now)) return true;
-      if (!identical(ws, _ws)) return false;
+      if (!identical(ws, _ws)) return null;
       final online = onlineCopy?.call(t);
       if (online != null) {
         final found = await _askHost(ws, online, next: next, now: now);
         // No answer at all: it may still be added, so nothing more is sent.
-        if (found != false) return found == true;
+        if (found != false) return found;
         if (!identical(ws, _ws)) return false;
       }
       final link = useLinks() ? uploadLink?.call(t) : null;
-      if (link != null) return await _askHost(ws, t, link: link, next: next, now: now) == true;
+      if (link != null) return _askHost(ws, t, link: link, next: next, now: now);
       // Never matched online: the host can still search by title and artist.
-      return online == null && await _askHost(ws, t, next: next, now: now) == true;
+      return online == null ? _askHost(ws, t, next: next, now: now) : false;
     }
-    return await _askHost(ws, t, next: next, now: now) == true;
+    return _askHost(ws, t, next: next, now: now);
   }
 
   Future<bool?> _askHost(WebSocket ws, Track t, {String? link, required bool next, required bool now}) async {
     final id = ++_req;
-    final c = Completer<bool>();
+    final c = Completer<bool?>();
     _finding[id] = c;
     ws.add(jsonEncode({
       't': 'find',
@@ -1473,7 +1544,8 @@ class JamService extends ChangeNotifier {
       'artist': t.rawArtist == 'Unknown artist' ? '' : t.rawArtist,
       // The song's own id and page, so the host can get exactly this one.
       if (!t.isLocal && t.id.length <= 100) 'tid': t.id,
-      if (!t.isLocal && t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
+      if (!t.isLocal && !_privateEpisode(t) && t.pageUrl != null && t.pageUrl!.length <= 300) 'page': t.pageUrl,
+      'kind': ?JamTrack._kindOf(t),
       'link': ?link,
       // An earlier version doesn't read a message this long.
       if (takesAll) 'track': ?_asSent(t),
@@ -1481,22 +1553,27 @@ class JamService extends ChangeNotifier {
       if (next) 'next': true,
       if (now) 'now': true,
     }));
-    return c.future.then<bool?>((ok) => ok).timeout(const Duration(seconds: 40), onTimeout: () {
+    return c.future.timeout(const Duration(seconds: 40), onTimeout: () {
       _finding.remove(id);
       return null;
     });
   }
 
+  String get _noAnswer => tr('No answer from the host: check the queue to see whether it was added');
+
   /// "Add to queue" and "Play next" while you are a guest: they go to the Jam,
   /// in order. Whatever couldn't be added is reported at the end.
   Future<void> addAllFromAnywhere(List<Track> tracks, {bool next = false}) async {
-    var failed = 0;
+    var failed = 0, unsure = false;
     // "Play next" puts each song right after the current one, so the last
     // goes first.
     for (final t in next ? tracks.reversed : tracks) {
       if (role != JamRole.guest) return;
-      if (!await addFromAnywhere(t, next: next)) failed++;
+      final added = await addFromAnywhere(t, next: next);
+      if (added == false) failed++;
+      unsure = unsure || added == null;
     }
+    if (unsure && role == JamRole.guest) onNotice?.call(_noAnswer);
     if (failed > 0) {
       onNotice?.call(failed == 1 && tracks.length == 1 ? tr('Couldn’t add that song to the Jam') : tr('Couldn’t add {0} songs to the Jam', ['$failed']));
     }
@@ -1507,7 +1584,9 @@ class JamService extends ChangeNotifier {
   Future<void> playFromAnywhere(Track t) async {
     final allowed = hostAllowsControl;
     final ok = await addFromAnywhere(t, now: allowed);
-    if (!ok) {
+    if (ok == null) {
+      onNotice?.call(_noAnswer);
+    } else if (!ok) {
       onNotice?.call(tr('Couldn’t add that song to the Jam'));
     } else if (!allowed) {
       onNotice?.call(tr('Added to the Jam queue. The host doesn’t let guests change what’s playing.'));
@@ -1537,14 +1616,16 @@ class JamService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void playNow(JamTrack t) => _ws?.add(jsonEncode({'t': 'play', 'id': t.id}));
+  Map<String, Object?> _about(String what, JamTrack t) => {'t': what, 'id': t.id, 'n': ?t.entry};
+
+  void playNow(JamTrack t) => _ws?.add(jsonEncode(_about('play', t)));
 
   /// Moves an upcoming song to place [to] in the queue (0 is next).
   void moveSong(JamTrack t, int to) {
     if (_ws == null) return;
-    _ws!.add(jsonEncode({'t': 'move', 'id': t.id, 'to': to}));
+    _ws!.add(jsonEncode({..._about('move', t), 'to': to}));
     // In its new place at once, not only when the host answers.
-    final from = upNext.lastIndexWhere((x) => x.id == t.id);
+    final from = upNext.lastIndexWhere((x) => x.id == t.id && x.entry == t.entry);
     if (from < 0 || to < 0 || to >= upNext.length) return;
     final list = [...upNext];
     list.insert(to, list.removeAt(from));
@@ -1554,7 +1635,7 @@ class JamService extends ChangeNotifier {
 
   void addSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'add', 'id': t.id}));
   void skip() => _ws?.add(jsonEncode({'t': 'skip'}));
-  void removeSong(JamTrack t) => _ws?.add(jsonEncode({'t': 'remove', 'id': t.id}));
+  void removeSong(JamTrack t) => _ws?.add(jsonEncode(_about('remove', t)));
 
   void _closeGuest() {
     final ws = _ws;
@@ -1580,7 +1661,7 @@ class JamService extends ChangeNotifier {
     }
     _pending.clear();
     for (final c in _finding.values) {
-      if (!c.isCompleted) c.complete(false);
+      if (!c.isCompleted) c.complete(null);
     }
     _finding.clear();
   }
@@ -1614,7 +1695,7 @@ class JamService extends ChangeNotifier {
       _peers.clear();
       _away.clear();
       _found.clear();
-      _addedBy.clear();
+      _entries = [];
       _public.clear();
       _publicIds.clear();
       await files?.clear(playing: player.current?.id);

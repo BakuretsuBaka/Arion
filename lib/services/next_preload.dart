@@ -60,8 +60,8 @@ class NextPreload {
     _failed.removeWhere((id) => !ids.contains(id));
     _timer?.cancel();
     if (_running case final running?) {
-      // One still wanted is finished, unless another now plays before it.
-      if (_missing.firstOrNull?.id == running.id || ids.contains(running.id) && next.first.id != _missing.firstOrNull?.id) return;
+      // Carried on with while it is still the soonest of those not here.
+      if (_missing.firstOrNull?.id == running.id) return;
       running.cancellation.cancel();
       _running = null;
     }

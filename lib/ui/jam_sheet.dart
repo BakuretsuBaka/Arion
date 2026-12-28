@@ -211,7 +211,7 @@ class _JamSheetState extends State<JamSheet> {
         itemBuilder: (context, i) {
           final t = up[i];
           return _Row(
-            key: ValueKey('${t.id}#$i'),
+            key: ValueKey('${t.id}#${t.entry ?? i}'),
             index: jam.hostAllowsControl ? i : null,
             art: Artwork(url: t.artUrl, size: 48, radius: 6),
             title: t.title,
@@ -219,7 +219,7 @@ class _JamSheetState extends State<JamSheet> {
             addedBy: t.addedBy,
             onTap: jam.hostAllowsControl ? () => jam.playNow(t) : null,
             trailing: [
-              if (jam.hostAllowsControl || jam.mine.contains(t.id))
+              if (jam.hostAllowsControl || (t.yours ?? jam.mine.contains(t.id)))
                 IconButton(tooltip: tr('Remove from queue'), icon: const Icon(Icons.close_rounded), onPressed: () => jam.removeSong(t)),
             ],
           );

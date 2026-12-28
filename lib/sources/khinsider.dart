@@ -129,8 +129,14 @@ class KhinsiderSource extends OnlineSource {
     final listed = await songs?.search(query) ?? const <Track>[];
     String key(Track t) => '${t.albumId}\n${t.title.toLowerCase()}';
     final seen = {for (final t in known) key(t)};
+    // A name the list has twice in one game (two discs) stays twice: an album
+    // read doesn't say which disc its song is from.
+    final times = <String, int>{};
+    for (final t in listed) {
+      times.update(key(t), (n) => n + 1, ifAbsent: () => 1);
+    }
     return [
-      for (final t in rank(query, [...known, ...listed.where((t) => !seen.contains(key(t)))], (t) => (t.title, t.album)))
+      for (final t in rank(query, [...known, ...listed.where((t) => !seen.contains(key(t)) || times[key(t)]! > 1)], (t) => (t.title, t.album)))
         OnlineResult(title: t.title, subtitle: t.album, kind: ResultKind.track, artUrl: t.artUrl, duration: t.duration, track: t),
     ];
   }
@@ -289,10 +295,11 @@ class KhinsiderSource extends OnlineSource {
             downloadExtension: 'mp3',
           ),
     ];
-    unawaited(read?.note(url, songs));
+    final listedAs = _asSaved(url, songs);
+    unawaited(read?.note(url, listedAs));
     _albumsRead.add(url);
-    onRead?.call(songs);
-    return songs;
+    onRead?.call(listedAs);
+    return listedAs;
   }
 
   /// Told of every album's songs: one saved while the mirror was away gets
@@ -389,9 +396,50 @@ class KhinsiderSource extends OnlineSource {
       for (final t in await this.album(album))
         if (t.title.toLowerCase() == wanted) t,
     ];
-    final song = same.where((t) => t.trackNumber == number).firstOrNull ?? same.firstOrNull;
+    var likely = [for (final t in same) if (t.trackNumber == number) t];
+    if (likely.isEmpty) likely = same;
+    // The same name and number on two discs: only the file's name tells.
+    if (likely.length > 1 && disc > 0) likely = [for (final t in likely) if (_ofDisc(t.pageUrl, disc)) t];
+    final song = likely.firstOrNull;
     if (song?.pageUrl == null) throw Exception('KHInsider has no file for this song');
     return _pages[place] = song!.pageUrl!;
+  }
+
+  /// Whether the file at [page] is named as one of disc [disc]: "2-01 …" or
+  /// "201. …".
+  static bool _ofDisc(String? page, int disc) {
+    var name = page?.substring(page.lastIndexOf('/') + 1) ?? '';
+    try {
+      name = Uri.decodeComponent(Uri.decodeComponent(name));
+    } catch (_) {
+      // Read as it is.
+    }
+    return RegExp('^$disc(-|[0-9]{2}(?![0-9]))').hasMatch(name);
+  }
+
+  /// Songs you saved from the list of all songs, of the album at [url].
+  List<Track> Function(String url)? savedFromList;
+
+  /// [songs] with those you saved from the list under the ids you saved them
+  /// by, so that they aren't two songs here and there.
+  List<Track> _asSaved(String url, List<Track> songs) {
+    final saved = savedFromList?.call(url) ?? const <Track>[];
+    if (saved.isEmpty) return songs;
+    final out = [...songs];
+    for (final kept in saved) {
+      final place = _place.firstMatch(kept.id.substring(scheme.length));
+      if (place == null) continue;
+      final disc = int.parse(place[2]!), number = int.parse(place[3]!);
+      var at = [
+        for (final (i, t) in songs.indexed)
+          if (t.title.toLowerCase() == kept.rawTitle.toLowerCase() && (number == 0 || t.trackNumber == null || t.trackNumber == number)) i,
+      ];
+      if (at.length > 1 && disc > 0) at = [for (final i in at) if (_ofDisc(songs[i].pageUrl, disc)) i];
+      if (at.length != 1) continue;
+      final song = songs[at.single];
+      out[at.single] = song.copyWith(id: kept.id, uri: kept.uri, pageUrl: kept.pageUrl, discNumber: kept.discNumber);
+    }
+    return out;
   }
 
   ResolvedStream _file(String mp3, Object? flac) =>
