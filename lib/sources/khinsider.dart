@@ -10,6 +10,7 @@ import '../core/track.dart';
 import '../services/game_songs.dart';
 import '../services/search_ranking.dart';
 import 'api_host_pool.dart' show SourceHttpException;
+import 'direct_link.dart';
 import 'resolver.dart';
 import 'source.dart';
 
@@ -22,9 +23,10 @@ typedef _SongPage = ({String mp3, String? flac, String title, String album});
 /// at play / download time. A song's own page has no such check, so its files
 /// are read there first and the mirror is only asked when that fails.
 class KhinsiderSource extends OnlineSource {
-  KhinsiderSource({Future<String> Function(Uri)? fetch, Future<String?> Function(Uri)? fetchPage, bool Function()? preferFlac, this.songs, this.read})
+  KhinsiderSource({Future<String> Function(Uri)? fetch, Future<String?> Function(Uri)? fetchPage, bool Function()? preferFlac, Future<LinkedTags?> Function(Uri)? tagsOf, this.songs, this.read})
     : _fetch = fetch ?? _fetchFromMirror,
       _fetchPage = fetchPage ?? _fetchFromSite,
+      _tagsOf = tagsOf ?? DirectLink.tagsOf,
       _preferFlac = preferFlac ?? (() => false);
 
   /// Asked each time a song is played or downloaded.
@@ -43,6 +45,9 @@ class KhinsiderSource extends OnlineSource {
   static const base = 'https://khinsider.squid.wtf';
   static const scheme = 'khinsider:';
   final Future<String> Function(Uri) _fetch;
+
+  /// What a file says about itself, read from its start.
+  final Future<LinkedTags?> Function(Uri) _tagsOf;
 
   /// A page of KHInsider itself; null when it has none there.
   final Future<String?> Function(Uri) _fetchPage;
@@ -217,12 +222,24 @@ class KhinsiderSource extends OnlineSource {
     }
     final own = await _songPage(page).catchError((Object _) => null);
     if (own == null || own.title.isEmpty) return listed;
+    // The page names no artist, and has no cover: most files do.
+    LinkedTags? tags;
+    try {
+      tags = await _tagsOf(Uri.parse(own.mp3)).timeout(patience);
+    } catch (e) {
+      debugPrint('Could not read the details in a KHInsider file: ${e.runtimeType}');
+    }
+    final artist = cleanTag(tags?.artist ?? '');
     return Track(
       id: '$scheme$page',
       title: own.title,
-      artist: 'Unknown artist',
+      artist: artist.isEmpty ? 'Unknown artist' : artist,
       album: own.album.isEmpty ? 'Unknown album' : own.album,
       albumId: game,
+      artBytes: tags?.cover,
+      duration: tags?.duration,
+      year: tags?.year,
+      trackNumber: tags?.trackNumber,
       origin: TrackOrigin.khinsider,
       uri: '$scheme$page',
       pageUrl: page,

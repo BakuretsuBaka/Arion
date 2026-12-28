@@ -702,7 +702,8 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
-      final t = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
+      final found = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
+      final t = await _keepCover(found, library?.user);
       if (wanted.dropped) return true;
       await wanted.play(t);
       wanted.done();
@@ -813,6 +814,15 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     }
     return true;
   }
+}
+
+/// A cover that came inside the song's file is only in memory: kept as the
+/// song's own, unless it has one, it is still there after a restart.
+Future<Track> _keepCover(Track t, UserLibrary? user) async {
+  final cover = t.artBytes;
+  if (cover == null || user == null || t.origin != TrackOrigin.khinsider) return t;
+  if (user.coverPath(t.id) == null) await user.setCover(t.id, cover);
+  return t.copyWith(artPath: user.coverPath(t.id));
 }
 
 /// A pasted upload's real cover in place of its video frame, if wanted.

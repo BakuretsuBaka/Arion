@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:arion/core/external_track.dart';
 import 'package:arion/core/track.dart';
@@ -112,10 +113,21 @@ void main() {
       (_) async => throw Exception('overloaded'),
       (_) => Future.delayed(const Duration(milliseconds: 300), () => throw Exception('late')),
     ]) {
-      final source = KhinsiderSource(fetch: mirror, fetchPage: (_) async => songPage('theme', title: 'Main &amp; Theme'))..patience = const Duration(milliseconds: 50);
+      final source = KhinsiderSource(fetch: mirror, fetchPage: (_) async => songPage('theme', title: 'Main &amp; Theme'), tagsOf: (uri) async => throw SocketException('$uri'))..patience = const Duration(milliseconds: 50);
       final t = (await source.song('$site/lantern-quest/theme.mp3'))!;
       expect([t.title, t.album, t.albumId, t.uri], ['Main & Theme', 'Lantern Quest', '$site/lantern-quest', 'khinsider:$site/lantern-quest/theme.mp3']);
     }
+    // The file itself says more than its page.
+    final tagged = KhinsiderSource(
+      fetch: (_) async => throw Exception('overloaded'),
+      fetchPage: (_) async => songPage('theme'),
+      tagsOf: (uri) async => '$uri' == 'https://files.invalid/theme.mp3'
+          ? (title: 'Tag title', artist: 'Mara Quill', album: 'Tag album', year: 1998, trackNumber: 4, cover: Uint8List.fromList([1, 2]), duration: const Duration(seconds: 90))
+          : null,
+    )..patience = const Duration(milliseconds: 50);
+    final full = (await tagged.song('$site/lantern-quest/theme.mp3'))!;
+    // Named as the site names it, so it is the same song as in its album.
+    expect([full.title, full.album, full.artist, full.year, full.trackNumber, full.duration, full.artBytes], ['theme', 'Lantern Quest', 'Mara Quill', 1998, 4, const Duration(seconds: 90), [1, 2]]);
     final neither = KhinsiderSource(fetch: (_) async => throw Exception('overloaded'), fetchPage: (_) async => null)..patience = const Duration(milliseconds: 50);
     await expectLater(neither.song('$site/lantern-quest/theme.mp3'), throwsA(isA<Exception>()));
   });
