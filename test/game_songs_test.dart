@@ -132,6 +132,44 @@ void main() {
     await expectLater(neither.song('$site/lantern-quest/theme.mp3'), throwsA(isA<Exception>()));
   });
 
+  test('what a song opened without the mirror lacks is filled in once its album can be read', () async {
+    final user = await UserLibrary.load(directory: folder);
+    var up = false, asked = 0;
+    final source = KhinsiderSource(
+      fetch: (_) async {
+        asked++;
+        if (!up) throw Exception('overloaded');
+        return jsonEncode({'name': 'Lantern Quest', 'albumArtist': 'Mara Quill', 'year': '1998', 'coverUrl': 'https://files.invalid/front.jpg', 'platforms': ['N64'], 'tracks': [
+          {'title': 'Theme (album)', 'number': 4, 'duration': '1:30', 'url': '$site/lantern-quest/theme.mp3'},
+          {'title': 'Other', 'number': 5, 'url': '$site/lantern-quest/other.mp3'},
+        ]});
+      },
+      fetchPage: (_) async => songPage('theme'),
+      tagsOf: (_) async => null,
+    )..patience = const Duration(milliseconds: 50);
+    source.onRead = (songs) => user.fillIn(songs, KhinsiderSource.filled);
+    final t = (await source.song('$site/lantern-quest/theme.mp3'))!;
+    expect(KhinsiderSource.lacksDetails(t), isTrue);
+    user.toggleLike(t);
+    asked = 0;
+    await source.completeLater(t);
+    // Not again at once: a mirror that is away isn't asked at every song.
+    await source.completeLater(t);
+    expect(asked, 1);
+    expect(user.stored(t.id)!.rawArtist, 'Unknown artist');
+    up = true;
+    await source.album('$site/lantern-quest');
+    final now = user.stored(t.id)!;
+    expect([now.id, now.rawTitle, now.rawArtist, now.album, now.artUrl, now.year, now.trackNumber, now.duration, now.consoles],
+        [t.id, 'theme', 'Mara Quill', 'Lantern Quest', 'https://files.invalid/front.jpg', 1998, 4, const Duration(seconds: 90), 'N64']);
+    // An artist it has, from its file or from you, stays.
+    expect(KhinsiderSource.filled(t.copyWith(artist: 'Yours'), now).rawArtist, 'Yours');
+    asked = 0;
+    await source.completeLater(t);
+    expect(asked, 0);
+    await user.flushed();
+  });
+
   test('the downloaded list finds songs by title and by game, and is there after a restart', () async {
     final asked = <String>[];
     final songs = KhinsiderSongs(folder, send: server(asked: asked));
