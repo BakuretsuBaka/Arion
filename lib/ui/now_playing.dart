@@ -91,6 +91,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     // On a phone only the ⋮ menu is at the top right, holding the sleep timer;
     // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
+    final stacked = phone || isPhone;
     Widget cover(Track song) => Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
@@ -161,29 +162,34 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     // A podcast's episodes carry the show as artist and album both;
                     // a self-titled album is shown like any other.
                     final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && !t.albumIsPlaceholder && !(t.isPodcast && t.album == t.artist);
+                    const badge = Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16));
+                    final artist = t.isPodcast
+                        ? TextLink(text: t.artist, style: style, onTap: () => _leave(context, () => openArtistOf(context, t)))
+                        : ArtistLinks(
+                            artists: credit,
+                            style: style,
+                            onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => _leave(context, () => openArtistOf(context, t, named: name)),
+                          );
+                    Widget album(TextStyle style) => ScrollingLine(
+                      key: ValueKey(t.id),
+                      child: TextLink(text: t.shownAlbum, style: style, onTap: () => _leave(context, () => openAlbumOf(context, t))),
+                    );
+                    // A phone has no room for both side by side: the album goes below,
+                    // and a line that is still too long scrolls.
+                    if (stacked) {
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          if (t.explicit) badge,
+                          Expanded(child: ScrollingLine(key: ValueKey('${t.id} artist'), child: artist)),
+                        ]),
+                        if (hasAlbum) Padding(padding: const EdgeInsets.only(top: 2), child: album(style.copyWith(fontSize: 14))),
+                      ]);
+                    }
                     // The artist stays put; a long album name scrolls in what's left.
                     return LayoutBuilder(builder: (context, box) => Row(children: [
-                      if (t.explicit)
-                        const Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16)),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: box.maxWidth * (hasAlbum ? 0.65 : 0.9)),
-                        child: t.isPodcast
-                            ? TextLink(text: t.artist, style: style, onTap: () => _leave(context, () => openArtistOf(context, t)))
-                            : ArtistLinks(
-                                artists: credit,
-                                style: style,
-                                onTap: t.artist == 'Unknown artist' || t.isRadio ? null : (name) => _leave(context, () => openArtistOf(context, t, named: name)),
-                              ),
-                      ),
-                      if (hasAlbum) ...[
-                        Text(' • ', style: style),
-                        Expanded(
-                          child: ScrollingLine(
-                            key: ValueKey(t.id),
-                            child: TextLink(text: t.shownAlbum, style: style, onTap: () => _leave(context, () => openAlbumOf(context, t))),
-                          ),
-                        ),
-                      ],
+                      if (t.explicit) badge,
+                      ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * (hasAlbum ? 0.65 : 0.9)), child: artist),
+                      if (hasAlbum) ...[Text(' • ', style: style), Expanded(child: album(style))],
                     ]));
                   }),
                 ],

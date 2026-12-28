@@ -426,6 +426,18 @@ void main() {
       // Artist plus album for a song; only the show for a podcast.
       expect(find.text('Daya'), findsNWidgets(1 + shown), reason: origin.name);
     }
+    // The album has a line of its own below the artists, and both start where
+    // the title does.
+    await tester.runAsync(() => player.playQueue([
+          Track(id: 'saavn:b', title: 'Song', artist: 'First Singer, Second Singer', album: 'A Long Album Name, Volume Three', origin: TrackOrigin.saavn, uri: 'https://a.invalid/b.mp3'),
+        ]));
+    await tester.pump(const Duration(seconds: 1));
+    final artists = tester.getRect(find.textContaining('First Singer', findRichText: true).first);
+    final album = tester.getRect(find.text('A Long Album Name, Volume Three').first);
+    expect(album.top, greaterThanOrEqualTo(artists.bottom));
+    expect(album.left, artists.left);
+    expect(find.text(' • '), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     player.dispose();
