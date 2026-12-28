@@ -196,7 +196,7 @@ class JamFollower {
           return;
         }
         if (gen == _gen) {
-          await _run(() => player.seek(_expected));
+          if (!song.isRadio) await _run(() => player.seek(_expected));
           if (!_hostPlaying) await _run(player.pause);
         }
       } finally {
@@ -209,6 +209,8 @@ class JamFollower {
     if (_hostPlaying) {
       if (!player.playing) await _run(player.play);
       if (gen != _gen) return;
+      // A station has no place to be at.
+      if (player.current?.isRadio ?? false) return;
       final off = (player.position - _expected).abs();
       if (catchUp || off > maxDrift) await _run(() => player.seek(_expected));
     } else if (player.playing) {

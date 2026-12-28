@@ -1447,6 +1447,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// whether it did (not for radio and podcasts, which a Jam can't carry).
   bool Function(Track tapped)? jamPlay;
 
+  /// While this device plays along in someone's Jam, the skip buttons are the
+  /// Jam's; says whether they were.
+  bool Function({required bool back})? jamSkip;
+
   void addAllToQueue(List<Track> tracks, {bool next = false}) {
     if (jamTakeover?.call(tracks, next: next) ?? false) return;
     // The same check as playQueue, so both agree about downloads.
@@ -2000,6 +2004,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   @override
   Future<void> next({bool picked = true}) async {
+    if (picked && (jamSkip?.call(back: false) ?? false)) return;
     if (picked) _picked();
     await _advance();
   }
@@ -2034,7 +2039,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// The previous button goes back to the song's start first; a swipe
   /// ([restart] off) goes straight to the song before.
+  @override
   Future<void> previous({bool restart = true}) async {
+    if (jamSkip?.call(back: true) ?? false) return;
     _picked();
     // A station has no start to go back to: previous is the station before.
     if (current?.isRadio ?? false) {

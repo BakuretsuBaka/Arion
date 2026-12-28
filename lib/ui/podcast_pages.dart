@@ -25,7 +25,7 @@ import '../sources/source.dart';
 import 'widgets/artwork.dart';
 import 'widgets/open_once.dart';
 import 'widgets/result_cards.dart' show CardRow, CollectionCard, openCollection;
-import 'widgets/track_actions.dart' show isPhone, showTrackActions, showTrackMenuAt, toast, toggleEpisode;
+import 'widgets/track_actions.dart' show isPhone, showTrackActions, showTrackMenuAt, queuedToast, toggleEpisode;
 import 'widgets/when_settled.dart';
 import 'widgets/mini_player.dart';
 
@@ -325,7 +325,7 @@ class EpisodeTile extends StatelessWidget {
                 icon: const Icon(Icons.add_to_queue_rounded),
                 onPressed: () {
                   context.read<PlayerService>().addToQueue(track);
-                  toast(context, tr('Added to queue'));
+                  queuedToast(context);
                 },
               ),
               IconButton(

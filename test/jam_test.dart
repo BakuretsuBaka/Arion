@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/player.dart';
@@ -131,6 +132,12 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   @override
   Future<void> next({bool picked = true}) async {
     if (index < _q.length - 1) index++;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> previous() async {
+    if (index > 0) index--;
     notifyListeners();
   }
 
@@ -568,6 +575,98 @@ void main() {
     expect(await guest.addFromAnywhere(online('yt:../../etc', 'Nothing like it')), isFalse);
     expect(await guest.addFromAnywhere(online('yt:abcdefghijk&x=1', 'Nothing like it')), isFalse);
     expect(player.queue.length, 1);
+  });
+
+  test('a song of any source goes into the Jam as it is, though no search finds it', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [for (final id in ['khinsider', 'zophar', 'archive', 'bandcamp', 'soundcloud', 'saavn']) NamedSource(id, const [])],
+        findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
+      ..myName = () => 'Kim';
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    expect(guest.people, ['Kim', 'Sam']);
+    expect(guest.inviteCode, host.code);
+
+    const page = 'https://downloads.khinsider.com/game-soundtracks/album/some-kart-racing-game-original-soundtrack-2014/1-01.%2520Main%2520Theme%2520of%2520the%2520Game.mp3';
+    final songs = [
+      Track(id: 'khinsider:$page', title: 'Main Theme', origin: TrackOrigin.khinsider, uri: 'khinsider:$page', pageUrl: page, artUrl: 'https://a.example/c.jpg'),
+      Track(id: 'zophar:/soundfiles/snes/game/a.mp3', title: 'Z', origin: TrackOrigin.zophar, uri: 'https://fi.zophar.net/soundfiles/snes/game/a.mp3'),
+      Track(id: 'archive:item/a.mp3', title: 'I', origin: TrackOrigin.archive, uri: 'https://archive.org/download/item/a.mp3'),
+      Track(id: 'bandcamp:1', title: 'B', origin: TrackOrigin.bandcamp, uri: 'bandcamp:https://x.bandcamp.com/track/b'),
+      Track(id: 'link:https://music.example.com/a.mp3', title: 'L', origin: TrackOrigin.link, uri: 'https://music.example.com/a.mp3'),
+      Track(id: 'site:vimeo:1', title: 'V', origin: TrackOrigin.site, uri: 'ytdlp:https://vimeo.com/1'),
+      Track(id: 'pod:1', title: 'Episode', origin: TrackOrigin.podcast, uri: 'https://cast.example.com/1.mp3'),
+      Track(id: 'radio:1', title: 'Station', origin: TrackOrigin.radio, uri: 'http://radio.example.com:8000/live'),
+      Track(id: 'remix:abcdef', title: 'R', origin: TrackOrigin.remix, remix: Remix(Track(id: 'saavn:r', title: 'R', origin: TrackOrigin.saavn, uri: 'https://aac.example.com/r.mp4'), const RemixFx(speed: 1.2))),
+    ];
+    for (final t in songs) {
+      expect(await guest.addFromAnywhere(t), isTrue, reason: t.id);
+    }
+    expect(player.queue.map((t) => (t.id, t.uri)), songs.map((t) => (t.id, t.uri)));
+    expect(player.queue.last.remix!.fx.speed, 1.2);
+    // The song that is on comes with where it plays from, for listening along.
+    await until(() => guest.nowPlaying?.track?.uri == 'khinsider:$page');
+    await until(() => guest.upNext.length == songs.length - 1);
+    expect(guest.upNext.first.addedBy, 'Sam');
+  });
+
+  test('a guest can’t send the host to an address on its own network, or to a source that is off', () async {
+    final player = FakePlayer();
+    final host = JamService(player, [NamedSource('khinsider', const [])], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])])
+      ..sourceOn = (id) => id != 'khinsider';
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    for (final uri in ['http://192.168.1.1/a.mp3', 'http://router/a.mp3', 'http://127.0.0.1/a.mp3', 'http://0x7f.1/a.mp3', 'http://[::1]/a.mp3', 'http://010.0.0.1/a.mp3', 'http://2130706433/a.mp3']) {
+      expect(await guest.addFromAnywhere(Track(id: 'link:$uri', title: 'T', origin: TrackOrigin.link, uri: uri)), isFalse, reason: uri);
+    }
+    const page = 'https://downloads.khinsider.com/game-soundtracks/album/a/b.mp3';
+    expect(await guest.addFromAnywhere(Track(id: 'khinsider:$page', title: 'T', origin: TrackOrigin.khinsider, uri: 'khinsider:$page', pageUrl: page)), isFalse);
+    // A paid feed's address holds its listener's key: it isn't handed on.
+    expect(await guest.addFromAnywhere(Track(id: 'pod:2', title: 'T', origin: TrackOrigin.podcast, uri: 'https://cast.example.com/1.mp3?token=abc')), isFalse);
+    expect(player.queue, isEmpty);
+  });
+
+  test('a guest pauses, seeks and goes back, only while the host allows it', () async {
+    final player = FakePlayer();
+    final host = JamService(player, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    await player.playQueue([song('One'), song('Two')]);
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    expect(guest.canControl, isTrue);
+    guest.toggle();
+    expect(guest.playing, isFalse);
+    await until(() => !player.playing);
+    guest.toggle();
+    await until(() => player.playing);
+    guest.seek(const Duration(seconds: 42));
+    expect(guest.position.inSeconds, 42);
+    await until(() => player.position.inSeconds == 42);
+    guest.skip();
+    await until(() => guest.nowPlaying?.title == 'Two');
+    guest.previous();
+    await until(() => guest.nowPlaying?.title == 'One');
+
+    host.setAllowControl(false);
+    await until(() => !guest.canControl);
+    guest.toggle();
+    guest.seek(Duration.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect((player.playing, player.position.inSeconds), (true, 42));
   });
 
   test('guests can play a song now, move and remove songs only when the host allows it', () async {

@@ -24,7 +24,8 @@ import '../../services/reveal_file.dart';
 import '../../services/podcast_library.dart';
 import '../../sources/podcasts.dart';
 import '../podcast_pages.dart';
-import '../queue_page.dart';
+import '../../services/jam.dart';
+import '../jam_sheet.dart';
 import 'open_once.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
@@ -62,6 +63,25 @@ void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+}
+
+/// "Added to queue", with the way there.
+void queuedToast(BuildContext context) {
+  // The row it was asked from may be gone by the time it is tapped.
+  final navigator = Navigator.of(context, rootNavigator: true);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text((context.read<JamService?>()?.active ?? false) ? tr('Added to the Jam’s queue') : tr('Added to queue')),
+      behavior: SnackBarBehavior.floating,
+      persist: false,
+      action: SnackBarAction(
+        label: tr('Open'),
+        onPressed: () {
+          if (navigator.mounted) openQueue(navigator.context);
+        },
+      ),
+    ));
 }
 
 /// "Opening link…", which stays until whatever follows takes it away: the
@@ -429,7 +449,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   // Also below the player, but looked for here too.
   final queue = nowPlaying && MediaQuery.sizeOf(context).width <= 760
       ? _TrackAction(Icons.queue_music_rounded, tr('Go to queue'),
-          () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())))
+          () => openQueue(context))
       : null;
   if (track.isRadio) {
     final saved = user.isStationSaved(track);
@@ -489,7 +509,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (player.canPlay(track))
         _TrackAction(Icons.add_to_queue_rounded, tr('Add to queue'), () {
           player.addToQueue(user.resolve(track));
-          toast(context, tr('Added to queue'));
+          queuedToast(context);
         }, id: 'addToQueue'),
       ?queue,
       // A song that failed to download can be retried from here.

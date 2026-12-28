@@ -81,6 +81,9 @@ class _HomePageState extends State<HomePage> {
     }
     _searchRequests = context.read<SearchRequests>();
     _asked = _searchRequests.asked.listen(_onSearchRequest);
+    _searchOpened = _searchRequests.opened.listen((_) {
+      if (mounted) _openSearch();
+    });
     // Links Arion is asked to open, including the one that launched it.
     // Android: music links it's allowed to open (App info → Open by default
     // → Supported links). macOS / Windows: arion: links from the "Open in
@@ -155,6 +158,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<Uri>? _links;
   late final SearchRequests _searchRequests;
   late final StreamSubscription<String> _asked;
+  late final StreamSubscription<void> _searchOpened;
 
   @override
   void dispose() {
@@ -162,6 +166,7 @@ class _HomePageState extends State<HomePage> {
     _links?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _asked.cancel();
+    _searchOpened.cancel();
     super.dispose();
   }
 
@@ -207,14 +212,18 @@ class _HomePageState extends State<HomePage> {
     } else if (mod && k == LogicalKeyboardKey.keyF) {
       // A page with its own search box gets the cursor there.
       if (findOnPage()) return true;
-      _openPage('search');
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _searchRequests.focusSearchBox();
-      });
+      _openSearch();
     } else {
       return false;
     }
     return true;
+  }
+
+  void _openSearch() {
+    _openPage('search');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchRequests.focusSearchBox();
+    });
   }
 
   /// The link of the page on screen, else of the song that is on.

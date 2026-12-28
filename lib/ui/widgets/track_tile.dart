@@ -10,6 +10,7 @@ import '../../sources/musify.dart';
 import '../../core/track.dart';
 import '../../services/downloads.dart';
 import '../../services/library.dart';
+import '../../services/jam.dart';
 import '../../services/player.dart';
 import '../../services/user_library.dart';
 import 'artist_links.dart';
@@ -185,7 +186,10 @@ class TrackTile extends StatelessWidget {
             job.retryScheduled,
           );
         });
-    final (isCurrent, isPlaying) = context.select((PlayerService player) {
+    // In someone's Jam the song that is on is the Jam's, not your own player's.
+    final jamSong = context.select<JamService?, (bool, bool)?>((jam) =>
+        jam?.role != JamRole.guest || jam!.nowPlaying == null ? null : (jam.nowPlaying!.id == original.id, jam.playing));
+    final (isCurrent, isPlaying) = jamSong ?? context.select((PlayerService player) {
       final current = player.current?.id == original.id;
       return (current, current && player.playing);
     });
@@ -401,7 +405,7 @@ class TrackTile extends StatelessWidget {
       key: ValueKey(track.id),
       onQueue: () {
         context.read<PlayerService>().addToQueue(track);
-        toast(context, tr('Added to queue'));
+        queuedToast(context);
       },
       child: tile,
     );

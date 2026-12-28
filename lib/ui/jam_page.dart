@@ -1,21 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
-import '../services/user_library.dart';
 import 'jam_qr.dart';
-import 'queue_page.dart';
+import 'jam_sheet.dart';
 import 'widgets/findable.dart';
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show toast;
+import 'widgets/jam_parts.dart';
 import 'widgets/mini_player.dart';
-import '../services/share_origin.dart';
 
 /// Start a Jam on this device, or join someone else's.
 class JamPage extends StatelessWidget {
@@ -184,33 +181,7 @@ class _Host extends StatelessWidget {
       Card(
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Column(children: [
-            SelectableText(code,
-                textAlign: TextAlign.center,
-                style: text.headlineMedium?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w700, letterSpacing: 1)),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, children: [
-              OutlinedButton.icon(
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: code));
-                  toast(context, tr('Code copied'));
-                },
-                icon: const Icon(Icons.copy_rounded),
-                label: Text(tr('Copy')),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: tr('Join my Arion Jam with this code: {0}', [code]))),
-                icon: const Icon(Icons.ios_share_rounded),
-                label: Text(tr('Share')),
-              ),
-            ]),
-            if (code.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              JamQrCode(code: code),
-              const SizedBox(height: 8),
-              Text(tr('Scan in Arion to join'), style: text.bodySmall),
-            ],
-          ]),
+          child: JamInvite(code: code),
         ),
       ),
       if (jam.addresses.length > 1) ...[
@@ -230,7 +201,7 @@ class _Host extends StatelessWidget {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(tr('Let guests change what’s playing')),
-        subtitle: Text(tr('They can skip, play a song now, reorder and remove songs. Adding songs is always allowed.')),
+        subtitle: Text(tr('They can pause, skip, seek, play a song now, reorder and remove songs. Adding songs is always allowed.')),
         value: jam.allowControl,
         onChanged: jam.setAllowControl,
       ),
@@ -239,7 +210,7 @@ class _Host extends StatelessWidget {
         leading: const Icon(Icons.queue_music_rounded),
         title: Text(tr('Queue')),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage())),
+        onTap: () => showJamSheet(context),
       ),
       const Divider(),
       Padding(
@@ -316,39 +287,17 @@ class _GuestState extends State<_Guest> {
   @override
   Widget build(BuildContext context) {
     final jam = context.watch<JamService>();
-    // The hearts follow what you like and unlike elsewhere.
-    context.watch<UserLibrary?>();
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final now = jam.nowPlaying;
 
-    // The host's files can be kept: the heart saves a copy here.
-    Widget? heart(JamTrack t) {
-      if (!t.file || !jam.canShareFiles) return null;
-      if (jam.working.contains(t.id)) return const _Busy();
-      final done = jam.isSaved(t);
-      return IconButton(
-        tooltip: done ? tr('Saved to your library') : tr('Save to your library'),
-        icon: Icon(done ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: done ? scheme.primary : null),
-        onPressed: done
-            ? null
-            : () async {
-                final ok = await jam.saveSong(t);
-                if (context.mounted) toast(context, ok ? tr('Saved to your library') : tr('Couldn’t get that song'));
-              },
-      );
-    }
-
     Widget tile(JamTrack t, {Widget? trailing}) {
-      final like = heart(t);
       return ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Artwork(url: t.artUrl, size: 48, radius: 8),
         title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: like == null
-            ? trailing
-            : Row(mainAxisSize: MainAxisSize.min, children: [like, ?trailing]),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [JamHeart(t), ?trailing]),
       );
     }
 
@@ -371,7 +320,7 @@ class _GuestState extends State<_Guest> {
                       Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),
                   ),
-                  ?heart(now),
+                  JamHeart(now),
                   if (jam.hostAllowsControl)
                     IconButton(tooltip: tr('Next'), icon: const Icon(Icons.skip_next_rounded), onPressed: jam.skip),
                 ]),

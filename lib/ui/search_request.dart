@@ -26,12 +26,19 @@ class SearchRequests {
     if (q.isNotEmpty) _asked.add(q);
   }
 
+  final _open = StreamController<void>.broadcast();
+
+  /// Show Search with the cursor in its box, whatever page is open.
+  Stream<void> get opened => _open.stream;
+  void open() => _open.add(null);
+
   void showInSearchTab(String query) => _forSearchTab.add(query);
 
   void focusSearchBox() => _focus.add(null);
 
   void dispose() {
     _asked.close();
+    _open.close();
     _forSearchTab.close();
     _focus.close();
   }

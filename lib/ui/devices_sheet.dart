@@ -42,6 +42,27 @@ class DevicesButton extends StatelessWidget {
   }
 }
 
+/// Where the sound comes out, on a phone: the system's list, or with a paired
+/// device one that holds both, like Spotify's.
+class OutputButton extends StatelessWidget {
+  const OutputButton({super.key, this.iconSize});
+
+  static bool get available => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+  final double? iconSize;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tr('Devices'),
+        iconSize: iconSize,
+        icon: const Icon(Icons.speaker_group_outlined),
+        onPressed: () async {
+          if (context.read<DeviceSyncService?>()?.devices.isNotEmpty ?? false) return showDevices(context);
+          if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+        },
+      );
+}
+
 class _DevicesSheet extends StatefulWidget {
   const _DevicesSheet();
 

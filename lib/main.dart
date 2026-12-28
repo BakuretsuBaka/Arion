@@ -681,6 +681,7 @@ Future<void> main(List<String> args) async {
   final jam = JamService(player, onlineSources, files: jamFiles)
     ..sourceOn = ((id) => !settings.offlineMode && settings.sourceEnabled(id))
     ..onNotice = toastAnywhere
+    ..myName = (() => settings.shareName)
     ..onlineCopy = user.onlineCopy
     ..sourceOf = user.sourceOf
     ..useLinks = (() => settings.jamLinks)
@@ -704,8 +705,16 @@ Future<void> main(List<String> args) async {
   };
   // Playing a song while in a Jam plays it in the Jam, not on this device.
   player.jamPlay = (tapped) {
-    if (jam.role != JamRole.guest || jam.rendering || tapped.isRadio || tapped.isPodcast) return false;
+    if (jam.role != JamRole.guest || jam.rendering) return false;
+    // An earlier version of Arion can't take these. A station never ends, so
+    // it isn't put at the end of a queue the guest can't change.
+    if ((tapped.isRadio || tapped.isPodcast) && !jam.takesAll || tapped.isRadio && !jam.hostAllowsControl) return false;
     unawaited(jam.playFromAnywhere(tapped));
+    return true;
+  };
+  player.jamSkip = ({required back}) {
+    if (jam.role != JamRole.guest || !jam.listenHere || jam.rendering || !(back ? jam.canControl : jam.hostAllowsControl)) return false;
+    back ? jam.previous() : jam.skip();
     return true;
   };
   player.aprilFirst = AprilFirst(prefs);
