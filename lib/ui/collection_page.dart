@@ -1,3 +1,4 @@
+import 'widgets/hide_keyboard.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/copyable.dart';
 import 'widgets/album_extras.dart';
@@ -668,7 +669,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         ),
                 );
 
-    return SongSelection(tracks: visible, child: CustomScrollView(
+    return SongSelection(tracks: visible, child: HideKeyboardOnScroll(child: CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
@@ -1027,6 +1028,6 @@ class _CollectionPageState extends State<CollectionPage> {
         if (seen != null && !offline && !loading) SliverToBoxAdapter(child: _artistFans(context, seen)),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
-    ));
+    )));
   }
 }

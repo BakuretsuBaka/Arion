@@ -1,3 +1,4 @@
+import '../widgets/hide_keyboard.dart';
 import '../../sources/youtube_music.dart';
 import '../widgets/browse_categories.dart';
 import '../widgets/findable.dart';
@@ -674,7 +675,7 @@ class _SearchTabState extends State<SearchTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Reloadable(onReload: _reload, child: Findable(onFind: _focusSearch, child: _searchPage(context)));
+    return Reloadable(onReload: _reload, child: Findable(onFind: _focusSearch, child: HideKeyboardOnScroll(child: _searchPage(context))));
   }
 
   Widget _searchPage(BuildContext context) {

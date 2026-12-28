@@ -8,9 +8,11 @@ import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
+import 'package:arion/ui/widgets/hide_keyboard.dart';
 import 'package:arion/ui/widgets/recent_item_tile.dart';
 import 'package:arion/ui/widgets/result_cards.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -92,6 +94,33 @@ void main() {
     expect((await settingsWith({'recentItems': <String>['not json', '{}']})).recentItems, isEmpty);
   });
 
+  testWidgets('dragging the results puts the keyboard away on a phone, not on a computer', (tester) async {
+    bool focused() => tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
+    Future<void> scrolls(TargetPlatform platform, {required bool open}) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final kind = open ? PointerDeviceKind.trackpad : PointerDeviceKind.touch;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: HideKeyboardOnScroll(child: Column(children: [
+        const TextField(),
+        SizedBox(height: 50, child: ListView(key: const Key('chips'), scrollDirection: Axis.horizontal, children: const [SizedBox(width: 5000)])),
+        Expanded(child: ListView(key: const Key('results'), children: const [SizedBox(height: 5000)])),
+      ])))));
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.drag(find.byKey(const Key('chips')), const Offset(-100, 0), kind: kind);
+      await tester.pump();
+      expect(focused(), isTrue, reason: '$platform');
+      await tester.drag(find.byKey(const Key('results')), const Offset(0, -100), kind: kind);
+      await tester.pumpAndSettle();
+      expect(focused(), open, reason: '$platform');
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    }
+
+    await scrolls(TargetPlatform.iOS, open: false);
+    await scrolls(TargetPlatform.android, open: false);
+    await scrolls(TargetPlatform.macOS, open: true);
+  });
+
   testWidgets('an album opened from the results is listed, and ✕ takes it off', (tester) async {
     final directory = Directory.systemTemp.createTempSync('arion-recent');
     addTearDown(() => directory.deleteSync(recursive: true));
@@ -113,6 +142,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), 'harbour');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    expect(find.ancestor(of: find.widgetWithText(CollectionCard, 'Harbour'), matching: find.byType(HideKeyboardOnScroll)), findsWidgets);
     await tester.tap(find.widgetWithText(CollectionCard, 'Harbour').first);
     await tester.pumpAndSettle();
     expect(settings.recentItems.single.result!.title, 'Harbour');
