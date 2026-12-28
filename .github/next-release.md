@@ -123,7 +123,7 @@
 - Saving a large file needs far less memory.
 - Adding many songs to a playlist at once is faster.
 - Game soundtrack radio starts sooner when KHInsider’s mirror is slow.
-- Song radio works for Zophar’s Domain and KHInsider songs.
+- Song radio works for Zophar’s Domain and KHInsider songs: a mix of the same game, its series, and other games Zophar’s listeners liked, without fan remixes unless you start from one.
 - “Artist - Song” uploads in YouTube radios and playlists are named properly.
 - Remixes have their “Listen to this song” button on Discord.
 - The Preserve pitch switch applies at once.
