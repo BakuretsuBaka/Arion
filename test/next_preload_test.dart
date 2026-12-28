@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -66,6 +67,56 @@ void main() {
     preload.want(null);
     await settle();
     expect(Directory('${temp.path}/next').listSync(), isEmpty);
+    preload.dispose();
+  });
+
+  test('several songs are fetched one after another, the soonest first', () async {
+    final started = <String>[];
+    final gates = <String, Completer<void>>{};
+    final cancelled = <String>[];
+    final preload = NextPreload((track, folder, cancellation) async {
+      started.add(track.id);
+      final gate = gates[track.id] = Completer<void>();
+      await Future.any([gate.future, cancellation.signal]);
+      if (cancellation.isCancelled) {
+        cancelled.add(track.id);
+        throw StateError('cancelled');
+      }
+      if (track.id == 'c') throw StateError('no');
+      return File('${folder.path}/audio.mp3').writeAsString(track.id);
+    }, () async => Directory('${temp.path}/next'), delay: Duration.zero);
+    void want(String ids, String current) => preload.wantAll([for (final id in ids.split('')) if (id.isNotEmpty) (id: id, track: _song(id))], current: current);
+
+    want('bcde', 'a');
+    await settle();
+    expect(started, ['b']);
+    gates['b']!.complete();
+    await settle();
+    // One that fails doesn't hold up the others, and isn't tried again.
+    gates['c']!.complete();
+    await settle();
+    expect(started, ['b', 'c', 'd']);
+    // On to the next song: what is being fetched goes on.
+    want('cdef', 'b');
+    await settle();
+    expect(started, ['b', 'c', 'd']);
+    expect(cancelled, isEmpty);
+    // A song put in front goes first.
+    want('xcde', 'b');
+    await settle();
+    expect(cancelled, ['d']);
+    expect(started, ['b', 'c', 'd', 'x']);
+    gates['x']!.complete();
+    await settle();
+    expect(started.last, 'd');
+    gates['d']!.complete();
+    await settle();
+    gates['e']!.complete();
+    await settle();
+    expect([for (final id in 'bcdex'.split('')) preload.fileFor(id) != null], [true, false, true, true, true]);
+    want('', 'x');
+    await settle();
+    expect([for (final id in 'bdex'.split('')) preload.fileFor(id) != null], [false, false, false, true]);
     preload.dispose();
   });
 }

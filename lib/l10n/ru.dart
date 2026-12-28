@@ -792,6 +792,8 @@ const Map<String, String> ru = {
   'That code doesn’t look right. It has 13 letters and digits.': 'Неверный код. В нём 13 букв и цифр.',
   'That link isn’t a playlist or album from Spotify, Deezer or Apple Music.': 'Эта ссылка не ведёт на плейлист или альбом Spotify, Deezer или Apple Music.',
   'The Jam has ended.': 'Jam завершён.',
+  'Reconnecting to the Jam…': 'Восстанавливаем связь с Jam…',
+  'The connection to the Jam was lost.': 'Связь с Jam потеряна.',
   'The host closed the connection.': 'Хост закрыл соединение.',
   'The host didn’t answer.': 'Хост не ответил.',
   'The host removed you from the Jam.': 'Хост удалил тебя из Jam.',

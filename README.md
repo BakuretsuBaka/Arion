@@ -48,7 +48,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Playback speed**, with or without the pitch changing along.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
-- **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
+- **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading; the host of a Jam gets the next five. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
 - **Explicit versions.** Turn on **Prefer explicit versions** and, when a song isn’t marked explicit, Arion looks for the explicit one in your sources. It can only find versions a source marks, and a song may take a moment longer to start.
 
 **Your library**

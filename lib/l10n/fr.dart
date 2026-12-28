@@ -776,6 +776,8 @@ const Map<String, String> fr = {
   'That code doesn’t look right. It has 13 letters and digits.': 'Ce code n’est pas valide. Il comporte 13 lettres et chiffres.',
   'That link isn’t a playlist or album from Spotify, Deezer or Apple Music.': 'Ce lien n’est ni une playlist ni un album de Spotify, Deezer ou Apple Music.',
   'The Jam has ended.': 'La Jam est terminée.',
+  'Reconnecting to the Jam…': 'Reconnexion à la Jam…',
+  'The connection to the Jam was lost.': 'La connexion à la Jam a été perdue.',
   'The host closed the connection.': 'L’hôte a fermé la connexion.',
   'The host didn’t answer.': 'L’hôte n’a pas répondu.',
   'The host removed you from the Jam.': 'L’hôte t’a retiré de la Jam.',

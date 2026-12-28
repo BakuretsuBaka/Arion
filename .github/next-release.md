@@ -122,6 +122,9 @@
 - Musify songs keep your title and cover in lists and the queue after their album has been looked up.
 - The lyrics screen's play button now shows whether the song is paused.
 - Renaming an album, or editing several songs at once, now changes remixes themselves, so their tags can be edited again afterwards.
+- The host of a Jam has the next five songs ready ahead of time, not only one.
+- Songs in Recent searches can be swiped right to add them to the queue, like in every other list.
+- A Jam no longer “ends” for a guest who leaves the app for a moment or loses the Wi-Fi: Arion connects again by itself.
 - A Jam guest’s queue menu acts on the song it was opened for, even if the queue has moved on.
 - Switching a source off also takes its shelves out of Discover.
 - Reloading a search also asks the Internet Archive and the podcast directories again.

@@ -111,4 +111,37 @@ void main() {
     expect(engine.queued.length, 2);
     expect(engine.queued.last, endsWith('b-ready.mp3'));
   });
+
+  test('a Jam’s host has the next five songs ready, anyone else one', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_jam_preload');
+    final user = await UserLibrary.load(directory: dir);
+    var hosting = false;
+    final preload = NextPreload(
+      (track, folder, _) => File('${folder.path}/ready.mp3').writeAsString('x'),
+      () async => Directory('${dir.path}/next'),
+      delay: Duration.zero,
+    );
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Engine()))
+      ..preload = preload
+      ..preloadCount = () => hosting ? 5 : 1;
+    addTearDown(() async {
+      player.dispose();
+      await user.flushed();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    final songs = [for (final id in 'abcdefgh'.split('')) song(id)];
+    String ready() => [for (final s in songs) if (preload.fileFor(s.id) != null) s.title].join();
+    await player.playQueue(songs, shuffled: false);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(ready(), 'b');
+    hosting = true;
+    player.jamChanged();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(ready(), 'bcdef');
+    hosting = false;
+    player.jamChanged();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(ready(), 'b');
+  });
 }

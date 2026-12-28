@@ -376,28 +376,41 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// The longest song fetched ahead: hour-long mixes aren't worth the data.
   static const _preloadLimit = Duration(minutes: 20);
 
-  /// The next song, when it has to come from the network.
-  Track? get _preloadNext {
+  /// How many songs are fetched ahead: more for the host of a Jam.
+  int Function()? preloadCount;
+
+  /// Those of the next songs that have to come from the network.
+  List<({String id, Track track})> get _preloadNext {
     final song = current;
-    if (song == null || _needsOpen || _ended || _offlineMode) return null;
-    if (previewing || sleepAfterSong || repeat == LoopMode.one) return null;
-    final i = _nextPlayable();
-    if (i == null) return null;
-    final next = _order[i];
-    if (next.isRadio || next.isPodcast || next.remix != null || next.openedFile != null || user.playableFile(next) != null) return null;
+    if (song == null || _needsOpen || _ended || _offlineMode) return const [];
+    if (previewing || sleepAfterSong || repeat == LoopMode.one) return const [];
+    final coming = <String, Track>{};
+    final count = preloadCount?.call() ?? 1;
+    final limit = repeat == LoopMode.all ? _order.length - 1 : _order.length - index - 1;
+    for (var step = 1; step <= limit && coming.length < count; step++) {
+      final next = _order[(index + step) % _order.length];
+      if (next.id != song.id && canPlay(next)) coming[next.id] = next;
+    }
+    return [
+      for (final next in coming.values)
+        if (_worthPreloading(next)) (id: next.id, track: _source(next)),
+    ];
+  }
+
+  bool _worthPreloading(Track next) {
+    if (next.isRadio || next.isPodcast || next.remix != null || next.openedFile != null || user.playableFile(next) != null) return false;
     // yt-dlp can't be told to stop at a size, and what has no length may be a
     // stream without an end.
-    if (next.duration == null && StreamResolver.usesYtDlp(_source(next))) return null;
-    if (_unsizedWholeFile(next)) return null;
-    return (next.duration ?? Duration.zero) > _preloadLimit ? null : next;
+    if (next.duration == null && StreamResolver.usesYtDlp(_source(next))) return false;
+    if (_unsizedWholeFile(next)) return false;
+    return (next.duration ?? Duration.zero) <= _preloadLimit;
   }
 
   void _syncPreload() {
     final preload = _preload;
     // While a song loads the queue is between two states: wait for it.
     if (preload == null || _loading) return;
-    final next = _preloadNext;
-    preload.want(next == null ? null : _source(next), id: next?.id, current: current?.id);
+    preload.wantAll(_preloadNext, current: current?.id);
   }
 
   /// The engine may hold the next song's link already: give it the file
@@ -2098,6 +2111,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// A Jam's queue is everyone's: nothing is mixed into it.
   void jamChanged() {
+    _syncPreload();
     if (jamOn) _setSmart(false);
   }
 

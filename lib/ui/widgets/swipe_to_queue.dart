@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,11 @@ import 'package:flutter/services.dart';
 /// back, and doesn't show when letting go is enough.
 class SwipeToQueue extends StatefulWidget {
   const SwipeToQueue({super.key, required this.onQueue, required this.child});
+
+  /// Only on touch screens: on a laptop, a sideways trackpad scroll would
+  /// count as a swipe and queue songs by accident (the menu has Add to queue).
+  static bool get available => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
   final VoidCallback onQueue;
   final Widget child;
 

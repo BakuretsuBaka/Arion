@@ -77,7 +77,7 @@ class _JamBar extends StatelessWidget {
       Expanded(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-            now == null ? tr('Jam') : '${tr('Jam')} · ${jam.playing ? tr('Now playing') : tr('Paused')}',
+            jam.reconnecting ? tr('Reconnecting to the Jam…') : now == null ? tr('Jam') : '${tr('Jam')} · ${jam.playing ? tr('Now playing') : tr('Paused')}',
             style: TextStyle(color: scheme.primary, fontSize: 12, fontWeight: FontWeight.w600),
           ),
           Text(
