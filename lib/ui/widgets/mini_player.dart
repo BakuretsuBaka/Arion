@@ -13,7 +13,7 @@ import '../now_playing.dart';
 import '../queue_page.dart';
 import 'artwork.dart';
 import 'playback_position.dart';
-import 'swipe_song.dart';
+import 'song_slide.dart';
 import 'live_badge.dart';
 import 'artist_links.dart';
 import 'text_link.dart';
@@ -156,42 +156,41 @@ class _PhoneMiniPlayer extends StatelessWidget {
                   Expanded(
                     // Like Spotify: swipe the song left for the next one,
                     // right for the one before.
-                    child: SwipeSong(
-                      clip: true,
+                    child: SongSlide(
+                      bleed: 0,
+                      song: t,
+                      index: player.index,
+                      previous: player.songBefore,
+                      next: player.songAfter,
                       onNext: player.next,
                       onPrevious: () => player.previous(restart: false),
-                      child: Row(children: [
-                    Hero(
-                        tag: 'artwork',
-                        child: Artwork(
+                      builder: (context, t) => Row(children: [
+                        Hero(
+                          tag: 'artwork',
+                          child: Artwork(
                             track: t,
-                    bytes: t.artBytes,
+                            bytes: t.artBytes,
                             url: t.artUrl,
                             size: 42,
                             radius: 6,
                             icon: t.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                  name: t.isRadio ? t.title : null)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        // Keep the title left-aligned (the default centers it).
-                        layoutBuilder: (current, previous) =>
-                            Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                        child: Column(
-                          key: ValueKey(t.id),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(t.title,
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            Text(t.isRadio ? (player.liveTitle ?? t.artist) : t.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-                          ],
+                            name: t.isRadio ? t.title : null,
+                          ),
                         ),
-                      ),
-                    ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(t.title,
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(t.isRadio && t.id == track.id ? (player.liveTitle ?? t.artist) : t.artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+                            ],
+                          ),
+                        ),
                       ]),
                     ),
                   ),

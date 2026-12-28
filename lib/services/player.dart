@@ -86,6 +86,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _player.stream.duration.listen((v) {
         if (_needsOpen) return;
         _rawDuration = v;
+        // The old song closing: the new one's length is shown already.
+        if (_loading && v == Duration.zero) return;
         final length = _fx?.lengthOf(v) ?? v;
         if (duration == length) return;
         duration = length;
@@ -1997,6 +1999,24 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> _advance() async {
     final i = _nextPlayable();
     if (i != null) await _playAt(i);
+  }
+
+  /// The song [next] goes to.
+  Track? get songAfter {
+    final i = _nextPlayable();
+    return i == null || i == index ? null : _order[i];
+  }
+
+  /// The song [previous] goes to without restarting this one first.
+  Track? get songBefore {
+    if (current?.isRadio ?? false) {
+      if (index > 0) return _order[index - 1];
+      return repeat == LoopMode.all && _order.length > 1 ? _order.last : null;
+    }
+    for (var i = index - 1; i >= 0; i--) {
+      if (canPlay(_order[i])) return _order[i];
+    }
+    return null;
   }
 
   /// The previous button goes back to the song's start first; a swipe

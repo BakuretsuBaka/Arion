@@ -52,7 +52,64 @@ class _WithPictures extends LibraryService {
   Track resolveForDisplay(Track track) => super.resolveForDisplay(track).copyWith(artPath: picture);
 }
 
+/// Tells of no length when a song is closed, as the real one does.
+class _Closing extends _Quiet {
+  @override
+  Future<void> stop() async {
+    durationController.add(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
 void main() {
+  testWidgets('the skip button slides the next cover in, and the length never drops to zero', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-skip-slide');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Closing()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    Track song(String id) => Track(id: 'link:$id', title: 'Song $id', artist: 'Band', duration: const Duration(minutes: 3), origin: TrackOrigin.link, uri: 'https://a.invalid/$id.mp3');
+    await tester.runAsync(() => player.playQueue([song('a'), song('b'), song('c')]));
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+        ChangeNotifierProvider.value(value: DownloadService(resolver)),
+      ],
+      child: const MaterialApp(home: NowPlayingPage()),
+    ));
+    await tester.pump();
+    double left(String id) => tester.getTopLeft(find.byWidgetPredicate((w) => w is Artwork && w.track?.id == 'link:$id')).dx;
+    // The next one waits just outside the screen.
+    expect([left('a'), left('b')], [24, 24 + 390]);
+    final lengths = <Duration>[];
+    player.addListener(() => lengths.add(player.duration));
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Next'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    expect(player.current?.id, 'link:b');
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(left('b'), inExclusiveRange(24, 24 + 390));
+    expect(left('b') - left('a'), moreOrLessEquals(390, epsilon: 0.01));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect([left('a'), left('b'), left('c')], [24 - 390, 24, 24 + 390]);
+    expect(lengths, isNotEmpty);
+    expect(lengths, everyElement(const Duration(minutes: 3)));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('a Musify song whose file has a picture doesn’t wait for a large one', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-own-cover');
     addTearDown(() => dir.deleteSync(recursive: true));
