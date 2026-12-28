@@ -153,7 +153,7 @@ On Android, Arion can also open these links when you tap them elsewhere: turn th
 Age-restricted and members-only videos can't be played from their own source.
 
 ### Arion codes
-An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, or with the QR button on an album, playlist or podcast page, or from an artist page’s ⋯ menu. Scan it with the camera button in Search (Android, iPhone and macOS), or send its link.
+An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a song’s or episode’s menu, in the ⋯ menu of an album, playlist or artist page, or with the QR button on a podcast page. Scan it with the camera button in Search (Android, iPhone and macOS), or send its link.
 
 - A song’s code names the song, so it plays from the other person’s own sources.
 - A page’s code holds the page’s link. It is only offered when Arion can open that link. An artist is looked for by name if need be.
@@ -163,7 +163,7 @@ An Arion code is a QR code with the Arion seahorse. Choose **Arion code** in a s
 **Library → Import a playlist** takes a public Spotify, Deezer or Apple Music link, a CSV or JSON export (for example from [Exportify](https://exportify.net)), an M3U playlist, or an Arion playlist file. Arion looks up every song in your switched-on sources, in your order. Internet Archive, KHInsider and Zophar’s Domain are left out, since their own searches only find whole albums. Some songs may not be found, or a different version may match. A file named like "liked songs" goes to your Liked Songs.
 
 ### Your own files
-Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. The pencil on an album changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.
+Add your music folders in Settings, then **Rescan library** when files change. You can edit a song's tags and give songs, albums, playlists and artists your own pictures. **Edit album** in an album’s ⋯ menu changes its name or cover for all its songs at once. Audio files can also be opened with Arion from your file manager.
 
 **Copy liked files into Arion’s folder** (off by default) keeps a copy of a file you like from outside your music folders, so deleting the original doesn't lose it.
 
