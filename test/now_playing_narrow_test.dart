@@ -69,7 +69,8 @@ void main() {
     final settings = SettingsService(await SharedPreferences.getInstance());
     final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
     final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
-    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Closing()));
+    final engine = _Closing();
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: engine));
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -89,6 +90,10 @@ void main() {
     double left(String id) => tester.getTopLeft(find.byWidgetPredicate((w) => w is Artwork && w.track?.id == 'link:$id')).dx;
     // The next one waits just outside the screen.
     expect([left('a'), left('b')], [24, 24 + 390]);
+    // The engine has told how long the song playing is.
+    // ignore: invalid_use_of_protected_member
+    engine.durationController.add(const Duration(minutes: 3));
+    await tester.pump();
     final lengths = <Duration>[];
     player.addListener(() => lengths.add(player.duration));
     await tester.runAsync(() async {
