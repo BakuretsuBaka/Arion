@@ -20,6 +20,7 @@ import 'lyrics_view.dart';
 import '../services/device_sync.dart';
 import 'queue_page.dart';
 import 'widgets/scrolling_line.dart';
+import 'widgets/sheet_route.dart';
 import 'widgets/sleep_timer.dart';
 import 'widgets/artwork.dart';
 import 'widgets/explicit_badge.dart';
@@ -43,18 +44,7 @@ void _leave(BuildContext context, VoidCallback open) {
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
-  // Quick like the other page changes (see QuickPageTransitions); closing
-  // is a touch faster than opening, as in Spotify.
-  static Route<void> route() => PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 250),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, _, _) => const NowPlayingPage(),
-        transitionsBuilder: (_, a, _, child) => SlideTransition(
-          position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-              .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-          child: child,
-        ),
-      );
+  static Route<void> route() => SheetRoute(pageBuilder: (_, _, _) => const NowPlayingPage());
 
   static Route<void>? _open;
 
@@ -83,6 +73,15 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
   (String, String, String, String)? _coverKey;
   Future<String?>? _sharpCover;
+
+  late final _scroll = SheetScrollController(() => mounted ? SheetRoute.of(context) : null);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
@@ -370,7 +369,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       // White buttons like Spotify's, not Material's grey.
     }, child: Theme(data: Theme.of(context).copyWith(
       iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: scheme.onSurface)),
-    ), child: Scaffold(
+    ), child: _pulledDown(phone: phone, child: Scaffold(
       appBar: AppBar(
         iconTheme: IconThemeData(color: scheme.onSurface),
         actionsIconTheme: IconThemeData(color: scheme.onSurface),
@@ -409,13 +408,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
         ],
       ),
-      // Swipe down to close, like Spotify's player sheet.
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 400) Navigator.maybePop(context);
-        },
-        child: SafeArea(
+      body: SafeArea(
         child: LayoutBuilder(builder: (context, c) {
           final wide = c.maxWidth > 760;
           if (wide) {
@@ -466,17 +459,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             );
           }
           // Like Spotify: the player fills the screen; scroll down for the lyrics.
-          var closing = false;
-          return NotificationListener<OverscrollNotification>(
-            onNotification: (n) {
-              // Pulling down at the top closes the player.
-              if (!closing && n.overscroll < -6 && n.dragDetails != null) {
-                closing = true;
-                Navigator.maybePop(context);
-              }
-              return false;
-            },
-            child: SingleChildScrollView(
+          // Pulled down at the top, the whole player follows.
+          return SingleChildScrollView(
+              controller: _scroll,
               physics: const ClampingScrollPhysics(),
               child: Column(children: [
                 SizedBox(
@@ -499,12 +484,30 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ),
                 const Padding(padding: EdgeInsets.fromLTRB(24, 0, 24, 24), child: LyricsCard()),
               ]),
-            ),
           );
         }),
       ),
-      ),
-    )));
+    ))));
+  }
+
+  /// Swipe down to close, like Spotify's player sheet. On a phone it comes
+  /// along with the finger, held by the bar at the top too.
+  Widget _pulledDown({required bool phone, required Widget child}) {
+    final sheet = phone ? SheetRoute.of(context) : null;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: sheet == null ? null : (d) => sheet.pull(d.delta.dy),
+      onVerticalDragCancel: sheet == null ? null : () => sheet.letGo(0),
+      onVerticalDragEnd: (d) {
+        final speed = d.primaryVelocity ?? 0;
+        if (sheet != null) {
+          sheet.letGo(speed);
+        } else if (speed > 400) {
+          Navigator.maybePop(context);
+        }
+      },
+      child: child,
+    );
   }
 }
 
