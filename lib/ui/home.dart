@@ -37,7 +37,6 @@ import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/track_actions.dart' show askName, shareAction, toast;
 import 'playlist_actions.dart' show newPlaylistFolder;
-import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
 class HomePage extends StatefulWidget {
@@ -402,14 +401,6 @@ class _HomePageState extends State<HomePage> {
               }
             },
           ),
-        // Only the Library tab gets a library search; Search covers everything else.
-        if (page == 'library')
-          IconButton(
-            tooltip: tr('Search your library'),
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () =>
-                showSearch(context: context, delegate: _LibrarySearch()),
-          ),
         PopupMenuButton<String>(
           onSelected: (v) {
             if (v == 'rescan') {
@@ -506,41 +497,6 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _LibrarySearch extends SearchDelegate<void> {
-  @override
-  String get searchFieldLabel => tr('Search your library');
-
-  @override
-  List<Widget> buildActions(BuildContext context) => [
-    IconButton(
-      icon: const Icon(Icons.close_rounded),
-      onPressed: () => query = '',
-    ),
-  ];
-
-  @override
-  Widget buildLeading(BuildContext context) => IconButton(
-    icon: const Icon(Icons.arrow_back_rounded),
-    onPressed: () => close(context, null),
-  );
-
-  @override
-  Widget buildResults(BuildContext context) => buildSuggestions(context);
-
-  @override
-  Widget buildSuggestions(BuildContext context) {
-    final results = context.read<LibraryService>().search(query);
-    final player = context.read<PlayerService>();
-    return ListView.builder(
-      itemCount: results.length,
-      itemBuilder: (context, i) => TrackTile(
-        track: results[i],
-        onTap: () => player.playQueue(results, start: i),
       ),
     );
   }

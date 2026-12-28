@@ -43,6 +43,7 @@
 - Home’s suggested albums leave out singles and, while online, open the whole album.
 - Moods and genres moved from Home to Search, where they show until you click the search bar. You can turn them off in Settings.
 - Home no longer shows YouTube’s video charts.
+- Your Library has one search, the field above the list; the second one in the top bar is gone.
 - A single’s album name is cleaned up like its title.
 - SponsorBlock’s parts are fetched before the next song starts, so a talking intro is skipped from the first second.
 - Audio Lab shows the waveform even with the waveform seek bar off.
