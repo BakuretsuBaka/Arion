@@ -77,6 +77,7 @@ import 'services/user_library.dart';
 import 'services/window_state.dart';
 import 'sources/radio_browser.dart';
 import 'services/song_radio.dart';
+import 'services/steady_frames.dart';
 import 'services/lrc_files.dart';
 import 'services/track_metadata.dart';
 import 'sources/archive.dart';
@@ -102,6 +103,9 @@ Future<void> main(List<String> args) async {
   launchFiles = audioFilesFromArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
   watchPointer();
+  if (Platform.isIOS) {
+    SteadyFrames(refreshRate: () => ui.PlatformDispatcher.instance.implicitView?.display.refreshRate ?? 60).install();
+  }
   MediaKit.ensureInitialized();
   unawaited(RemixRender.check());
   PaintingBinding.instance.imageCache
