@@ -1,3 +1,4 @@
+import 'widgets/hide_keyboard.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,11 +26,11 @@ class JamPage extends StatelessWidget {
       // A guest's bar would only repeat what this page shows.
       bottomNavigationBar: jam.role == JamRole.guest ? null : const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Jam'))),
-      body: switch (jam.role) {
+      body: HideKeyboardOnScroll(child: switch (jam.role) {
         JamRole.off => const _Start(),
         JamRole.host => const _Host(),
         JamRole.guest => const _Guest(),
-      },
+      }),
     );
   }
 }
