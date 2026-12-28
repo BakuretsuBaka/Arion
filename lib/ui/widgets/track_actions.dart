@@ -747,6 +747,42 @@ Future<void> showTrackMenuAt(BuildContext context, Track track, Offset position,
 Future<void> showPointerMenu(BuildContext context, Offset position, List<(IconData, String, VoidCallback)> actions) =>
     _popUp(context, position, [[for (final (icon, label, run) in actions) _TrackAction(icon, label, run)]]);
 
+/// What a page or playlist can do: a sheet from the bottom on a phone, headed
+/// by what it is about, and a menu at the mouse on a computer.
+Future<void> showActionsMenu(
+  BuildContext context,
+  List<(IconData, String, VoidCallback)> actions, {
+  required Widget leading,
+  required String title,
+  required String subtitle,
+  Offset? at,
+}) {
+  if (at != null || desktopMenus) return showPointerMenu(context, at ?? pointerSpot(context), actions);
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: ListView(shrinkWrap: true, children: [
+        ListTile(
+          leading: leading,
+          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        const Divider(height: 8),
+        for (final (icon, label, run) in actions)
+          ListTile(
+            leading: Icon(icon),
+            title: Text(label),
+            onTap: () {
+              Navigator.pop(sheet);
+              run();
+            },
+          ),
+      ]),
+    ),
+  );
+}
+
 Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackAction>> groups) async {
   if (groups.every((g) => g.isEmpty)) return;
   final scheme = Theme.of(context).colorScheme;

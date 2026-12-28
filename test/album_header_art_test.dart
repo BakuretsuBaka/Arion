@@ -1,10 +1,15 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/widgets/artwork.dart';
@@ -16,6 +21,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements PlayerService {
+  final queued = <String>[];
+  @override
+  void addAllToQueue(List<Track> tracks, {bool next = false}) => queued.addAll(tracks.map((t) => t.title));
   @override
   Track? get current => null;
   @override
@@ -38,14 +46,17 @@ void main() {
     final cover = File('${dir.path}/cover.png')..writeAsBytesSync(img.encodePng(img.Image(width: 4, height: 4)));
     final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
     final library = LibraryService(user);
+    final player = _Player();
+    final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()));
     // As a Home tile opens an album of your own files: tracks, no picture.
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: user),
         ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: downloads),
         Provider<List<OnlineSource>>.value(value: const []),
-        ChangeNotifierProvider<PlayerService>(create: (_) => _Player()),
+        ChangeNotifierProvider<PlayerService>(create: (_) => player),
       ],
       child: MaterialApp(home: CollectionPage(title: 'Tape', subtitle: 'x', isAlbum: true, tracks: [
         Track(id: 'local:/a.mp3', title: 'a', artist: 'x', album: 'Tape', origin: TrackOrigin.local, uri: '/a.mp3', artPath: cover.path),
@@ -54,6 +65,21 @@ void main() {
     final header = tester.widget<Artwork>(find.descendant(of: find.byType(EditableCover), matching: find.byType(Artwork)));
     expect(header.file, cover.path);
     expect(tester.widget<EditableCover>(find.byType(EditableCover)).onEdit, isNull);
+
+    // Beside the heart there is only ⋯, which holds the rest.
+    expect(find.byIcon(Icons.favorite_border_rounded), findsWidgets);
+    for (final icon in [Icons.queue_music_rounded, Icons.edit_outlined, Icons.playlist_add_rounded]) {
+      expect(find.byIcon(icon), findsNothing);
+    }
+    await tester.tap(find.byTooltip('More options for Tape'));
+    await tester.pumpAndSettle();
+    for (final label in ['Add to queue', 'Add all to playlist', 'Edit album']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Add to queue'));
+    await tester.pumpAndSettle();
+    expect(player.queued, ['a']);
+    expect(find.text('Edit album'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     library.dispose();
   });

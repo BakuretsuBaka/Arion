@@ -609,6 +609,35 @@ class _CollectionPageState extends State<CollectionPage> {
       addCover = null;
     }
 
+    // What the page can do besides saving, downloading and playing.
+    final inMenu = !widget.isLikedSongs && !widget.generated && widget.artistName == null;
+    final actions = <(IconData, String, VoidCallback)>[
+      if (playable.isNotEmpty)
+        (Icons.queue_music_rounded, tr('Add to queue'), () {
+          player.addAllToQueue(playable);
+          toast(context, tr('Added {0} to the queue', [songCountText(playable.length)]));
+        }),
+      // With a search on, only what it found.
+      if (sourceTracks.isNotEmpty && (!_view.filtered || _visible.any((t) => t.isPlayable)))
+        (
+          Icons.playlist_add_rounded,
+          _view.filtered ? tr('Add results to playlist') : tr('Add all to playlist'),
+          () => showAddToPlaylist(context, _view.filtered ? _visible.where((t) => t.isPlayable).toList() : sourceTracks),
+        ),
+      if (link != null) (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copyLink?.call()),
+      // An artist's page has these in its ⋯ menu.
+      if (code != null && (widget.artistName == null || widget.generated))
+        (Icons.qr_code_rounded, tr('Arion code'), () => showPageCode(context, code: code, title: codeTitle, subtitle: codeSubtitle)),
+      if (widget.isAlbum && !loading && list.isNotEmpty)
+        (Icons.edit_outlined, tr('Edit album'), () async {
+          final name = await editAlbum(context, _albumName ?? widget.title, [
+            for (final t in list) (user.resolveForDisplay(t), user.resolveForDisplay(t).path ?? ''),
+          ]);
+          if (mounted) setState(() => _albumName = name ?? _albumName);
+        }),
+      if (inMenu && addCover != null) (Icons.add_photo_alternate_outlined, tr('Apply cover image'), addCover),
+    ];
+
     final tools = PlaylistTrackTools(
       view: _view,
       likedSongs: widget.isLikedSongs,
@@ -796,41 +825,6 @@ class _CollectionPageState extends State<CollectionPage> {
                             }
                           },
                         ),
-                      if (playable.isNotEmpty)
-                        IconButton(
-                          tooltip: tr('Add to queue'),
-                          icon: const Icon(Icons.queue_music_rounded),
-                          onPressed: () {
-                            player.addAllToQueue(playable);
-                            toast(
-                              context,
-                              tr('Added {0} to the queue', [
-                                songCountText(playable.length),
-                              ]),
-                            );
-                          },
-                        ),
-                      if (widget.isAlbum && !loading && list.isNotEmpty)
-                        IconButton(
-                          tooltip: tr('Edit album'),
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () async {
-                            final name = await editAlbum(context, _albumName ?? widget.title, [
-                              for (final t in list)
-                                (user.resolveForDisplay(t), user.resolveForDisplay(t).path ?? ''),
-                            ]);
-                            if (mounted) setState(() => _albumName = name ?? _albumName);
-                          },
-                        ),
-                      if (sourceTracks.isNotEmpty)
-                        IconButton(
-                          // With a search on, only what it found.
-                          tooltip: _view.filtered ? tr('Add results to playlist') : tr('Add all to playlist'),
-                          icon: const Icon(Icons.playlist_add_rounded),
-                          onPressed: _view.filtered && !_visible.any((t) => t.isPlayable)
-                              ? null
-                              : () => showAddToPlaylist(context, _view.filtered ? _visible.where((t) => t.isPlayable).toList() : sourceTracks),
-                        ),
                       if (!offline &&
                           saveKey != null &&
                           _downloadableTracks.isNotEmpty)
@@ -904,21 +898,31 @@ class _CollectionPageState extends State<CollectionPage> {
                             );
                           },
                         ),
-                      if (link != null)
-                        IconButton(
-                          tooltip: isPhone ? tr('Share') : tr('Copy link'),
-                          icon: Icon(
-                            isPhone ? Icons.share_rounded : Icons.link_rounded,
+                      // A page with a heart and a download button keeps the rest
+                      // behind ⋯; the others have too few buttons for that.
+                      if (inMenu) ...[
+                        if (actions.isNotEmpty)
+                          IconButton(
+                            tooltip: tr('More options for {0}', [title]),
+                            icon: const Icon(Icons.more_horiz_rounded),
+                            onPressed: () => showActionsMenu(
+                              context,
+                              actions,
+                              leading: Artwork(
+                                track: albumTrack,
+                                file: albumTrack?.artPath ?? widget.artPath ?? albumCover,
+                                bytes: albumTrack?.artBytes ?? widget.artBytes,
+                                url: albumTrack?.artUrl ?? widget.artUrl,
+                                size: 48,
+                                radius: 6,
+                                icon: widget.icon,
+                              ),
+                              title: title,
+                              subtitle: [?by, songCountText(list.length)].join(' • '),
+                            ),
                           ),
-                          onPressed: _copyLink,
-                        ),
-                      // An artist's page has these in its ⋯ menu.
-                      if (code != null && (widget.artistName == null || widget.generated))
-                        IconButton(
-                          tooltip: tr('Arion code'),
-                          icon: const Icon(Icons.qr_code_rounded),
-                          onPressed: () => showPageCode(context, code: code, title: codeTitle, subtitle: codeSubtitle),
-                        ),
+                      ] else
+                        for (final (icon, label, run) in actions) IconButton(tooltip: label, icon: Icon(icon), onPressed: run),
                       // Your songs by an artist: their online page is one step on.
                       if (widget.artistName != null && !widget.generated && !offline && list.isNotEmpty)
                         TextButton.icon(
@@ -932,7 +936,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           icon: const Icon(Icons.library_add_rounded),
                           label: Text(tr('Show full album')),
                         ),
-                      if (addCover != null) CoverMenu(onEdit: addCover),
+                      if (addCover != null && !inMenu) CoverMenu(onEdit: addCover),
                     ],
                   ),
                 ),

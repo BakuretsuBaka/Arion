@@ -135,29 +135,13 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
       if (await confirmDeletePlaylist(context, pl)) onDeleted?.call();
     }),
   ];
-  if (at != null || desktopMenus) return showPointerMenu(context, at ?? pointerSpot(context), actions);
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: ListView(shrinkWrap: true, children: [
-        ListTile(
-          leading: PlaylistCover(playlist: pl, size: 48),
-          title: Text(pl.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(tr('Playlist • {0}', [songCountText(pl.trackIds.length)])),
-        ),
-        const Divider(height: 8),
-        for (final (icon, label, run) in actions)
-          ListTile(
-            leading: Icon(icon),
-            title: Text(label),
-            onTap: () {
-              Navigator.pop(sheet);
-              run();
-            },
-          ),
-      ]),
-    ),
+  return showActionsMenu(
+    context,
+    actions,
+    at: at,
+    leading: PlaylistCover(playlist: pl, size: 48),
+    title: pl.name,
+    subtitle: tr('Playlist • {0}', [songCountText(pl.trackIds.length)]),
   );
 }
 
