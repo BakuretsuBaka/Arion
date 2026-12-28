@@ -114,7 +114,173 @@ class _Source implements OnlineSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Stands between a guest and the host, as the network that goes away does.
+class _Network {
+  late final ServerSocket _door;
+  late int _to;
+  final _open = <Socket>[];
+  bool up = true;
+
+  /// Taken in, but nothing comes through any more, either way.
+  bool stuck = false;
+
+  static Future<(_Network, String)> before(String code) async {
+    final host = decodeJamCode(code)!;
+    final n = _Network().._to = host.port;
+    n._door = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    n._door.listen((a) async {
+      if (!n.up) return a.destroy();
+      n._open.add(a);
+      final Socket b;
+      try {
+        b = await Socket.connect(InternetAddress.loopbackIPv4, n._to);
+      } catch (_) {
+        return a.destroy();
+      }
+      n._open.add(b);
+      for (final (from, to) in [(a, b), (b, a)]) {
+        to.done.ignore();
+        from.listen((d) => n.stuck ? null : to.add(d), onDone: to.destroy, onError: (_) => to.destroy());
+      }
+    });
+    return (n, encodeJamCode([127, 0, 0, 1], n._door.port, host.token));
+  }
+
+  void cut() {
+    for (final s in _open) {
+      s.destroy();
+    }
+    _open.clear();
+  }
+
+  Future<void> close() async {
+    cut();
+    await _door.close();
+  }
+}
+
 void main() {
+  group('a guest whose connection breaks', () {
+    late _Device host, guest;
+    late _Network network;
+
+    setUp(() async {
+      host = await _Device.open('host');
+      guest = await _Device.open('guest');
+      host.player.songs.add(Track(id: 'yt:now', title: 'On air', origin: TrackOrigin.youtube, uri: 'yt:now'));
+      expect(await host.jam.startHosting(), isNull);
+      final (between, code) = await _Network.before(host.jam.code!);
+      network = between;
+      guest.jam.reconnectWaits = [for (var i = 0; i < 20; i++) const Duration(milliseconds: 50)];
+      expect(await guest.jam.join(code, 'Sam'), isNull);
+      await _until(() => host.jam.guestNames.length == 1);
+    });
+
+    tearDown(() async {
+      await guest.jam.stop();
+      await host.jam.stop();
+      await network.close();
+      for (final d in [host, guest]) {
+        await d.user.flushed();
+        d.root.deleteSync(recursive: true);
+      }
+    });
+
+    test('comes back by itself as the same guest, songs and all', () async {
+      expect(await guest.jam.sendSong(guest.library.tracks.first), isTrue);
+      await _until(() => guest.jam.mine.length == 1);
+      network
+        ..up = false
+        ..cut();
+      await _until(() => guest.jam.reconnecting);
+      expect([guest.jam.role, guest.jam.notice, guest.jam.nowPlaying?.title], [JamRole.guest, null, 'On air']);
+      await _until(() => host.jam.guests.isEmpty);
+      network.up = true;
+      await _until(() => !guest.jam.reconnecting);
+      await _until(() => guest.jam.mine.length == 1);
+      expect(host.jam.guestNames, ['Sam']);
+      host.jam.setAllowControl(false);
+      guest.jam.removeSong(guest.jam.upNext.single);
+      await _until(() => host.player.songs.length == 1);
+    });
+
+    test('is there once, also when the host hasn’t noticed the old connection is dead', () async {
+      network.stuck = true;
+      guest.jam.setForeground(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      network.stuck = false;
+      final names = <int>[];
+      host.jam.addListener(() => names.add(host.jam.guestNames.length));
+      network._open.first.destroy();
+      await _until(() => guest.jam.reconnecting);
+      await _until(() => !guest.jam.reconnecting);
+      guest.jam.setForeground(true);
+      expect(host.jam.guestNames, ['Sam']);
+      expect(names.every((n) => n <= 1), isTrue);
+    });
+
+    test('and silently died while Arion was away is found out on return', () async {
+      guest.jam.setForeground(false);
+      network.stuck = true;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      guest.jam.setForeground(true);
+      expect(guest.jam.reconnecting, isFalse);
+      Timer(const Duration(milliseconds: 5200), () => network.stuck = false);
+      for (var i = 0; i < 300 && !guest.jam.reconnecting; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(guest.jam.reconnecting, isTrue);
+      for (var i = 0; i < 400 && guest.jam.reconnecting; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect([guest.jam.reconnecting, guest.jam.role], [false, JamRole.guest]);
+    });
+
+    test('is told so when the host stays away, but not while Arion is in the background', () async {
+      guest.jam.reconnectWaits = [const Duration(milliseconds: 20), const Duration(milliseconds: 20)];
+      guest.jam.setForeground(false);
+      network
+        ..up = false
+        ..cut();
+      await _until(() => guest.jam.reconnecting);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(guest.jam.role, JamRole.guest);
+      guest.jam.setForeground(true);
+      await _until(() => guest.jam.role == JamRole.off);
+      expect(guest.jam.notice, 'The connection to the Jam was lost.');
+    });
+
+    test('stays out when the host ended the Jam or removed them, or they left', () async {
+      await host.jam.stop();
+      await _until(() => guest.jam.role == JamRole.off);
+      expect(guest.jam.notice, 'The Jam has ended.');
+      expect(guest.jam.reconnecting, isFalse);
+
+      expect(await host.jam.startHosting(), isNull);
+      expect(await guest.jam.join(host.jam.code!, 'Sam'), isNull);
+      host.jam.kick(host.jam.guests.single.$1);
+      await _until(() => guest.jam.role == JamRole.off);
+      expect(guest.jam.reconnecting, isFalse);
+
+      expect(await guest.jam.join(host.jam.code!, 'Sam'), isNull);
+      await guest.jam.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect([guest.jam.role, guest.jam.reconnecting, guest.jam.notice], [JamRole.off, false, null]);
+      expect(host.jam.guests, isEmpty);
+    });
+
+    test('finds a host that listens anew, and those still connected stay', () async {
+      final code = host.jam.code;
+      await host.jam.reopen();
+      expect(host.jam.code, code);
+      expect(host.jam.guestNames, ['Sam']);
+      network.cut();
+      await _until(() => guest.jam.reconnecting);
+      await _until(() => !guest.jam.reconnecting);
+      expect(host.jam.guestNames, ['Sam']);
+    });
+  });
+
   test('names from the other side are made harmless', () {
     expect(JamFiles.safeName('../../etc/passwd.mp3'), 'passwd.mp3');
     expect(JamFiles.safeName(r'..\..\evil.exe'), isNull);

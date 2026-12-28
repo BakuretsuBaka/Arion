@@ -160,8 +160,9 @@ class JamTrack {
 class _Peer {
   _Peer(this.id, this.socket);
 
-  /// Lets this guest send and fetch song files.
-  final String key = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  /// Lets this guest send and fetch song files. One who comes back after
+  /// losing the connection keeps theirs.
+  String key = [for (var i = 0; i < 16; i++) Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')].join();
   int sent = 0;
   int finds = 0;
   final int id;
@@ -321,6 +322,9 @@ class JamService extends ChangeNotifier {
   LocalAddress? address;
   final Map<int, _Peer> _peers = {};
   int _nextPeer = 1;
+
+  /// Guests whose connection broke, by their key, in case they come back.
+  final Map<String, _Peer> _away = {};
   final Map<String, Track> _found = {};
   /// Who added each song, one entry per time it was added: the same song can
   /// be in the queue more than once, from different guests.
@@ -404,6 +408,30 @@ class JamService extends ChangeNotifier {
   }
 
   Timer? _tick;
+
+  /// Listens anew at the same place, for a system that closed the socket
+  /// while the app slept. Guests who are still connected stay so.
+  Future<void> reopen() async {
+    final old = _server;
+    if (role != JamRole.host || old == null) return;
+    try {
+      await old.close();
+    } catch (_) {
+      // The system had closed it.
+    }
+    for (var i = 0; i < 5; i++) {
+      if (role != JamRole.host || !identical(_server, old)) return;
+      try {
+        final server = await HttpServer.bind(InternetAddress.anyIPv4, _port);
+        if (role != JamRole.host || !identical(_server, old)) return await server.close(force: true);
+        _server = server..listen(_onRequest, onError: (_) {});
+        return;
+      } on SocketException catch (e) {
+        debugPrint('The Jam can’t listen again yet: ${e.osError?.errorCode}');
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
+  }
 
   void _sendPosition() {
     final now = player.current;
@@ -561,9 +589,37 @@ class JamService extends ChangeNotifier {
         // Already closed.
       }
       if (role == JamRole.host) {
+        if (p.joined) {
+          _away[p.key] = p;
+          while (_away.length > maxGuests) {
+            _away.remove(_away.keys.first);
+          }
+        }
         _lastKey = '';
         notifyListeners();
         _sendAll();
+      }
+    }
+  }
+
+  /// [p] is the guest who had [key]: their songs stay theirs, and a
+  /// connection of theirs that hasn't been noticed to be dead goes.
+  void _welcomeBack(_Peer p, String key) {
+    final live = _peers.values.where((q) => q.joined && q.key == key).firstOrNull;
+    final old = live ?? _away[key];
+    if (old == null) return;
+    _away.remove(key);
+    if (live != null) {
+      _peers.remove(live.id);
+      live.socket.close().ignore();
+    }
+    p
+      ..key = key
+      ..sent = old.sent
+      ..finds = old.finds;
+    for (final owners in _addedBy.values) {
+      for (var i = 0; i < owners.length; i++) {
+        if (owners[i] == old.id) owners[i] = p.id;
       }
     }
   }
@@ -573,6 +629,7 @@ class JamService extends ChangeNotifier {
     if (p == null) return;
     _send(p, {'t': 'kicked'});
     _drop(p);
+    _away.remove(p.key);
   }
 
   void _send(_Peer p, Map<String, dynamic> m) {
@@ -642,6 +699,7 @@ class JamService extends ChangeNotifier {
         var name = (m['name'] is String ? m['name'] as String : '').trim();
         name = String.fromCharCodes(name.runes.take(24));
         p.name = name.isEmpty ? tr('Guest {0}', ['${p.id}']) : name;
+        if (m['was'] case final String key) _welcomeBack(p, key);
         p.joined = true;
         notifyListeners();
         _lastKey = '';
@@ -847,9 +905,8 @@ class JamService extends ChangeNotifier {
     } catch (_) {
       return tr('Couldn’t reach the host. Both devices need to be on the same Wi-Fi, or you on the host’s hotspot.');
     }
-    ws.pingInterval = const Duration(seconds: 15);
-    _ws = ws;
     _hostAddress = a;
+    _guestName = name.trim();
     _fileKey = null;
     working.clear();
     _copiedIds.clear();
@@ -860,22 +917,7 @@ class JamService extends ChangeNotifier {
     others = const [];
     mine = {};
     notice = null;
-    final first = Completer<String?>();
-    ws.listen(
-      (data) {
-        if (!identical(ws, _ws)) return; // left, maybe in another Jam by now
-        if (_onHostMessage(data) && !first.isCompleted) first.complete(null);
-      },
-      onDone: () {
-        if (!first.isCompleted) first.complete(tr('The host closed the connection.'));
-        // A connection left behind closes late: it isn't this Jam's.
-        if (identical(ws, _ws)) _guestEnded(tr('The Jam has ended.'));
-      },
-      onError: (_) {},
-      cancelOnError: true,
-    );
-    ws.add(jsonEncode({'t': 'hello', 'name': name.trim()}));
-    final err = await first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
+    final err = await _greet(ws);
     if (err != null) {
       identical(ws, _ws) ? _closeGuest() : unawaited(ws.close());
       return err;
@@ -884,7 +926,112 @@ class JamService extends ChangeNotifier {
     cantPlay = null;
     if (listen) setListenHere(true);
     notifyListeners();
+    if (ws.readyState != WebSocket.open) _lost(ws);
     return null;
+  }
+
+  String _guestName = '';
+
+  /// When the host was last heard from.
+  DateTime _heardAt = DateTime.now();
+
+  /// Says hello on [ws] and waits for the host's first answer: null when it
+  /// came, else what went wrong.
+  Future<String?> _greet(WebSocket ws) async {
+    ws.pingInterval = const Duration(seconds: 15);
+    _ws = ws;
+    final first = Completer<String?>();
+    void over() => first.isCompleted ? _lost(ws) : first.complete(tr('The host closed the connection.'));
+    ws.listen(
+      (data) {
+        if (!identical(ws, _ws)) return; // left, maybe in another Jam by now
+        _heardAt = DateTime.now();
+        if (_onHostMessage(data) && !first.isCompleted) first.complete(null);
+      },
+      onDone: over,
+      onError: (_) => over(),
+      cancelOnError: true,
+    );
+    // The key of an earlier connection to this Jam: the host then knows which
+    // guest is back, and whose songs are theirs.
+    ws.add(jsonEncode({'t': 'hello', 'name': _guestName, 'was': ?_fileKey}));
+    return first.future.timeout(const Duration(seconds: 6), onTimeout: () => tr('The host didn’t answer.'));
+  }
+
+  /// The connection to the host broke, and is being made again.
+  bool get reconnecting => _reconnecting;
+  bool _reconnecting = false;
+
+  /// Changes when the reconnecting that is running is no longer wanted.
+  int _attempt = 0;
+
+  /// How long to wait before each try, about a minute in all.
+  @visibleForTesting
+  List<Duration> reconnectWaits = [for (final s in const [0, 1, 2, 3, 5, 8, 10, 15, 15]) Duration(seconds: s)];
+
+  /// The connection [ws] is gone without the host having ended the Jam: a
+  /// phone's system closes those of an app in the background, or the Wi-Fi
+  /// was away for a moment.
+  void _lost(WebSocket ws) {
+    // A connection left behind closes late: it isn't this Jam's.
+    if (!identical(ws, _ws) || role != JamRole.guest) return;
+    _ws = null;
+    ws.close().ignore();
+    _endRequests();
+    unawaited(_reconnect());
+  }
+
+  Future<void> _reconnect() async {
+    final attempt = ++_attempt;
+    bool wanted() => !_disposed && role == JamRole.guest && attempt == _attempt;
+    if (!_reconnecting) {
+      _reconnecting = true;
+      notifyListeners();
+    }
+    for (final wait in reconnectWaits) {
+      await Future<void>.delayed(wait);
+      if (!wanted()) return;
+      final WebSocket ws;
+      try {
+        ws = await WebSocket.connect(_hostAddress!.uri.toString()).timeout(const Duration(seconds: 6));
+      } catch (_) {
+        continue;
+      }
+      if (!wanted()) return ws.close().ignore();
+      final err = await _greet(ws);
+      if (!wanted()) return identical(ws, _ws) ? null : ws.close().ignore();
+      if (err == null) {
+        _reconnecting = false;
+        notifyListeners();
+        if (ws.readyState != WebSocket.open) _lost(ws);
+        return;
+      }
+      _ws = null;
+      ws.close().ignore();
+    }
+    // In the background nothing is given up: it is tried again when you return.
+    if (_foreground) _guestEnded(tr('The connection to the Jam was lost.'));
+  }
+
+  bool _foreground = true;
+
+  /// Arion was left or came back. Only what broke meanwhile is mended.
+  void setForeground(bool value) {
+    if (_foreground == value) return;
+    _foreground = value;
+    if (!value || role != JamRole.guest) return;
+    if (_reconnecting) {
+      // Not while a greeting is under way: it is about to be answered.
+      if (_ws == null) unawaited(_reconnect());
+      return;
+    }
+    // The host says where it is every few seconds while it has a song. Not
+    // hearing that, the connection is dead though nothing has said so.
+    final ws = _ws, back = DateTime.now();
+    if (ws == null || nowPlaying == null) return;
+    Timer(const Duration(seconds: 5), () {
+      if (_foreground && _heardAt.isBefore(back)) _lost(ws);
+    });
   }
 
   /// Plays the Jam's music on this device too, in step with the host (or
@@ -1210,10 +1357,22 @@ class JamService extends ChangeNotifier {
   void _closeGuest() {
     final ws = _ws;
     _ws = null;
+    _attempt++;
+    _reconnecting = false;
     final f = _follower;
     _follower = null;
     cantPlay = null;
     unawaited(f?.stop());
+    _endRequests();
+    try {
+      ws?.close();
+    } catch (_) {
+      // Already closed.
+    }
+  }
+
+  /// What was asked of the host gets no answer any more.
+  void _endRequests() {
     for (final c in _pending.values) {
       if (!c.isCompleted) c.complete(const []);
     }
@@ -1222,11 +1381,6 @@ class JamService extends ChangeNotifier {
       if (!c.isCompleted) c.complete(false);
     }
     _finding.clear();
-    try {
-      ws?.close();
-    } catch (_) {
-      // Already closed.
-    }
   }
 
   void _guestEnded(String why) {
@@ -1256,6 +1410,7 @@ class JamService extends ChangeNotifier {
         }
       }
       _peers.clear();
+      _away.clear();
       _found.clear();
       _addedBy.clear();
       _public.clear();

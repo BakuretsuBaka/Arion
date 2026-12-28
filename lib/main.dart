@@ -710,6 +710,8 @@ Future<void> main(List<String> args) async {
   };
   player.aprilFirst = AprilFirst(prefs);
   player.inJam = () => jam.active;
+  // Everyone hears a Jam wait for a song: the host has the next five ready.
+  player.preloadCount = () => jam.role == JamRole.host ? 5 : 1;
   jam.addListener(player.jamChanged);
   player.followingJam = () => jam.rendering;
   player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;
@@ -944,10 +946,18 @@ class _ArionAppState extends State<ArionApp> {
             state == AppLifecycleState.resumed ||
             state == AppLifecycleState.inactive;
         _coverBackfill?.setForeground(state == AppLifecycleState.resumed);
-        if (state == AppLifecycleState.paused) _slept = true;
+        final jam = context.read<JamService?>();
+        if (state == AppLifecycleState.paused) {
+          _slept = true;
+          jam?.setForeground(false);
+        }
         if (state == AppLifecycleState.resumed) {
           // iOS takes a sleeping app's open connections away.
-          if (Platform.isIOS && _slept) unawaited(context.read<DeviceSyncService?>()?.reopen());
+          if (Platform.isIOS && _slept) {
+            unawaited(context.read<DeviceSyncService?>()?.reopen());
+            unawaited(jam?.reopen());
+          }
+          jam?.setForeground(true);
           _slept = false;
           _lookForNewFiles();
         }

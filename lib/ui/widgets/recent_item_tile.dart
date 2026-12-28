@@ -15,6 +15,7 @@ import 'artwork.dart';
 import 'explicit_badge.dart';
 import 'open_once.dart';
 import 'result_cards.dart';
+import 'swipe_to_queue.dart';
 import 'track_actions.dart';
 
 /// One row of Recent searches, as Spotify has them: the cover, what it is, and
@@ -80,7 +81,7 @@ class RecentItemTile extends StatelessWidget {
             radius: artist ? 0 : 4,
             icon: artist ? Icons.person_rounded : result.podcast ? Icons.podcasts_rounded : Icons.album_rounded,
           );
-    return GestureDetector(
+    final row = GestureDetector(
       onSecondaryTapUp: track == null ? null : (d) => showTrackMenuAt(context, track, d.globalPosition),
       child: ListTile(
         leading: artist ? ClipOval(child: art) : art,
@@ -100,6 +101,15 @@ class RecentItemTile extends StatelessWidget {
         onTap: open,
         onLongPress: track == null ? null : () => showTrackActions(context, track),
       ),
+    );
+    // Swiped into the queue like a song in any other list, on touch screens.
+    if (track == null || !track.isPlayable || !SwipeToQueue.available) return row;
+    return SwipeToQueue(
+      onQueue: () {
+        context.read<PlayerService>().addToQueue(track);
+        toast(context, tr('Added to queue'));
+      },
+      child: row,
     );
   }
 }

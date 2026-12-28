@@ -10,13 +10,14 @@ import 'package:arion/sources/source.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
 import 'package:arion/ui/widgets/recent_item_tile.dart';
 import 'package:arion/ui/widgets/result_cards.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements PlayerService {
-  final played = <String>[];
+  final played = <String>[], queued = <String>[];
   Track? _current;
   @override
   Track? get current => _current;
@@ -35,6 +36,10 @@ class _Player extends ChangeNotifier implements PlayerService {
   bool canPlay(Track track) => true;
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #addToQueue) {
+      queued.add((invocation.positionalArguments.single as Track).id);
+      return null;
+    }
     if (invocation.memberName != #playQueue) return super.noSuchMethod(invocation);
     played.add((invocation.positionalArguments.single as List<Track>).single.id);
     return Future<void>.value();
@@ -222,5 +227,33 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Cancel'), findsNothing);
+  });
+
+  testWidgets('a recent song swiped right goes into the queue, on touch screens only', (tester) async {
+    final settings = await settingsWith();
+    settings.addRecentItem(RecentItem.song(_song()));
+    final player = _Player();
+    Future<void> swipe() async {
+      await tester.pumpWidget(MultiProvider(
+        key: UniqueKey(),
+        providers: [
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider.value(value: settings),
+          Provider<List<OnlineSource>>.value(value: [_Source()]),
+        ],
+        child: MaterialApp(home: Scaffold(body: RecentItemTile(item: settings.recentItems.single))),
+      ));
+      await tester.timedDrag(find.text('Ferry'), const Offset(200, 0), const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    await swipe();
+    expect(player.queued, [_song().id]);
+    expect(player.played, isEmpty);
+    expect(settings.recentItems, hasLength(1));
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await swipe();
+    debugDefaultTargetPlatformOverride = null;
+    expect(player.queued, hasLength(1));
   });
 }

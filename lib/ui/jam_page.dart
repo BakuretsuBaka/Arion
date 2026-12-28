@@ -360,13 +360,13 @@ class _GuestState extends State<_Guest> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: now == null
-              ? Text(tr('Nothing is playing. Add a song!'), style: TextStyle(color: scheme.onSurfaceVariant))
+              ? Text(jam.reconnecting ? tr('Reconnecting to the Jam…') : tr('Nothing is playing. Add a song!'), style: TextStyle(color: scheme.onSurfaceVariant))
               : Row(children: [
                   Artwork(url: now.artUrl, size: 64, radius: 10),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(jam.playing ? tr('Now playing') : tr('Paused'), style: text.labelMedium?.copyWith(color: scheme.primary)),
+                      Text(jam.reconnecting ? tr('Reconnecting to the Jam…') : jam.playing ? tr('Now playing') : tr('Paused'), style: text.labelMedium?.copyWith(color: scheme.primary)),
                       Text(now.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.titleMedium),
                       Text(now.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant)),
                     ]),

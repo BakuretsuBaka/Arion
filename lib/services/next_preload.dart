@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 
-/// Fetches the next song of the queue into a temporary file while the current
-/// one plays, so it starts without loading. Only that file and the one playing
-/// are kept.
+/// Fetches the next song of the queue, or several, into temporary files while
+/// the current one plays, so they start without loading. Only those files and
+/// the one playing are kept.
 class NextPreload {
   NextPreload(this._fetch, this._folder, {Future<bool> Function()? allowed, this.delay = const Duration(seconds: 3)})
       : _allowed = allowed ?? (() async => true);
@@ -26,8 +27,12 @@ class NextPreload {
   void Function(String id)? onReady;
 
   final _files = <String, ({File file, Directory folder})>{};
-  String? _wanted;
-  RequestCancellation? _running;
+  var _wanted = const <({String id, Track track})>[];
+  final _failed = <String>{};
+  ({String id, RequestCancellation cancellation})? _running;
+
+  /// The network was to be spared: asked again the next time.
+  bool _again = false;
   Timer? _timer;
   Future<Directory>? _root;
   var _count = 0;
@@ -39,26 +44,52 @@ class NextPreload {
 
   /// [next] is the song to have ready, keyed by [id]; [current] is the one
   /// whose file must stay.
-  void want(Track? next, {String? id, String? current}) {
+  void want(Track? next, {String? id, String? current}) =>
+      wantAll([if (next != null && id != null) (id: id, track: next)], current: current);
+
+  /// The songs to have ready, the soonest first: they are fetched one after
+  /// another.
+  void wantAll(List<({String id, Track track})> next, {String? current}) {
+    final ids = {for (final n in next) n.id};
     for (final old in [..._files.keys]) {
-      if (old != id && old != current) _delete(_files.remove(old)!.folder);
+      if (!ids.contains(old) && old != current) _delete(_files.remove(old)!.folder);
     }
-    if (id == _wanted) return;
-    _wanted = id;
+    if (!_again && listEquals([for (final w in _wanted) w.id], [for (final n in next) n.id])) return;
+    _again = false;
+    _wanted = next;
+    _failed.removeWhere((id) => !ids.contains(id));
     _timer?.cancel();
-    _running?.cancel();
-    _running = null;
-    if (next == null || id == null || _files.containsKey(id)) return;
-    _timer = Timer(delay, () => unawaited(_load(next, id)));
+    if (_running case final running?) {
+      // One still wanted is finished, unless another now plays before it.
+      if (_missing.firstOrNull?.id == running.id || ids.contains(running.id) && next.first.id != _missing.firstOrNull?.id) return;
+      running.cancellation.cancel();
+      _running = null;
+    }
+    if (_missing.isEmpty) return;
+    _timer = Timer(delay, () => unawaited(_loadMissing()));
   }
 
-  Future<void> _load(Track track, String id) async {
-    final cancellation = _running = RequestCancellation();
+  Iterable<({String id, Track track})> get _missing =>
+      _wanted.where((w) => !_files.containsKey(w.id) && !_failed.contains(w.id));
+
+  Future<void> _loadMissing() async {
+    while (_running == null && !_again) {
+      final next = _missing.firstOrNull;
+      if (next == null) return;
+      final mine = _running = (id: next.id, cancellation: RequestCancellation());
+      await _load(next.track, next.id, mine.cancellation);
+      // Another one took over.
+      if (!identical(_running?.cancellation, mine.cancellation)) return;
+      _running = null;
+    }
+  }
+
+  Future<void> _load(Track track, String id, RequestCancellation cancellation) async {
     Directory? own;
     try {
       if (!await _allowed()) {
         // Asked again when it is next wanted: you may be on Wi-Fi by then.
-        if (identical(_running, cancellation)) _wanted = null;
+        if (identical(_running?.cancellation, cancellation)) _again = true;
         return;
       }
       if (cancellation.isCancelled) return;
@@ -75,9 +106,10 @@ class NextPreload {
     } catch (error) {
       // It is streamed as before.
       if (own != null) _delete(own);
-      // A failed one isn't asked for again while it stays next; one stopped
+      if (!identical(_running?.cancellation, cancellation)) return;
+      // A failed one isn't asked for again while it stays wanted; one stopped
       // for the network's sake is.
-      if (identical(_running, cancellation) && cancellation.isCancelled) _wanted = null;
+      cancellation.isCancelled ? _again = true : _failed.add(id);
     }
   }
 
@@ -88,6 +120,6 @@ class NextPreload {
 
   void dispose() {
     _timer?.cancel();
-    _running?.cancel();
+    _running?.cancellation.cancel();
   }
 }
