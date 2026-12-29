@@ -1,5 +1,6 @@
 import '../audio_lab_page.dart';
 import '../saved_episodes.dart';
+import '../widgets/file_drop.dart';
 import '../widgets/chip_pages.dart';
 import '../widgets/findable.dart';
 import '../widgets/reload.dart';
@@ -247,7 +248,7 @@ class _Playlists extends StatelessWidget {
       slivers: [
         if (q.isEmpty || tr('Liked Songs').toLowerCase().contains(q))
         SliverToBoxAdapter(
-          child: ListTile(
+          child: FileDrop.liked(child: ListTile(
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 4,
@@ -269,7 +270,7 @@ class _Playlists extends StatelessWidget {
               tr('Playlist • {0}', [songCountText(user.likedIds.length)]),
             ),
             onTap: () => openLikedSongs(context),
-          ),
+          )),
         ),
         SliverToBoxAdapter(child: SmartPlaylistTiles(query: q)),
         if (q.isEmpty) const SliverToBoxAdapter(child: SavedEpisodesTile(whenEmpty: false)),
@@ -450,7 +451,7 @@ class _PlaylistRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pl = playlist;
-    return GestureDetector(
+    return FileDrop.playlist(pl, child: GestureDetector(
       onSecondaryTapUp: (d) => showPlaylistMenu(context, pl, at: d.globalPosition),
       child: ListTile(
         contentPadding: EdgeInsets.fromLTRB(inFolder ? 40 : 16, 4, 16, 4),
@@ -463,7 +464,7 @@ class _PlaylistRow extends StatelessWidget {
             : null,
         onLongPress: () => showPlaylistMenu(context, pl),
       ),
-    );
+    ));
   }
 }
 

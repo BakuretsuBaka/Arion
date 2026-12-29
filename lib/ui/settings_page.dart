@@ -338,6 +338,17 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.resumeSession,
           onChanged: (v) => s.resumeSession = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.downloading_rounded),
+          title: Text(tr('Songs loaded ahead')),
+          subtitle: Text(tr('This many of the next songs in your queue are fetched early, so they start at once. More uses more data.')),
+          trailing: DropdownButton<int>(
+            value: s.preloadSongs,
+            underline: const SizedBox.shrink(),
+            items: [for (var n = 0; n <= SettingsService.preloadMost; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+            onChanged: (v) => s.preloadSongs = v ?? 1,
+          ),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.all_inclusive_rounded),
           title: Text(tr('Gapless playback')),

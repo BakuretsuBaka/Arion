@@ -437,6 +437,11 @@ class SettingsService extends ChangeNotifier {
   /// Songs of the list between two suggestions.
   int get smartShuffleEvery => (_prefs.getInt('smartShuffleEvery') ?? 3).clamp(1, smartShuffleMost);
   set smartShuffleEvery(int v) => _set(() => _prefs.setInt('smartShuffleEvery', v));
+
+  /// How many of the next songs are fetched ahead, so they start at once.
+  static const preloadMost = 10;
+  int get preloadSongs => (_prefs.getInt('preloadSongs') ?? 1).clamp(0, preloadMost);
+  set preloadSongs(int v) => _set(() => _prefs.setInt('preloadSongs', v));
   static const smartShuffleMost = 10;
 
   /// Suggestions turned down for a list.
@@ -674,7 +679,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'preloadSongs', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'searchChips', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -725,7 +730,7 @@ class SettingsService extends ChangeNotifier {
     // Your sources.
     'defaultSource', 'disabledSources', 'sourceOrder', 'notInAllSearch', 'podcasts',
     // What you like to hear.
-    'preferFlac', 'preferExplicit', 'skipNonMusic', 'skipNonMusicUnrated', 'smartShuffle', 'smartShuffleEvery',
+    'preferFlac', 'preferExplicit', 'skipNonMusic', 'skipNonMusicUnrated', 'smartShuffle', 'smartShuffleEvery', 'preloadSongs',
     // How songs, albums and artists are shown. Not cleanNamesInFiles, which
     // rewrites files.
     'featuredArtists', 'producerCredits', 'namesFromTitles', 'checkTitleArtists', 'genreLimit', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'musifyCovers', 'playCounts', 'albumDetails', 'tagChips', 'combineFollowers', 'rememberArtists', 'moreSimilarArtists',
@@ -778,6 +783,7 @@ class SettingsService extends ChangeNotifier {
       k: (v) => v is bool ? v : null,
     'genreLimit': (v) => v is int && v >= 1 && v <= storedGenres ? v : null,
       'smartShuffleEvery': (v) => v is int && v >= 1 && v <= smartShuffleMost ? v : null,
+      'preloadSongs': (v) => v is int && v >= 0 && v <= preloadMost ? v : null,
     'accent': (v) => v is int && v >= 0 && v <= 0xFFFFFFFF ? v : null,
     'fadeSeconds': (v) => v is int && v >= 0 && v <= 12 ? v : null,
     'saavnQuality': (v) => const [96, 160, 320].contains(v) ? v : null,

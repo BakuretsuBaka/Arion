@@ -1,3 +1,4 @@
+import 'widgets/file_drop.dart';
 import 'widgets/copyable.dart';
 import 'widgets/findable.dart';
 import 'widgets/reload.dart';
@@ -35,7 +36,7 @@ import 'tabs/radio_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
-import 'widgets/track_actions.dart' show askName, shareAction, toast;
+import 'widgets/track_actions.dart' show addSongsTo, askName, shareAction, toast;
 import 'playlist_actions.dart' show newPlaylistFolder;
 import '../l10n/tr.dart';
 
@@ -338,8 +339,20 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final screen = _screen(context);
     if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) return screen;
-    // Music files and folders can be dragged onto the window to play them.
-    return DropTarget(onDragDone: (drop) => _openDropped([for (final f in drop.files) f.path]), child: screen);
+    // Music files and folders can be dragged onto the window to play them, or
+    // onto a playlist or Liked Songs to add them there.
+    return DropTarget(
+      onDragEntered: (drag) => FileDrop.at(context, drag.globalPosition, highlight: true),
+      onDragUpdated: (drag) => FileDrop.at(context, drag.globalPosition, highlight: true),
+      onDragExited: (_) => FileDrop.leave(),
+      onDragDone: (drop) {
+        final paths = [for (final f in drop.files) f.path];
+        final spot = FileDrop.at(context, drop.globalPosition);
+        FileDrop.leave();
+        spot == null ? _openDropped(paths) : addDroppedFiles(context, spot, paths);
+      },
+      child: screen,
+    );
   }
 
   Future<void> _openDropped(List<String> paths) async {
@@ -570,5 +583,28 @@ class _RenderTabPanel extends RenderProxyBox {
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     if (_active) super.visitChildrenForSemantics(visitor);
+  }
+}
+
+/// Adds the music in [paths], dragged in from the computer, to the playlist or
+/// Liked Songs they were dropped on.
+Future<void> addDroppedFiles(BuildContext context, FileDropSpot spot, List<String> paths) async {
+  final library = context.read<LibraryService>();
+  final user = context.read<UserLibrary>();
+  final tracks = <Track>[
+    for (final file in await droppedAudioFiles(paths)) ?await library.resolveOpenedFile(file),
+  ];
+  if (!context.mounted) return;
+  if (tracks.isEmpty) {
+    toast(context, tr('Arion can’t open this file'));
+    return;
+  }
+  final playlist = spot.playlist;
+  if (playlist == null) {
+    user.likeAll(tracks);
+    toast(context, tr('Added to Liked Songs'));
+  } else if (user.playlists.contains(playlist)) {
+    final said = await addSongsTo(user, playlist, tracks);
+    if (context.mounted) toast(context, said);
   }
 }
