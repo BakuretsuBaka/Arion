@@ -56,6 +56,8 @@ class RecapSeason extends ChangeNotifier {
     final season = RecapPlaylist.isSeason(now, history: _settings.recordHistory, smart: _settings.smartPlaylists);
     if (season) {
       RecapPlaylist.makeDue(_user, _history, now: now, recording: _settings.recordHistory, smart: _settings.smartPlaylists);
+      // Cleared: there is nothing left to look back on.
+      if (_history.isEmpty) _ready = null;
       if (_ready != now.year && (_history.recap(now.year)?.isWorthShowing ?? false)) _ready = now.year;
     }
     // Also gone again, with a setting turned off.

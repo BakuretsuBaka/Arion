@@ -107,9 +107,10 @@ class NextPreload {
           return folder.create(recursive: true);
         }));
       } catch (_) {
-        // Tried again next time, not remembered as failed for good.
+        // Tried again when the song is next asked for, not marked as failed.
         _root = null;
-        rethrow;
+        if (identical(_running?.cancellation, cancellation)) _again = true;
+        return;
       }
       own = await Directory(p.join(root.path, '${_count++}')).create(recursive: true);
       final file = await _fetch(track, own, cancellation);

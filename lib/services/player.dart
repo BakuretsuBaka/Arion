@@ -1622,9 +1622,6 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   int fadeSeconds = 0;
   double speed = 1;
 
-  /// How fast the song is really being played: a remix has its own speed.
-  double get rate => _fx?.speed ?? speed;
-
   Future<void> _applyVolume() =>
       _player.setVolume(volume * (_ducked ? 0.3 : 1) * _fade * _level);
 

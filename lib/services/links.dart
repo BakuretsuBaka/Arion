@@ -516,18 +516,19 @@ Future<bool> _openPageCode(BuildContext context, SongCode code, CodeKind kind, _
 }
 
 /// A playlist someone uploaded: asks to add it.
-Future<bool> _openUploadedPlaylist(BuildContext context, String link) async {
+Future<bool> _openUploadedPlaylist(BuildContext context, String link, _Request request) async {
   openingToast(context);
   try {
     final shared = await PlaylistUpload.read(link);
     if (shared == null || shared.tracks.isEmpty) throw const FormatException('No playlist there');
-    if (!context.mounted) return true;
+    // A newer link or song has taken over meanwhile.
+    if (!context.mounted || request.dropped) return true;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     await addSharedList(context, shared.name, shared.tracks,
         by: shared.by, description: shared.description, cover: shared.cover, coverExt: shared.coverExt);
   } catch (e) {
     logError('Could not open an uploaded playlist', e);
-    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+    if (context.mounted && !request.dropped) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
   }
   return true;
 }
@@ -632,7 +633,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
   final wanted = request is _Request ? request : _Request(context);
   if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text, wanted);
   if (PodcastLink.parse(text) case final podcast?) return _openPodcastLink(context, podcast, wanted);
-  if (PlaylistUpload.isLink(text)) return _openUploadedPlaylist(context, text.trim());
+  if (PlaylistUpload.isLink(text)) return _openUploadedPlaylist(context, text.trim(), wanted);
   final link = MusicLink.parse(text);
   if (link == null) {
     if (SongLink.handles(text)) return _openViaSongLink(context, text.trim(), wanted);
