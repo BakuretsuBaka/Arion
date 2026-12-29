@@ -566,7 +566,7 @@ class _SettingsPageState extends State<SettingsPage> {
           title: Text(tr('Search chips')),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s.searchChips == 'groups'
-                ? tr('Catalog, Independent, Game soundtracks and Archive, from the sources you have on')
+                ? tr('Catalog, Independent, Game OSTs and Archive, from the sources you have on')
                 : tr('Songs, Albums, Playlists and every source you have on')),
             const SizedBox(height: 8),
             SegmentedButton<String>(

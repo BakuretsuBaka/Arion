@@ -226,6 +226,28 @@ class SettingsService extends ChangeNotifier {
     _set(() => _prefs.setStringList('artistsTogether', together));
   }
 
+  /// The same for sync between devices: each name, and whether it is one artist.
+  Map<String, Object?> get artistNamesForSync => {
+    for (final name in artistsTogether) 'artist:$name': true,
+    for (final name in artistsApart) 'artist:$name': false,
+  };
+
+  /// Takes what another device says about names. A name it doesn't mention
+  /// stays: an older Arion leaves them all out, and taking a choice back is a
+  /// choice too, never a name gone.
+  void syncArtistNames(Map<String, Object?> before, Map<String, Object?> after) {
+    final together = artistsTogether.toSet(), apart = artistsApart.toSet();
+    var changed = false;
+    for (final MapEntry(:key, value: one) in after.entries) {
+      if (!key.startsWith('artist:') || one is! bool || one == before[key]) continue;
+      final name = key.substring('artist:'.length);
+      final (to, from) = one ? (together, apart) : (apart, together);
+      if (name.isEmpty || name.length > 200 || to.length >= 2000 && !to.contains(name)) continue;
+      changed = to.add(name) | from.remove(name) || changed;
+    }
+    if (changed) setArtistNames(together.toList(), apart.toList());
+  }
+
   /// The seek bar drawn as the song's loudness.
   bool get waveformSeekBar => _prefs.getBool('waveformSeekBar') ?? false;
   set waveformSeekBar(bool v) => _set(() => _prefs.setBool('waveformSeekBar', v));

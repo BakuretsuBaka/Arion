@@ -331,7 +331,7 @@ void main() {
     });
   });
 
-  for (final (chips, chip) in [('sources', 'KHInsider'), ('groups', 'Game soundtracks')]) {
+  for (final (chips, chip) in [('sources', 'KHInsider'), ('groups', 'Game OSTs')]) {
   testWidgets('$chip results offer the list, and show songs once it is there', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
