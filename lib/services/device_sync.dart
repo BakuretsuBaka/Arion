@@ -18,6 +18,7 @@ import 'audio_digest.dart';
 import 'downloads.dart';
 import 'file_sync.dart';
 import 'listening_history.dart';
+import 'login_sync.dart';
 import 'pairing.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
@@ -188,6 +189,7 @@ class DeviceSyncService extends ChangeNotifier {
     required this.incoming,
     this.podcasts,
     this.settings,
+    this.logins,
     this.player,
     this.downloads,
     this.history,
@@ -209,6 +211,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// The names you corrected and, if you want, some of the settings.
   final SettingsService? settings;
+  final LoginSync? logins;
   final SyncPlayer? player;
 
   /// A download that failed here can come from a device that has the song.
@@ -288,15 +291,16 @@ class DeviceSyncService extends ChangeNotifier {
     await _clearFetched(Duration.zero);
     if (devices.isNotEmpty) await _listen();
     user.addListener(_changedHere);
-    _settingsSent = '${settings?.forSync}';
+    _settingsSent = '${settings?.forSync} ${logins?.mark}';
     settings?.addListener(_settingsChanged);
+    logins?.archive.addListener(_settingsChanged);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
     if (devices.isNotEmpty) unawaited(syncNow());
   }
 
   String? _settingsSent;
   void _settingsChanged() {
-    final now = '${settings?.forSync}';
+    final now = '${settings?.forSync} ${logins?.mark}';
     if (now == _settingsSent) return;
     _settingsSent = now;
     _changedHere();
@@ -1236,7 +1240,7 @@ class DeviceSyncService extends ChangeNotifier {
     final playing = session == null
         ? ''
         : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}|$place';
-    return _sha(utf8.encode('$fetched|${_shared?.syncMark}|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
+    return _sha(utf8.encode('$fetched|${_shared?.syncMark}|${logins?.mark}|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 
   /// Brings this device and every paired one that answers up to date.
@@ -1359,6 +1363,10 @@ class DeviceSyncService extends ChangeNotifier {
     if (_shared case final plays?) {
       final theirPlays = await _post(peer, '/history', {'port': _openPort, 'history': plays.toSync(_out)});
       _takeHistory(theirPlays?['history']);
+    }
+    if (logins case final logins?) {
+      final theirs = await _post(peer, '/logins', {'port': _openPort, 'logins': logins.toSync()});
+      await logins.take(theirs?['logins']);
     }
     final done = await _post(peer, '/ack', {'port': _openPort});
     if (done == null) return;
@@ -1831,6 +1839,9 @@ class DeviceSyncService extends ChangeNotifier {
           final ours = _shared?.toSync(_out);
           _takeHistory(j['history']);
           await json({'history': ?ours});
+        case 'logins':
+          await logins?.take(j['logins']);
+          await json({'logins': ?logins?.toSync()});
         case 'ack':
           String? applied;
           if (_unacknowledged.remove(peer.id) case (final merged, final had, final then)) {
@@ -1933,6 +1944,7 @@ class DeviceSyncService extends ChangeNotifier {
     _disposed = true;
     user.removeListener(_changedHere);
     settings?.removeListener(_settingsChanged);
+    logins?.archive.removeListener(_settingsChanged);
     unawaited(stop());
     super.dispose();
   }

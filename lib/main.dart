@@ -40,6 +40,7 @@ import 'services/large_cover.dart';
 import 'services/library.dart';
 import 'services/liked_copies.dart';
 import 'services/listening_history.dart';
+import 'services/login_sync.dart';
 import 'services/discord_presence.dart';
 import 'services/listenbrainz.dart';
 import 'services/home_widget.dart';
@@ -768,6 +769,7 @@ Future<void> main(List<String> args) async {
     library: library,
     podcasts: podcasts,
     settings: settings,
+    logins: LoginSync(settings, archiveAccount),
     player: player,
     downloads: downloads,
     history: history,
