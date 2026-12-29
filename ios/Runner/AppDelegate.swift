@@ -124,7 +124,7 @@ enum YtDlp {
         report(String(page), perform("run", args: [
           "--no-playlist", "-f", "ba[ext=m4a]/ba[ext=mp3]/ba[protocol^=http]/ba",
           "--print", "%(title)s | %(format_id)s | %(protocol)s | %(url).80s", "--", String(page),
-        ], processId: nil))
+        ], processId: "selftest"))  // with an id, as when a song is played
       }
       print("SELFTEST done")
       fflush(stdout)
