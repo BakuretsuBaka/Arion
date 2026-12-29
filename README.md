@@ -28,7 +28,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 ## Features
 
 **Finding music**
-- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to **Catalog**, **Independent**, **Game soundtracks**, **Archive** or **Podcasts**, and then only those sources are asked. Settings can show a chip for every source instead.
+- **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to **Catalog**, **Independent**, **Game OSTs**, **Archive** or **Podcasts**, and then only those sources are asked. Settings can show a chip for every source instead.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year. Shuffling an artist also mixes in their other songs, not only the popular ones.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
 - **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions.
@@ -185,7 +185,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - On a Mac, downloads can also be added to Apple's Music app.
 
 ### Sync and backup
-- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, your music files and the links known for them.
+- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, your music files and the links known for them.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 

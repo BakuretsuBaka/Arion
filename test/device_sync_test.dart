@@ -15,12 +15,14 @@ import 'package:arion/services/jam.dart' show LocalAddress, decodeJamCode;
 import 'package:arion/services/library.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/podcast_library.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/services/sync_merge.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player implements SyncPlayer {
   Map<String, dynamic>? session, adopted;
@@ -64,6 +66,7 @@ class _Device {
   late final UserLibrary user;
   late final LibraryService library;
   late final PodcastLibrary podcasts;
+  late final SettingsService settings;
   late final DeviceSyncService sync;
   late final ListeningHistory history;
   bool records = true;
@@ -80,12 +83,17 @@ class _Device {
     d.library = LibraryService(d.user, artworkDirectory: Directory(p.join(data.path, 'covers')));
     d.downloads.onDownloaded = d.user.markDownloaded;
     d.podcasts = await PodcastLibrary.load(data);
+    // Each device its own.
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.resetStatic();
+    d.settings = SettingsService(await SharedPreferences.getInstance());
     d.history = await ListeningHistory.load(File(p.join(data.path, 'history.json')));
     d.sync = DeviceSyncService(
       directory: data,
       user: d.user,
       library: d.library,
       podcasts: d.podcasts,
+      settings: d.settings,
       player: d.player,
       downloads: d.downloads,
       history: d.history,
@@ -119,11 +127,65 @@ class _Device {
 
 Track online(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
 
+Future<void> sync(_Device mac, _Device phone) async {
+  while (phone.sync.busy || mac.sync.busy) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  await phone.sync.syncNow(force: true);
+}
+
 void main() {
   test('what both changed is merged, removals included', () {
     final merged = merge3({'a': 1, 'b': 1, 'c': 1}, {'a': 1, 'c': 2, 'd': 1}, {'a': 1, 'b': 1, 'e': 1});
     // b was removed here, c changed here though removed there.
     expect(merged, {'a': 1, 'c': 2, 'd': 1, 'e': 1});
+  });
+
+  test('artist names you corrected hold on both devices, the last choice too', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    mac.settings.setArtistNames(['nick cave & warren ellis'], ['simon & garfunkel']);
+    phone.settings.setArtistNames(['earth, wind & fire'], const []);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await sync(mac, phone);
+    for (final d in [mac, phone]) {
+      expect(d.settings.artistsTogether, unorderedEquals(['nick cave & warren ellis', 'earth, wind & fire']));
+      expect(d.settings.artistsApart, ['simon & garfunkel']);
+    }
+    phone.settings.setArtistNames(['earth, wind & fire'], ['simon & garfunkel', 'nick cave & warren ellis']);
+    await sync(mac, phone);
+    for (final d in [mac, phone]) {
+      expect(d.settings.artistsTogether, ['earth, wind & fire']);
+      expect(d.settings.artistsApart, unorderedEquals(['simon & garfunkel', 'nick cave & warren ellis']));
+    }
+    // A device without any, or an older Arion, takes none away.
+    mac.settings.setArtistNames(const [], const []);
+    mac.user.like(online('one'));
+    await sync(mac, phone);
+    expect(phone.liked, ['one']);
+    expect(phone.settings.artistsTogether, ['earth, wind & fire']);
+  });
+
+  test('a changed artist name is sent by itself', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await sync(mac, phone);
+    phone.settings.setArtistNames(['earth, wind & fire'], const []);
+    for (var i = 0; i < 100 && mac.settings.artistsTogether.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(mac.settings.artistsTogether, ['earth, wind & fire']);
   });
 
   test('what changes while a round is being finished is sent in the next one', () async {

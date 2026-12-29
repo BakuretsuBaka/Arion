@@ -22,6 +22,7 @@ import 'pairing.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
 import 'podcast_library.dart';
+import 'settings.dart';
 import 'sealed.dart';
 import 'snapshot_writer.dart';
 import 'sync_merge.dart';
@@ -185,6 +186,7 @@ class DeviceSyncService extends ChangeNotifier {
     required this.folders,
     required this.incoming,
     this.podcasts,
+    this.settings,
     this.player,
     this.downloads,
     this.history,
@@ -203,6 +205,9 @@ class DeviceSyncService extends ChangeNotifier {
   final UserLibrary user;
   final LibraryService library;
   final PodcastLibrary? podcasts;
+
+  /// Which names you said are one artist, or two: the only settings synced.
+  final SettingsService? settings;
   final SyncPlayer? player;
 
   /// A download that failed here can come from a device that has the song.
@@ -282,8 +287,18 @@ class DeviceSyncService extends ChangeNotifier {
     await _clearFetched(Duration.zero);
     if (devices.isNotEmpty) await _listen();
     user.addListener(_changedHere);
+    _namesSent = '${settings?.artistNamesForSync}';
+    settings?.addListener(_settingsChanged);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
     if (devices.isNotEmpty) unawaited(syncNow());
+  }
+
+  String? _namesSent;
+  void _settingsChanged() {
+    final names = '${settings?.artistNamesForSync}';
+    if (names == _namesSent) return;
+    _namesSent = names;
+    _changedHere();
   }
 
   void _changedHere() {
@@ -679,9 +694,10 @@ class DeviceSyncService extends ChangeNotifier {
     final own = {
       ...user.syncState(_out, _pictures, last: base.state),
       ...?podcasts?.syncState(),
+      ...?settings?.artistNamesForSync,
     };
     // An emptied library (reset, damaged file) must not empty the other one.
-    if (!own.keys.any((k) => !k.startsWith('recent:')) && base.state.length > 20) {
+    if (!own.keys.any((k) => !k.startsWith('recent:') && !k.startsWith('artist:')) && base.state.length > 20) {
       base.state = {};
     }
     // Through JSON, as the other side's arrives.
@@ -742,6 +758,7 @@ class DeviceSyncService extends ChangeNotifier {
       },
     );
     podcasts?.applySync(before, after);
+    settings?.syncArtistNames(before, after);
     await applying;
     final base = await _base(peer.id);
     // What the other device has since changed or removed isn't owed any more.
@@ -1880,6 +1897,7 @@ class DeviceSyncService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     user.removeListener(_changedHere);
+    settings?.removeListener(_settingsChanged);
     unawaited(stop());
     super.dispose();
   }

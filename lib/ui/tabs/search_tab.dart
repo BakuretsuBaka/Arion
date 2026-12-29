@@ -738,7 +738,7 @@ class _SearchTabState extends State<SearchTab>
         (SearchFilter.playlists, tr('Playlists')),
         (SearchFilter.catalog, tr('Catalog')),
         (SearchFilter.independent, tr('Independent')),
-        (SearchFilter.games, tr('Game soundtracks')),
+        (SearchFilter.games, tr('Game OSTs')),
         // The sources, in the order you arranged them in Settings.
         ...context.read<SettingsService>().inSourceOrder(const [
           (SearchFilter.saavn, 'Saavn'),

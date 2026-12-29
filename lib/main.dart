@@ -767,6 +767,7 @@ Future<void> main(List<String> args) async {
     user: user,
     library: library,
     podcasts: podcasts,
+    settings: settings,
     player: player,
     downloads: downloads,
     history: history,
