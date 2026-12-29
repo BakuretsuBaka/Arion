@@ -574,6 +574,8 @@ const Map<String, String> de = {
   'Edit details': 'Details bearbeiten',
   'Electronic': 'Elektronisch',
   'Email': 'E-Mail',
+  'Songs loaded ahead': 'Vorgeladene Songs',
+  'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'So viele der nächsten Songs in deiner Warteschlange werden vorab geholt und starten dadurch sofort. Mehr verbraucht mehr Daten.',
   'Songs between suggestions': 'Songs zwischen Vorschlägen',
   'A suggestion follows after this many songs of your list.': 'Nach so vielen Songs deiner Liste folgt ein Vorschlag.',
   'Song menu': 'Song-Menü',

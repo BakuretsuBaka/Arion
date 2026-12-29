@@ -1,3 +1,4 @@
+import '../widgets/file_drop.dart';
 import '../widgets/reload.dart';
 import 'dart:math';
 
@@ -126,7 +127,7 @@ class _ForYouTabState extends State<ForYouTab> {
                 itemCount: items.length,
                 itemBuilder: (context, i) {
                   if (items[i].context case final c?) {
-                    return SizedBox(
+                    return _dropSpot(context, c, SizedBox(
                       width: 140,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
@@ -158,7 +159,7 @@ class _ForYouTabState extends State<ForYouTab> {
                           ],
                         ),
                       ),
-                    );
+                    ));
                   }
                   final t = items[i].track!;
                   return _SongCard(
@@ -392,7 +393,7 @@ class _QuickTiles extends StatelessWidget {
     );
     final player = context.read<PlayerService>();
     final tiles = <Widget>[
-      _QuickTile(
+      FileDrop.liked(child: _QuickTile(
         title: tr('Liked Songs'),
         art: Container(
           decoration: const BoxDecoration(gradient: likedGradient),
@@ -403,7 +404,7 @@ class _QuickTiles extends StatelessWidget {
           ),
         ),
         onTap: () => openLikedSongs(context),
-      ),
+      )),
       if (year != null && !season!.done)
         _QuickTile(
           title: tr('Yearly Recap'),
@@ -411,7 +412,7 @@ class _QuickTiles extends StatelessWidget {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecapPage())),
         ),
       for (final (pl, name, _) in playlists)
-        _QuickTile(
+        FileDrop.playlist(pl, child: _QuickTile(
           title: name,
           art: PlaylistCover(playlist: pl, size: 56, radius: 0),
           onTap: () => Navigator.push(
@@ -420,7 +421,7 @@ class _QuickTiles extends StatelessWidget {
           ),
           onMenu: () => showPlaylistMenu(context, pl),
           onMenuAt: (p) => showPlaylistMenu(context, pl, at: p),
-        ),
+        )),
     ];
     final shown = {
       'liked',
@@ -431,13 +432,13 @@ class _QuickTiles extends StatelessWidget {
       if (r.context case final c?) {
         if (!shown.add(c.key)) continue;
         tiles.add(
-          _QuickTile(
+          _dropSpot(context, c, _QuickTile(
             title: c.title,
             art: PlayContextArt(c, size: 56, radius: 0),
             onTap: () => openPlayContext(context, c),
             onMenuAt: (p) => showPlayContextMenu(context, c, p),
             onMenu: () => showPlayContextMenu(context, c, null),
-          ),
+          )),
         );
         continue;
       }
@@ -536,6 +537,13 @@ class _QuickTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [child], taking dropped files when it stands for Liked Songs or a playlist.
+Widget _dropSpot(BuildContext context, PlayContext c, Widget child) {
+  if (c.kind == 'liked') return FileDrop.liked(child: child);
+  final playlist = c.kind == 'playlist' ? context.read<UserLibrary>().playlists.where((p) => p.id == c.playlistId).firstOrNull : null;
+  return playlist == null ? child : FileDrop.playlist(playlist, child: child);
 }
 
 /// The menu of an album or playlist picked from Recently played: a playlist's

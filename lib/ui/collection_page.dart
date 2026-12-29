@@ -1,3 +1,4 @@
+import 'widgets/file_drop.dart';
 import 'widgets/hide_keyboard.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/copyable.dart';
@@ -468,7 +469,7 @@ class _CollectionPageState extends State<CollectionPage> {
     return Copyable(onCopy: () => _copyLink, child: Reloadable(onReload: _reload, child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: _future == null
+      body: _dropSpot(_future == null
           ? _body(context, widget.tracks ?? const [])
           : FutureBuilder<List<Track>>(
               future: _future,
@@ -496,9 +497,11 @@ class _CollectionPageState extends State<CollectionPage> {
                   partial: tracks.isEmpty,
                 );
               },
-            ),
+            )),
     )));
   }
+
+  Widget _dropSpot(Widget child) => widget.isLikedSongs ? FileDrop.liked(child: child) : child;
 
   Widget _body(
     BuildContext context,

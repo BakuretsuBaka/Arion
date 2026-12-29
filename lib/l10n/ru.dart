@@ -578,6 +578,8 @@ const Map<String, String> ru = {
   'Edit details': 'Изменить сведения',
   'Electronic': 'Электронная',
   'Email': 'Эл. почта',
+  'Songs loaded ahead': 'Песни, загружаемые заранее',
+  'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'Столько следующих песен из очереди загружается заранее, чтобы они начинались сразу. Чем больше, тем больше расход трафика.',
   'Songs between suggestions': 'Песен между предложениями',
   'A suggestion follows after this many songs of your list.': 'Предложение следует после такого числа песен вашего списка.',
   'Song menu': 'Меню песни',

@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -735,7 +736,7 @@ Future<void> main(List<String> args) async {
   player.aprilFirst = AprilFirst(prefs);
   player.inJam = () => jam.active;
   // Everyone hears a Jam wait for a song: the host has the next five ready.
-  player.preloadCount = () => jam.role == JamRole.host ? 5 : 1;
+  player.preloadCount = () => jam.role == JamRole.host ? max(5, settings.preloadSongs) : settings.preloadSongs;
   jam.addListener(player.jamChanged);
   player.followingJam = () => jam.rendering;
   player.carryOnWanted = () => settings.radioWhenDone && jam.role != JamRole.guest;
@@ -750,6 +751,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.smartShuffle, (v) => player.smartShuffleEnabled = v);
   player.smartShuffleEvery = settings.smartShuffleEvery;
   watch(() => settings.smartShuffleEvery, (v) => player.smartShuffleEvery = v);
+  watch(() => settings.preloadSongs, (_) => player.preloadCountChanged());
   player.turnedDown = settings.turnedDown;
   player.onTurnedDown = settings.turnDown;
   player.similarTo = (seed) async {

@@ -1,3 +1,4 @@
+import 'widgets/file_drop.dart';
 import 'widgets/hide_keyboard.dart';
 import '../services/sharing.dart';
 import 'widgets/copyable.dart';
@@ -103,7 +104,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     return Copyable(onCopy: () => tracks.isEmpty ? null : () => sharePlaylist(context, playlist, tracks), child: Reloadable(onReload: () => rescanLibrary(context), child: Scaffold(
       appBar: AppBar(),
       bottomNavigationBar: const MiniPlayer(),
-      body: SongSelection(tracks: visible, playlist: playlist, child: HideKeyboardOnScroll(child: CustomScrollView(
+      body: FileDrop.playlist(playlist, child: SongSelection(tracks: visible, playlist: playlist, child: HideKeyboardOnScroll(child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
@@ -255,7 +256,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     ),
             ),
         ],
-      ))),
+      )))),
     )));
   }
 }

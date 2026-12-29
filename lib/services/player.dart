@@ -377,8 +377,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// The longest song fetched ahead: hour-long mixes aren't worth the data.
   static const _preloadLimit = Duration(minutes: 20);
 
-  /// How many songs are fetched ahead: more for the host of a Jam.
+  /// How many songs are fetched ahead: your setting, more for the host of a
+  /// Jam.
   int Function()? preloadCount;
+
+  /// [preloadCount] gives another number now.
+  void preloadCountChanged() => _syncPreload();
 
   /// Those of the next songs that have to come from the network.
   List<({String id, Track track})> get _preloadNext {
