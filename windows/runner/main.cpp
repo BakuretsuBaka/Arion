@@ -127,6 +127,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   HANDLE mutex = ::CreateMutexW(nullptr, TRUE, InstanceName().c_str());
   const bool first =
       mutex == nullptr || ::GetLastError() != ERROR_ALREADY_EXISTS;
+  bool owner = first;
   const std::vector<std::string> files = OpenedFileLinks();
   size_t sent = 0;
   for (int attempt = 0; attempt < 150; attempt++) {
@@ -137,8 +138,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     if (first) break;
     // The one that was starting is gone: this one takes its place.
     const DWORD wait = ::WaitForSingleObject(mutex, 200);
-    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) break;
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) {
+      owner = true;
+      break;
+    }
   }
+  // Another Arion is there but doesn't answer: two would write over each
+  // other's library.
+  if (!owner) return EXIT_FAILURE;
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

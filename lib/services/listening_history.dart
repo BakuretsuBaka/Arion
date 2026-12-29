@@ -113,6 +113,9 @@ class ListeningHistory extends ChangeNotifier {
   /// Songs that changed id since Arion started: one may still be playing.
   final _moved = <String, String>{};
 
+  /// Whether the song [id] is now [next].
+  bool movedTo(String id, String next) => _moved[id] == next;
+
   /// The song [id] is now [next] (a file that moved): its plays follow.
   void replaceTrack(String id, Track next) {
     _moved[id] = next.id;
@@ -219,12 +222,12 @@ class ListeningHistory extends ChangeNotifier {
     final title = file?.title ?? (json is Map ? json['title'] : _tracks[sent]?.title);
     final artist = file?.artist ?? (json is Map ? json['artist'] : _tracks[sent]?.artist);
     if (title is! String || artist is! String) return null;
-    final name = normalizeName(title);
+    // The whole title: "One" is not "Someone". One that is all in brackets
+    // is compared as written.
+    String plain(String s) => switch (normalizeName(s)) { '' => s.trim().toLowerCase(), final name => name };
     return ids.where((id) {
       final track = _tracks[id];
-      if (track == null || !sameArtist(track.artist, artist)) return false;
-      final other = normalizeName(track.title);
-      return name.contains(other) || other.contains(name);
+      return track != null && sameArtist(track.artist, artist) && plain(track.title) == plain(title);
     }).firstOrNull;
   }
 
@@ -445,9 +448,14 @@ class PlayCounter {
   bool _counted = false;
   int? _playedAt;
 
+  /// What was heard with history on, which is what makes a play one to note.
+  Duration _noted = Duration.zero;
+
   void _tick() {
     final song = player.current, at = player.position;
     if (song == null || player.isPrank(song)) return;
+    // The same playback, of a file that moved (a liked song's copy).
+    if (_id case final id? when id != song.id && history.movedTo(id, song.id)) _id = song.id;
     // Another song, or the same one from the start again (repeat one).
     if (song.id != _id || (_counted && at < const Duration(seconds: 2) && at < _last)) {
       if (_counted) history.saveHeard();
@@ -455,6 +463,7 @@ class PlayCounter {
       _id = song.id;
       _heard = Duration.zero;
       _listened = Duration.zero;
+      _noted = Duration.zero;
       _counted = false;
       _announced = false;
       _scrobbled = false;
@@ -467,14 +476,17 @@ class PlayCounter {
     _heard += step;
     // Switched off, a play already noted stops gaining time.
     // A remix's own time passes a second a second, whatever its speed.
-    if (settings.recordHistory) _listened += step * (1 / player.clockRate);
+    if (settings.recordHistory) {
+      _listened += step * (1 / player.clockRate);
+      _noted += step;
+    }
     _scrobble(song);
     // Past the point where it counted, the rest of the song adds to its time.
     if (_counted && _playedAt != null && settings.recordHistory) history.heard(song.id, _playedAt!, _listened);
     var needed = const Duration(seconds: 30);
     if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
-    if (_counted || _heard < needed) return;
-    _counted = true;
+    if (_heard >= needed) _counted = true;
+    if (_playedAt != null || _noted < needed) return;
     if (settings.recordHistory && !song.isRadio && !song.isPodcast && !player.previewing && !song.fromJamHost) {
       _playedAt = history.record(song);
       history.heard(song.id, _playedAt!, _listened);

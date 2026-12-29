@@ -201,4 +201,55 @@ void main() {
     expect(player.sessionSnapshot()!['at'] as int, greaterThan(1000));
   });
 
+  test('jumping past a queued song that was moved down keeps it next', () {
+    final list = [for (final t in ['a', 'b', 'c', 'd']) _song(t)];
+    final queue = PlayQueue()..replace([...list], [...list]);
+    queue.index = 0;
+    queue.addToQueue([_song('q')]);
+    queue.move(1, 2);
+    expect([for (final t in queue.order) t.title], ['a', 'b', 'q', 'c', 'd']);
+    queue.goTo(queue.keepQueuedAfter(3));
+    expect(queue.current!.title, 'c');
+    expect([for (final t in queue.waiting) t.title], ['q']);
+    // To a queued one: those before it are skipped, those after stay.
+    queue.addToQueue([_song('x'), _song('y'), _song('z')]);
+    expect([for (final t in queue.order.sublist(queue.index + 1)) t.title], ['q', 'x', 'y', 'z', 'd']);
+    queue.goTo(queue.keepQueuedAfter(queue.index + 3));
+    expect(queue.current!.title, 'y');
+    expect([for (final t in queue.waiting) t.title], ['z']);
+  });
+
+  test('a play is one play when its file moves while it plays', () async {
+    final (player, _, history) = await playing();
+    listen(player, 1, 40);
+    final copy = _song('copy');
+    player.replaceTrack('saavn:one', copy);
+    history.replaceTrack('saavn:one', copy);
+    listen(player, 41, 90);
+    expect(heard(history), 89);
+  });
+
+  test('only what was heard with history on makes a play', () async {
+    final (player, settings, history) = await playing();
+    int plays() => (history.toSync((id) => id)['plays'] as List).length;
+    settings.recordHistory = false;
+    listen(player, 1, 29);
+    settings.recordHistory = true;
+    listen(player, 30, 40);
+    expect(plays(), 0);
+    listen(player, 41, 70);
+    expect(plays(), 1);
+  });
+
+  test('titles that only contain each other are different plays', () async {
+    final (_, _, history) = await playing();
+    final at = DateTime.now();
+    history.record(_song('One'), at);
+    history.mergeSynced({
+      'tracks': {'saavn:Someone': _song('Someone').toPortableJson()},
+      'plays': [['saavn:Someone', at.millisecondsSinceEpoch, 5000]],
+    }, local: (_) => null);
+    expect(history.toSync((id) => id)['plays'], hasLength(2));
+  });
+
 }

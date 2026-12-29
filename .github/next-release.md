@@ -178,3 +178,4 @@
 - Listening time is saved when you pause and stops counting with history off; a file that opens slowly no longer replaces what you picked meanwhile; Windows opens all the files you hand Arion in one window, whether or not it is already running.
 - Clear queue also removes queued songs left further down; smart shuffle changes made while paused reach your other devices; quitting while a song plays keeps its listening time.
 - Files opened together play in name order also with shuffle on, and no longer replace a song you pick right after; history no longer merges same-named songs by different artists.
+\n- Jumping ahead keeps queued songs you moved further down; a folder that takes a while to open no longer replaces a newer pick; a song copied while playing counts once; history only counts listening done with history on.\n
