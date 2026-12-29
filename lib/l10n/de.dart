@@ -85,6 +85,8 @@ const Map<String, String> de = {
   'Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.': 'Links von Amazon Music, Napster, Pandora, Yandex Music und song.link werden über song.link nachgeschlagen. song.link erhält den Link, den du öffnest.',
   'Support the creator': 'Den Entwickler unterstützen',
   'HiFi API server': 'HiFi-API-Server',
+  'Find new HiFi servers': 'Neue HiFi-Server finden',
+  'Reads a public list of working servers from GitHub once a day. They are asked after the built-in ones, and can see what you search and play on HiFi.': 'Liest einmal am Tag eine öffentliche Liste funktionierender Server von GitHub. Sie werden nach den eingebauten gefragt und können sehen, was du über HiFi suchst und abspielst.',
   'Public mirrors': 'Öffentliche Spiegelserver',
   'Enter a HiFi API server to try it first, or leave blank to use public mirrors.': 'Gib einen HiFi-API-Server ein, damit Arion ihn zuerst versucht. Lass das Feld leer, um öffentliche Spiegelserver zu verwenden.',
   'Enter an HTTP or HTTPS server URL.': 'Gib eine Server-URL mit HTTP oder HTTPS ein.',

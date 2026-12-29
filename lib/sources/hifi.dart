@@ -18,11 +18,13 @@ class HifiSource extends OnlineSource {
     String Function()? server,
     bool Function()? preferFlac,
     Iterable<String> mirrors = publicMirrors,
+    List<String> Function()? moreMirrors,
     Future<String> Function(Uri)? fetch,
     Future<String> Function(List<Uri>)? joinSegments,
   }) : _server = server ?? (() => ''),
        _preferFlac = preferFlac ?? (() => false),
        _mirrors = mirrors.toList(growable: false),
+       _moreMirrors = moreMirrors ?? (() => const []),
        _fetch = fetch,
        _joinSegments = joinSegments;
 
@@ -47,6 +49,9 @@ class HifiSource extends OnlineSource {
   final String Function() _server;
   final bool Function() _preferFlac;
   final List<String> _mirrors;
+
+  /// Servers found since, asked after [_mirrors].
+  final List<String> Function() _moreMirrors;
   final Future<String> Function(Uri)? _fetch;
   final Future<String> Function(List<Uri>)? _joinSegments;
   final _catalog = ApiHostPool();
@@ -87,6 +92,7 @@ class HifiSource extends OnlineSource {
     final custom = _server().trim();
     if (serverUri(custom) != null) yield custom;
     yield* _mirrors;
+    yield* _moreMirrors();
   }
 
   Uri _endpoint(String host, String route, [Map<String, String>? params]) {

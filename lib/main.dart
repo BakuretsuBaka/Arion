@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/track.dart';
 import 'core/track_query.dart';
 import 'core/upload_title.dart';
+import 'services/hifi_servers.dart';
 import 'services/ios_container.dart';
 import 'services/snapshot_writer.dart';
 import 'services/next_preload.dart';
@@ -170,7 +171,7 @@ Future<void> main(List<String> args) async {
   late final DownloadService downloads;
   final khinsiderSongs = KhinsiderSongs(Directory(p.join(support.path, 'khinsider_songs')), allowed: () => downloads.mayFetchNow());
   final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac, songs: khinsiderSongs, read: readGames);
-  final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac);
+  final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac, moreMirrors: HifiServers(prefs, enabled: () => settings.findHifiServers).call);
   final youtube = YouTubeMusicSource();
   final soundcloudWeb = SoundCloudWeb();
   final artistImages = ArtistImageService(youtube);
