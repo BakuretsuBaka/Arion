@@ -396,10 +396,7 @@ class YtDlp extends ChangeNotifier {
     final link = j['url'] as String;
     // SoundCloud only offers HLS now, which the bundled audio-only libmpv can't open.
     if (HlsFlattener.isHls(link, protocol: j['protocol'] as String?)) {
-      final dir = await hlsCacheDirectory();
-      final file = await (_hls ??= HlsFlattener(
-        dir,
-      )).flatten(link, headers: headers);
+      final file = await joined(link, headers: headers);
       return YtStream(file, null, 'm4a', formatId: j['format_id'] as String?);
     }
     return YtStream(
@@ -409,6 +406,10 @@ class YtDlp extends ChangeNotifier {
       formatId: j['format_id'] as String?,
     );
   }
+
+  /// One file with all the parts the HLS [playlist] lists.
+  Future<String> joined(String playlist, {Map<String, String>? headers}) async =>
+      (_hls ??= HlsFlattener(await hlsCacheDirectory())).flatten(playlist, headers: headers);
 
   /// Downloads the audio of [url] into [folder] as `name.ext` and returns the path.
   Future<String> download(String url, String folder, String name, {bool onlyKnownSites = false, bool anyPage = false}) async {

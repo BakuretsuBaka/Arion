@@ -81,8 +81,8 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
 | **HiFi** | TIDAL music through third-party servers, also lossless |
-| **YouTube Music** (via [yt-dlp](https://github.com/yt-dlp/yt-dlp)) | Songs, albums and playlists |
-| **SoundCloud** (via yt-dlp) | Tracks, sets and artists. Some are only offered as 30-second previews |
+| **YouTube Music** (with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a fallback) | Songs, albums and playlists |
+| **SoundCloud** (with yt-dlp for search and as a fallback) | Tracks, sets and artists. Some are only offered as 30-second previews |
 | **Bandcamp** | Songs, albums and artists |
 | **Audius** | Songs, albums, playlists and artists |
 | **Mail.ru** | Songs uploaded by its users |
@@ -93,7 +93,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 
 In **Settings → Sources** you can turn each source off, leave it out of the main search, so only its chip asks it, and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
 
-The online sources are unofficial ways in, so any of them can stop working when the site changes. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android and iPhone, yt-dlp is bundled.
+The online sources are unofficial ways in, so any of them can stop working when the site changes. For YouTube and SoundCloud, Arion asks the site for a song’s sound itself and leaves it to yt-dlp when that fails; downloads always go through yt-dlp. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android and iPhone, yt-dlp is bundled.
 
 With both enabled, Zophar's Domain and KHInsider can recover failed playback or downloads for matching game rips. Arion checks the game, platform, track name and duration before using the other source.
 
