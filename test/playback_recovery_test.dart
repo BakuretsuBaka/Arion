@@ -7,6 +7,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/direct_streams.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
@@ -173,6 +174,46 @@ void main() {
       },
     );
   }
+  test('when the site’s own link doesn’t play, yt-dlp still has both its tries', () async {
+    final directory = await Directory.systemTemp.createTemp('arion-direct-playback');
+    addTearDown(() => directory.delete(recursive: true));
+    final user = await UserLibrary.load(directory: directory);
+    final platform = FixturePlayer(true);
+    final extractor = FixtureExtractor();
+    const directUrl = 'https://audio.example.invalid/direct';
+    final direct = DirectStreams(
+      join: (_) => throw StateError('no playlist here'),
+      youtube: (_) async => {
+        'playabilityStatus': {'status': 'OK'},
+        'streamingData': {
+          'adaptiveFormats': [
+            {'itag': 140, 'mimeType': 'audio/mp4', 'bitrate': 1, 'url': directUrl},
+          ],
+        },
+      },
+    );
+    final player = PlayerService(
+      user,
+      StreamResolver(MusifySource(), extractor, KhinsiderSource(), direct: direct),
+      player: Player(platformPlayer: platform),
+    );
+    addTearDown(() {
+      player.dispose();
+      extractor.dispose();
+      user.dispose();
+    });
+    await player.playOne(
+      Track(
+        id: 'one',
+        title: 'Fixture',
+        origin: TrackOrigin.youtube,
+        uri: 'ytdlp:https://www.youtube.com/watch?v=abcdefghijk',
+      ),
+    );
+    expect(platform.urls, [directUrl, firstUrl, secondUrl]);
+    expect(player.playing, isFalse);
+    expect(player.lastError, isNotNull);
+  });
   test('an error arriving after open returns also switches streams', () async {
     final directory = await Directory.systemTemp.createTemp(
       'arion-late-playback',

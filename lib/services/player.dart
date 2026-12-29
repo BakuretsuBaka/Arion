@@ -23,6 +23,7 @@ import 'april_first.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart';
+import '../sources/direct_streams.dart';
 import '../sources/resolver.dart';
 import 'user_library.dart' show UserLibrary;
 
@@ -1103,7 +1104,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     required Duration at,
     bool play = true,
   }) async {
-    _retried = true;
+    // A link the site itself gave is yt-dlp's to replace, which then still has
+    // its own second try.
+    _retried = !DirectStreams.isDirect(_playingFormat);
     _links.remove(track.id);
     await _playAt(
       index,
