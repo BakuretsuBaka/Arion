@@ -2,6 +2,7 @@ import '../core/track.dart';
 import '../services/archive_account.dart';
 import '../services/ytdlp.dart';
 import 'bandcamp.dart';
+import 'direct_streams.dart';
 import 'hifi.dart';
 import 'khinsider.dart';
 import 'musify.dart';
@@ -23,7 +24,7 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, this.hifi, BandcampSource? bandcamp})
+  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, this.hifi, this.direct, BandcampSource? bandcamp})
     : bandcamp = bandcamp ?? BandcampSource();
   final BandcampSource bandcamp;
   final HifiSource? hifi;
@@ -33,6 +34,9 @@ class StreamResolver {
   final ArchiveAccount? archive;
   final KhinsiderSource khinsider;
   final YtDlp ytdlp;
+
+  /// Asked for YouTube and SoundCloud songs before yt-dlp.
+  final DirectStreams? direct;
 
   /// Whether yt-dlp may search this page for media, though it has no extractor
   /// for the site: only addresses the user pasted, with that setting on.
@@ -51,11 +55,15 @@ class StreamResolver {
 
   Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
     if (usesYtDlp(t)) {
-      final s = await ytdlp.stream(
-        t.uri!.substring(ytdlpScheme.length),
-        excludeFormat: excludeFormat,
+      final page = t.uri!.substring(ytdlpScheme.length);
+      // One of its links that didn't play is yt-dlp's turn, from the start.
+      final failed = DirectStreams.isDirect(excludeFormat);
+      if (failed) direct?.didNotPlay(page);
+      final s = (excludeFormat == null && !ytdlp.offline ? await direct?.find(page) : null) ?? await ytdlp.stream(
+        page,
+        excludeFormat: failed ? null : excludeFormat,
         onlyKnownSites: t.origin == TrackOrigin.site,
-        anyPage: anyPage(t.uri!.substring(ytdlpScheme.length)),
+        anyPage: anyPage(page),
       );
       return ResolvedStream(s.url, s.headers, s.formatId);
     }

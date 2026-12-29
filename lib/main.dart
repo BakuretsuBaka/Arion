@@ -85,6 +85,7 @@ import 'sources/audius.dart';
 import 'sources/bandcamp.dart';
 import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
+import 'sources/direct_streams.dart';
 import 'sources/hifi.dart';
 import 'services/game_songs.dart';
 import 'sources/khinsider.dart';
@@ -92,6 +93,7 @@ import 'sources/zophar.dart';
 import 'sources/musify.dart';
 import 'sources/saavn.dart';
 import 'sources/soundcloud.dart';
+import 'sources/soundcloud_web.dart';
 import 'sources/youtube_music.dart';
 import 'services/ytdlp.dart';
 import 'sources/resolver.dart';
@@ -168,6 +170,7 @@ Future<void> main(List<String> args) async {
   final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac, songs: khinsiderSongs, read: readGames);
   final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac);
   final youtube = YouTubeMusicSource();
+  final soundcloudWeb = SoundCloudWeb();
   final artistImages = ArtistImageService(youtube);
   offlineMode.bind((v) => artistImages.offline = v);
   final archiveAccount = ArchiveAccount(prefs, client: httpClient);
@@ -177,6 +180,7 @@ Future<void> main(List<String> args) async {
     khinsider,
     archive: archiveAccount,
     hifi: hifi,
+    direct: DirectStreams(join: ytdlp.joined, soundcloud: soundcloudWeb),
   );
   resolver.anyPage = settings.mayOpenAnyPage;
   downloads = DownloadService(
@@ -536,7 +540,7 @@ Future<void> main(List<String> args) async {
   final onlineSources = <OnlineSource>[
     saavn,
     youtube,
-    SoundCloudSource(ytdlp),
+    SoundCloudSource(ytdlp, web: soundcloudWeb),
     archive,
     musify,
     khinsider,

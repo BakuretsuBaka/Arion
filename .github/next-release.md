@@ -79,6 +79,7 @@
 - Shuffling an artist page reaches their other songs again.
 - KHInsider: a song found in Search and then in its album is one song, both discs of a soundtrack are found, and searches in Cyrillic or with accents ignore capitals.
 - Musify’s playlists on Home show their own pictures again, not all the same one.
+- YouTube and SoundCloud songs start faster, above all on iPhone: Arion now gets their sound itself. yt-dlp steps in when that doesn’t work.
 - KHInsider songs start faster, and still play and download when the mirror Arion gets its albums from is slow or down.
 - Opening an artist from a Bandcamp song or album opens their Bandcamp page, not another source’s. Another source is only used when Bandcamp has no page for them or can’t be reached. Search finds Bandcamp artists too.
 - A download that is tried again no longer fetches a song you meanwhile have from another source, and a WAV replaced by one that only plays differently is synced as new.
