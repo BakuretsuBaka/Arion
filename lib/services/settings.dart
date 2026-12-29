@@ -528,7 +528,13 @@ class SettingsService extends ChangeNotifier {
   /// A secret, so neither is part of backups.
   String get listenBrainzToken => _prefs.getString('listenBrainzToken') ?? '';
   String get listenBrainzUser => _prefs.getString('listenBrainzUser') ?? '';
-  void connectListenBrainz(String token, String user) => _set(() {
+
+  /// When that account was connected or taken off: 0 for one from before this
+  /// was kept, -1 when there never was one.
+  int get listenBrainzAt => _prefs.getInt('listenBrainzAt') ?? (listenBrainzToken.isEmpty ? -1 : 0);
+  void connectListenBrainz(String token, String user, {int? at}) => _set(() {
+        // Never earlier than the last time, whatever the other device's clock said.
+        _prefs.setInt('listenBrainzAt', at ?? max(DateTime.now().millisecondsSinceEpoch, listenBrainzAt));
         _prefs.setString('listenBrainzUser', user);
         if (token.isEmpty) _prefs.remove('listenBrainzPending');
         return _prefs.setString('listenBrainzToken', token);

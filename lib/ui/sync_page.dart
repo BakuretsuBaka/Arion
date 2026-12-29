@@ -128,7 +128,7 @@ class _DevicesState extends State<_Devices> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(tr('Sync settings too')),
-              subtitle: Text(tr('Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Switching it here switches it on your paired devices too.')),
+              subtitle: Text(tr('Your sources, listening preferences, how song details are shown, your name and picture in a Jam, and your ListenBrainz and archive.org logins. Switching it here switches it on your paired devices too.')),
               value: settings.syncSettings,
               onChanged: (v) => settings.syncSettings = v,
             ),

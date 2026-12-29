@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/archive_account.dart';
+import 'package:arion/services/login_sync.dart';
 import 'package:arion/services/pairing.dart';
 import 'package:arion/services/device_sync.dart';
 import 'package:arion/services/downloads.dart';
@@ -71,6 +73,7 @@ class _Device {
   late final LibraryService library;
   late final PodcastLibrary podcasts;
   late final SettingsService settings;
+  late final ArchiveAccount archive;
   late final DeviceSyncService sync;
   late final ListeningHistory history;
   bool records = true;
@@ -91,6 +94,7 @@ class _Device {
     SharedPreferences.setMockInitialValues({});
     SharedPreferences.resetStatic();
     d.settings = SettingsService(await SharedPreferences.getInstance());
+    d.archive = ArchiveAccount(await SharedPreferences.getInstance());
     d.history = await ListeningHistory.load(File(p.join(data.path, 'history.json')));
     d.sync = DeviceSyncService(
       directory: data,
@@ -98,6 +102,7 @@ class _Device {
       library: d.library,
       podcasts: d.podcasts,
       settings: d.settings,
+      logins: LoginSync(d.settings, d.archive),
       player: d.player,
       downloads: d.downloads,
       history: d.history,
@@ -232,6 +237,54 @@ void main() {
       expect(d.settings.featuredArtists, 'move');
     }
     expect(mac.settings.shareName, phone.settings.shareName);
+  });
+
+  test('logins are shared, signing out is not, and none is left in sync’s files', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    mac.settings.connectListenBrainz('secret-token', 'fern');
+    await mac.archive.takeLogin('fern%40mail', 'secret-sig', 'Fern', 5);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    expect((phone.settings.listenBrainzToken, phone.settings.listenBrainzUser), ('secret-token', 'fern'));
+    expect(phone.archive.headers, mac.archive.headers);
+    expect(phone.archive.screenname, 'Fern');
+    for (final d in [mac, phone]) {
+      for (final file in d.root.listSync(recursive: true).whereType<File>()) {
+        expect(utf8.decode(file.readAsBytesSync(), allowMalformed: true), isNot(contains('secret-')), reason: file.path);
+      }
+    }
+
+    // Signed out here stays signed out here, and signed in there.
+    phone.settings.connectListenBrainz('', '');
+    await phone.archive.signOut();
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect((phone.settings.listenBrainzToken, phone.archive.signedIn), ('', false));
+    expect((mac.settings.listenBrainzToken, mac.archive.signedIn), ('secret-token', true));
+
+    // A newer login, by itself.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    mac.settings.connectListenBrainz('secret-other', 'moss');
+    for (var i = 0; i < 100 && phone.settings.listenBrainzUser.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(phone.settings.listenBrainzUser, 'moss');
+
+    // Not with the switch off, nor anything that is no login.
+    mac.settings.syncSettings = false;
+    expect(LoginSync(mac.settings, mac.archive).toSync(), isEmpty);
+    phone.settings.syncSettings = true;
+    await LoginSync(phone.settings, phone.archive).take({
+      'listenBrainz': {'token': 'a\r\nHost: b', 'name': 'x', 'at': 1 << 50},
+      'archive': {'user': 'a', 'sig': '', 'name': 'x', 'at': 1 << 50},
+    });
+    expect((phone.settings.listenBrainzUser, phone.archive.signedIn), ('moss', false));
   });
 
   test('a setting that makes no sense isn’t taken from another device', () async {

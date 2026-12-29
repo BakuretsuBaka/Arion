@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +21,7 @@ class ArchiveAccount extends ChangeNotifier {
   static const _userKey = 'archive.cookieUser';
   static const _sigKey = 'archive.cookieSig';
   static const _nameKey = 'archive.screenname';
+  static const _atKey = 'archive.changedAt';
 
   bool get signedIn => _prefs.getString(_userKey) != null && _prefs.getString(_sigKey) != null;
 
@@ -89,13 +91,32 @@ class ArchiveAccount extends ChangeNotifier {
     if (user == null || sig == null || user.isEmpty || sig.isEmpty) {
       throw const ArchiveSignInException('archive.org didn’t return a session.');
     }
+    await takeLogin(user, sig, '${values['screenname'] ?? email.trim()}', _now);
+  }
+
+  /// When you last signed in or out: 0 for a login from before this was kept,
+  /// -1 when there never was one.
+  int get changedAt => _prefs.getInt(_atKey) ?? (signedIn ? 0 : -1);
+
+  /// Never earlier than the last time, whatever another device's clock said.
+  int get _now => max(DateTime.now().millisecondsSinceEpoch, changedAt);
+
+  /// This login for a paired device, see LoginSync; null when signed out.
+  Map<String, Object?>? toSync() => signedIn
+      ? {'user': _value(_prefs.getString(_userKey)!), 'sig': _value(_prefs.getString(_sigKey)!), 'name': screenname ?? '', 'at': changedAt}
+      : null;
+
+  /// Signs in with the session of a login made at [at].
+  Future<void> takeLogin(String user, String sig, String name, int at) async {
     await _prefs.setString(_userKey, user);
     await _prefs.setString(_sigKey, sig);
-    await _prefs.setString(_nameKey, '${values['screenname'] ?? email.trim()}');
+    await _prefs.setString(_nameKey, name);
+    await _prefs.setInt(_atKey, at);
     notifyListeners();
   }
 
   Future<void> signOut() async {
+    await _prefs.setInt(_atKey, _now);
     await _prefs.remove(_userKey);
     await _prefs.remove(_sigKey);
     await _prefs.remove(_nameKey);

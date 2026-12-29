@@ -185,7 +185,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - On a Mac, downloads can also be added to Apple's Music app.
 
 ### Sync and backup
-- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, and your Jam name and picture.
+- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 
