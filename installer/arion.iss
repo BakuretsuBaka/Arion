@@ -44,6 +44,8 @@ Root: HKCU; Subkey: "Software\Classes\arion\shell\open\command"; ValueType: stri
 ; Audio files: Arion shows up in "Open with" and in Settings → Default apps.
 Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile"; ValueType: string; ValueName: ""; ValueData: "Audio file"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\arion.exe,0"
+; Opened together, up to 100 files; without this Explorer offers 15.
+Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile\shell\open"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
 Root: HKCU; Subkey: "Software\Classes\Arion.AudioFile\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\arion.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Arion\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Arion"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Arion\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Music player"

@@ -6,7 +6,8 @@ import 'package:path/path.dart' as p;
 
 import 'library.dart' show audioExtensions;
 
-/// Links that arrive one right after another, passed on together.
+/// Links that arrive one right after another, passed on together, by name:
+/// files opened together in Explorer come in no particular order.
 class LinkBatch {
   LinkBatch(this._open, {this.quiet = const Duration(milliseconds: 500)});
   final void Function(List<String> links) _open;
@@ -15,10 +16,10 @@ class LinkBatch {
   Timer? _timer;
 
   void add(String link) {
-    _links.add(link);
+    if (!_links.contains(link)) _links.add(link);
     _timer?.cancel();
     _timer = Timer(quiet, () {
-      final links = [..._links];
+      final links = [..._links]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
       _links.clear();
       _open(links);
     });

@@ -91,7 +91,13 @@ class _HomePageState extends State<HomePage> {
     if (launchFiles.isNotEmpty) {
       final files = launchFiles;
       launchFiles = const [];
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openFiles([for (final f in files) Uri.file(f).toString()]));
+      final links = [for (final f in files) Uri.file(f).toString()];
+      // On Windows the other files opened together with it are still coming.
+      if (Platform.isWindows) {
+        links.forEach(_arriving.add);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openFiles(links));
+      }
     }
     if (Platform.isMacOS || Platform.isLinux) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
