@@ -186,23 +186,24 @@ class PlayQueue {
     _queued.insertAll(at, List.filled(waiting.length, true));
   }
 
-  /// Before jumping ahead to [to]. Past the songs added to the queue, they
-  /// are moved along, to stay next; to one of them, those before it are
-  /// skipped for good, like Spotify. Returns where the song at [to] ends up.
+  /// Before jumping ahead to [to]. Past songs added to the queue, wherever
+  /// they are on the way, they are moved along, to stay next; to one of them,
+  /// those before it are skipped for good, like Spotify. Returns where the
+  /// song at [to] ends up.
   int keepQueuedAfter(int to) {
-    final n = queuedCount;
-    if (n == 0 || to <= index || to >= _order.length) return to;
-    if (to <= index + n) {
-      _order.removeRange(index + 1, to);
-      _queued.removeRange(index + 1, to);
-      return index + 1;
+    if (index < 0 || to <= index || to >= _order.length) return to;
+    final passed = <Track>[];
+    final skipping = _queued[to];
+    var target = to;
+    for (var k = to - 1; k > index; k--) {
+      if (!_queued[k]) continue;
+      passed.insert(0, _order.removeAt(k));
+      _queued.removeAt(k);
+      target--;
     }
-    final songs = _order.sublist(index + 1, index + 1 + n);
-    _order.removeRange(index + 1, index + 1 + n);
-    _queued.removeRange(index + 1, index + 1 + n);
-    final target = to - n;
-    _order.insertAll(target + 1, songs);
-    _queued.insertAll(target + 1, List.filled(n, true));
+    if (skipping) return target;
+    _order.insertAll(target + 1, passed);
+    _queued.insertAll(target + 1, List.filled(passed.length, true));
     return target;
   }
 

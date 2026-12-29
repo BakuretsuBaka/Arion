@@ -110,6 +110,11 @@ void main() {
     await pumpEventQueue();
     expect(engine.queued.length, 2);
     expect(engine.queued.last, endsWith('b-ready.mp3'));
+    // Loading ahead switched off: the engine still holds that file.
+    player.preloadCount = () => 0;
+    player.preloadCountChanged();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(File.fromUri(Uri.file(engine.queued.last)).existsSync(), isTrue);
   });
 
   test('a Jam’s host has the next five songs ready, anyone else one', () async {

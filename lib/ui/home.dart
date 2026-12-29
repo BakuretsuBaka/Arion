@@ -361,13 +361,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openDropped(List<String> paths) async {
+    // Asked for now: going through a folder can take a while.
+    final player = context.read<PlayerService>();
+    final asked = ++player.playRequests;
     final files = await droppedAudioFiles(paths);
-    if (!mounted) return;
+    if (!mounted || player.playRequests != asked) return;
     if (files.isEmpty) {
       toast(context, tr('Arion can’t open this file'));
       return;
     }
-    await _openFiles([for (final f in files) Uri.file(f).toString()]);
+    await _openFiles([for (final f in files) Uri.file(f).toString()], asked: asked);
   }
 
   Widget _screen(BuildContext context) {

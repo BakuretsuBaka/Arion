@@ -415,7 +415,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final preload = _preload;
     // While a song loads the queue is between two states: wait for it.
     if (preload == null || _loading) return;
-    preload.wantAll(_preloadNext, current: current?.id);
+    // The engine may hold the next song's file, or be about to.
+    preload.wantAll(_preloadNext, current: current?.id, inUse: {?_appended?.$1, ?_wantedNext});
   }
 
   /// The engine may hold the next song's link already: give it the file

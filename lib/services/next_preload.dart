@@ -48,8 +48,8 @@ class NextPreload {
       wantAll([if (next != null && id != null) (id: id, track: next)], current: current);
 
   /// The songs to have ready, the soonest first: they are fetched one after
-  /// another.
-  void wantAll(List<({String id, Track track})> next, {String? current}) {
+  /// another. The files of the [inUse] songs stay, wanted or not.
+  void wantAll(List<({String id, Track track})> next, {String? current, Set<String> inUse = const {}}) {
     final ids = {for (final n in next) n.id};
     // A file the system has cleared away is fetched again.
     final gone = [for (final e in _files.entries) if (!e.value.file.existsSync()) e.key];
@@ -58,7 +58,7 @@ class NextPreload {
       _again = true;
     }
     for (final old in [..._files.keys]) {
-      if (!ids.contains(old) && old != current) _delete(_files.remove(old)!.folder);
+      if (!ids.contains(old) && old != current && !inUse.contains(old)) _delete(_files.remove(old)!.folder);
     }
     if (!_again && listEquals([for (final w in _wanted) w.id], [for (final n in next) n.id])) return;
     _again = false;
