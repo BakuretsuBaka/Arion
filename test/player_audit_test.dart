@@ -24,6 +24,7 @@ class _Engine extends PlatformPlayer {
   var queued = <String>[];
   final seeks = <Duration>[];
   Completer<void>? hold;
+  String? broken;
   @override
   Future<void> stop() async {
     queued = [];
@@ -33,6 +34,7 @@ class _Engine extends PlatformPlayer {
   @override
   Future<void> open(Playable playable, {bool play = true}) async {
     await hold?.future;
+    if (broken != null && (playable as Media).uri.contains(broken!)) throw const SocketException('broken');
     queued = [(playable as Media).uri];
     playingController.add(play);
   }
@@ -122,6 +124,19 @@ void main() {
     engine.moveTo(const Duration(seconds: 5));
     await pumpEventQueue();
     expect(engine.seeks, isEmpty);
+  });
+
+  test('pausing while a broken song is about to be skipped keeps the next one from starting', () async {
+    for (final pause in [false, true]) {
+      player.autoSkip = true;
+      engine.broken = 'a.mp3';
+      await player.playQueue([song('a'), song('b')], shuffled: false);
+      await pumpEventQueue();
+      expect((player.current!.title, player.lastError == null), ('a', false));
+      if (pause) await player.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      expect((player.current!.title, player.playing), pause ? ('a', false) : ('b', true));
+    }
   });
 
   test('and one with parts of its own skips them', () async {

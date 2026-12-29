@@ -12,6 +12,7 @@ import 'package:arion/services/downloads.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/podcasts.dart' show PodcastShow;
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/services/genre_lookup.dart';
 import 'package:arion/services/jam.dart' show LocalAddress, decodeJamCode;
@@ -330,6 +331,18 @@ void main() {
       'archive': {'user': 'a', 'sig': '', 'name': 'x', 'at': 1 << 50},
     });
     expect((phone.settings.listenBrainzUser, phone.archive.signedIn), ('moss', false));
+  });
+
+  test('signing in after a login from a device whose clock runs ahead still counts as newer', () async {
+    final d = await _Device.open('late');
+    addTearDown(d.sync.stop);
+    final ahead = DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch;
+    d.settings.connectListenBrainz('a', 'fern', at: ahead);
+    d.settings.connectListenBrainz('b', 'moss');
+    expect(d.settings.listenBrainzAt, greaterThan(ahead));
+    await d.archive.takeLogin('u', 's', 'Fern', ahead);
+    await d.archive.signOut();
+    expect(d.archive.changedAt, greaterThan(ahead));
   });
 
   test('a setting that makes no sense isn’t taken from another device', () async {
@@ -1433,6 +1446,29 @@ void main() {
       await d.sync.stop();
       await d.user.flush();
     }
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
+  test('nor does one that still has its podcasts', () async {
+    final mac = await _Device.open('whole'), phone = await _Device.open('reset');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    for (var i = 0; i < 24; i++) {
+      mac.user.like(online('s$i'));
+    }
+    mac.podcasts.follow(PodcastShow(feedUrl: 'https://example.com/tides.xml', title: 'Tides'));
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    expect((phone.library.liked.length, phone.podcasts.shows.length), (24, 1));
+    for (final t in [...phone.library.liked]) {
+      phone.user.unlike(t);
+    }
+    await _sync(mac, phone);
+    expect((mac.library.liked.length, phone.library.liked.length), (24, 24));
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a device is not paired with itself by its own code', () async {

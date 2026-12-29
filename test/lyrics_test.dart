@@ -37,6 +37,11 @@ void main() {
     expect(lines.last.time, const Duration(minutes: 1, seconds: 2, milliseconds: 345));
   });
 
+  test('times within a line, for each word, are not shown as its text', () {
+    final lines = Lyrics.parseLrc('[00:11.74]<00:11.74> Slow <00:12.10> tide <00:12.90>\n[00:13.90]I <3 you');
+    expect(lines.map((l) => l.text), ['Slow tide', 'I <3 you']);
+  });
+
   test('current line follows the position', () {
     final l = Lyrics(synced: Lyrics.parseLrc('[00:10.00]a\n[00:20.00]b\n[00:30.00]c'));
     expect(l.lineAt(const Duration(seconds: 5)), -1);
