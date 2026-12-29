@@ -211,11 +211,18 @@ Future<void> main(List<String> args) async {
   String saavnHost() =>
       settings.saavnHost.isEmpty ? SaavnSource.defaultHost : settings.saavnHost;
   final listenFree = ListenFreeSource(quality: settings.saavnQuality);
+  final publicSaavn = ListenFreeSource(quality: settings.saavnQuality, hosts: ListenFreeSource.publicHosts);
   final saavn = SaavnSource(
     quality: settings.saavnQuality,
     host: saavnHost(),
-    fallback: () => settings.sourceEnabled(listenFree.id) && !settings.offlineMode
+    fallback: () => settings.offlineMode
+        ? null
+        : settings.sourceEnabled(listenFree.id)
         ? listenFree
+        // Without ListenFree the public servers still stand in, but not for a
+        // server of your own.
+        : settings.saavnHost.isEmpty
+        ? publicSaavn
         : null,
   );
   watch(
@@ -224,7 +231,7 @@ Future<void> main(List<String> args) async {
       ..quality = v.$1
       ..host = v.$2,
   );
-  watch(() => settings.saavnQuality, (q) => listenFree.quality = q);
+  watch(() => settings.saavnQuality, (q) => listenFree.quality = publicSaavn.quality = q);
   downloads
     ..ownCover = user.coverPath
     ..standInCover = SongDetails.shared.listCover

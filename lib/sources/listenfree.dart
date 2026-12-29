@@ -27,15 +27,32 @@ class ListenFreeSource extends OnlineSource {
   static const defaultHosts = [
     'https://backend2.listenfree.in/api',
     'https://backend.listenfree.in/api',
-    'https://saavn.sumit.co/api',
+    ...publicHosts,
+  ];
+
+  /// Public servers with the same API. They come and go, so one that is down
+  /// is kept: it may be back.
+  static const publicHosts = [
     'https://saavn.bycomsolutions.com/api',
+    'https://jiosaavn-api-taupe-phi.vercel.app/api',
+    'https://jiosaavn-api-nine.vercel.app/api',
+    'https://elitejiosaavn-api.vercel.app/api',
+    'https://jsapi-teal.vercel.app/api',
+    // Last: it gets JioSaavn's smaller catalog for other countries, and
+    // answers with other songs for what that lacks.
+    'https://saavn.sumit.co/api',
   ];
 
   final List<String> _hosts;
   final Future<String> Function(Uri uri) _fetch;
   final _pool = ApiHostPool();
   static const _hostTimeout = Duration(seconds: 6);
-  static final requestTimeout = _hostTimeout * defaultHosts.length + const Duration(seconds: 1);
+  // Not one [_hostTimeout] for each server: when this many hang, it is the
+  // connection. Servers that are down answer at once, so all are reached.
+  static const requestTimeout = Duration(seconds: 25);
+
+  /// So many servers without a result settle that there is none.
+  static const _enoughMisses = 4;
 
   @override
   Object? get configKey => quality;
@@ -65,6 +82,7 @@ class ListenFreeSource extends OnlineSource {
     },
     usable: usable,
     timeout: _hostTimeout,
+    enoughMisses: _enoughMisses,
   );
 
   static List<Map<String, dynamic>> _list(Object? v) =>

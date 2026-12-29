@@ -273,7 +273,7 @@ void main() {
     expect(await findReplacement(original, []), isNull);
   });
 
-  test('exact playback recovery reaches the last catalog mirror after timeouts', () async {
+  test('exact playback recovery goes on after timeouts and a wrong song', () async {
     final original = Track(
       id: 'saavn:track1', title: 'Night Drive', origin: TrackOrigin.saavn,
       uri: 'https://audio.example/unavailable.m4a',
@@ -285,15 +285,15 @@ void main() {
       asked.add(uri.host);
       return switch (uri.host) {
         'backend2.listenfree.in' || 'backend.listenfree.in' => stalled.future,
-        'saavn.sumit.co' => listenFreeResponse([listenFreeSong(id: 'wrong')]),
-        'saavn.bycomsolutions.com' => listenFreeResponse([listenFreeSong()]),
+        'saavn.bycomsolutions.com' => listenFreeResponse([listenFreeSong(id: 'wrong')]),
+        'jiosaavn-api-taupe-phi.vercel.app' => listenFreeResponse([listenFreeSong()]),
         _ => throw StateError('Unexpected host: ${uri.host}'),
       };
     });
 
     final recovered = await findReplacement(original, [backup]);
     expect(asked, [
-      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.sumit.co', 'saavn.bycomsolutions.com',
+      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.bycomsolutions.com', 'jiosaavn-api-taupe-phi.vercel.app',
     ]);
     expect(recovered?.id, 'listenfree:track1');
     stalled.complete(listenFreeResponse([]));

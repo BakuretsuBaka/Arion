@@ -25,6 +25,8 @@ class SourceHttpException implements Exception {
 
 /// Try compatible servers in priority order. A host-wide outage gets a short
 /// cooldown, then the preferred host is eligible again automatically.
+/// After [read]'s `enoughMisses` working hosts without the item, no more are
+/// asked.
 class ApiHostPool {
   ApiHostPool({DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -37,11 +39,14 @@ class ApiHostPool {
     Future<T> Function(String host) read, {
     required bool Function(T) usable,
     required Duration timeout,
+    int? enoughMisses,
   }) async {
     final caller = RequestCancellation.current;
     (T,)? empty;
     (Object, StackTrace)? failure;
+    var misses = 0;
     for (final host in hosts.toSet()) {
+      if (misses == enoughMisses) break;
       if (caller?.isCancelled == true) throw http.RequestAbortedException();
       final previous = _unavailable[host];
       if (previous != null && _now().isBefore(previous.$1)) {
@@ -59,6 +64,7 @@ class ApiHostPool {
         if (identical(previous, _unavailable[host])) _unavailable.remove(host);
         if (usable(result)) return result;
         empty ??= (result,);
+        misses++;
       } catch (error, trace) {
         if (caller?.isCancelled == true) rethrow;
         failure ??= (error, trace);
@@ -68,6 +74,8 @@ class ApiHostPool {
         // A missing item or a rejected query says nothing about other routes.
         if (error is! SourceHttpException || error.affectsHost) {
           _unavailable[host] = (_now().add(cooldown), error, trace);
+        } else {
+          misses++;
         }
       } finally {
         attempt.cancel();
