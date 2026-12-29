@@ -100,7 +100,10 @@ class SyncException implements Exception {
 
 /// The receiving side.
 class FileSyncClient {
-  FileSyncClient(this.host, this.port, {this.sign, this.open});
+  FileSyncClient(this.host, this.port, {this.sign, this.open, this.wait = const Duration(seconds: 30)});
+
+  /// How long nothing may arrive.
+  final Duration wait;
 
   /// Proves who is asking, for paired devices (see device_sync.dart).
   final void Function(HttpClientRequest request)? sign;
@@ -200,7 +203,7 @@ class FileSyncClient {
       final req = await _http.getUrl(_uri('/file/${e.id}'));
       sign?.call(req);
       if (have > 0) req.headers.set(HttpHeaders.rangeHeader, 'bytes=$have-');
-      final res = await req.close().timeout(const Duration(seconds: 20));
+      final res = await req.close().timeout(wait);
       final append = res.statusCode == HttpStatus.partialContent && have > 0 &&
           res.headers.value(HttpHeaders.contentRangeHeader) == 'bytes $have-${e.size - 1}/${e.size}';
       if (res.statusCode != HttpStatus.ok && !append) {
@@ -214,7 +217,7 @@ class FileSyncClient {
       try {
         var received = have;
         final Stream<List<int>> arriving = open?.call(req, res) ?? res;
-        await for (final chunk in arriving.timeout(const Duration(seconds: 30))) {
+        await for (final chunk in arriving.timeout(wait)) {
           if (cancelled?.call() ?? false) throw const SyncException('cancelled');
           received += chunk.length;
           if (received > e.size) throw const SyncException('File exceeded its advertised size');
