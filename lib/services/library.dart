@@ -694,6 +694,7 @@ const audioExtensions = {
   '.wav',
   '.wma',
   '.alac',
+  '.aif',
   '.aiff',
   '.mp4',
   '.webm',
@@ -734,7 +735,7 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
       ? _readScanCache(indexFile)
       : const <String, dynamic>{};
   var readNewMetadata = false;
-  final entries = onlyPath == null ? _libraryFiles(folders) : [File(onlyPath)];
+  final entries = onlyPath == null ? filesUnder(folders) : [File(onlyPath)];
   for (final e in entries) {
     final ext = p.extension(e.path).toLowerCase();
     if (!audioExtensions.contains(ext) || !seen.add(e.path)) continue;
@@ -861,7 +862,9 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
 
 List<String> _genresIn(File file) => TrackMetadata.genresIn(file);
 
-Iterable<File> _libraryFiles(List<String> directories) sync* {
+/// Every file in [directories] and below, also where one of the folders can't
+/// be read.
+Iterable<File> filesUnder(List<String> directories) sync* {
   final pending = [for (final directory in directories) Directory(directory)];
   while (pending.isNotEmpty) {
     final dir = pending.removeLast();

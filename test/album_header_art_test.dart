@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -12,6 +13,7 @@ import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
 import 'package:arion/ui/collection_page.dart';
+import 'package:arion/ui/widgets/track_actions.dart';
 import 'package:arion/ui/widgets/artwork.dart';
 import 'package:arion/ui/widgets/editable_cover.dart';
 import 'package:flutter/material.dart';
@@ -97,6 +99,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Add to queue'), findsOneWidget);
     expect(find.text('Edit album'), findsNothing);
+
+    // While the rest of an album is on its way, neither the heart nor the
+    // download button saves the one song that is there.
+    final rest = Completer<List<Track>>();
+    Track song(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', album: 'Tape', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$id');
+    await tester.pumpWidget(page(CollectionPage(
+      key: UniqueKey(), title: 'Tape', subtitle: 'x', isAlbum: true, tracks: [song('a')], loader: () => rest.future)));
+    await tester.pump(const Duration(milliseconds: 500));
+    DownloadButton button() => tester.widget<DownloadButton>(find.byType(DownloadButton));
+    expect(button().onPressed, isNull);
+    rest.complete([song('a'), song('b')]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(button().onPressed, isNotNull);
     await tester.pumpWidget(const SizedBox());
     library.dispose();
   });

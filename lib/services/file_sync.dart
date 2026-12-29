@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../l10n/tr.dart';
-import 'library.dart' show audioExtensions;
+import 'library.dart' show audioExtensions, filesUnder;
 
 /// The files paired devices hand each other (see device_sync.dart): listing
 /// your music, and fetching a file safely.
@@ -58,8 +58,7 @@ Future<(List<HostFile>, Map<String, List<Object>>)> listSharedFiles(
       unique = '$label ($n)';
     }
     try {
-      for (final e in dir.listSync(recursive: true, followLinks: false)) {
-        if (e is! File) continue;
+      for (final e in filesUnder([folder])) {
         if (!audioExtensions.contains(p.extension(e.path).toLowerCase())) continue;
         // Arion's own half-made files (downloads, tag writing) aren't music yet.
         if (p.split(p.relative(e.path, from: folder)).any((part) => part.startsWith('.arion'))) continue;

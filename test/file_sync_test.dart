@@ -71,6 +71,15 @@ void main() {
     expect(shared.map((f) => f.rel).toSet(), {'Music/Band/Album/01 One.mp3', 'Music/two.flac', 'Music (2)/three.m4a'});
   });
 
+  test('a folder that can’t be read doesn’t leave the others out', () async {
+    // (Root reads it all the same, so there this says nothing.)
+    final closed = Directory(p.join(music, 'closed'))..createSync();
+    Process.runSync('chmod', ['000', closed.path]);
+    addTearDown(() => Process.runSync('chmod', ['700', closed.path]));
+    await share([music]);
+    expect(shared.map((f) => f.rel).toSet(), {'Music/Band/Album/01 One.mp3', 'Music/two.flac'});
+  }, skip: Platform.isWindows);
+
   test('a file arrives whole, with its date', () async {
     final put = await client.fetch(entry('Music/Band/Album/01 One.mp3'), dest);
     expect(File(put).readAsBytesSync(), bytes(300000, 1));

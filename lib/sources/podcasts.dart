@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
+import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
 import '../core/track.dart';
@@ -573,17 +574,17 @@ String? _imageOf(XmlElement e) {
 String _clip(String s, int max) => s.length <= max ? s.trim() : '${String.fromCharCodes(s.runes.take(max)).trim()}…';
 
 /// Episode notes are HTML; show them as text.
-String _plain(String html) => html
-    .replaceAll(RegExp(r'<br\s*/?>|</p>', caseSensitive: false), '\n')
-    .replaceAll(RegExp(r'<[^>]*>'), '')
-    .replaceAll('&amp;', '&')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-    .trim();
+String _plain(String text) {
+  final signs = <String, String>{};
+  return text
+      .replaceAll(RegExp(r'<br\s*/?>|</p>', caseSensitive: false), '\n')
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      // Each one by itself: as a page, "a < b" would lose its end.
+      .replaceAllMapped(RegExp(r'&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);'), (m) => signs[m[0]!] ??= html.parseFragment(m[0]!).text ?? m[0]!)
+      .replaceAll('\u00a0', ' ')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+}
 
 const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 

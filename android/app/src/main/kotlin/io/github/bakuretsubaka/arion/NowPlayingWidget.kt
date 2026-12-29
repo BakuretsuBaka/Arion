@@ -12,11 +12,14 @@ import android.view.KeyEvent
 import android.widget.RemoteViews
 import java.io.File
 import java.net.URL
+import kotlin.concurrent.thread
 
 /** The home screen widget: cover, title, artist and the three playback buttons. */
 class NowPlayingWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         manager.updateAppWidget(ids, views(context))
+        // Put on the home screen while Arion runs: the cover is still to be fetched.
+        if (live) thread { runCatching { refresh(context.applicationContext) } }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -42,7 +45,9 @@ class NowPlayingWidget : AppWidgetProvider() {
 
         /** True once this run of the app has told the widget what it plays. */
         @Volatile private var live = false
-        private var art: Pair<String, Bitmap?>? = null
+        @Volatile private var playing = false
+        private var cover: String? = null
+        @Volatile private var art: Pair<String, Bitmap?>? = null
 
         private fun open(context: Context) = Intent(context, AppActivity::class.java)
 
@@ -52,11 +57,18 @@ class NowPlayingWidget : AppWidgetProvider() {
             live = true
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString("title", title).putString("artist", artist).apply()
+            this.playing = playing
+            this.cover = cover
+            refresh(context)
+        }
+
+        @Synchronized
+        private fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, NowPlayingWidget::class.java))
             if (ids.isEmpty()) return
             if (cover != art?.first) art = cover?.let { it to load(it) }
-            manager.updateAppWidget(ids, views(context, playing))
+            manager.updateAppWidget(ids, views(context))
         }
 
         // Small enough to travel to the launcher.
@@ -78,13 +90,13 @@ class NowPlayingWidget : AppWidgetProvider() {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         }.getOrNull()
 
-        private fun views(context: Context, playing: Boolean = false): RemoteViews {
+        private fun views(context: Context): RemoteViews {
             val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.now_playing_widget)
             views.setTextViewText(R.id.widget_title, saved.getString("title", null) ?: "Arion")
             views.setTextViewText(R.id.widget_artist, saved.getString("artist", null) ?: "")
-            val cover = art?.second
-            if (cover != null) views.setImageViewBitmap(R.id.widget_art, cover)
+            val picture = art?.second
+            if (picture != null) views.setImageViewBitmap(R.id.widget_art, picture)
             else views.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher)
             views.setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
