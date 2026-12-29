@@ -1128,6 +1128,7 @@ void main() {
     addTearDown(() => stopAll([mac, phone]));
     final download = File(p.join(mac.music.path, 'Arion', 'one.mp3'))..createSync(recursive: true);
     download.writeAsStringSync('the very same bytes');
+    mac.user.like(online('one'));
     mac.user.markDownloaded(online('one'), download.path);
     await mac.library.scan([mac.music.path]);
     File(p.join(phone.music.path, 'one.mp3')).writeAsStringSync('the very same bytes');
@@ -1135,6 +1136,7 @@ void main() {
     await phone.song('own');
     await join(mac, phone);
     await mac.sync.syncNow(force: true);
+    expect(mac.user.downloadedPaths, [download.path]);
     expect([for (final e in mac.music.listSync(recursive: true).whereType<File>()) p.basename(e.path)]..sort(), ['one.mp3', 'own.mp3']);
   }, timeout: const Timeout(Duration(seconds: 50)));
 
