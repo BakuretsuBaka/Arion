@@ -708,8 +708,8 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ---- sync ----
-  /// Whether paired devices share the settings in [_synced]. Each device has
-  /// its own say.
+  /// Whether paired devices share the settings in [_synced]. One switch for all
+  /// of them: flipped on one, it is on the others too.
   bool get syncSettings => _prefs.getBool('syncSettings') ?? true;
   set syncSettings(bool v) => _set(() => _prefs.setBool('syncSettings', v));
 
@@ -730,6 +730,7 @@ class SettingsService extends ChangeNotifier {
   /// What paired devices get: the names you corrected, and these settings.
   Map<String, Object?> get forSync => {
     ...artistNamesForSync,
+    'setting:syncSettings': ?_prefs.getBool('syncSettings'),
     if (syncSettings)
       for (final key in _synced)
         if (_prefs.get(key) case final Object value) 'setting:$key': value,
@@ -739,9 +740,12 @@ class SettingsService extends ChangeNotifier {
   /// was never set there, isn't shared, or that Arion is an older one.
   void applySync(Map<String, Object?> before, Map<String, Object?> after) {
     syncArtistNames(before, after);
-    if (!syncSettings) return;
     var changed = false;
-    for (final key in _synced) {
+    if (after['setting:syncSettings'] case final bool on when on != before['setting:syncSettings'] && on != syncSettings) {
+      _prefs.setBool('syncSettings', on);
+      changed = true;
+    }
+    for (final key in syncSettings ? _synced : const <String>{}) {
       final value = after['setting:$key'];
       if (value == null || jsonEncode(value) == jsonEncode(before['setting:$key'])) continue;
       final checked = _checks[key]!(value);

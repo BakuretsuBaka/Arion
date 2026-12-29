@@ -329,7 +329,7 @@ const Map<String, String> ru = {
   'Keep my devices in sync': 'Синхронизировать мои устройства',
   'Paired devices update each other while Arion is open on both and they’re on the same Wi-Fi: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, and your music files.': 'Связанные устройства обновляют друг друга, пока Arion открыт на обоих и они в одной сети Wi-Fi: любимые треки, плейлисты, альбомы, подкасты, недавно прослушанное, история прослушивания, место, где вы остановились, и ваши музыкальные файлы.',
   'Sync settings too': 'Синхронизировать и настройки',
-  'Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Both devices need it on.': 'Ваши источники, предпочтения прослушивания, вид сведений о треках, ваше имя и фото в Jam. Включите на обоих устройствах.',
+  'Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Switching it here switches it on your paired devices too.': 'Ваши источники, предпочтения прослушивания, вид сведений о треках, ваше имя и фото в Jam. Переключение действует и на связанных устройствах.',
   'Stop syncing with this device': 'Прекратить синхронизацию с этим устройством',
   'On your other device, choose “Enter a code” and type:': 'На другом устройстве выберите «Ввести код» и наберите:',
   'Pair': 'Связать',

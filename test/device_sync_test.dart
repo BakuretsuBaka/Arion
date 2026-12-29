@@ -175,7 +175,7 @@ void main() {
     expect(phone.settings.artistsTogether, ['earth, wind & fire']);
   });
 
-  test('settings about you are shared, the device’s own are not, and only while both want it', () async {
+  test('settings about you are shared, the device’s own are not, and one switch is enough', () async {
     final mac = await _Device.open('mac'), phone = await _Device.open('phone');
     addTearDown(() async {
       for (final d in [mac, phone]) {
@@ -211,7 +211,7 @@ void main() {
     await _sync(mac, phone);
     expect((mac.settings.profilePicture, mac.settings.sourceEnabled('musify'), mac.settings.preferFlac), ('', true, false));
 
-    // Off on one: neither gives nor takes, and nothing is undone.
+    // Off on one is off on both: neither gives nor takes, and nothing is undone.
     mac.settings.syncSettings = false;
     mac.settings.shareName = 'Mac';
     phone.settings.featuredArtists = 'move';
@@ -221,6 +221,17 @@ void main() {
     expect((mac.settings.shareName, mac.settings.featuredArtists), ('Mac', 'list'));
     expect((phone.settings.shareName, phone.settings.featuredArtists), ('Fern', 'move'));
     expect(mac.settings.artistsTogether, ['earth, wind & fire']);
+    expect(phone.settings.syncSettings, isFalse);
+
+    // On again from the other one, whose settings then go along.
+    phone.settings.syncSettings = true;
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect(mac.settings.syncSettings, isTrue);
+    for (final d in [mac, phone]) {
+      expect(d.settings.featuredArtists, 'move');
+    }
+    expect(mac.settings.shareName, phone.settings.shareName);
   });
 
   test('a setting that makes no sense isn’t taken from another device', () async {
