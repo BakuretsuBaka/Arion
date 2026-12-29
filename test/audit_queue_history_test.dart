@@ -130,8 +130,9 @@ void main() {
   test('files handed over one by one are opened together', () async {
     final opened = <List<String>>[];
     final batch = LinkBatch(opened.add, quiet: const Duration(milliseconds: 40));
-    batch.add('a');
+    batch.add('b');
     await Future<void>.delayed(const Duration(milliseconds: 10));
+    batch.add('a');
     batch.add('b');
     await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(opened, [['a', 'b']]);

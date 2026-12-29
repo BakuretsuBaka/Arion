@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cstring>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,15 @@ bool SendToInstance(const std::string& link) {
          result == TRUE;
 }
 
+// The same for every start of this copy of Arion.
+std::wstring InstanceName() {
+  wchar_t exe[MAX_PATH] = {};
+  ::GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  ::CharLowerW(exe);
+  return L"Local\\Arion." +
+         std::to_wstring(std::hash<std::wstring>{}(exe));
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -112,13 +122,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // A file or an arion: link opened while Arion is already running goes to
   // that window, also when it was closed to the tray, instead of starting a
   // second Arion. A file that starts Arion is read in Dart (launchFiles).
+  // Explorer starts one Arion for each file opened together: all but the first
+  // wait for its window.
+  HANDLE mutex = ::CreateMutexW(nullptr, TRUE, InstanceName().c_str());
+  const bool first =
+      mutex == nullptr || ::GetLastError() != ERROR_ALREADY_EXISTS;
   const std::vector<std::string> files = OpenedFileLinks();
-  bool sent = true;
-  for (const std::string& file : files) {
-    if (!(sent = SendToInstance(file))) break;
-  }
-  if (sent && SendAppLinkToInstance()) {
-    return EXIT_SUCCESS;
+  size_t sent = 0;
+  for (int attempt = 0; attempt < 150; attempt++) {
+    while (sent < files.size() && SendToInstance(files[sent])) sent++;
+    if (sent == files.size() && SendAppLinkToInstance()) {
+      return EXIT_SUCCESS;
+    }
+    if (first) break;
+    // The one that was starting is gone: this one takes its place.
+    const DWORD wait = ::WaitForSingleObject(mutex, 200);
+    if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) break;
   }
 
   // Attach to console when present (e.g., 'flutter run') or create a
