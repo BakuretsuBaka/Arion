@@ -268,9 +268,10 @@ class PlayQueue {
     if (index < 0) return false;
     // Cleared songs aren't to come back.
     _another();
-    final keep = index + 1 + queuedCount;
-    _order = _order.sublist(0, keep);
-    _queued = _queued.sublist(0, keep);
+    // Every one of them, also those that were moved further down.
+    final waiting = this.waiting;
+    _order = [..._order.sublist(0, index + 1), ...waiting];
+    _queued = [..._queued.sublist(0, index + 1), ...List.filled(waiting.length, true)];
     // Forget the cleared songs, or turning shuffle off would bring them back.
     final left = {
       for (var k = 0; k < _order.length; k++)

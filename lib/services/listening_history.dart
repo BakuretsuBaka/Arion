@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../core/external_track.dart';
+import '../core/names.dart';
 import '../core/song_identity.dart';
 import '../core/track.dart';
 import 'genre_lookup.dart';
@@ -166,11 +167,16 @@ class ListeningHistory extends ChangeNotifier {
     if (plays is! List || tracks is! Map) return;
     // By time alone: the same play can name another copy of the song on
     // each device, and two plays never start in the same millisecond.
-    final mine = {for (final (id, at) in _plays) at: id};
+    final mine = <int, List<String>>{};
+    for (final (id, at) in _plays) {
+      (mine[at] ??= []).add(id);
+    }
     var changed = false;
     for (final play in plays) {
       if (play case [final String sent, final int at, ...final rest] when at > _clearedAt) {
-        var id = mine[at];
+        // Two devices can have started different songs in one millisecond.
+        final title = sent.startsWith('file:') ? local(sent)?.title : (tracks[sent] is Map ? (tracks[sent] as Map)['title'] : _tracks[sent]?.title);
+        var id = mine[at]?.where((one) => one == sent || _sameTitle(_tracks[one]?.title, title)).firstOrNull;
         if (id == null) {
           Track? track;
           try {
@@ -180,7 +186,8 @@ class ListeningHistory extends ChangeNotifier {
           }
           if (track == null || (!sent.startsWith('file:') && (track.id != sent || track.isLocal))) continue;
           _tracks.putIfAbsent(track.id, () => track!);
-          id = mine[at] = track.id;
+          id = track.id;
+          (mine[at] ??= []).add(id);
           _plays.add((id, at));
           changed = true;
         }
@@ -195,6 +202,13 @@ class ListeningHistory extends ChangeNotifier {
     _trim(DateTime.now());
     // The smart lists stay as made: they change every few days, not per sync.
     _save();
+  }
+
+  /// Whether two names can be one song's; yes where one isn't known.
+  static bool _sameTitle(String? a, Object? b) {
+    if (a == null || b is! String) return true;
+    final one = normalizeName(a), other = normalizeName(b);
+    return one.contains(other) || other.contains(one);
   }
 
   /// For a backup. Local files are left out: they only exist here.
@@ -380,6 +394,17 @@ class ListeningHistory extends ChangeNotifier {
 class PlayCounter {
   PlayCounter(this.player, this.settings, this.history, [this.scrobbler]) {
     player.positionListenable.addListener(_tick);
+    player.addListener(_onPlayer);
+  }
+
+  bool _wasPlaying = false;
+
+  /// Paused: what was heard is saved now, not only with the next song, which
+  /// may never come.
+  void _onPlayer() {
+    final playing = player.playing;
+    if (_wasPlaying && !playing && _counted && _playedAt != null) history.saveHeard();
+    _wasPlaying = playing;
   }
 
   final PlayerService player;
@@ -417,11 +442,12 @@ class PlayCounter {
     _last = at;
     if (!player.playing || step <= Duration.zero || step > const Duration(seconds: 2)) return;
     _heard += step;
+    // Switched off, a play already noted stops gaining time.
     // A remix's own time passes a second a second, whatever its speed.
-    _listened += step * (1 / player.clockRate);
+    if (settings.recordHistory) _listened += step * (1 / player.clockRate);
     _scrobble(song);
     // Past the point where it counted, the rest of the song adds to its time.
-    if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _listened);
+    if (_counted && _playedAt != null && settings.recordHistory) history.heard(song.id, _playedAt!, _listened);
     var needed = const Duration(seconds: 30);
     if (player.duration > Duration.zero && player.duration ~/ 2 < needed) needed = player.duration ~/ 2;
     if (_counted || _heard < needed) return;
@@ -450,6 +476,7 @@ class PlayCounter {
 
   void dispose() {
     player.positionListenable.removeListener(_tick);
+    player.removeListener(_onPlayer);
     if (_counted) history.saveHeard();
   }
 }

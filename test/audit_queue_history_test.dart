@@ -1,0 +1,139 @@
+// Regressions for the audit of f0494d5.
+import 'dart:io';
+
+import 'package:arion/core/play_queue.dart';
+import 'package:arion/core/track.dart';
+import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/open_files.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+  @override
+  Future<void> stop() async => playingController.add(false);
+  @override
+  Future<void> open(Playable playable, {bool play = true}) async => playingController.add(play);
+  @override
+  Future<void> pause() async => playingController.add(false);
+  @override
+  Future<void> seek(Duration duration) async {}
+  @override
+  Future<void> play() async => playingController.add(true);
+  @override
+  Future<void> playOrPause() async => playingController.add(true);
+}
+
+Track _song(String title) => Track(id: 'saavn:$title', title: title, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$title');
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('clearing what is next up keeps every song you queued, wherever it is', () {
+    final list = [for (final t in ['a', 'b', 'c', 'd']) _song(t)];
+    final queue = PlayQueue()..replace([...list], [...list]);
+    queue.index = 0;
+    queue.addToQueue([_song('mine')]);
+    // Dragged down among the list's songs.
+    expect(queue.move(1, 3), isTrue);
+    expect(queue.clearUpNext(), isTrue);
+    expect([for (final t in queue.order) t.title], ['a', 'mine']);
+    expect(queue.queuedCount, 1);
+  });
+
+  Future<(PlayerService, SettingsService, ListeningHistory)> playing() async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_paused');
+    final user = await UserLibrary.load(directory: dir);
+    final history = await ListeningHistory.load(File(p.join(dir.path, 'history.json')));
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final counter = PlayCounter(player, settings, history);
+    addTearDown(() async {
+      counter.dispose();
+      player.dispose();
+      user.dispose();
+      await history.flush();
+      await dir.delete(recursive: true).then((_) {}, onError: (Object _) {});
+    });
+    await player.playQueue([_song('one'), _song('two')]);
+    await pumpEventQueue();
+    return (player, settings, history);
+  }
+
+  void listen(PlayerService player, int from, int to) {
+    for (var s = from; s <= to; s++) {
+      player.position = Duration(seconds: s);
+    }
+  }
+
+  int heard(ListeningHistory history) => (((history.toSync((id) => id)['plays'] as List).single as List)[2] as int) ~/ 1000;
+
+  test('what was heard is saved on pausing, and stops counting with history off', () async {
+    final (player, settings, history) = await playing();
+    listen(player, 1, 40);
+    final before = history.syncMark;
+    await player.pause();
+    await pumpEventQueue();
+    expect(history.syncMark, isNot(before));
+    final noted = heard(history);
+    settings.recordHistory = false;
+    await player.play();
+    await pumpEventQueue();
+    listen(player, 41, 80);
+    expect(heard(history), noted);
+    // Back on, only from here.
+    settings.recordHistory = true;
+    listen(player, 81, 90);
+    expect(heard(history), noted + 10);
+  });
+
+  test('a seek or a queue change while paused counts as the newer state', () async {
+    final (player, _, _) = await playing();
+    await player.pause();
+    await pumpEventQueue();
+    int at() => player.sessionSnapshot()!['at'] as int;
+    Future<void> changes(Future<void> Function() change) async {
+      final before = at();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await change();
+      expect(at(), greaterThan(before));
+    }
+
+    await changes(() => player.seek(const Duration(seconds: 30)));
+    player.addToQueue(_song('three'));
+    await changes(() async => player.move(1, 2));
+    await changes(() async => player.clearUpNext());
+  });
+
+  test('two songs started in the same millisecond on two devices are two plays', () async {
+    final (_, _, history) = await playing();
+    final at = DateTime.now();
+    history.record(_song('Alpha'), at);
+    history.mergeSynced({
+      'tracks': {'saavn:Bravo': _song('Bravo').toPortableJson()},
+      'plays': [['saavn:Bravo', at.millisecondsSinceEpoch, 5000]],
+    }, local: (_) => null);
+    final plays = history.toSync((id) => id)['plays'] as List;
+    expect([for (final play in plays) (play as List).first], unorderedEquals(['saavn:Alpha', 'saavn:Bravo']));
+  });
+
+  test('files handed over one by one are opened together', () async {
+    final opened = <List<String>>[];
+    final batch = LinkBatch(opened.add, quiet: const Duration(milliseconds: 40));
+    batch.add('a');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    batch.add('b');
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(opened, [['a', 'b']]);
+  });
+}

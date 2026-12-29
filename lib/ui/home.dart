@@ -107,6 +107,8 @@ class _HomePageState extends State<HomePage> {
         if (WindowState.supported) unawaited(DesktopWindow.show());
         () async {
           final link = sharedLink(uri) ?? uri.toString();
+          // Windows hands several files over one at a time.
+          if (Platform.isWindows && audioFilePathFromLink(link) != null) return _arriving.add(link);
           if (await _openFile(link) || !mounted || offlineLink(context, link)) return;
           if (await openPlaylistCode(context, link) || !mounted) return;
           if (!await openMusicLink(context, link) && mounted) {
@@ -130,6 +132,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openFiles(List<String> links) async {
     final library = context.read<LibraryService>();
     final player = context.read<PlayerService>();
+    // Asked for now: reading a file can take a while, and something picked
+    // meanwhile stays.
+    final asked = ++player.playRequests;
     final tracks = <Track>[];
     var failed = false;
     for (final link in links) {
@@ -146,7 +151,7 @@ class _HomePageState extends State<HomePage> {
         tracks.add(track);
       }
     }
-    if (!mounted) return;
+    if (!mounted || player.playRequests != asked) return;
     if (failed && tracks.isEmpty) toast(context, tr('Arion can’t open this file'));
     if (tracks.length == 1) {
       await player.playOne(tracks.single);
@@ -156,6 +161,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   StreamSubscription<Uri>? _links;
+  late final _arriving = LinkBatch((links) {
+    if (mounted) unawaited(_openFiles(links));
+  });
   late final SearchRequests _searchRequests;
   late final StreamSubscription<String> _asked;
   late final StreamSubscription<void> _searchOpened;
@@ -164,6 +172,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _recap?.removeListener(_announceRecap);
     _links?.cancel();
+    _arriving.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     _asked.cancel();
     _searchOpened.cancel();

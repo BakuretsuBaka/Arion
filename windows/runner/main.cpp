@@ -4,6 +4,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "app_links/app_links_plugin_c_api.h"
 
@@ -15,20 +16,12 @@ namespace {
 // What app_links marks its messages with (APPLINK_MSG_ID).
 constexpr ULONG_PTR kLinkMessage = WM_USER + 2;
 
-// The file Arion was started with, as a file: link; empty when there is none.
-// app_links takes only links: a path such as C:\Music\song.mp3 isn't one.
-std::string OpenedFileLink() {
-  int argc = 0;
-  wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
-  if (argv == nullptr) return std::string();
-  std::wstring path;
-  if (argc > 1) {
-    path.resize(32768);
-    DWORD length = ::GetFullPathNameW(
-        argv[1], static_cast<DWORD>(path.size()), path.data(), nullptr);
-    path.resize(length < path.size() ? length : 0);
-  }
-  ::LocalFree(argv);
+// [path] as a file: link; empty when it isn't a file.
+std::string FileLink(const wchar_t* argument) {
+  std::wstring path(32768, L'\0');
+  DWORD length = ::GetFullPathNameW(
+      argument, static_cast<DWORD>(path.size()), path.data(), nullptr);
+  path.resize(length < path.size() ? length : 0);
   if (path.empty()) return std::string();
   DWORD attributes = ::GetFileAttributesW(path.c_str());
   if (attributes == INVALID_FILE_ATTRIBUTES ||
@@ -53,6 +46,21 @@ std::string OpenedFileLink() {
     }
   }
   return link;
+}
+
+// The files Arion was started with, as file: links. app_links takes only
+// links: a path such as C:\Music\song.mp3 isn't one.
+std::vector<std::string> OpenedFileLinks() {
+  std::vector<std::string> links;
+  int argc = 0;
+  wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+  if (argv == nullptr) return links;
+  for (int i = 1; i < argc; i++) {
+    std::string link = FileLink(argv[i]);
+    if (!link.empty()) links.push_back(link);
+  }
+  ::LocalFree(argv);
+  return links;
 }
 
 // Has an Arion that is running already open [link]; false when there is none
@@ -104,8 +112,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // A file or an arion: link opened while Arion is already running goes to
   // that window, also when it was closed to the tray, instead of starting a
   // second Arion. A file that starts Arion is read in Dart (launchFiles).
-  const std::string file = OpenedFileLink();
-  if ((file.empty() || SendToInstance(file)) && SendAppLinkToInstance()) {
+  const std::vector<std::string> files = OpenedFileLinks();
+  bool sent = true;
+  for (const std::string& file : files) {
+    if (!(sent = SendToInstance(file))) break;
+  }
+  if (sent && SendAppLinkToInstance()) {
     return EXIT_SUCCESS;
   }
 

@@ -958,6 +958,10 @@ class DeviceSyncService extends ChangeNotifier {
   final _incomplete = <String, DateTime>{};
   static const retryAfter = Duration(minutes: 2);
 
+  /// Devices the listening history or logins didn't reach, and when to try
+  /// again.
+  final _unsent = <String, DateTime>{};
+
   void _retryLater(PairedDevice peer) => _incomplete[peer.id] = DateTime.now().add(retryAfter);
 
   /// Downloads offered to a paired device; their numbers start at [_offerBase].
@@ -1262,7 +1266,9 @@ class DeviceSyncService extends ChangeNotifier {
     final order = session?['order'] as List?;
     // Playing or not, and where it stopped: a pause or a seek is a reason for
     // a round, the seconds passing while a song plays are not.
-    final place = player?.playing ?? false ? 'on' : '${session?['positionMs']}';
+    // Paused, also when the queue was last touched: a change that keeps every
+    // song where it was in this list still counts.
+    final place = player?.playing ?? false ? 'on' : '${session?['positionMs']}|${session?['at']}';
     final playing = session == null
         ? ''
         : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}|$place';
@@ -1360,7 +1366,8 @@ class DeviceSyncService extends ChangeNotifier {
     final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
     var (state, _, _) = await _snapshot(peer.id);
     final retryAt = _incomplete[peer.id];
-    final retry = retryAt != null && !DateTime.now().isBefore(retryAt);
+    final again = _unsent[peer.id];
+    final retry = retryAt != null && !DateTime.now().isBefore(retryAt) || again != null && !DateTime.now().isBefore(again);
     if (!force && !retry && !await _recoveryDue(peer) && (retryAt != null || _last[peer.id] == (await _stamp(state), theirs))) return;
     _notify();
     await _pull(peer);
@@ -1404,19 +1411,28 @@ class DeviceSyncService extends ChangeNotifier {
     await _saveBase(peer.id);
     // What is played from here on isn't in what is sent.
     final playsSent = _shared?.localChanges;
+    var missed = false;
     // An older Arion doesn't know this and says nothing.
     if (_shared case final plays?) {
       final theirPlays = await _post(peer, '/history', {'port': _openPort, 'history': plays.toSync(_out)});
+      missed = theirPlays == null;
       _takeHistory(theirPlays?['history']);
     }
     if (logins case final logins?) {
       final theirs = await _post(peer, '/logins', {'port': _openPort, 'logins': logins.toSync()});
+      missed = missed || theirs == null;
       await logins.take(theirs?['logins']);
     }
     final done = await _post(peer, '/ack', {'port': _openPort});
     if (done == null) return;
     peer.syncedAt = DateTime.now();
     await _save();
+    // What didn't get across is tried again, without holding up other changes.
+    if (missed) {
+      _unsent[peer.id] = DateTime.now().add(retryAfter);
+    } else {
+      _unsent.remove(peer.id);
+    }
     final (after, _, ownAfter) = await _snapshot(peer.id);
     // Something changed here that the other one hasn't been told: not settled.
     if (changedSince || jsonEncode(ownAfter) != applied || _shared?.localChanges != playsSent) {

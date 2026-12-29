@@ -1469,6 +1469,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     final at = _queue.addToQueue(add, next: next);
+    _changedByYou();
     _savedQueue = null;
     if (at == index + 1) _prefetch();
     _saveSession();
@@ -1478,6 +1479,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   void removeAt(int i) {
     if (!_queue.removeAt(i)) return;
+    _changedByYou();
     _savedQueue = null;
     _saveSession();
     notifyListeners();
@@ -1486,6 +1488,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Removes the songs added with "Add to queue" that haven't played yet.
   void clearQueued() {
     if (!_queue.clearQueued()) return;
+    _changedByYou();
     _savedQueue = null;
     _saveSession();
     notifyListeners();
@@ -1495,6 +1498,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   @override
   void move(int from, int to) {
     if (!_queue.move(from, to)) return;
+    _changedByYou();
     _savedQueue = null;
     _saveSession();
     notifyListeners();
@@ -1503,6 +1507,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Removes the rest of the album/playlist; songs added to the queue stay.
   void clearUpNext() {
     if (!_queue.clearUpNext()) return;
+    _changedByYou();
     _savedQueue = null;
     _saveSession();
     notifyListeners();
@@ -1981,6 +1986,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _resumeAt = d;
       _seekRevision++;
       position = d;
+      _changedByYou();
       _saveSession();
       notifyListeners();
       return;
@@ -1990,6 +1996,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (generation != _generation) return;
     _seekRevision++;
     position = duration > Duration.zero && d > duration ? duration : d;
+    if (!playing) _changedByYou();
     _saveSession();
     notifyListeners();
   }
@@ -2073,6 +2080,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   void cycleRepeat() {
     repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
+    _changedByYou();
     if (_needsOpen) _saveSession();
     notifyListeners();
   }
@@ -2250,6 +2258,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// without changing the setting.
   void toggleQueueShuffle() {
     shuffle = !shuffle;
+    _changedByYou();
     if (!shuffle) smartShuffle = false;
     // Songs added to the queue stay next, in their order; only the
     // album/playlist part is shuffled or put back in order.
@@ -2426,6 +2435,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// When you last played, paused or changed the queue here (milliseconds).
   int _listenedAt = 0;
+
+  /// A change that leaves the song and the queue's length as they were, such
+  /// as a seek while paused: a paired device takes it over only as the newer.
+  void _changedByYou() => _listenedAt = DateTime.now().millisecondsSinceEpoch;
 
   /// A queued song's file moved.
   void replaceTrack(String id, Track next) {
