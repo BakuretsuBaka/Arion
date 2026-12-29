@@ -44,6 +44,7 @@ jobs:
           xcrun simctl io "$DEVICE" screenshot screen.png
           cat run.log
           grep -q "SELFTEST init: OK" run.log
+          grep -q "SELFTEST icon: OK AppIcon-blue" run.log
           # A site may turn the build's address away, but Arion's own code must run.
           ! grep -E "SELFTEST .*FAIL .*(AttributeError|TypeError|NameError|KeyError)" run.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

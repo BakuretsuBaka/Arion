@@ -491,8 +491,8 @@ Future<void> main(List<String> args) async {
     SongDetails.lookupAnyCover = v;
     library.genresChanged();
   });
-  AppIcon.set(settings.appIcon);
-  watch(() => settings.appIcon, AppIcon.set);
+  // Android's side has to be told at every start; iOS remembers.
+  if (Platform.isAndroid) unawaited(AppIcon.set(settings.appIcon));
   UploadTitle.verify = settings.checkTitleArtists;
   watch(() => settings.checkTitleArtists, (v) => UploadTitle.verify = v);
   UploadTitle.enabled = settings.namesFromTitles;

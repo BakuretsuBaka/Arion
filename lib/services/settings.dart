@@ -614,7 +614,7 @@ class SettingsService extends ChangeNotifier {
   bool get checkTitleArtists => _prefs.getBool('checkTitleArtists') ?? false;
   set checkTitleArtists(bool v) => _set(() => _prefs.setBool('checkTitleArtists', v));
 
-  /// The seahorse's colour on Android's home screen; this device's own.
+  /// The seahorse's colour on the phone's home screen; this device's own.
   String get appIcon => _prefs.getString('appIcon') ?? 'red';
   set appIcon(String v) => _set(() => _prefs.setString('appIcon', v));
 

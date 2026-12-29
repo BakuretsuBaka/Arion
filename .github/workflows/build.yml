@@ -216,6 +216,8 @@ jobs:
           test -n "$(find "$APP/python/lib" -name 'abc.cpython-313.pyc')"
           test -d "$APP/Frameworks/_ssl.framework"
           test -f "$APP/PlugIns/Share.appex/Share"
+          # The icon's other colours.
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundleAlternateIcons:AppIcon-blue" "$APP/Info.plist"
           # Reverb, pitch, fades and volume levelling need these.
           python3 tool/check_audio_filters.py --names "$APP/Frameworks/Avfilter.framework/Avfilter"
           mkdir -p Payload dist
