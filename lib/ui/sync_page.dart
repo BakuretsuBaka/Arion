@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/tr.dart';
 import '../services/device_sync.dart';
+import '../services/settings.dart';
 import 'devices_sheet.dart';
 import 'widgets/track_actions.dart' show toast;
 import 'widgets/mini_player.dart';
@@ -86,6 +87,7 @@ class _DevicesState extends State<_Devices> {
   Widget build(BuildContext context) {
     final sync = context.watch<DeviceSyncService?>();
     if (sync == null) return const SizedBox.shrink();
+    final settings = context.watch<SettingsService?>();
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final code = sync.code;
@@ -121,6 +123,14 @@ class _DevicesState extends State<_Devices> {
                 icon: const Icon(Icons.link_off_rounded),
                 onPressed: () => sync.remove(device),
               ),
+            ),
+          if (settings != null)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(tr('Sync settings too')),
+              subtitle: Text(tr('Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Both devices need it on.')),
+              value: settings.syncSettings,
+              onChanged: (v) => settings.syncSettings = v,
             ),
           const SizedBox(height: 8),
           if (code != null) ...[

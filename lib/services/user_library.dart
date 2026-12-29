@@ -332,6 +332,27 @@ class UserLibrary extends ChangeNotifier {
   /// before, where that is known.
   final _appEdits = <String, Map<String, Object>>{};
 
+  /// Tags you wrote into your own files, for your other devices' copies: song
+  /// id → title, artist and album, and the genres where you changed those.
+  final _fileEdits = <String, Map<String, Object>>{};
+
+  /// [track] is a song whose file was just given these tags.
+  void noteFileEdit(Track track, {List<String>? genres}) {
+    if (track.id.startsWith('local:')) {
+      _fileEdits[track.id] = {
+        'title': track.rawTitle, 'artist': track.rawArtist, 'album': track.album,
+        'genres': ?genres ?? _fileEdits[track.id]?['genres'],
+      };
+    }
+    // One that is in no list isn't stored, but its edit is still to be sent.
+    if (_tracks.containsKey(track.id)) return updateTrack(track);
+    _changed();
+  }
+
+  void forgetFileEdit(String id) {
+    if (_fileEdits.remove(id) != null) _scheduleSave();
+  }
+
   /// Edits of your files that a backup brought back, by [_fingerprint], until
   /// the file they belong to turns up.
   final _savedEdits = <String, Map<String, Object>>{};
@@ -753,6 +774,7 @@ class UserLibrary extends ChangeNotifier {
     move(_covers);
     move(_albumCovers);
     move(_appEdits);
+    move(_fileEdits);
     move(_ownLinks);
     move(_ownCopies);
     if (_linkStamps.remove(id) != null) {
@@ -947,6 +969,17 @@ class UserLibrary extends ChangeNotifier {
             final genres = v['genres'];
             if (v['title'] is String && v['artist'] is String && v['album'] is String && genres is List) {
               lib._appEdits[k] = _readEdit(v)!;
+            }
+          }),
+        );
+        part(
+          () => ((j!['fileEdits'] as Map?) ?? {}).forEach((k, v) {
+            if (k is! String || v is! Map) return;
+            if (v case {'title': final String title, 'artist': final String artist, 'album': final String album}) {
+              lib._fileEdits[k] = {
+                'title': title, 'artist': artist, 'album': album,
+                if (v['genres'] case final List genres) 'genres': genres.whereType<String>().toList(),
+              };
             }
           }),
         );
@@ -1156,6 +1189,7 @@ class UserLibrary extends ChangeNotifier {
             'unreadableDownloads': _unreadableDownloads.toList(),
           if (_editedTags.isNotEmpty) 'editedTags': _editedTags.toList(),
           if (_appEdits.isNotEmpty) 'appEdits': {..._appEdits},
+          if (_fileEdits.isNotEmpty) 'fileEdits': {..._fileEdits},
           if (_savedEdits.isNotEmpty) 'savedEdits': {..._savedEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},

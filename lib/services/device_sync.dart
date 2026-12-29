@@ -26,6 +26,7 @@ import 'settings.dart';
 import 'sealed.dart';
 import 'snapshot_writer.dart';
 import 'sync_merge.dart';
+import 'track_metadata.dart';
 import 'user_library.dart';
 import 'wrong_code_guard.dart';
 
@@ -206,7 +207,7 @@ class DeviceSyncService extends ChangeNotifier {
   final LibraryService library;
   final PodcastLibrary? podcasts;
 
-  /// Which names you said are one artist, or two: the only settings synced.
+  /// The names you corrected and, if you want, some of the settings.
   final SettingsService? settings;
   final SyncPlayer? player;
 
@@ -287,17 +288,17 @@ class DeviceSyncService extends ChangeNotifier {
     await _clearFetched(Duration.zero);
     if (devices.isNotEmpty) await _listen();
     user.addListener(_changedHere);
-    _namesSent = '${settings?.artistNamesForSync}';
+    _settingsSent = '${settings?.forSync}';
     settings?.addListener(_settingsChanged);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
     if (devices.isNotEmpty) unawaited(syncNow());
   }
 
-  String? _namesSent;
+  String? _settingsSent;
   void _settingsChanged() {
-    final names = '${settings?.artistNamesForSync}';
-    if (names == _namesSent) return;
-    _namesSent = names;
+    final now = '${settings?.forSync}';
+    if (now == _settingsSent) return;
+    _settingsSent = now;
     _changedHere();
   }
 
@@ -584,6 +585,8 @@ class DeviceSyncService extends ChangeNotifier {
       final before = known[path]?.elementAtOrNull(1), now = sounds[path];
       if (before != null && now != null && before != now && ids.containsKey(path)) {
         ids[path] = changed[path]!;
+        // What you wrote into the old one isn't about this one.
+        user.forgetFileEdit('local:$path');
         replaced = true;
       }
       known[path] = [changed[path], now];
@@ -694,10 +697,10 @@ class DeviceSyncService extends ChangeNotifier {
     final own = {
       ...user.syncState(_out, _pictures, last: base.state),
       ...?podcasts?.syncState(),
-      ...?settings?.artistNamesForSync,
+      ...?settings?.forSync,
     };
     // An emptied library (reset, damaged file) must not empty the other one.
-    if (!own.keys.any((k) => !k.startsWith('recent:') && !k.startsWith('artist:')) && base.state.length > 20) {
+    if (!own.keys.any((k) => !k.startsWith('recent:') && !k.startsWith('artist:') && !k.startsWith('setting:')) && base.state.length > 20) {
       base.state = {};
     }
     // Through JSON, as the other side's arrives.
@@ -758,8 +761,9 @@ class DeviceSyncService extends ChangeNotifier {
       },
     );
     podcasts?.applySync(before, after);
-    settings?.syncArtistNames(before, after);
+    settings?.applySync(before, after);
     await applying;
+    await _retag(before, after);
     final base = await _base(peer.id);
     // What the other device has since changed or removed isn't owed any more.
     base.owed.removeWhere((key, owed) => _pictureIn(after, key) != owed.$1);
@@ -770,6 +774,37 @@ class DeviceSyncService extends ChangeNotifier {
     }
     if (base.owed.isNotEmpty) _retryLater(peer);
     await _saveBase(peer.id);
+  }
+
+  /// Told of a song whose file got new tags from another device.
+  void Function(Track track)? onRetagged;
+
+  /// Writes the tags you gave a file on the other device into the copy here.
+  /// One that can't be written stays unsaid, so the next round tries again.
+  Future<void> _retag(SyncState before, SyncState after) async {
+    var written = false;
+    for (final MapEntry(:key, value: tags) in after.entries) {
+      if (!key.startsWith('filetags:') || jsonEncode(tags) == jsonEncode(before[key])) continue;
+      final id = _in(key.substring('filetags:'.length));
+      if (id == null || !id.startsWith('local:') || tags is! Map) continue;
+      final path = id.substring('local:'.length);
+      final here = user.stored(id) ?? library.byId(id);
+      final genres = tags['genres'] is List ? (tags['genres'] as List).whereType<String>().toList() : null;
+      if (here == null || !TrackMetadata.editable(path)) continue;
+      if (tags case {'title': final String title, 'artist': final String artist, 'album': final String album}) {
+        try {
+          await TrackMetadata.write(path, title: title, artist: artist, album: album, genres: genres);
+        } catch (e) {
+          debugPrint('Could not write synced tags: ${e.runtimeType}');
+          continue;
+        }
+        final updated = here.copyWith(title: title, artist: artist, album: album, genres: genres);
+        user.noteFileEdit(updated, genres: genres);
+        onRetagged?.call(user.withOwnEdits(updated));
+        written = true;
+      }
+    }
+    if (written) await library.scan(_roots);
   }
 
   /// For tests: whether pictures get across.

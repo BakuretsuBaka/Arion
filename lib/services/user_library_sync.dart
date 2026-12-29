@@ -106,6 +106,9 @@ extension UserLibrarySync on UserLibrary {
     for (final MapEntry(key: id, value: edit) in _appEdits.entries) {
       if (out(id) case final sent?) state['appedit:$sent'] = UserLibrary._withoutWas(edit);
     }
+    for (final MapEntry(key: id, value: edit) in _fileEdits.entries) {
+      if (out(id) case final sent? when sent.startsWith('file:')) state['filetags:$sent'] = edit;
+    }
     // The links known for your files, so your other devices have them too.
     final now = DateTime.now().millisecondsSinceEpoch;
     for (final id in {..._ownLinks.keys, ..._ownCopies.keys, ..._uploads.keys}) {

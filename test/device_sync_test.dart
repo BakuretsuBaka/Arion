@@ -11,16 +11,20 @@ import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
+import 'package:arion/services/genre_lookup.dart';
 import 'package:arion/services/jam.dart' show LocalAddress, decodeJamCode;
 import 'package:arion/services/library.dart';
 import 'package:arion/services/listening_history.dart';
 import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/sync_merge.dart';
+import 'package:arion/services/track_metadata.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:audio_metadata_reader/audio_metadata_reader.dart' show readMetadata;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -169,6 +173,127 @@ void main() {
     await _sync(mac, phone);
     expect(phone.liked, ['one']);
     expect(phone.settings.artistsTogether, ['earth, wind & fire']);
+  });
+
+  test('settings about you are shared, the device’s own are not, and only while both want it', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    final photo = base64Encode(img.encodeJpg(img.Image(width: 8, height: 8)));
+    mac.settings
+      ..setSourceEnabled('musify', false)
+      ..featuredArtists = 'list'
+      ..shareName = 'Fern'
+      ..profilePicture = photo
+      ..eqOn = true
+      ..pureBlack = true
+      ..wifiOnlyDownloads = true
+      ..cleanNamesInFiles = true;
+    phone.settings.preferFlac = true;
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    for (final d in [mac, phone]) {
+      final s = d.settings;
+      expect((s.sourceEnabled('musify'), s.featuredArtists, s.shareName, s.profilePicture, s.preferFlac), (false, 'list', 'Fern', photo, true));
+    }
+    final s = phone.settings;
+    expect((s.eqOn, s.pureBlack, s.wifiOnlyDownloads, s.cleanNamesInFiles), (false, false, false, false));
+
+    // Taken back on either device, it is on the other too.
+    phone.settings
+      ..profilePicture = ''
+      ..setSourceEnabled('musify', true)
+      ..preferFlac = false;
+    await _sync(mac, phone);
+    expect((mac.settings.profilePicture, mac.settings.sourceEnabled('musify'), mac.settings.preferFlac), ('', true, false));
+
+    // Off on one: neither gives nor takes, and nothing is undone.
+    mac.settings.syncSettings = false;
+    mac.settings.shareName = 'Mac';
+    phone.settings.featuredArtists = 'move';
+    phone.settings.setArtistNames(['earth, wind & fire'], const []);
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect((mac.settings.shareName, mac.settings.featuredArtists), ('Mac', 'list'));
+    expect((phone.settings.shareName, phone.settings.featuredArtists), ('Fern', 'move'));
+    expect(mac.settings.artistsTogether, ['earth, wind & fire']);
+  });
+
+  test('a setting that makes no sense isn’t taken from another device', () async {
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.resetStatic();
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    settings.applySync({}, {'setting:genreLimit': 'many', 'setting:profilePicture': 'x', 'setting:downloadFolder': '/etc', 'setting:preferFlac': true});
+    expect((settings.genreLimit, settings.profilePicture, settings.preferFlac), (GenreLookup.defaultLimit, '', true));
+    expect(settings.downloadFolder, isNot('/etc'));
+  });
+
+  test('tags written into a file are written into the other device’s copy', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
+    final file = File(p.join(mac.music.path, 'song.mp3'))..writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
+    await mac.library.scan([mac.music.path]);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    Track on(_Device d) => d.library.tracks.singleWhere((t) => t.isLocal);
+    String path(_Device d) => on(d).path!;
+
+    Future<void> edit(_Device d, String title, {List<String>? genres}) async {
+      final track = on(d);
+      await TrackMetadata.write(track.path!, title: title, artist: 'Ferry', album: 'Crossing', genres: genres);
+      d.user.noteFileEdit(track.copyWith(title: title, artist: 'Ferry', album: 'Crossing', genres: genres), genres: genres);
+      await d.library.scan([d.music.path]);
+    }
+
+    final told = <String>[];
+    phone.sync.onRetagged = (t) => told.add(t.title);
+    await edit(mac, 'Harbour', genres: ['Folk']);
+    await _sync(mac, phone);
+    expect((on(phone).title, on(phone).artist, on(phone).album), ('Harbour', 'Ferry', 'Crossing'));
+    expect(readMetadata(File(path(phone))).title, 'Harbour');
+    expect(TrackMetadata.genresIn(File(path(phone))), ['Folk']);
+    expect(told, ['Harbour']);
+    // Still one song on each.
+    await _sync(mac, phone);
+    expect(told, ['Harbour']);
+    expect(phone.library.tracks.where((t) => t.isLocal), hasLength(1));
+
+    // And back, the genre staying.
+    await edit(phone, 'Pier');
+    await _sync(mac, phone);
+    expect(readMetadata(file).title, 'Pier');
+    expect(TrackMetadata.genresIn(file), ['Folk']);
+
+    // Another recording in its place keeps its own tags.
+    file.writeAsBytesSync([for (var i = 0; i < 30; i++) ...[0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 7)]]);
+    await TrackMetadata.write(file.path, title: 'Else', artist: 'Someone', album: 'Other');
+    await mac.library.scan([mac.music.path]);
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect(readMetadata(file).title, 'Else');
+    expect({for (final t in phone.library.tracks) t.title}, {'Pier', 'Else'});
+  });
+
+  test('edited file tags are still to be sent after a restart', () async {
+    final dir = Directory.systemTemp.createTempSync('arion_tags');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final user = await UserLibrary.load(directory: dir);
+    user.noteFileEdit(Track(id: 'local:/a.mp3', title: 'Pier', artist: 'Ferry', album: 'Crossing', origin: TrackOrigin.local), genres: ['Folk']);
+    await user.flush();
+    final again = await UserLibrary.load(directory: dir);
+    expect(again.syncState((id) => 'file:a', const {})['filetags:file:a'],
+        {'title': 'Pier', 'artist': 'Ferry', 'album': 'Crossing', 'genres': ['Folk']});
   });
 
   test('a changed artist name is sent by itself', () async {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -91,7 +92,7 @@ class SettingsService extends ChangeNotifier {
   /// Your picture for a Jam, a small JPEG as text; empty when there is none.
   /// Only stored here, and given to the others in a Jam.
   String get profilePicture => _prefs.getString('profilePicture') ?? '';
-  set profilePicture(String v) => _set(() => v.isEmpty ? _prefs.remove('profilePicture') : _prefs.setString('profilePicture', v));
+  set profilePicture(String v) => _set(() => _prefs.setString('profilePicture', v));
 
   /// Whether liking a file from outside your music folders copies it into
   /// Arion's folder.
@@ -686,20 +687,69 @@ class SettingsService extends ChangeNotifier {
       if (check == null || !_portable.contains(e.key)) continue;
       // A backup from an older version names the theme by number.
       if (e.key == 'themeMode' && check(e.value) != null) _prefs.remove('theme');
-      switch (check(e.value)) {
-        case final bool b:
-          _prefs.setBool(e.key, b);
-        case final int i:
-          _prefs.setInt(e.key, i);
-        case final String s:
-          _prefs.setString(e.key, s);
-        case final List<String> l:
-          _prefs.setStringList(e.key, l);
-      }
+      _store(e.key, check(e.value));
     }
     // A backup can't turn on both kinds of link.
     if (shareArionLinks && shareSongLinks) _prefs.setBool('shareSongLinks', false);
     notifyListeners();
+  }
+
+  void _store(String key, Object? value) {
+    switch (value) {
+      case final bool b:
+        _prefs.setBool(key, b);
+      case final int i:
+        _prefs.setInt(key, i);
+      case final String s:
+        _prefs.setString(key, s);
+      case final List<String> l:
+        _prefs.setStringList(key, l);
+    }
+  }
+
+  // ---- sync ----
+  /// Whether paired devices share the settings in [_synced]. Each device has
+  /// its own say.
+  bool get syncSettings => _prefs.getBool('syncSettings') ?? true;
+  set syncSettings(bool v) => _set(() => _prefs.setBool('syncSettings', v));
+
+  /// The settings that are about you, not the device: not its look, its sound
+  /// or what it downloads.
+  static const _synced = {
+    // Your sources.
+    'defaultSource', 'disabledSources', 'sourceOrder', 'notInAllSearch', 'podcasts',
+    // What you like to hear.
+    'preferFlac', 'preferExplicit', 'skipNonMusic', 'skipNonMusicUnrated', 'smartShuffle', 'smartShuffleEvery',
+    // How songs, albums and artists are shown. Not cleanNamesInFiles, which
+    // rewrites files.
+    'featuredArtists', 'producerCredits', 'namesFromTitles', 'checkTitleArtists', 'genreLimit', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'musifyCovers', 'playCounts', 'albumDetails', 'tagChips', 'combineFollowers', 'rememberArtists', 'moreSimilarArtists',
+    // Who you are in a Jam.
+    'shareName', 'profilePicture',
+  };
+
+  /// What paired devices get: the names you corrected, and these settings.
+  Map<String, Object?> get forSync => {
+    ...artistNamesForSync,
+    if (syncSettings)
+      for (final key in _synced)
+        if (_prefs.get(key) case final Object value) 'setting:$key': value,
+  };
+
+  /// Takes over what another device changed. One it doesn't mention stays: it
+  /// was never set there, isn't shared, or that Arion is an older one.
+  void applySync(Map<String, Object?> before, Map<String, Object?> after) {
+    syncArtistNames(before, after);
+    if (!syncSettings) return;
+    var changed = false;
+    for (final key in _synced) {
+      final value = after['setting:$key'];
+      if (value == null || jsonEncode(value) == jsonEncode(before['setting:$key'])) continue;
+      final checked = _checks[key]!(value);
+      if (checked == null) continue;
+      _store(key, checked);
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   /// What each portable setting accepts; null means "skip this value".
@@ -734,7 +784,7 @@ class SettingsService extends ChangeNotifier {
     'radioCountry': (v) => v is String && RegExp(r'^[A-Za-z]{2}$').hasMatch(v) ? v.toUpperCase() : null,
     'defaultSource': (v) => v is String && v.length <= 40 ? v : null,
     'shareName': (v) => v is String && v.length <= 100 ? v.trim() : null,
-    'profilePicture': (v) => readProfilePicture(v) == null ? null : v,
+    'profilePicture': (v) => v == '' || readProfilePicture(v) != null ? v : null,
     // Arion sends searches to this server, so only a web address is taken.
     'saavnHost': (v) => v is String && (v.isEmpty || _isWebAddress(v)) ? v : null,
     'songMenuHidden': (v) => _strings(v, songMenuEntries.contains),
