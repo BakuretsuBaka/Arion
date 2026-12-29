@@ -16,6 +16,7 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     YtDlp.register(with: engineBridge.applicationRegistrar.messenger())
     AudioOutputs.register(with: engineBridge.applicationRegistrar.messenger())
+    AppIcons.register(with: engineBridge.applicationRegistrar.messenger())
   }
 }
 
@@ -38,6 +39,34 @@ enum AudioOutputs {
     guard let button = picker.subviews.compactMap({ $0 as? UIButton }).first else { return false }
     button.sendActions(for: .touchUpInside)
     return true
+  }
+}
+
+/// The seahorse's colour on the home screen. Red is the app's own icon, the
+/// others are the AppIcon-… sets in the asset catalogue.
+enum AppIcons {
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "arion/icon", binaryMessenger: messenger).setMethodCallHandler { call, result in
+      guard call.method == "set", let color = (call.arguments as? [String: Any])?["color"] as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      set(color) { error in
+        result(error.map { FlutterError(code: "icon", message: $0, details: nil) })
+      }
+    }
+  }
+
+  /// Calls [done] on the main thread, with what went wrong if anything did.
+  static func set(_ color: String, done: @escaping (String?) -> Void) {
+    let app = UIApplication.shared
+    let name = color == "red" ? nil : "AppIcon-\(color)"
+    // iOS shows its message even when nothing changes.
+    if app.alternateIconName == name { return done(nil) }
+    guard app.supportsAlternateIcons else { return done("Not supported") }
+    app.setAlternateIconName(name) { error in
+      DispatchQueue.main.async { done(error?.localizedDescription) }
+    }
   }
 }
 
@@ -109,8 +138,8 @@ enum YtDlp {
     }
   }
 
-  /// For the build's simulator check: resolves the given pages and prints what
-  /// came of each. Does nothing unless the variable is set.
+  /// For the build's simulator check: resolves the given pages, changes the
+  /// icon and prints what came of each. Does nothing unless the variable is set.
   static func selfTestIfAsked() {
     guard let pages = ProcessInfo.processInfo.environment["ARION_YTDLP_SELFTEST"] else { return }
     queue.async {
@@ -126,8 +155,13 @@ enum YtDlp {
           "--print", "%(title)s | %(format_id)s | %(protocol)s | %(url).80s", "--", String(page),
         ], processId: "selftest"))  // with an id, as when a song is played
       }
-      print("SELFTEST done")
-      fflush(stdout)
+      DispatchQueue.main.async {
+        AppIcons.set("blue") { error in
+          report("icon", error.map { ["error": $0] } ?? ["value": UIApplication.shared.alternateIconName ?? "none"])
+          print("SELFTEST done")
+          fflush(stdout)
+        }
+      }
     }
   }
 }

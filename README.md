@@ -69,7 +69,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Discord.** Shows the song you are playing on your profile (desktop, on by default; turn it off in Settings).
 
 **The app**
-- Light, dark and pure black themes, plus any accent colour. On Android the app icon comes in twelve colours.
+- Light, dark and pure black themes, plus any accent colour. On Android and iPhone the app icon comes in twelve colours.
 - English, German, French, Spanish and Russian.
 - On Android, a home screen widget with the current song, previous, play and next.
 - A built-in updater on Android, macOS, Linux and Windows.

@@ -199,7 +199,7 @@ class _SettingsPageState extends State<SettingsPage> {
               leading: const Icon(Icons.apps_rounded),
               title: Text(tr('App icon')),
               subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('Changes when you leave Arion. Some launchers move or remove the icon on your home screen.')),
+                if (Platform.isAndroid) Text(tr('Changes when you leave Arion. Some launchers move or remove the icon on your home screen.')),
                 const SizedBox(height: 8),
                 Wrap(spacing: 4, runSpacing: 4, children: [
                   for (final (i, color) in AppIcon.colors.indexed)
@@ -209,7 +209,13 @@ class _SettingsPageState extends State<SettingsPage> {
                       label: names[i],
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () => s.appIcon = color,
+                        onTap: () async {
+                          if (await AppIcon.set(color)) {
+                            s.appIcon = color;
+                          } else if (context.mounted) {
+                            toast(context, tr('Couldn’t change the app icon'));
+                          }
+                        },
                         child: Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(

@@ -945,6 +945,7 @@ const Map<String, String> fr = {
   'For uploads named “Artist - Song” on YouTube, SoundCloud, Audius, Bandcamp and other sites, with artist names capitalised as in your library. Songs already added keep their names.': 'Pour les envois intitulés « Artiste - Titre » sur YouTube, SoundCloud, Audius, Bandcamp et d’autres sites, les artistes écrits comme dans votre bibliothèque. Les titres déjà ajoutés gardent leurs noms.',
   'App icon': 'Icône de l’application',
   'Changes when you leave Arion. Some launchers move or remove the icon on your home screen.': 'Change quand vous quittez Arion. Certains lanceurs déplacent ou retirent l’icône de l’écran d’accueil.',
+  'Couldn’t change the app icon': 'Impossible de changer l’icône de l’application',
   'Red': 'Rouge',
   'Orange': 'Orange',
   'Yellow': 'Jaune',

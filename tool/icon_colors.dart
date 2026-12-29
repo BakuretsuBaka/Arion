@@ -1,5 +1,7 @@
-// Makes the colour variants of the Android icon from the red one:
+// Makes the colour variants of the Android and iPhone icons from the red ones
+// (after tool/ios_icon.dart, if that ran):
 // dart run tool/icon_colors.dart
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:image/image.dart' as img;
@@ -37,6 +39,13 @@ img.Image recolor(img.Image source, (int, int, int) to) {
 
 void main() {
   const res = 'android/app/src/main/res';
+  const catalogue = 'ios/Runner/Assets.xcassets';
+  // The sizes iPhones and iPads use now; the App Store's isn't needed.
+  final contents = jsonDecode(File('$catalogue/AppIcon.appiconset/Contents.json').readAsStringSync()) as Map;
+  final iosImages = [
+    for (final image in contents['images'] as List)
+      if (!const {'50x50', '57x57', '72x72', '1024x1024'}.contains(image['size'])) image,
+  ];
   img.Image read(String path) => img.decodePng(File(path).readAsBytesSync())!.convert(numChannels: 4);
   void write(String path, img.Image image) => File(path).writeAsBytesSync(img.encodePng(image, level: 9));
 
@@ -49,5 +58,13 @@ void main() {
     File('$res/mipmap-anydpi-v26/ic_launcher_$name.xml').writeAsStringSync(
         File('$res/mipmap-anydpi-v26/ic_launcher.xml').readAsStringSync().replaceFirst('@drawable/ic_launcher_foreground', '@drawable/ic_launcher_foreground_$name'));
     File('$res/mipmap-xxxhdpi/ic_launcher_$name.png').copySync('assets/icons/$name.png');
+
+    final folder = '$catalogue/AppIcon-$name.appiconset';
+    Directory(folder).createSync();
+    File('$folder/Contents.json').writeAsStringSync(jsonEncode({...contents, 'images': iosImages}));
+    for (final file in {for (final image in iosImages) image['filename'] as String}) {
+      // Without an alpha channel, as Apple asks.
+      write('$folder/$file', recolor(read('$catalogue/AppIcon.appiconset/$file'), color).convert(numChannels: 3));
+    }
   }
 }
