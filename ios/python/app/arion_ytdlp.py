@@ -16,7 +16,8 @@ import urllib.request
 import zipfile
 
 _local = threading.local()
-_running = {}
+# The thread each call that can be cancelled runs on, by its id.
+_calls = {}
 _lock = threading.Lock()
 
 
@@ -114,7 +115,7 @@ def _run(args, cache, process_id):
     try:
         if process_id:
             with _lock:
-                _running[process_id] = threading.get_ident()
+                _calls[process_id] = threading.get_ident()
         try:
             yt_dlp.main(['--ignore-config', '--cache-dir', cache, *args])
         except SystemExit as e:
@@ -127,7 +128,7 @@ def _run(args, cache, process_id):
         _local.out = _local.err = None
         if process_id:
             with _lock:
-                _running.pop(process_id, None)
+                _calls.pop(process_id, None)
     # As on Android: with --ignore-errors, one song that can't be had doesn't
     # lose the rest of a list.
     if code != 0 and not ('--ignore-errors' in args and out.getvalue().strip()):
@@ -139,7 +140,7 @@ def _run(args, cache, process_id):
 
 def _cancel(process_id):
     with _lock:
-        ident = _running.get(process_id)
+        ident = _calls.get(process_id)
         if ident is not None:
             ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), ctypes.py_object(Cancelled))
     return {'value': None}
