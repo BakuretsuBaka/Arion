@@ -86,6 +86,8 @@ const Map<String, String> es = {
   'Amazon Music, Napster, Pandora, Yandex Music and song.link links are looked up through song.link, which is sent the link you open.': 'Los enlaces de Amazon Music, Napster, Pandora, Yandex Music y song.link se buscan a través de song.link, que recibe el enlace que abres.',
   'Support the creator': 'Apoyar al creador',
   'HiFi API server': 'Servidor de la API HiFi',
+  'Find new HiFi servers': 'Buscar nuevos servidores HiFi',
+  'Reads a public list of working servers from GitHub once a day. They are asked after the built-in ones, and can see what you search and play on HiFi.': 'Lee una vez al día en GitHub una lista pública de servidores que funcionan. Se consultan después de los integrados y pueden ver lo que buscas y reproduces en HiFi.',
   'Public mirrors': 'Servidores espejo públicos',
   'Enter a HiFi API server to try it first, or leave blank to use public mirrors.': 'Introduce un servidor de la API HiFi para probarlo primero o deja el campo vacío para usar servidores espejo públicos.',
   'Enter an HTTP or HTTPS server URL.': 'Introduce la URL HTTP o HTTPS de un servidor.',

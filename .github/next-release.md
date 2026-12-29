@@ -179,3 +179,4 @@
 - Clear queue also removes queued songs left further down; smart shuffle changes made while paused reach your other devices; quitting while a song plays keeps its listening time.
 - Files opened together play in name order also with shuffle on, and no longer replace a song you pick right after; history no longer merges same-named songs by different artists.
 - Jumping ahead keeps queued songs you moved further down; a folder that takes a while to open no longer replaces a newer pick; a song copied while playing counts once; history only counts listening done with history on.
+- HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.

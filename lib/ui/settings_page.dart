@@ -798,6 +798,13 @@ class _SettingsPageState extends State<SettingsPage> {
           subtitle: Text(s.hifiHost.isEmpty ? tr('Public mirrors') : s.hifiHost),
           onTap: () => _editHifiHost(context, s),
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.travel_explore_rounded),
+          title: Text(tr('Find new HiFi servers')),
+          subtitle: Text(tr('Reads a public list of working servers from GitHub once a day. They are asked after the built-in ones, and can see what you search and play on HiFi.')),
+          value: s.findHifiServers,
+          onChanged: (v) => s.findHifiServers = v,
+        ),
         SettingsWords([tr('yt-dlp (YouTube Music, SoundCloud)')], Builder(builder: (context) {
           final y = context.watch<YtDlp>();
           return ListTile(
