@@ -1123,6 +1123,21 @@ void main() {
     expect(Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')), hasLength(1));
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  test('a bare copy of a download, from the old music transfer, does not come back', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    final download = File(p.join(mac.music.path, 'Arion', 'one.mp3'))..createSync(recursive: true);
+    download.writeAsStringSync('the very same bytes');
+    mac.user.markDownloaded(online('one'), download.path);
+    await mac.library.scan([mac.music.path]);
+    File(p.join(phone.music.path, 'one.mp3')).writeAsStringSync('the very same bytes');
+    await phone.library.scan([phone.music.path]);
+    await phone.song('own');
+    await join(mac, phone);
+    await mac.sync.syncNow(force: true);
+    expect([for (final e in mac.music.listSync(recursive: true).whereType<File>()) p.basename(e.path)]..sort(), ['one.mp3', 'own.mp3']);
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   /// Forced rounds both ways, until [done].
   Future<void> settle(_Device d, bool Function() done) async {
     for (var i = 0; i < 40 && !done(); i++) {

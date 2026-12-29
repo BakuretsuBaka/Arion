@@ -152,6 +152,7 @@
 - The recap only takes the plain arrow keys: Tab and keyboard shortcuts work there.
 - Radio country names that failed to load are fetched again on reload or when you come back to the tab.
 - Settings search also finds the text under settings with more than a title and a line, like the waveform seek bar.
+- Sync no longer brings back copies of your downloads that the old music transfer had put on the other device.
 - Sync no longer gets stuck when a device leaves the Wi-Fi or falls asleep in the middle of it, and goes on as soon as the device is back.
 - Sync: changes made while a sync is running are no longer missed or written over, and nothing counts as synced before it is saved.
 - Jam: seeking while paused moves listeners too, a lost connection no longer adds a song twice, long sessions keep accepting songs, and the guest limit holds.

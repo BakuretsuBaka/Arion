@@ -519,6 +519,9 @@ class DeviceSyncService extends ChangeNotifier {
 
   // ---- files ----
   List<HostFile> _files = const [];
+
+  /// The digests of what Arion downloaded here.
+  Set<String> _downloaded = const {};
   Map<String, List<Object>> _digests = {};
   bool _digestsRead = false;
   DateTime _listedAt = DateTime(0);
@@ -626,7 +629,7 @@ class DeviceSyncService extends ChangeNotifier {
       final (files, digests) = await Isolate.run(() => listSharedFiles(roots, known));
       final downloaded = {for (final path in user.downloadedPaths) p.normalize(path)};
       // Copies of a download (in another app's folder) aren't yours either.
-      final theirs = {
+      final theirs = _downloaded = {
         for (final f in files)
           if (downloaded.contains(p.normalize(f.abs))) f.digest,
       };
@@ -881,6 +884,8 @@ class DeviceSyncService extends ChangeNotifier {
       for (final f in (jsonDecode(utf8.decode(listing)) as List).cast<Map>()) {
         final file = f['id'] as String;
         if (_paths.containsKey(file)) base.seen.add(file);
+        // The old music transfer left bare copies of downloads on the other device.
+        if (_downloaded.contains(f['sha'])) continue;
         if (FileSyncClient.safePath(f['p']) == null || _paths.containsKey(file) || base.seen.contains(file)) continue;
         todo.add(f);
       }
