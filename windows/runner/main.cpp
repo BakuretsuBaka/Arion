@@ -2,6 +2,9 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <cstring>
+#include <string>
+
 #include "app_links/app_links_plugin_c_api.h"
 
 #include "flutter_window.h"
@@ -9,8 +12,52 @@
 
 namespace {
 
-// Shows another Arion whose window is hidden; false when there is none.
-bool ShowHiddenInstance() {
+// What app_links marks its messages with (APPLINK_MSG_ID).
+constexpr ULONG_PTR kLinkMessage = WM_USER + 2;
+
+// The file Arion was started with, as a file: link; empty when there is none.
+// app_links takes only links: a path such as C:\Music\song.mp3 isn't one.
+std::string OpenedFileLink() {
+  int argc = 0;
+  wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+  if (argv == nullptr) return std::string();
+  std::wstring path;
+  if (argc > 1) {
+    path.resize(32768);
+    DWORD length = ::GetFullPathNameW(
+        argv[1], static_cast<DWORD>(path.size()), path.data(), nullptr);
+    path.resize(length < path.size() ? length : 0);
+  }
+  ::LocalFree(argv);
+  if (path.empty()) return std::string();
+  DWORD attributes = ::GetFileAttributesW(path.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES ||
+      (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+    return std::string();
+  }
+
+  // file:///C:/... or, on a network share, file://server/...
+  std::string link = path.rfind(L"\\\\", 0) == 0 ? "file:" : "file:///";
+  const char* hex = "0123456789ABCDEF";
+  for (char c : Utf8FromUtf16(path.c_str())) {
+    if (c == '\\') {
+      link += '/';
+    } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+               (c >= '0' && c <= '9') || strchr("-._~/:", c) != nullptr) {
+      link += c;
+    } else {
+      const auto byte = static_cast<unsigned char>(c);
+      link += '%';
+      link += hex[byte >> 4];
+      link += hex[byte & 15];
+    }
+  }
+  return link;
+}
+
+// Has an Arion that is running already open [link]; false when there is none
+// or it doesn't answer.
+bool SendToInstance(const std::string& link) {
   struct State {
     HWND found;
     wchar_t exe[MAX_PATH];
@@ -22,10 +69,7 @@ bool ShowHiddenInstance() {
         auto* state = reinterpret_cast<State*>(param);
         wchar_t name[64] = {};
         ::GetClassNameW(hwnd, name, 64);
-        if (::_wcsicmp(name, L"FLUTTER_RUNNER_WIN32_WINDOW") != 0 ||
-            ::IsWindowVisible(hwnd)) {
-          return TRUE;
-        }
+        if (::_wcsicmp(name, L"FLUTTER_RUNNER_WIN32_WINDOW") != 0) return TRUE;
         DWORD pid = 0;
         ::GetWindowThreadProcessId(hwnd, &pid);
         HANDLE process =
@@ -41,23 +85,27 @@ bool ShowHiddenInstance() {
       },
       reinterpret_cast<LPARAM>(&state));
   if (!state.found) return false;
-  ::ShowWindow(state.found, SW_SHOW);
-  ::SetForegroundWindow(state.found);
-  return true;
+
+  COPYDATASTRUCT data = {};
+  data.dwData = kLinkMessage;
+  data.cbData = static_cast<DWORD>(link.size() + 1);
+  data.lpData = const_cast<char*>(link.c_str());
+  DWORD_PTR result = FALSE;
+  return ::SendMessageTimeoutW(state.found, WM_COPYDATA, 0,
+                               reinterpret_cast<LPARAM>(&data),
+                               SMTO_ABORTIFHUNG, 5000, &result) != 0 &&
+         result == TRUE;
 }
 
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  // An arion: link opened while Arion is already running goes to that
-  // window instead of starting a second Arion.
-  if (SendAppLinkToInstance()) {
-    return EXIT_SUCCESS;
-  }
-
-  // Closed to the tray: starting Arion again shows that window.
-  if (wcslen(command_line) == 0 && ShowHiddenInstance()) {
+  // A file or an arion: link opened while Arion is already running goes to
+  // that window, also when it was closed to the tray, instead of starting a
+  // second Arion. A file that starts Arion is read in Dart (launchFiles).
+  const std::string file = OpenedFileLink();
+  if ((file.empty() || SendToInstance(file)) && SendAppLinkToInstance()) {
     return EXIT_SUCCESS;
   }
 

@@ -8,9 +8,9 @@ import 'library.dart' show audioExtensions;
 /// The audio file a link or command-line argument points at, or null when it
 /// isn't one.
 ///
-/// Files reach Arion as `file:` links (macOS Finder), plain paths (Windows and
-/// Linux double-click, which app_links turns into a link whose scheme is the
-/// drive letter), or `content:` links (Android, handled by [isContentLink]).
+/// Files reach Arion as `file:` links (macOS Finder, and Windows and Linux
+/// while Arion is running), plain paths (a Windows or Linux double-click that
+/// starts Arion), or `content:` links (Android, handled by [isContentLink]).
 String? audioFilePathFromLink(String text, {bool? windows}) {
   final isWindows = windows ?? Platform.isWindows;
   final link = text.trim();
@@ -38,7 +38,7 @@ String? audioFilePathFromLink(String text, {bool? windows}) {
     }
     path = decoded[0].toUpperCase() + decoded.substring(1);
     if (isWindows) path = path.replaceAll('/', r'\');
-  } else if (link.startsWith('/')) {
+  } else if (link.startsWith('/') || isWindows && link.startsWith(r'\\')) {
     path = link;
   }
   if (path == null) return null;
@@ -86,15 +86,18 @@ Future<List<String>> droppedAudioFiles(Iterable<String> paths, {int limit = 2000
 /// Android hands over files as `content:` links that only Android can read.
 bool isContentLink(String text) => text.trim().startsWith('content://');
 
-/// The audio files among command-line [args], in order.
+/// The audio files among command-line [args], in order. A name on its own, as
+/// typed in a terminal, is one in the folder Arion was started from.
 List<String> audioFilesFromArguments(List<String> args) => [
-  for (final a in args) ?audioFilePathFromLink(a),
+  for (final a in args)
+    ?(audioFilePathFromLink(a) ?? (File(a).existsSync() ? audioFilePathFromLink(File(a).absolute.path) : null)),
 ];
 
-/// macOS hands over opened files through Arion's own channel (app_links drops
-/// them). Calls [open] with every file of each request, as `file:` links in
-/// the order they came, including the request that started the app.
-Future<void> listenForMacFiles(Future<void> Function(List<String> links) open) async {
+/// macOS and Linux hand over opened files through Arion's own channel
+/// (app_links drops them). Calls [open] with every file of each request, as
+/// `file:` links in the order they came: on macOS also the request that started
+/// the app, which on Linux is in [launchFiles].
+Future<void> listenForOpenedFiles(Future<void> Function(List<String> links) open) async {
   const channel = MethodChannel('arion/openfile');
   Future<void> first(Object? paths) async {
     if (paths is! List) return;
@@ -111,12 +114,13 @@ Future<void> listenForMacFiles(Future<void> Function(List<String> links) open) a
   try {
     await first(await channel.invokeMethod<Object?>('take'));
   } on MissingPluginException {
-    // Not running inside the macOS app (tests).
+    // Not running inside the app (tests).
   }
 }
 
-/// Audio files Linux was started with (`arion song.flac`). Windows and Android
-/// deliver files through app_links instead.
+/// Audio files Windows and Linux were started with (`arion song.flac`).
+/// Android delivers files through app_links instead, and so does Windows once
+/// Arion is running.
 List<String> launchFiles = const [];
 
 /// A copy of an Android `content:` file that Arion can read, or null when it
