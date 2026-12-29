@@ -100,11 +100,11 @@ void main() {
       debugDefaultTargetPlatformOverride = platform;
       final kind = open ? PointerDeviceKind.trackpad : PointerDeviceKind.touch;
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: HideKeyboardOnScroll(child: Column(children: [
-        const TextField(),
+        const SearchBar(),
         SizedBox(height: 50, child: ListView(key: const Key('chips'), scrollDirection: Axis.horizontal, children: const [SizedBox(width: 5000)])),
         Expanded(child: ListView(key: const Key('results'), children: const [SizedBox(height: 5000)])),
       ])))));
-      await tester.tap(find.byType(TextField));
+      await tester.tap(find.byType(SearchBar));
       await tester.pump();
       await tester.drag(find.byKey(const Key('chips')), const Offset(-100, 0), kind: kind);
       await tester.pump();
@@ -112,6 +112,11 @@ void main() {
       await tester.drag(find.byKey(const Key('results')), const Offset(0, -100), kind: kind);
       await tester.pumpAndSettle();
       expect(focused(), open, reason: '$platform');
+      expect(tester.testTextInput.isVisible, open, reason: '$platform');
+      // Tapping the field brings it back.
+      await tester.tap(find.byType(SearchBar));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue, reason: '$platform');
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     }
