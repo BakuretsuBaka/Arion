@@ -887,7 +887,7 @@ class DownloadButton extends StatelessWidget {
   final bool on;
   final int done;
   final int total;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final String offTooltip;
 
   @override

@@ -155,6 +155,11 @@
 - Sync no longer brings back copies of your downloads that the old music transfer had put on the other device.
 - Sync: a device whose library was reset or damaged no longer empties the other one when it still follows podcasts.
 - Lyrics files that time each word no longer show those times as text.
+- Podcast descriptions show their apostrophes, dashes and accents instead of codes like “&#8217;”.
+- Downloading an album or playlist while its songs are still loading no longer saves only the first few.
+- Sync: one folder that can’t be read no longer leaves the rest of your music folder out.
+- Android: the home screen widget shows the cover and the pause button right away when it is added while music plays.
+- Files ending in .aif are found, like .aiff.
 - Pausing while a song that won’t play is about to be skipped keeps the next one from starting.
 - Sync no longer gets stuck when a device leaves the Wi-Fi or falls asleep in the middle of it, and goes on as soon as the device is back.
 - Sync: changes made while a sync is running are no longer missed or written over, and nothing counts as synced before it is saved.

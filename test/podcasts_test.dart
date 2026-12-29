@@ -43,6 +43,13 @@ void main() {
     expect(feed.preferArt(null), same(feed));
   });
 
+  test('signs written as codes are shown as themselves, once', () {
+    String shown(String description) => PodcastSource.parseFeed(
+      _feed.replaceFirst('&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;', '<![CDATA[$description]]>'), 'https://example.com/feed')!.show.description;
+    expect(shown('<p>It&#8217;s caf&eacute; &ndash; &#x201C;live&rdquo;&hellip;</p>'), 'It’s café – “live”…');
+    expect(shown('R&amp;B&nbsp;&#39;n&#39; a < b, AT&T; &amp;lt;'), "R&B 'n' a < b, AT&T; &lt;");
+  });
+
   test('parses a feed and ignores unsafe enclosures', () {
     final feed = PodcastSource.parseFeed(_feed, 'https://example.com/feed')!;
     expect(feed.show.title, 'Test Show');

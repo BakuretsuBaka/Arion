@@ -839,8 +839,10 @@ class _CollectionPageState extends State<CollectionPage> {
                               on: saved != null && user.isOffline(saved),
                               done: done,
                               total: total,
-                              onPressed: () =>
-                                  _toggleDownload(saveKey, sourceTracks),
+                              // As with the heart: only these would be saved.
+                              onPressed: loading && saved == null
+                                  ? null
+                                  : () => _toggleDownload(saveKey, sourceTracks),
                             );
                           },
                         )
