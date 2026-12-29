@@ -1402,6 +1402,8 @@ class DeviceSyncService extends ChangeNotifier {
     // look removed after a crash.
     if (!await _written()) throw const FileSystemException('The library could not be saved');
     await _saveBase(peer.id);
+    // What is played from here on isn't in what is sent.
+    final playsSent = _shared?.localChanges;
     // An older Arion doesn't know this and says nothing.
     if (_shared case final plays?) {
       final theirPlays = await _post(peer, '/history', {'port': _openPort, 'history': plays.toSync(_out)});
@@ -1417,7 +1419,7 @@ class DeviceSyncService extends ChangeNotifier {
     await _save();
     final (after, _, ownAfter) = await _snapshot(peer.id);
     // Something changed here that the other one hasn't been told: not settled.
-    if (changedSince || jsonEncode(ownAfter) != applied) {
+    if (changedSince || jsonEncode(ownAfter) != applied || _shared?.localChanges != playsSent) {
       _last.remove(peer.id);
     } else {
       _last[peer.id] = (await _stamp(after), done['stamp'] as String);
@@ -1742,6 +1744,9 @@ class DeviceSyncService extends ChangeNotifier {
   /// What was merged for a device, until it says it has it too.
   final _unacknowledged = <String, (SyncState, Set<String>, String)>{};
 
+  /// Where the listening history here stood when it was last sent to each.
+  final _playsSent = <String, int>{};
+
   Future<Uint8List> _body(HttpRequest request, int limit) async {
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in request) {
@@ -1919,6 +1924,7 @@ class DeviceSyncService extends ChangeNotifier {
           await _list();
           // Ours before theirs is added: they have theirs already.
           final ours = _shared?.toSync(_out);
+          if (_shared case final plays?) _playsSent[peer.id] = plays.localChanges;
           _takeHistory(j['history']);
           await json({'history': ?ours});
         case 'logins':
@@ -1939,9 +1945,11 @@ class DeviceSyncService extends ChangeNotifier {
             await _save();
           }
           final (state, _, own) = await _snapshot(peer.id);
+          final sent = _playsSent.remove(peer.id);
+          final playedSince = sent != null && _shared?.localChanges != sent;
           // Changed since it was merged: a stamp that matches nothing, so the
           // other one comes for it.
-          await json({'stamp': applied != null && jsonEncode(own) != applied ? '' : await _stamp(state)});
+          await json({'stamp': playedSince || applied != null && jsonEncode(own) != applied ? '' : await _stamp(state)});
         default:
           response.statusCode = HttpStatus.notFound;
       }

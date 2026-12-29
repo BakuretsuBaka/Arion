@@ -488,6 +488,36 @@ void main() {
     expect(mac.sync.devices, isEmpty);
   });
 
+  test('more listening time on a play already sent is sent too', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<void> sync() async {
+      await pumpEventQueue();
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow();
+    }
+
+    Object? heardThere() => ((mac.history.toSync((id) => id)['plays'] as List).singleOrNull as List?)?.elementAtOrNull(2);
+    final at = phone.history.record(online('one'));
+    phone.history.heard('saavn:one', at, const Duration(seconds: 30));
+    await sync();
+    await sync();
+    expect(heardThere(), 30000);
+    // Only the time changes, and no sync is forced.
+    phone.history.heard('saavn:one', at, const Duration(seconds: 90));
+    phone.history.saveHeard();
+    await sync();
+    expect(heardThere(), 90000);
+  });
+
   test('a Jam host’s files stay out of what paired devices get, and are not taken from them', () async {
     final mac = await _Device.open('mac'), phone = await _Device.open('phone');
     addTearDown(() async {

@@ -208,6 +208,13 @@ void main() {
     expect(season.year, isNull);
     expect(changes, 1);
     settings.smartPlaylists = true;
+    season.refresh();
+    expect(season.year, 2026);
+    // Cleared: there is nothing to look back on, but the playlist stays.
+    history.clear();
+    season.refresh();
+    expect([season.year, season.toAnnounce], [null, false]);
+    expect(user.playlists.where((p) => p.name == 'Your Top Songs 2026'), hasLength(1));
     now = DateTime(2027, 1, 1);
     season.refresh();
     expect(season.year, isNull);

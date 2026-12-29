@@ -66,8 +66,14 @@ class ListeningHistory extends ChangeNotifier {
   /// from before that.
   int _clearedAt = 0;
 
-  /// Changes when a play is added or taken away, for sync to notice.
-  String get syncMark => '${_plays.length}:${_plays.lastOrNull?.$2}';
+  /// Changes when what is saved does, a play's listening time included, for
+  /// sync to notice.
+  String get syncMark => '${_plays.length}:${_plays.lastOrNull?.$2}:$_revision';
+  int _revision = 0;
+
+  /// Like [syncMark], but only for what was done here, not what sync brought.
+  int get localChanges => _localChanges;
+  int _localChanges = 0;
 
   bool get isEmpty => _plays.isEmpty;
   int get length => _plays.length;
@@ -88,6 +94,7 @@ class ListeningHistory extends ChangeNotifier {
     final stamp = (at ?? DateTime.now()).millisecondsSinceEpoch;
     _plays.add((song.id, stamp));
     _trim(at ?? DateTime.now());
+    _localChanges++;
     _save();
     return stamp;
   }
@@ -115,10 +122,15 @@ class ListeningHistory extends ChangeNotifier {
         if (ids[i] == id) ids[i] = next.id;
       }
     }
+    _localChanges++;
     _save();
   }
 
-  void saveHeard() => _write();
+  void saveHeard() {
+    _revision++;
+    _localChanges++;
+    _write();
+  }
 
   void clear() {
     _tracks.clear();
@@ -126,6 +138,7 @@ class ListeningHistory extends ChangeNotifier {
     _heardMs.clear();
     _smart.clear();
     _clearedAt = DateTime.now().millisecondsSinceEpoch;
+    _localChanges++;
     _save();
   }
 
@@ -260,6 +273,7 @@ class ListeningHistory extends ChangeNotifier {
   }
 
   void _save() {
+    _revision++;
     _same = null;
     notifyListeners();
     _write();
@@ -403,7 +417,8 @@ class PlayCounter {
     _last = at;
     if (!player.playing || step <= Duration.zero || step > const Duration(seconds: 2)) return;
     _heard += step;
-    _listened += step * (1 / player.rate);
+    // A remix's own time passes a second a second, whatever its speed.
+    _listened += step * (1 / player.clockRate);
     _scrobble(song);
     // Past the point where it counted, the rest of the song adds to its time.
     if (_counted && _playedAt != null) history.heard(song.id, _playedAt!, _listened);

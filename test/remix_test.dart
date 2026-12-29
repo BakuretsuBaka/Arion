@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:arion/services/listening_history.dart';
 import 'package:arion/core/external_track.dart';
 import 'package:arion/core/remix.dart';
 import 'package:arion/core/song_identity.dart';
@@ -386,6 +387,27 @@ void main() {
     expect(engine.rates, [1.500001, 1.5]);
     await player.setPreservePitch(false);
     expect(engine.rates, hasLength(2));
+  });
+
+  test('a remix’s listening time is the time it took, whatever its speed', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final (dir, user) = await library();
+    final history = await ListeningHistory.load(File('${dir.path}/plays.json'));
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Engine()));
+    final counter = PlayCounter(player, settings, history);
+    addTearDown(() async {
+      counter.dispose();
+      player.dispose();
+      await history.flush();
+    });
+    await player.playQueue([remixOf(original('one'), effects: const RemixFx(speed: 2))]);
+    await pumpEventQueue();
+    for (var s = 0; s <= 40; s++) {
+      player.position = Duration(seconds: s);
+    }
+    final play = (history.toSync((id) => id)['plays'] as List).single as List;
+    expect(play[2], closeTo(40000, 1000));
   });
 
   test('a change saved while a remix is queued is what plays', () async {

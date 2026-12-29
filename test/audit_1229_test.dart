@@ -186,9 +186,9 @@ void main() {
       preload.dispose();
       await dir.delete(recursive: true).then((_) {}, onError: (Object _) {});
     });
-    preload.want(_made('A'), id: 'a');
+    preload.want(_made('B'), id: 'b');
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    // The folder can be had now.
+    // The folder can be had now: the same song is asked for again.
     broken = false;
     preload.want(_made('B'), id: 'b');
     await _until(() => preload.fileFor('b') != null);

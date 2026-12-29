@@ -170,3 +170,4 @@
 - A slow link no longer opens over a newer one, and a link to a KHInsider song you haven't played yet opens that song.
 - Saved synced lyrics are kept when a better version can't be found; listening time counts real time at other speeds; podcast positions and preloading recover properly.
 - JioSaavn and ListenFree have four more servers to fall back on, and JioSaavn keeps its fallback when ListenFree is turned off.
+- Listening time of remixes is counted correctly and reaches paired devices; a cleared history takes the yearly recap with it; a slow playlist link no longer pops up over what you chose next; preloading recovers after a storage error.
