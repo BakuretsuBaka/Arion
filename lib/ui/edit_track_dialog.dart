@@ -113,7 +113,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
         album: album,
         genres: genresChanged ? genres : null,
       );
-      user.updateTrack(updated);
+      user.noteFileEdit(updated, genres: genresChanged ? genres : null);
       player.refreshTrack(user.resolve(updated));
       await library.scan([...settings.libraryFolders, settings.downloadFolder]);
       if (mounted) Navigator.pop(context);
@@ -513,7 +513,7 @@ class _Saver {
       try {
         await TrackMetadata.write(path, title: track.rawTitle, artist: artist, album: album, genres: genres);
         final updated = (user.stored(track.id) ?? track).copyWith(artist: artist, album: album, genres: genres);
-        user.updateTrack(updated);
+        user.noteFileEdit(updated, genres: genres);
         player.refreshTrack(user.resolve(updated));
         done.add(track.id);
       } catch (error) {

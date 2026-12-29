@@ -41,7 +41,8 @@
 - A download your other device already has is taken from it over Wi-Fi, and if one device can’t get a song, the other fetches it.
 - On a phone, tapping something in Recent searches puts the keyboard away and keeps the list open, with the playing song in your accent colour; Cancel closes it.
 - On a phone, swipe the song in the small player, or the cover in the large one, left for the next song and right for the one before. The next song slides in beside the one leaving, also with the skip buttons and when a song ends.
-- What you choose under **Fix artist names** now holds on your synced devices too.
+- What you choose under **Fix artist names** now holds on your synced devices too, and so do the titles, artists, albums and genres you edit in your music files.
+- **Sync settings too** (on the Sync page, on at first) shares your sources, listening preferences, how song details are shown, and your Jam name and picture between synced devices.
 - Synced devices now share your listening history too, so smart playlists and the Yearly Recap count what you played on each of them.
 - **Artist profile**, on your own songs by an artist, asks the source you have most of their songs from first, then your sources in the order from Settings.
 - On a computer, clicking anywhere but on a song unselects them, like in a file manager.

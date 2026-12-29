@@ -775,6 +775,7 @@ Future<void> main(List<String> args) async {
     folders: () => [...settings.libraryFolders, settings.downloadFolder],
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );
+  deviceSync.onRetagged = player.refreshTrack;
   // Songs borrowed from a paired device last only until the next start.
   final borrowed = Directory(p.join(support.path, 'borrowed'));
   try {
