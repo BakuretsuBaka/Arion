@@ -323,7 +323,7 @@ const Map<String, String> fr = {
   'Keep my devices in sync': 'Garder mes appareils synchronisés',
   'Paired devices update each other while Arion is open on both and they’re on the same Wi-Fi: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, and your music files.': 'Les appareils associés se mettent à jour tant qu’Arion est ouvert sur les deux et qu’ils sont sur le même Wi-Fi : titres likés, playlists, albums, podcasts, écoutes récentes, l’historique d’écoute, l’endroit où vous vous êtes arrêté et vos fichiers de musique.',
   'Sync settings too': 'Synchroniser aussi les réglages',
-  'Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Both devices need it on.': 'Vos sources, vos préférences d’écoute, l’affichage des détails des titres, et votre nom et photo dans un Jam. À activer sur les deux appareils.',
+  'Your sources, listening preferences, how song details are shown, and your name and picture in a Jam. Switching it here switches it on your paired devices too.': 'Vos sources, vos préférences d’écoute, l’affichage des détails des titres, et votre nom et photo dans un Jam. Le changement vaut aussi pour vos appareils associés.',
   'Stop syncing with this device': 'Ne plus synchroniser avec cet appareil',
   'On your other device, choose “Enter a code” and type:': 'Sur votre autre appareil, choisissez « Saisir un code » et tapez :',
   'Pair': 'Associer',
