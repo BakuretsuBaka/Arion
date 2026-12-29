@@ -136,6 +136,51 @@ class _Device {
 
 Track online(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
 
+/// A way to a device that can go silent, see the tests that use it.
+class _Lane {
+  _Lane._(this._server, this._to, this._when);
+  final ServerSocket _server;
+  final int _to;
+  final String _when;
+  bool silent = false;
+  bool _done = false;
+
+  /// Connections tried so far.
+  int asked = 0;
+  int get port => _server.port;
+
+  static Future<_Lane> open(int to, String when) async {
+    final lane = _Lane._(await ServerSocket.bind(InternetAddress.loopbackIPv4, 0), to, when);
+    final open = <Socket>[];
+    addTearDown(() async {
+      await lane._server.close();
+      for (final socket in open) {
+        socket.destroy();
+      }
+    });
+    lane._server.listen((from) async {
+      lane.asked++;
+      open.add(from);
+      from.done.ignore();
+      if (lane.silent) return from.listen((_) {}, onError: (_) {}).asFuture<void>().ignore();
+      final on = await Socket.connect(InternetAddress.loopbackIPv4, lane._to);
+      open.add(on);
+      on.done.ignore();
+      var lost = false;
+      from.listen((data) {
+        if (!lane._done && String.fromCharCodes(data).startsWith(lane._when)) lane.silent = lane._done = true;
+        lost = lost || lane.silent;
+        if (!lost) on.add(data);
+      }, onDone: on.destroy, onError: (_) => on.destroy());
+      on.listen((data) {
+        lost = lost || lane.silent;
+        if (!lost) from.add(data);
+      }, onDone: () => lost ? null : from.close(), onError: (_) {});
+    });
+    return lane;
+  }
+}
+
 Future<void> _sync(_Device mac, _Device phone) async {
   while (phone.sync.busy || mac.sync.busy) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -659,6 +704,83 @@ void main() {
     expect(phone.sync.devices.single.host, '127.0.0.1');
     expect(mac.sync.devices.single.host, '127.0.0.1');
   }, timeout: const Timeout(Duration(seconds: 50)));
+
+  group('a device that leaves in the middle', () {
+    /// Reaches [to] through a network that goes silent once [when] is sent:
+    /// nothing arrives any more and nothing says so, as when leaving Wi-Fi.
+    Future<_Lane> lane(int to, String when) => _Lane.open(to, when);
+
+    Future<(_Device, _Device)> pair(int files) async {
+      final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+      addTearDown(() async {
+        for (final d in [mac, phone]) {
+          await d.sync.stop();
+        }
+      });
+      expect(await mac.sync.showCode(), isNull);
+      expect(await phone.sync.pair(mac.sync.code!), isNull);
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      phone.sync.watchEvery = mac.sync.watchEvery = const Duration(milliseconds: 200);
+      phone.sync.watchWait = mac.sync.watchWait = const Duration(milliseconds: 300);
+      for (var i = 0; i < files; i++) {
+        File(p.join(mac.music.path, 'song $i.mp3')).writeAsStringSync('audio number $i');
+      }
+      await mac.library.scan([mac.music.path]);
+      return (mac, phone);
+    }
+
+    test('while the other copies music, doesn’t hold up sync for an hour', () async {
+      final (mac, phone) = await pair(0);
+      final way = await lane(phone.sync.devices.single.port, 'POST /pull');
+      phone.sync.devices.single.port = way.port;
+      phone.user.like(online('one'));
+      await phone.sync.syncNow(force: true).timeout(const Duration(seconds: 10));
+      expect((phone.sync.busy, phone.sync.devices.single.reachable), (false, false));
+
+      // Back on the network: it goes on at once.
+      way.silent = false;
+      await phone.sync.syncNow();
+      await phone.sync.syncNow();
+      expect(mac.liked, ['one']);
+    });
+
+    test('one that only takes long is waited for', () async {
+      final (mac, phone) = await pair(0);
+      // Reading its folders, for many times as long as the check allows.
+      final slow = Completer<void>();
+      File(p.join(phone.music.path, 'own.mp3')).writeAsStringSync('audio of own');
+      await phone.library.scan([phone.music.path]);
+      mac.sync.beforePull = () => slow.future;
+      final round = phone.sync.syncNow(force: true);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(phone.sync.busy, isTrue);
+      slow.complete();
+      await round;
+      expect(mac.library.tracks.where((t) => t.isLocal), hasLength(1));
+      expect(phone.sync.devices.single.reachable, isTrue);
+    });
+
+    test('while its music is copied, isn’t asked for every other song first', () async {
+      final (mac, phone) = await pair(40);
+      final way = await lane(phone.sync.devices.single.port, 'GET /file/3');
+      phone.sync.devices.single.port = way.port;
+      phone.sync.fileWait = const Duration(milliseconds: 500);
+      await phone.sync.syncNow(force: true).timeout(const Duration(seconds: 10));
+      final before = way.asked;
+      expect(phone.library.tracks.where((t) => t.isLocal).length, lessThan(40));
+      expect(before, lessThan(20));
+
+      way.silent = false;
+      phone.sync.devices.single.port = way.port;
+      await phone.sync.syncNow();
+      phone.sync.devices.single.port = way.port;
+      await phone.sync.syncNow();
+      expect(phone.library.tracks.where((t) => t.isLocal), hasLength(40));
+      expect(mac.library.tracks.where((t) => t.isLocal), hasLength(40));
+    });
+  });
 
   test('paired devices share what was played, once each', () async {
     final mac = await _Device.open('mac'), phone = await _Device.open('phone');

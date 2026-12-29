@@ -811,12 +811,27 @@ class DeviceSyncService extends ChangeNotifier {
     if (written) await library.scan(_roots);
   }
 
+  /// For tests: holds up the answer to another device.
+  @visibleForTesting
+  Future<void> Function()? beforePull;
+
+  /// While the other device takes its time, it is asked this often whether it
+  /// is still there, and has this long to answer.
+  @visibleForTesting
+  Duration watchEvery = const Duration(seconds: 15), watchWait = const Duration(seconds: 20);
+
+  /// How long nothing may arrive of a file.
+  @visibleForTesting
+  Duration fileWait = const Duration(seconds: 30);
+
   /// For tests: whether pictures get across.
   @visibleForTesting
   bool Function()? pictureArrives;
 
   Future<Uint8List?> _picture(PairedDevice peer, String sha) async {
     if (!(pictureArrives?.call() ?? true)) return null;
+    // Not waited for one after the other: they stay owed until it is back.
+    if (_silentSince[peer.id] case final since? when DateTime.now().difference(since) < const Duration(seconds: 10)) return null;
     for (final MapEntry(key: path, value: digest) in _pictures.entries) {
       if (digest == sha) return File(path).readAsBytes();
     }
@@ -905,6 +920,8 @@ class DeviceSyncService extends ChangeNotifier {
         } catch (e) {
           debugPrint('Could not copy a file: ${e.runtimeType}');
           failed++;
+          // Gone from the network: the rest comes when it is back.
+          if (e is! SyncException && !await _isThere(peer)) break;
         }
       }
     } finally {
@@ -1320,8 +1337,14 @@ class DeviceSyncService extends ChangeNotifier {
     }
   }
 
+  /// Devices that didn't answer the last time.
+  final _away = <String>{};
+
   Future<void> _round(PairedDevice peer, bool force) async {
     final ping = await _get(peer, '/ping');
+    // Back after a while: what was left over isn't waited for any longer.
+    if (ping != null && _away.remove(peer.id) && _incomplete.containsKey(peer.id)) _incomplete[peer.id] = DateTime.now();
+    if (ping == null) _away.add(peer.id);
     peer.reachable = ping != null;
     if (ping == null && !peer.outdated) unawaited(_search(peer, force));
     if (ping == null || !_ready) return;
@@ -1332,8 +1355,19 @@ class DeviceSyncService extends ChangeNotifier {
     if (!force && !retry && !await _recoveryDue(peer) && (retryAt != null || _last[peer.id] == (await _stamp(state), theirs))) return;
     _notify();
     await _pull(peer);
+    if (_silentSince.containsKey(peer.id)) {
+      _away.add(peer.id);
+      peer.reachable = false;
+      return;
+    }
     // The other one copies what it is missing from here.
-    if (await _post(peer, '/pull', {'port': _openPort}, wait: const Duration(hours: 1)) == null) return;
+    if (await _post(peer, '/pull', {'port': _openPort}, wait: const Duration(hours: 1)) == null) {
+      if (_silentSince.containsKey(peer.id)) {
+        _away.add(peer.id);
+        peer.reachable = false;
+      }
+      return;
+    }
     (state, _, _) = await _snapshot(peer.id);
     final session = _outSession(player?.sessionSnapshot());
     // Without a base (a reset device) it can't say what it deleted: the
@@ -1600,6 +1634,19 @@ class DeviceSyncService extends ChangeNotifier {
   /// The answer, if the paired device itself gave one; null otherwise.
   Future<Uint8List?> _send(PairedDevice peer, String method, String path, List<int> body, Duration wait) async {
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    // A device that leaves the network says nothing, and an answer that may
+    // take long would be waited for all that time.
+    Timer? watch;
+    if (wait > const Duration(minutes: 2)) {
+      var asking = false, missed = 0;
+      watch = Timer.periodic(watchEvery, (_) async {
+        if (asking) return;
+        asking = true;
+        missed = await _isThere(peer) ? 0 : missed + 1;
+        asking = false;
+        if (missed >= 2) http.close(force: true);
+      });
+    }
     try {
       final request = await http.openUrl(method, Uri(scheme: 'http', host: peer.host, port: peer.port, path: path));
       final nonce = _randomHex(16);
@@ -1620,15 +1667,39 @@ class DeviceSyncService extends ChangeNotifier {
       }
       final answer = await unsealBytes(sealKey(peer.key, 'answer\n$nonce\n$salt'), bytes.takeBytes());
       peer.outdated = false;
+      _silentSince.remove(peer.id);
       return answer;
     } on SealedException {
       return null;
     } on SocketException {
+      _silentSince[peer.id] = DateTime.now();
       return null;
     } on HttpException {
       return null;
     } on TimeoutException {
+      _silentSince[peer.id] = DateTime.now();
       return null;
+    } finally {
+      watch?.cancel();
+      http.close(force: true);
+    }
+  }
+
+  /// When a device last failed to answer, until it does again.
+  final _silentSince = <String, DateTime>{};
+
+  /// Whether [peer] answers at all. Not a ping, which waits while the device
+  /// reads its music: this path is nothing, and refused at once.
+  Future<bool> _isThere(PairedDevice peer) async {
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final request = await http.getUrl(Uri(scheme: 'http', host: peer.host, port: peer.port, path: '/there'));
+      await (await request.close().timeout(watchWait)).drain<void>().timeout(watchWait);
+      _silentSince.remove(peer.id);
+      return true;
+    } catch (_) {
+      _silentSince[peer.id] = DateTime.now();
+      return false;
     } finally {
       http.close(force: true);
     }
@@ -1646,6 +1717,7 @@ class DeviceSyncService extends ChangeNotifier {
   FileSyncClient _fileClient(PairedDevice peer) => FileSyncClient(
     peer.host,
     peer.port,
+    wait: fileWait,
     sign: (request) => _sign(request, peer, const []),
     open: (request, response) {
       final salt = response.headers.value('x-arion-salt');
@@ -1814,6 +1886,7 @@ class DeviceSyncService extends ChangeNotifier {
               response.statusCode = HttpStatus.notFound;
           }
         case 'pull':
+          await beforePull?.call();
           await _pull(peer);
           await json({});
         case 'sync':
