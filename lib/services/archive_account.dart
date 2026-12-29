@@ -98,8 +98,8 @@ class ArchiveAccount extends ChangeNotifier {
   /// -1 when there never was one.
   int get changedAt => _prefs.getInt(_atKey) ?? (signedIn ? 0 : -1);
 
-  /// Never earlier than the last time, whatever another device's clock said.
-  int get _now => max(DateTime.now().millisecondsSinceEpoch, changedAt);
+  /// Always later than the last time, whatever another device's clock said.
+  int get _now => max(DateTime.now().millisecondsSinceEpoch, changedAt + 1);
 
   /// This login for a paired device, see LoginSync; null when signed out.
   Map<String, Object?>? toSync() => signedIn

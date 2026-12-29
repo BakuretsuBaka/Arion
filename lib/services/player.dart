@@ -1275,8 +1275,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         _playWhenLoaded &&
         failedGeneration == _generation &&
         (index < _order.length - 1 || wraps)) {
+      final paused = _pauses;
       Future.delayed(const Duration(seconds: 2), () {
-        if (autoSkip && failedGeneration == _generation) _advance();
+        if (autoSkip && failedGeneration == _generation && paused == _pauses) _advance();
       });
     }
   }

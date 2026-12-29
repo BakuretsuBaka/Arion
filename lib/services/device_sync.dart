@@ -707,7 +707,7 @@ class DeviceSyncService extends ChangeNotifier {
       ...?settings?.forSync,
     };
     // An emptied library (reset, damaged file) must not empty the other one.
-    if (!own.keys.any((k) => !k.startsWith('recent:') && !k.startsWith('artist:') && !k.startsWith('setting:')) && base.state.length > 20) {
+    if (!own.keys.any(_ofLibrary) && base.state.keys.where(_ofLibrary).length > 20) {
       base.state = {};
     }
     // Through JSON, as the other side's arrives.
@@ -725,6 +725,10 @@ class DeviceSyncService extends ChangeNotifier {
     }
     return (out, base.state, sent(own));
   }
+
+  /// Whether [key] is kept in the library's own file. Podcasts and settings
+  /// have files of their own, and recently played says nothing about it.
+  static bool _ofLibrary(String key) => !const ['recent', 'artist', 'setting', 'show', 'pos', 'heard'].contains(key.split(':').first);
 
   static String? _pictureIn(SyncState state, String key) {
     final value = state[key];

@@ -71,10 +71,12 @@ class Lyrics {
   static List<LyricLine> parseLrc(String lrc) {
     final out = <LyricLine>[];
     final stamp = RegExp(r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]');
+    // Some files also time each word: "[00:12.00] <00:12.00> word …".
+    final wordStamp = RegExp(r'<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>');
     for (final raw in const LineSplitter().convert(lrc)) {
       final stamps = stamp.allMatches(raw).toList();
       if (stamps.isEmpty) continue;
-      final text = raw.substring(stamps.last.end).trim();
+      final text = raw.substring(stamps.last.end).replaceAll(wordStamp, '').replaceAll(RegExp(r'\s+'), ' ').trim();
       for (final m in stamps) {
         final frac = m.group(3) ?? '0';
         final ms = int.parse(frac.padRight(3, '0').substring(0, 3));
