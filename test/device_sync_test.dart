@@ -127,7 +127,7 @@ class _Device {
 
 Track online(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
 
-Future<void> sync(_Device mac, _Device phone) async {
+Future<void> _sync(_Device mac, _Device phone) async {
   while (phone.sync.busy || mac.sync.busy) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
@@ -152,13 +152,13 @@ void main() {
     phone.settings.setArtistNames(['earth, wind & fire'], const []);
     expect(await mac.sync.showCode(), isNull);
     expect(await phone.sync.pair(mac.sync.code!), isNull);
-    await sync(mac, phone);
+    await _sync(mac, phone);
     for (final d in [mac, phone]) {
       expect(d.settings.artistsTogether, unorderedEquals(['nick cave & warren ellis', 'earth, wind & fire']));
       expect(d.settings.artistsApart, ['simon & garfunkel']);
     }
     phone.settings.setArtistNames(['earth, wind & fire'], ['simon & garfunkel', 'nick cave & warren ellis']);
-    await sync(mac, phone);
+    await _sync(mac, phone);
     for (final d in [mac, phone]) {
       expect(d.settings.artistsTogether, ['earth, wind & fire']);
       expect(d.settings.artistsApart, unorderedEquals(['simon & garfunkel', 'nick cave & warren ellis']));
@@ -166,7 +166,7 @@ void main() {
     // A device without any, or an older Arion, takes none away.
     mac.settings.setArtistNames(const [], const []);
     mac.user.like(online('one'));
-    await sync(mac, phone);
+    await _sync(mac, phone);
     expect(phone.liked, ['one']);
     expect(phone.settings.artistsTogether, ['earth, wind & fire']);
   });
@@ -180,7 +180,7 @@ void main() {
     });
     expect(await mac.sync.showCode(), isNull);
     expect(await phone.sync.pair(mac.sync.code!), isNull);
-    await sync(mac, phone);
+    await _sync(mac, phone);
     phone.settings.setArtistNames(['earth, wind & fire'], const []);
     for (var i = 0; i < 100 && mac.settings.artistsTogether.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
