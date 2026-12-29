@@ -388,7 +388,9 @@ void main() {
       player.addToQueue(song('q'));
       expect(ids(player.queue), ['a', 'q', 'c', 'd', 'z', 'x', 'y']);
       player.clearUpNext();
-      expect(ids(player.queue), ['a', 'q']);
+      // Like Spotify, what you queued stays, also from further down.
+      expect(ids(player.queue), ['a', 'q', 'z', 'x', 'y']);
+      expect(player.queuedCount, 4);
     });
   });
 }

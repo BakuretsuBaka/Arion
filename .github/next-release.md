@@ -171,3 +171,5 @@
 - Saved synced lyrics are kept when a better version can't be found; listening time counts real time at other speeds; podcast positions and preloading recover properly.
 - JioSaavn and ListenFree have four more servers to fall back on, and JioSaavn keeps its fallback when ListenFree is turned off.
 - Listening time of remixes is counted correctly and reaches paired devices; a cleared history takes the yearly recap with it; a slow playlist link no longer pops up over what you chose next; preloading recovers after a storage error.
+- Clearing Next up keeps every song you queued; seeks and queue changes made while paused reach your other devices; history that didn't get across is sent again.
+- Listening time is saved when you pause and stops counting with history off; a file that opens slowly no longer replaces what you picked meanwhile; Windows opens all the files you hand a running Arion.

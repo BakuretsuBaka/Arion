@@ -1,9 +1,31 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'library.dart' show audioExtensions;
+
+/// Links that arrive one right after another, passed on together.
+class LinkBatch {
+  LinkBatch(this._open, {this.quiet = const Duration(milliseconds: 500)});
+  final void Function(List<String> links) _open;
+  final Duration quiet;
+  final _links = <String>[];
+  Timer? _timer;
+
+  void add(String link) {
+    _links.add(link);
+    _timer?.cancel();
+    _timer = Timer(quiet, () {
+      final links = [..._links];
+      _links.clear();
+      _open(links);
+    });
+  }
+
+  void cancel() => _timer?.cancel();
+}
 
 /// The audio file a link or command-line argument points at, or null when it
 /// isn't one.
