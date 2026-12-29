@@ -1271,7 +1271,7 @@ class DeviceSyncService extends ChangeNotifier {
     final place = player?.playing ?? false ? 'on' : '${session?['positionMs']}|${session?['at']}';
     final playing = session == null
         ? ''
-        : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['repeat']}|$place';
+        : '${session['index']}|${order?.length}|${order?.map((t) => t is Map ? t['id'] : '').join(',')}|${session['shuffle']}|${session['smart']}|${session['repeat']}|$place';
     return _sha(utf8.encode('$fetched|${_shared?.syncMark}|${logins?.mark}|${jsonEncode(state)}|$playing|${(_files.map((f) => f.digest).toList()..sort()).join()}'));
   }
 

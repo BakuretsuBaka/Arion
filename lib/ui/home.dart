@@ -136,12 +136,12 @@ class _HomePageState extends State<HomePage> {
 
   /// Plays the audio files Arion was opened with, in order, as one queue. One
   /// that can't be read doesn't stop the others.
-  Future<void> _openFiles(List<String> links) async {
+  Future<void> _openFiles(List<String> links, {int? asked}) async {
     final library = context.read<LibraryService>();
     final player = context.read<PlayerService>();
     // Asked for now: reading a file can take a while, and something picked
     // meanwhile stays.
-    final asked = ++player.playRequests;
+    asked ??= ++player.playRequests;
     final tracks = <Track>[];
     var failed = false;
     for (final link in links) {
@@ -163,13 +163,18 @@ class _HomePageState extends State<HomePage> {
     if (tracks.length == 1) {
       await player.playOne(tracks.single);
     } else if (tracks.length > 1) {
-      await player.playQueue(tracks, start: 0);
+      // In their own order, also with shuffle on.
+      await player.playQueue(tracks, start: 0, shuffled: false);
     }
   }
 
   StreamSubscription<Uri>? _links;
-  late final _arriving = LinkBatch((links) {
-    if (mounted) unawaited(_openFiles(links));
+  late final _arriving = LinkBatch(() {
+    // Asked for now, not when the batch is complete.
+    final asked = ++context.read<PlayerService>().playRequests;
+    return (links) {
+      if (mounted) unawaited(_openFiles(links, asked: asked));
+    };
   });
   late final SearchRequests _searchRequests;
   late final StreamSubscription<String> _asked;

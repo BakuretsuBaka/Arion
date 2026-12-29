@@ -235,11 +235,15 @@ class PlayQueue {
 
   /// Removes the songs added with "Add to queue" that haven't played yet.
   bool clearQueued() {
-    final n = queuedCount;
-    if (n == 0) return false;
-    _order.removeRange(index + 1, index + 1 + n);
-    _queued.removeRange(index + 1, index + 1 + n);
-    return true;
+    var removed = false;
+    // Also those further down: going back a song leaves list songs before them.
+    for (var k = _order.length - 1; k > index && index >= 0; k--) {
+      if (!_queued[k]) continue;
+      _order.removeAt(k);
+      _queued.removeAt(k);
+      removed = true;
+    }
+    return removed;
   }
 
   /// Moves the song at [from] so it ends up at [to] (both indexes in

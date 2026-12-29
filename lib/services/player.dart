@@ -2187,6 +2187,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
             if (!user.blocks(t) && canPlay(t) && !no.contains(PlayQueue.nameKey(t))) t,
         ]..shuffle(Random());
         if (!_queue.suggest(fits.take(6).toList(), every: _smartEvery)) continue;
+        // Found after you paused: still part of what you did.
+        if (!playing) _changedByYou();
         _savedQueue = null;
         _prefetch();
         _saveSession();
@@ -2239,6 +2241,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (shuffle != on) toggleQueueShuffle();
     _shuffleWanted = on;
     _smartWanted = mix;
+    _changedByYou();
     _setSmart(mix && canSmartShuffle);
     _saveSession();
     notifyListeners();
@@ -2250,6 +2253,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void toggleShuffle() {
     if (shuffle && !smartShuffle && canSmartShuffle) {
       _smartWanted = true;
+      _changedByYou();
       _setSmart(true);
       return;
     }
