@@ -169,3 +169,4 @@
 - Explicit songs are no longer swapped for clean FLAC copies, album links no longer match an unrelated album of the same name, and a playlist import says when the link gave only part of it.
 - A slow link no longer opens over a newer one, and a link to a KHInsider song you haven't played yet opens that song.
 - Saved synced lyrics are kept when a better version can't be found; listening time counts real time at other speeds; podcast positions and preloading recover properly.
+- JioSaavn and ListenFree have four more servers to fall back on, and JioSaavn keeps its fallback when ListenFree is turned off.

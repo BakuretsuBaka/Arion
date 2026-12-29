@@ -98,16 +98,37 @@ void main() {
       return switch (uri.host) {
         'backend2.listenfree.in' => throw SourceHttpException(uri, 503),
         'backend.listenfree.in' => ok({'results': []}),
-        'saavn.sumit.co' => ok({'results': [song(downloads: [])]}),
-        'saavn.bycomsolutions.com' => ok({'results': [song()]}),
+        'saavn.bycomsolutions.com' => ok({'results': [song(downloads: [])]}),
+        'jiosaavn-api-taupe-phi.vercel.app' => ok({'results': [song()]}),
         _ => throw StateError('Unexpected host: ${uri.host}'),
       };
     });
     final track = (await source.search('Closer')).single.track;
     expect(track?.id, 'listenfree:Pf5IqYMQ');
     expect(asked, [
-      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.sumit.co', 'saavn.bycomsolutions.com',
+      'backend2.listenfree.in', 'backend.listenfree.in', 'saavn.bycomsolutions.com', 'jiosaavn-api-taupe-phi.vercel.app',
     ]);
+  });
+
+  test('servers that are down are all passed over, down to the last', () async {
+    final source = ListenFreeSource(fetch: (uri) async {
+      if ('https://${uri.host}/api' != ListenFreeSource.defaultHosts.last) throw SourceHttpException(uri, 402);
+      return ok({'results': [song()]});
+    });
+    expect((await source.search('Closer')).single.track?.title, 'Closer');
+  });
+
+  test('a song that working servers don’t have isn’t asked of every one', () async {
+    final asked = <String>[];
+    final source = ListenFreeSource(fetch: (uri) async {
+      asked.add(uri.host);
+      if (asked.length == 1) throw SourceHttpException(uri, 402);
+      if (asked.length.isOdd) throw SourceHttpException(uri, 404);
+      return ok({'results': []});
+    });
+    expect(await source.search('No Such Song'), isEmpty);
+    // One that is down, and four without it.
+    expect(asked, hasLength(5));
   });
 
   test('albums, playlists and artists', () async {

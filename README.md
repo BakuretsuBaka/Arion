@@ -91,7 +91,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | **KHInsider** (via the [khinsider.squid.wtf](https://khinsider.squid.wtf/) mirror) | Game soundtracks. Single songs can be found too, with a [list of all titles](https://github.com/nmt3325/khinsider-index) you download once in Settings |
 | **[Zophar's Domain](https://www.zophar.net/music)** | Search by game and stream or download individual tracks as MP3s |
 
-In **Settings → Sources** you can turn each source off, leave it out of the main search, so only its chip asks it, and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled. JioSaavn filters its catalog by country.
+In **Settings → Sources** you can turn each source off, leave it out of the main search, so only its chip asks it, and change their order. You can also set the JioSaavn quality and point Arion at your own copy of the API. The default JioSaavn server has public mirrors, followed by ListenFree when that source is enabled, and by more public servers either way. JioSaavn filters its catalog by country.
 
 The online sources are unofficial ways in, so any of them can stop working when the site changes. For YouTube and SoundCloud, Arion asks the site for a song’s sound itself and leaves it to yt-dlp when that fails; downloads always go through yt-dlp. On desktop, Arion downloads yt-dlp on first launch and keeps it up to date. On Android and iPhone, yt-dlp is bundled.
 
