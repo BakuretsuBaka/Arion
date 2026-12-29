@@ -160,6 +160,8 @@
 - Sync: one folder that can’t be read no longer leaves the rest of your music folder out.
 - Android: the home screen widget shows the cover and the pause button right away when it is added while music plays.
 - Files ending in .aif are found, like .aiff.
+- Windows: opening a song from your files with Arion plays it, also while Arion is already running or was closed to the tray.
+- Linux: opening another song, or starting Arion again, uses the Arion that is running instead of starting a second one.
 - Pausing while a song that won’t play is about to be skipped keeps the next one from starting.
 - Sync no longer gets stuck when a device leaves the Wi-Fi or falls asleep in the middle of it, and goes on as soon as the device is back.
 - Sync: changes made while a sync is running are no longer missed or written over, and nothing counts as synced before it is saved.

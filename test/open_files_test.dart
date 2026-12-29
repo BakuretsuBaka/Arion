@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:arion/services/open_files.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -40,6 +43,16 @@ void main() {
       expect(audioFilePathFromLink('C:/Music/100%.mp3', windows: true), r'C:\Music\100%.mp3');
     });
 
+    test('reads what a running Arion is sent on Windows', () {
+      expect(audioFilePathFromLink('file:///C:/Music/100%25%20Pure%20%C3%BC%23.mp3', windows: true), r'C:\Music\100% Pure ü#.mp3');
+      expect(audioFilePathFromLink('file://nas/music/a%20b.mp3', windows: true), r'\\nas\music\a b.mp3');
+    });
+
+    test('accepts a network share, on Windows only', () {
+      expect(audioFilePathFromLink(r'\\nas\music\a.mp3', windows: true), r'\\nas\music\a.mp3');
+      expect(audioFilePathFromLink(r'\\nas\music\a.mp3', windows: false), isNull);
+    });
+
     test('ignores everything that is not an audio file', () {
       for (final text in [
         'https://music.youtube.com/watch?v=abc',
@@ -65,5 +78,30 @@ void main() {
       audioFilesFromArguments(['--flag', '/music/a.mp3', '/x/y.txt', '/m/b.m4a']),
       ['/music/a.mp3', '/m/b.m4a'],
     );
+  });
+
+  test('a file named without its folder is found, one that is not there is not', () {
+    final file = File('open_files_test_$pid.mp3')..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    expect(audioFilesFromArguments([file.path, 'missing.mp3', 'https://example.com/a.mp3']), [file.absolute.path]);
+  });
+
+  test('files handed over before and after Dart listens all arrive', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('arion/openfile');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'take' ? ['/m/a b.mp3'] : null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final opened = <List<String>>[];
+    await listenForOpenedFiles((links) async => opened.add(links));
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(const MethodCall('opened', ['/m/c.mp3', '/m/d.mp3'])),
+      (_) {},
+    );
+    expect(opened, [
+      ['file:///m/a%20b.mp3'],
+      ['file:///m/c.mp3', 'file:///m/d.mp3'],
+    ]);
   });
 }

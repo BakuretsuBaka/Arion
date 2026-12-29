@@ -88,14 +88,14 @@ class _HomePageState extends State<HomePage> {
     // Android: music links it's allowed to open (App info → Open by default
     // → Supported links). macOS / Windows: arion: links from the "Open in
     // Arion" button on shared playlist pages.
-    if (Platform.isLinux && launchFiles.isNotEmpty) {
+    if (launchFiles.isNotEmpty) {
       final files = launchFiles;
       launchFiles = const [];
       WidgetsBinding.instance.addPostFrameCallback((_) => _openFiles([for (final f in files) Uri.file(f).toString()]));
     }
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isLinux) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        listenForMacFiles((links) async {
+        listenForOpenedFiles((links) async {
           if (mounted) await _openFiles(links);
         });
       });

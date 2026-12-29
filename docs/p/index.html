@@ -53,6 +53,13 @@
   const fail = (msg) => app.replaceChildren(el('p', { className: 'err', textContent: msg }));
   if (!code) return fail('This link has no playlist in it.');
 
+  // Safari before 16.4 and older Firefox can't unpack it. Arion can.
+  if (!('DecompressionStream' in window)) {
+    fail('This browser is too old to show the playlist, but Arion can open it.');
+    app.append(el('p', { style: 'text-align:center' }, el('a', { className: 'btn primary', href: 'arion:playlist/' + code, textContent: 'Open in Arion' })));
+    return;
+  }
+
   let data;
   try {
     const b64 = code.replace(/-/g, '+').replace(/_/g, '/');
