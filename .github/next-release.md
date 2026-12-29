@@ -176,3 +176,5 @@
 - Listening time of remixes is counted correctly and reaches paired devices; a cleared history takes the yearly recap with it; a slow playlist link no longer pops up over what you chose next; preloading recovers after a storage error.
 - Clearing Next up keeps every song you queued; seeks and queue changes made while paused reach your other devices; history that didn't get across is sent again.
 - Listening time is saved when you pause and stops counting with history off; a file that opens slowly no longer replaces what you picked meanwhile; Windows opens all the files you hand Arion in one window, whether or not it is already running.
+- Clear queue also removes queued songs left further down; smart shuffle changes made while paused reach your other devices; quitting while a song plays keeps its listening time.
+- Files opened together play in name order also with shuffle on, and no longer replace a song you pick right after; history no longer merges same-named songs by different artists.

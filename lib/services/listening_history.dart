@@ -102,7 +102,13 @@ class ListeningHistory extends ChangeNotifier {
 
   /// How long the play of [id] at [at] has been listened to so far. Saved
   /// with the next [saveHeard] or change.
-  void heard(String id, int at, Duration time) => _heardMs[(_moved[id] ?? id, at)] = time.inMilliseconds;
+  void heard(String id, int at, Duration time) {
+    _heardMs[(_moved[id] ?? id, at)] = time.inMilliseconds;
+    _unsaved = true;
+  }
+
+  /// Time was heard that no write has in it yet.
+  bool _unsaved = false;
 
   /// Songs that changed id since Arion started: one may still be playing.
   final _moved = <String, String>{};
@@ -175,8 +181,8 @@ class ListeningHistory extends ChangeNotifier {
     for (final play in plays) {
       if (play case [final String sent, final int at, ...final rest] when at > _clearedAt) {
         // Two devices can have started different songs in one millisecond.
-        final title = sent.startsWith('file:') ? local(sent)?.title : (tracks[sent] is Map ? (tracks[sent] as Map)['title'] : _tracks[sent]?.title);
-        var id = mine[at]?.where((one) => one == sent || _sameTitle(_tracks[one]?.title, title)).firstOrNull;
+        final there = mine[at];
+        var id = there == null ? null : _sameSong(there, sent, sent.startsWith('file:') ? local(sent) : null, tracks[sent]);
         if (id == null) {
           Track? track;
           try {
@@ -204,11 +210,22 @@ class ListeningHistory extends ChangeNotifier {
     _save();
   }
 
-  /// Whether two names can be one song's; yes where one isn't known.
-  static bool _sameTitle(String? a, Object? b) {
-    if (a == null || b is! String) return true;
-    final one = normalizeName(a), other = normalizeName(b);
-    return one.contains(other) || other.contains(one);
+  /// The one of [ids] that is the song a paired device calls [sent]: by its
+  /// id, else as another copy of it, with the same artist and title.
+  String? _sameSong(List<String> ids, String sent, Track? file, Object? json) {
+    for (final id in ids) {
+      if (id == sent || id == file?.id) return id;
+    }
+    final title = file?.title ?? (json is Map ? json['title'] : _tracks[sent]?.title);
+    final artist = file?.artist ?? (json is Map ? json['artist'] : _tracks[sent]?.artist);
+    if (title is! String || artist is! String) return null;
+    final name = normalizeName(title);
+    return ids.where((id) {
+      final track = _tracks[id];
+      if (track == null || !sameArtist(track.artist, artist)) return false;
+      final other = normalizeName(track.title);
+      return name.contains(other) || other.contains(name);
+    }).firstOrNull;
   }
 
   /// For a backup. Local files are left out: they only exist here.
@@ -296,6 +313,7 @@ class ListeningHistory extends ChangeNotifier {
   /// Saves without telling listeners: a list can be remade while the
   /// screen is being built.
   void _write() {
+    _unsaved = false;
     _writer.saveLatestJson(_file, {
       'tracks': {for (final t in _tracks.values) t.id: t.toJson()},
       'plays': [for (final (id, at) in _plays) [id, at, ?_heardMs[(id, at)]]],
@@ -305,7 +323,12 @@ class ListeningHistory extends ChangeNotifier {
     }, background: _plays.length > 500);
   }
 
-  Future<void> flush() => _writer.idle;
+  /// Saves what is only in memory, then waits for it: quitting while a song
+  /// plays keeps the time heard of it.
+  Future<void> flush() {
+    if (_unsaved) saveHeard();
+    return _writer.idle;
+  }
 
   // ---- yearly recap ----
   /// The years something was played in, newest first.

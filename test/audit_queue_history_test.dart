@@ -1,6 +1,7 @@
 // Regressions for the audit of f0494d5.
 import 'dart:io';
 
+import 'package:arion/core/play_context.dart';
 import 'package:arion/core/play_queue.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/listening_history.dart';
@@ -35,6 +36,8 @@ class _Quiet extends PlatformPlayer {
 
 Track _song(String title) => Track(id: 'saavn:$title', title: title, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$title');
 
+File? _historyFile;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -55,7 +58,7 @@ void main() {
     final settings = SettingsService(await SharedPreferences.getInstance());
     final dir = await Directory.systemTemp.createTemp('arion_paused');
     final user = await UserLibrary.load(directory: dir);
-    final history = await ListeningHistory.load(File(p.join(dir.path, 'history.json')));
+    final history = await ListeningHistory.load(_historyFile = File(p.join(dir.path, 'history.json')));
     final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
     final counter = PlayCounter(player, settings, history);
     addTearDown(() async {
@@ -129,12 +132,73 @@ void main() {
 
   test('files handed over one by one are opened together', () async {
     final opened = <List<String>>[];
-    final batch = LinkBatch(opened.add, quiet: const Duration(milliseconds: 40));
+    var begun = 0;
+    final batch = LinkBatch(() {
+      begun++;
+      return opened.add;
+    }, quiet: const Duration(milliseconds: 40));
     batch.add('b');
     await Future<void>.delayed(const Duration(milliseconds: 10));
     batch.add('a');
     batch.add('b');
     await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(opened, [['a', 'b']]);
+    // Claimed once, as the first one arrived.
+    expect(begun, 1);
   });
+  test('clearing the queue also takes the songs left further down after going back', () {
+    final list = [for (final t in ['a', 'b', 'c']) _song(t)];
+    final queue = PlayQueue()..replace([...list], [...list]);
+    queue.index = 1;
+    queue.addToQueue([_song('x')]);
+    queue.goTo(0);
+    queue.addToQueue([_song('y')]);
+    expect(queue.clearQueued(), isTrue);
+    expect([for (final t in queue.order) t.title], ['a', 'b', 'c']);
+  });
+
+  test('quitting keeps the time heard of the playing song', () async {
+    final (player, _, history) = await playing();
+    listen(player, 1, 40);
+    final file = _historyFile!;
+    await history.flush();
+    expect(heard(await ListeningHistory.load(file)), closeTo(40, 1));
+  });
+
+  test('the same title by two artists at one instant is two plays', () async {
+    final (_, _, history) = await playing();
+    final at = DateTime.now();
+    history.record(_song('Home'), at);
+    final other = Track(id: 'saavn:other', title: 'Home', artist: 'Another', origin: TrackOrigin.saavn, uri: 'https://a.invalid/other');
+    history.mergeSynced({
+      'tracks': {other.id: other.toPortableJson()},
+      'plays': [[other.id, at.millisecondsSinceEpoch, 5000]],
+    }, local: (_) => null);
+    final plays = history.toSync((id) => id)['plays'] as List;
+    expect([for (final play in plays) (play as List).first], containsAll(['saavn:Home', 'saavn:other']));
+  });
+
+  test('switching smart shuffle on while paused counts as the newer state', () async {
+    final (player, _, _) = await playing();
+    player.smartShuffleEnabled = true;
+    player.similarTo = (_) async => [];
+    await player.pause();
+    await pumpEventQueue();
+    final songs = [_song('a'), _song('b')];
+    await player.adoptSession({
+      'at': 1000,
+      'order': [for (final t in songs) t.toJson()],
+      'original': [for (final t in songs) t.id],
+      'index': 0,
+      'positionMs': 1000,
+      'queued': <int>[],
+      'shuffle': true,
+      'shuffleWanted': true,
+      'context': PlayContext.liked.toJson(),
+    });
+    player.toggleShuffle();
+    expect(player.smartShuffle, isTrue);
+    expect(player.sessionSnapshot()!['at'] as int, greaterThan(1000));
+  });
+
 }

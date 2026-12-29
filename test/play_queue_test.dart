@@ -376,21 +376,20 @@ void main() {
       player.removeAt(5);
       expect(ids(player.queue), ['a', 'd', 'z', 'x', 'y', 'c']);
       player.clearQueued();
-      expect(ids(player.queue), ['a', 'd', 'z', 'x', 'y', 'c']); // d isn't "added"
+      // Also those behind d, which isn't "added".
+      expect(ids(player.queue), ['a', 'd', 'c']);
       await player.next();
       expect(player.current!.title, 'd');
       player.toggleShuffle();
       player.toggleShuffle();
-      // Album order back (b was removed), added songs still next.
-      expect(ids(player.queue), ['a', 'c', 'd', 'z', 'x', 'y']);
+      // Album order back (b was removed).
+      expect(ids(player.queue), ['a', 'c', 'd']);
       expect(player.current!.title, 'd');
       await player.jumpTo(0);
       player.addToQueue(song('q'));
-      expect(ids(player.queue), ['a', 'q', 'c', 'd', 'z', 'x', 'y']);
+      expect(ids(player.queue), ['a', 'q', 'c', 'd']);
       player.clearUpNext();
-      // Like Spotify, what you queued stays, also from further down.
-      expect(ids(player.queue), ['a', 'q', 'z', 'x', 'y']);
-      expect(player.queuedCount, 4);
+      expect(ids(player.queue), ['a', 'q']);
     });
   });
 }
