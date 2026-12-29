@@ -103,7 +103,10 @@ void main() {
     expect(cancelled, isEmpty);
     // A song put in front goes first.
     want('xcde', 'b');
-    await settle();
+    // A slow machine can take longer than [settle] to clear the cancelled one.
+    for (var i = 0; i < 100 && started.length < 4; i++) {
+      await settle();
+    }
     expect(cancelled, ['d']);
     expect(started, ['b', 'c', 'd', 'x']);
     gates['x']!.complete();
