@@ -15,6 +15,7 @@ import '../now_playing.dart';
 import 'jam_parts.dart';
 import 'artwork.dart';
 import 'playback_position.dart';
+import 'play_pause_icon.dart';
 import 'song_slide.dart';
 import 'live_badge.dart';
 import 'artist_links.dart';
@@ -267,9 +268,8 @@ class _WithJam extends StatelessWidget {
 
 void _openNowPlaying(BuildContext context) => NowPlayingPage.open(Navigator.of(context));
 
-Widget _playPauseIcon(PlayerService p, {double size = 30, Color? color}) => p.buffering && !p.playing
-    ? SizedBox(width: size * 0.8, height: size * 0.8, child: CircularProgressIndicator(strokeWidth: 2.5, color: color))
-    : Icon(p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: size, color: color);
+Widget _playPauseIcon(PlayerService p, {double size = 30, Color? color}) =>
+    PlayPauseIcon(playing: p.playing, loading: p.buffering && !p.playing, size: size, color: color);
 
 /// Phone: art, title, like, play/pause. Swipe left/right to skip, tap to open.
 class _PhoneMiniPlayer extends StatelessWidget {
@@ -295,6 +295,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                     // right for the one before.
                     child: SongSlide(
                       bleed: 0,
+                      softEdge: 12,
                       song: t,
                       index: player.index,
                       previous: player.songBefore,

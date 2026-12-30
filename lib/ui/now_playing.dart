@@ -31,6 +31,7 @@ import 'widgets/track_actions.dart';
 import '../l10n/tr.dart';
 import 'widgets/pointer_popup.dart';
 import 'widgets/shuffle_icon.dart';
+import 'widgets/play_pause_icon.dart';
 import 'widgets/song_slide.dart';
 
 /// An album or artist opened from the player replaces it, so Back goes to
@@ -253,9 +254,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   child: FilledButton(
                     style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
                     onPressed: player.toggle,
-                    child: player.buffering && !player.playing
-                        ? SizedBox(width: 32, height: 32, child: CircularProgressIndicator(color: scheme.surface, strokeWidth: 3))
-                        : Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 44),
+                    child: PlayPauseIcon(playing: player.playing, loading: player.buffering && !player.playing, size: 44, circle: 32, circleColor: scheme.surface),
                   ),
                 ),
                 const SizedBox(width: 16),

@@ -29,7 +29,7 @@ void main() {
   var songs = <Track>[];
   var index = 0;
 
-  Future<void> show(WidgetTester tester, List<String> ids, {int at = 0, bool still = false}) async {
+  Future<void> show(WidgetTester tester, List<String> ids, {int at = 0, bool still = false, double? softEdge}) async {
     songs = [for (final id in ids) _song(id)];
     index = at;
     _Cover.made.clear();
@@ -53,6 +53,7 @@ void main() {
                 onNext: () => go(1),
                 onPrevious: () => go(-1),
                 gap: 20,
+                softEdge: softEdge,
                 builder: (_, t) => _Cover(t.title),
               );
             }),
@@ -127,6 +128,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(index, 1);
     expect(x(tester, 'b'), home);
+  });
+
+  testWidgets('with soft edges the next song is fully there from the start', (tester) async {
+    double seen(String id) => tester.widget<Opacity>(find.ancestor(of: find.text(id), matching: find.byType(Opacity)).first).opacity;
+    for (final (edge, whole) in [(null, false), (12.0, true)]) {
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, ['a', 'b'], softEdge: edge);
+      final finger = await tester.startGesture(tester.getCenter(find.text('a')));
+      await finger.moveBy(const Offset(-20, 0));
+      await finger.moveBy(const Offset(-50, 0));
+      await tester.pump();
+      expect(seen('b') == 1, whole);
+      expect(seen('a'), 1);
+      await finger.up();
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('a song swapped for another copy, or with animations off, is just there', (tester) async {

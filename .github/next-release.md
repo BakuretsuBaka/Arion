@@ -52,7 +52,7 @@
 - **Share this device’s music** and **Get music from another device** are gone: pair the devices instead, and your music files copy by themselves, with their progress on the Sync page.
 - A download your other device already has is taken from it over Wi-Fi, and if one device can’t get a song, the other fetches it.
 - On a phone, tapping something in Recent searches puts the keyboard away and keeps the list open, with the playing song in your accent colour; Cancel closes it.
-- On a phone, swipe the song in the small player, or the cover in the large one, left for the next song and right for the one before. The next song slides in beside the one leaving, also with the skip buttons and when a song ends.
+- On a phone, swipe the song in the small player, or the cover in the large one, left for the next song and right for the one before. The next song slides in beside the one leaving, also with the skip buttons and when a song ends. The pause button no longer flickers while it does.
 - What you choose under **Fix artist names** now holds on your synced devices too, and so do the titles, artists, albums and genres you edit in your music files.
 - **Sync settings too** (on the Sync page, on at first) shares your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins between synced devices.
 - Synced devices now share your listening history too, so smart playlists and the Yearly Recap count what you played on each of them.
