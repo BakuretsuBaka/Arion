@@ -1050,7 +1050,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
     await _handOut(link, t, settings);
   } catch (e) {
     logError('Could not upload a song', e);
-    toastAnywhere(tr('Upload failed: {0}', [friendlyError(e)]));
+    toastAnywhere(e is ArchiveBusyException ? tr(e.toString()) : tr('Upload failed: {0}', [friendlyError(e)]));
   } finally {
     _uploading.remove(t.id);
   }
@@ -1138,7 +1138,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
     await _handOutLink(ArchiveUpload.itemPage(ArchiveUpload.itemOf(links.first)!), tr('Album link copied'));
   } catch (e) {
     logError('Could not upload an album', e);
-    toastAnywhere(tr('Upload failed: {0}', [friendlyError(e)]));
+    toastAnywhere(e is ArchiveBusyException ? tr(e.toString()) : tr('Upload failed: {0}', [friendlyError(e)]));
   } finally {
     _uploading.remove(key);
   }

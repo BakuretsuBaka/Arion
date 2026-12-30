@@ -1039,6 +1039,7 @@ const Map<String, String> fr = {
   'Uploading needs the internet; offline mode is on': 'L’envoi nécessite internet ; le mode hors ligne est activé',
   'This file is too large to upload ({0} MB at most)': 'Ce fichier est trop volumineux ({0} Mo au maximum)',
   'Upload this song to get a link?': 'Envoyer ce titre pour obtenir un lien ?',
+  'archive.org is too busy to take uploads right now. Try again later.': 'archive.org est trop chargé pour accepter des envois pour le moment. Réessayez plus tard.',
   'Upload to archive.org': 'Envoyer vers archive.org',
   'Sign out of archive.org and in again to use this.': 'Déconnectez-vous d’archive.org puis reconnectez-vous pour utiliser cette option.',
   'Songs and albums of your own become public pages there. With links for your own files on too, you choose each time.': 'Vos titres et albums y deviennent des pages publiques. Si les liens pour vos fichiers sont aussi activés, vous choisissez à chaque fois.',
