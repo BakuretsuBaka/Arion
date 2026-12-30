@@ -182,4 +182,5 @@
 - HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.
 - The app icon’s twelve colours are now on iPhone and iPad too, under Settings → App icon.
 - A song counts as the same one on every source, whether its guests are in the title (“feat.”, “with”) or among the artists, and whatever “Featured artists in titles” is set to: for your own files, likes, imports, play counts, covers, lyrics and finding a song elsewhere.
-- On phones, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
+- On phones and tablets, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
+- On tablets, the player bar’s last button is no longer cut off, and the Mini player button, which only works on computers, is gone.

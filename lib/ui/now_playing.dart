@@ -389,7 +389,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 color: player.sleepActive ? scheme.primary : null),
             onPressed: () => showSleepTimer(context),
           ),
-          if (!phone) const DevicesButton(),
+          if (!phone) OutputButton.available ? const OutputButton() : const DevicesButton(),
           if (!phone) IconButton(
             tooltip: tr('Queue'),
             icon: const Icon(Icons.queue_music_rounded),

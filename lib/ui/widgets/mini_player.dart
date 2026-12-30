@@ -385,13 +385,15 @@ class _PlayerBar extends StatelessWidget {
         PlaybackSeekBar(key: ValueKey(t.id), compact: true, bottomBar: true),
     ]);
 
+    // A tablet has no small window to turn into.
+    final tablet = OutputButton.available;
     final extras = Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-      IconButton(
+      if (!tablet) IconButton(
           tooltip: tr('Mini player'), iconSize: 20, onPressed: DesktopWindow.enterMini, icon: const Icon(Icons.picture_in_picture_alt_rounded)),
       if (context.select<SettingsService, bool>((s) => s.lyricsEnabled))
         IconButton(tooltip: tr('Lyrics'), iconSize: 20, onPressed: () => openLyrics(context), icon: const Icon(Icons.lyrics_outlined)),
       IconButton(tooltip: tr('Queue'), iconSize: 20, onPressed: () => openQueue(context), icon: const Icon(Icons.queue_music_rounded)),
-      const DevicesButton(iconSize: 20),
+      tablet ? const OutputButton(iconSize: 20) : const DevicesButton(iconSize: 20),
       IconButton(
         tooltip: player.volume == 0 ? tr('Unmute') : tr('Mute'),
         iconSize: 20,
@@ -402,15 +404,18 @@ class _PlayerBar extends StatelessWidget {
                 ? Icons.volume_down_rounded
                 : Icons.volume_up_rounded),
       ),
-      SizedBox(
-        width: 110,
-        child: SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-            overlayShape: SliderComponentShape.noOverlay,
+      // Shorter where the buttons need the room.
+      Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 110),
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: SliderComponentShape.noOverlay,
+            ),
+            child: Slider(value: player.volume, max: 100, onChanged: player.setVolume),
           ),
-          child: Slider(value: player.volume, max: 100, onChanged: player.setVolume),
         ),
       ),
       IconButton(
