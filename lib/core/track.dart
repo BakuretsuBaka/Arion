@@ -119,11 +119,6 @@ class Track {
     return bare(name) == bare(title) ? name : album;
   }
 
-  /// Whether the shown title or artist differs from the source's. Lookups and
-  /// matching go by [rawTitle] and [rawArtist], as the other side has them,
-  /// and by the shown ones only when that finds nothing.
-  bool get renamed => title != rawTitle || artist != rawArtist;
-
   /// Everyone whose song this is, guests named in the title included.
   String get credit => _names.credit;
 
@@ -143,7 +138,8 @@ class Track {
 
   final String id;
   /// The title and artist as the source or the file has them: what is saved
-  /// and written to files.
+  /// and written to files. Lookups and matching go by these and [bareTitle],
+  /// never by the shown ones, which a setting changes.
   final String rawTitle;
   final String rawArtist;
   final String album;
@@ -209,8 +205,8 @@ class Track {
     final known = wholeArtistNames.length + namesRevision * 1000000;
     if (_albumKey == null || _albumKeyNames != known) {
       _albumKeyNames = known;
-      _albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? title : album)}|'
-          '${origin == TrackOrigin.archive ? id.split('/').first : normalizeName(primaryArtist(artist))}';
+      _albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? rawTitle : album)}|'
+          '${origin == TrackOrigin.archive ? id.split('/').first : normalizeName(primaryArtist(rawArtist))}';
     }
     return _albumKey!;
   }

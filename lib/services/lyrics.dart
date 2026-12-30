@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
+import '../core/featured.dart';
 import '../core/track.dart';
 import 'folder_size.dart';
 
@@ -394,7 +395,7 @@ class LyricsService extends ChangeNotifier {
   }
 
   /// Title without "(feat. …)", "- 2011 Remaster" and similar, for matching.
-  static String cleanTitle(String s) => s
+  static String cleanTitle(String s) => bareTitle(s)
       .replaceAll(RegExp(r'\s*[\(\[](feat(uring)?|ft|with|prod(uced)?)\b\.?[^\)\]]*[\)\]]', caseSensitive: false), '')
       .replaceAll(RegExp(r'\s+-\s+.*(remaster|mix|\b(version|edit(ed)?|live|mono|stereo)\b).*$', caseSensitive: false), '')
       .replaceAll(RegExp(r'\s*[\(\[][^\)\]]*(remaster|\b(version|edit(ed)?|live|mono|stereo)\b)[^\)\]]*[\)\]]', caseSensitive: false), '')

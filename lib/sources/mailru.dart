@@ -43,7 +43,7 @@ class MailRuSource extends OnlineSource {
     Track? pick(CatalogSong song, List<Track> from) {
       final title = DeezerCatalog.plain(song.title);
       bool fits(Track x) =>
-          (DeezerCatalog.plain(x.rawTitle) == title || DeezerCatalog.plain(x.title) == title) &&
+          DeezerCatalog.plain(x.rawTitle) == title &&
           DeezerCatalog.artistOf(x.rawArtist) == DeezerCatalog.artistOf(song.artist) &&
           DeezerCatalog.sameLength(x.duration, song.length);
       // The upload you came from, for its own song.

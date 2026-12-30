@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../core/featured.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import 'sharing.dart' show songLink;
@@ -25,7 +26,7 @@ class LocalUpload {
   static Future<Track?> findOnline(Track file, Iterable<OnlineSource> sources) async {
     if (file.artist == 'Unknown artist' || file.rawTitle.trim().isEmpty) return null;
     final mine = librarySongLookup([file], hasFile: (_) => true, isLiked: (_) => false);
-    final query = '${file.rawTitle} ${Track.primaryArtist(file.rawArtist)}';
+    final query = '${bareTitle(file.rawTitle)} ${Track.primaryArtist(file.rawArtist)}';
     final found = await Future.wait([
       for (final source in sources)
         Future.sync(() => source.search(query)).timeout(const Duration(seconds: 12)).catchError((Object _) => const <OnlineResult>[]),

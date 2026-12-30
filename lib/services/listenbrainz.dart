@@ -37,8 +37,8 @@ class ListenBrainz {
   static Map<String, Object?>? _metadata(Track t) => t.artist == 'Unknown artist' || t.title.trim().isEmpty
       ? null
       : {
-          'artist_name': t.artist,
-          'track_name': t.title,
+          'artist_name': t.rawArtist,
+          'track_name': t.rawTitle,
           if (t.album != 'Unknown album') 'release_name': t.album,
           'additional_info': {
             'media_player': 'Arion',

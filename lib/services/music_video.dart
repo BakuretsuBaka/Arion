@@ -1,5 +1,6 @@
 import 'package:html/parser.dart' as html;
 
+import '../core/featured.dart';
 import '../core/names.dart';
 import '../core/track.dart';
 import '../sources/musify.dart';
@@ -57,8 +58,8 @@ Future<String?> findMusicVideo(Track t, {YouTubeMusicSource? youtube, Future<Str
     }
   }
   if (id == null && youtube != null) {
-    final artist = Track.primaryArtist(t.artist);
-    id = pickVideo(await youtube.videos(artist == 'Unknown artist' ? t.title : '$artist ${t.title}'), artist: artist, title: t.title)?.id;
+    final artist = Track.primaryArtist(t.rawArtist), title = bareTitle(t.rawTitle);
+    id = pickVideo(await youtube.videos(artist == 'Unknown artist' ? title : '$artist $title'), artist: artist, title: title)?.id;
   }
   return id == null ? null : 'https://www.youtube.com/watch?v=$id';
 }

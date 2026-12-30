@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:async';
 
+import '../core/featured.dart';
 import '../core/names.dart';
 import '../core/task_slots.dart';
 import '../core/track.dart';
@@ -26,7 +27,7 @@ Future<MatchedAlbum?> findAlbumResult(ImportedList wanted, List<OnlineSource> so
   final name = normalizeName(title);
 
   // A song's name without what editions add to it.
-  String song(String title) => normalizeName(title.replaceAll(RegExp(r'[(\[][^)\]]*[)\]]|\s-\s.*$'), ''));
+  String song(String title) => normalizeName(bareTitle(title).replaceAll(RegExp(r'[(\[][^)\]]*[)\]]|\s-\s.*$'), ''));
   final songs = {for (final s in wanted.songs) song(s.title)}..remove('');
 
   Future<List<MatchedAlbum>> ask(OnlineSource source) async {

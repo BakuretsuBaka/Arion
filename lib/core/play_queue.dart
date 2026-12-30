@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'featured.dart';
 import 'track.dart';
 
 /// The play queue as plain data: which songs, in what order, which one is
@@ -37,7 +38,7 @@ class PlayQueue {
 
   int get suggestionsAhead => [for (var i = index + 1; i < _order.length; i++) if (isSuggested(i)) i].length;
 
-  static String nameKey(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+  static String nameKey(Track t) => '${bareTitle(t.rawTitle).trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
 
   /// Puts songs of [found] that aren't there yet one after every [every] songs
   /// still to come. False when none found a place.

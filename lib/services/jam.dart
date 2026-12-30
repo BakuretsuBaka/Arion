@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/featured.dart';
 import '../core/remix.dart';
 import '../core/external_track.dart';
 import '../core/track.dart';
@@ -1221,10 +1222,11 @@ class JamService extends ChangeNotifier {
   /// chance before the guest's request expires. Exact IDs win, followed by
   /// the first confident match in the usual source order.
   Future<Track?> _matchOnline(String query, Object? id, Duration? duration) async {
+    final asked = bareTitle(query);
     final results = await Future.wait(_enabledSources.map((source) async {
       try {
         return [
-          for (final r in await source.search(query).timeout(const Duration(seconds: 12)))
+          for (final r in await source.search(asked).timeout(const Duration(seconds: 12)))
             if (r.kind == ResultKind.track && r.track?.isPlayable == true) r.track!,
         ];
       } catch (_) {

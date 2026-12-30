@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/featured.dart';
 import '../core/task_slots.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
@@ -30,7 +31,7 @@ class DeezerCatalog {
   /// Lowercase letters and digits, guests left out. An album called "?" stays
   /// itself.
   static String plain(String s) {
-    final name = s.replaceAll(_guests, '').trim().toLowerCase();
+    final name = bareTitle(s).replaceAll(_guests, '').trim().toLowerCase();
     final words = name.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
     return words.isEmpty ? name : words;
   }
@@ -54,7 +55,7 @@ class DeezerCatalog {
   /// The release [t] is on: the one named like its album when it names one.
   /// Only an exact artist and title count, so another song's cover never shows.
   Future<CatalogAlbum?> albumOf(Track t) async =>
-      await _albumNamed(t, t.rawTitle, t.rawArtist) ?? (t.renamed ? await _albumNamed(t, t.title, t.artist) : null);
+      await _albumNamed(t, t.rawTitle, t.rawArtist);
 
   Future<CatalogAlbum?> _albumNamed(Track t, String title, String artist) {
     if (artist == 'Unknown artist' || (!_injected && httpClient.offline)) return Future.value(null);
@@ -64,7 +65,7 @@ class DeezerCatalog {
     if (_found.length >= 500) _found.remove(_found.keys.first);
     return _found[key] = _slots.run(() async {
       try {
-        final term = '${Track.primaryArtist(artist)} ${title.replaceAll(_guests, '')}';
+        final term = '${Track.primaryArtist(artist)} ${bareTitle(title).replaceAll(_guests, '')}';
         final named = [
           for (final r in await _data(Uri.https('api.deezer.com', '/search', {'q': term, 'limit': '25'})))
             if (plain('${r['title']}') == plain(title) && artistOf('${(r['artist'] as Map?)?['name']}') == artistOf(artist) && r['album'] is Map) r,
@@ -96,8 +97,8 @@ class DeezerCatalog {
   Future<int?> yearOf(Track t, {bool strict = false}) async {
     if (t.album == 'Unknown album') return null;
     final album = await albumOf(t);
-    // A request that failed isn't kept, under either of the names asked for.
-    final unanswered = !_found.containsKey(_key(t, t.rawTitle, t.rawArtist)) || (t.renamed && !_found.containsKey(_key(t, t.title, t.artist)));
+    // A request that failed isn't kept.
+    final unanswered = !_found.containsKey(_key(t, t.rawTitle, t.rawArtist));
     if (strict && album == null && unanswered) throw const FormatException('Deezer did not answer');
     if (album == null || plain(album.title) != plain(t.album)) return null;
     if (_years[album.id] case final year?) return year;

@@ -1637,7 +1637,7 @@ class UserLibrary extends ChangeNotifier {
   /// page has another id than the one that was liked.
   Map<String, List<(String, Duration?)>>? _likedIndex;
 
-  static String _songKey(Track t) => '${t.rawTitle.trim().toLowerCase()}|${t.albumKey}';
+  static String _songKey(Track t) => '${bareTitle(t.rawTitle).trim().toLowerCase()}|${t.albumKey}';
 
   Map<String, List<(String, Duration?)>> get _likedByName {
     final index = _likedIndex;
@@ -2277,7 +2277,11 @@ class UserLibrary extends ChangeNotifier {
     return x != null &&
         y != null &&
         (x - y).abs() <= const Duration(seconds: 2) &&
-        a.rawTitle.trim().toLowerCase() == b.rawTitle.trim().toLowerCase() &&
+        (a.rawTitle.trim().toLowerCase() == b.rawTitle.trim().toLowerCase() ||
+            // An album can have a song both with and without its guest, so
+            // both sides have to name one.
+            bareTitle(a.rawTitle).trim().toLowerCase() == bareTitle(b.rawTitle).trim().toLowerCase() &&
+                sameGuests(a.rawTitle, a.rawArtist, b.rawTitle, b.rawArtist) == true) &&
         a.album != 'Unknown album' &&
         a.albumKey == b.albumKey;
   }
@@ -2333,7 +2337,7 @@ class UserLibrary extends ChangeNotifier {
     for (final id in ids) {
       final song = _tracks[id], path = _downloads[id];
       if (song == null || path == null || _unreadableDownloads.contains(path)) continue;
-      final same = kept.putIfAbsent(song.rawTitle.trim().toLowerCase(), () => []);
+      final same = kept.putIfAbsent(bareTitle(song.rawTitle).trim().toLowerCase(), () => []);
       final others = [for (final t in same) if (sameSong(t, song)) t];
       if (others.any((t) => _downloads[t.id] == path)) continue;
       // Only a file that is the very same, byte for byte, may be deleted. A

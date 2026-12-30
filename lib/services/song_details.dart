@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/featured.dart';
 import '../core/track.dart';
 import '../core/upload_title.dart';
 import '../sources/musify.dart';
@@ -196,7 +197,7 @@ class SongDetails {
   /// Guests are credited in too many ways to compare.
   static final _guests = RegExp(r'\s*[\(\[]\s*(feat|ft)\b[^\)\]]*[\)\]]|\s+(feat|ft)\.?\s.*$', caseSensitive: false);
 
-  static String _name(Object? s) => '${s ?? ''}'.replaceAll(_guests, '').trim();
+  static String _name(Object? s) => bareTitle('${s ?? ''}').replaceAll(_guests, '').trim();
 
   /// Lowercase letters and digits only; other brackets stay, so a remix is
   /// not taken for the original.
@@ -223,12 +224,10 @@ class SongDetails {
   /// before a compilation, then the oldest. When only the length differs
   /// (another edit), just the cover is taken.
   static Track? match(Track t, List<Map> results) {
-    List<Map> called(String title, String artist) => [
+    final named = [
           for (final r in results)
-            if (_plain(r['trackName']) == _plain(title) && _artist(r['artistName']) == _artist(artist) && r['collectionName'] is String) r,
+            if (_plain(r['trackName']) == _plain(t.rawTitle) && _artist(r['artistName']) == _artist(t.rawArtist) && r['collectionName'] is String) r,
         ];
-    var named = called(t.rawTitle, t.rawArtist);
-    if (named.isEmpty && t.renamed) named = called(t.title, t.artist);
     int compilation(Map r) => r['collectionArtistName'] == null ? 0 : 1;
     named.sort((a, b) {
       final own = compilation(a) - compilation(b);

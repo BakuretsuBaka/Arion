@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/featured.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import 'flac_first.dart';
@@ -57,7 +58,7 @@ class ExplicitFirst {
   /// The explicit copy of [t], or null to use [t] itself.
   Future<Track?> find(Track t, RequestCancellation cancellation) async {
     if (!wants(t) || _without.contains(t.id)) return null;
-    final query = '${Track.primaryArtist(t.rawArtist)} ${t.rawTitle.replaceAll(_editionTag, '')}';
+    final query = '${Track.primaryArtist(t.rawArtist)} ${bareTitle(t.rawTitle.replaceAll(_editionTag, ''))}';
     var failed = false;
     final asked = Future.wait([
       for (final search in _searches())

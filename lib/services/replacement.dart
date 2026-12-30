@@ -1,3 +1,4 @@
+import '../core/featured.dart';
 import '../core/isrc.dart';
 import 'dart:async';
 
@@ -35,7 +36,8 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
   if (!canSearch && exactSource == null && soundtrackSource == null) {
     return const Stream.empty();
   }
-  final query = '$artist - ${song.rawTitle}';
+  // Asked without the guests: JioSaavn finds nothing for some songs with them.
+  final query = '$artist - ${bareTitle(song.rawTitle)}';
   final wanted = song.duration;
   final cancellation = RequestCancellation();
   final seen = {song.uri};

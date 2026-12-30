@@ -1,4 +1,5 @@
 import '../l10n/tr.dart';
+import '../core/featured.dart';
 import '../core/song_tags.dart';
 import '../core/isrc.dart';
 import '../core/play_counts.dart';
@@ -433,7 +434,7 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
     var id = seed.id.startsWith('sc:') ? seed.id.substring(3) : null;
     if (id == null) {
       if (seed.artist == 'Unknown artist') return const [];
-      final found = await web.get('/search/tracks', {'q': '${seed.rawArtist} ${seed.rawTitle}', 'limit': '10'});
+      final found = await web.get('/search/tracks', {'q': '${seed.rawArtist} ${bareTitle(seed.rawTitle)}', 'limit': '10'});
       final match = bestMatch('${seed.rawArtist} - ${seed.rawTitle}', [for (final j in _maps((found as Map)['collection'])) ?webTrack(j)]);
       id = match?.id.substring(3);
     }

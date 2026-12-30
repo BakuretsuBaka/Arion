@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/featured.dart';
 import '../core/external_track.dart';
 import '../core/names.dart';
 import '../core/song_identity.dart';
@@ -219,15 +220,15 @@ class ListeningHistory extends ChangeNotifier {
     for (final id in ids) {
       if (id == sent || id == file?.id) return id;
     }
-    final title = file?.title ?? (json is Map ? json['title'] : _tracks[sent]?.title);
-    final artist = file?.artist ?? (json is Map ? json['artist'] : _tracks[sent]?.artist);
+    final title = file?.rawTitle ?? (json is Map ? json['title'] : _tracks[sent]?.rawTitle);
+    final artist = file?.rawArtist ?? (json is Map ? json['artist'] : _tracks[sent]?.rawArtist);
     if (title is! String || artist is! String) return null;
     // The whole title: "One" is not "Someone". One that is all in brackets
     // is compared as written.
-    String plain(String s) => switch (normalizeName(s)) { '' => s.trim().toLowerCase(), final name => name };
+    String plain(String s) => switch (normalizeName(bareTitle(s))) { '' => s.trim().toLowerCase(), final name => name };
     return ids.where((id) {
       final track = _tracks[id];
-      return track != null && sameArtist(track.artist, artist) && plain(track.title) == plain(title);
+      return track != null && sameArtist(track.rawArtist, artist) && plain(track.rawTitle) == plain(title);
     }).firstOrNull;
   }
 
