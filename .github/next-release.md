@@ -29,6 +29,13 @@
 - **A Jam feels like part of Arion, like on Spotify.** A line on top of the small player shows whose Jam it is and who is in it, and opens the Jam’s queue from any page: who added each song, moving and removing songs, inviting others (guests can too) and leaving. Guests get the usual large player with the seek bar, previous, pause and next, and the heart. Pausing, seeking and going back need this version on the host’s device too.
 - **Your picture in a Jam:** pick one in Settings → Sharing, and the others see it. Without one it is the first letter of your name. Both devices need this version.
 - **Every source works in a Jam:** a guest can add songs from all of them, also KHInsider and Zophar’s Domain, links, websites, remixes, podcasts and radio stations, as long as the host has that source on. Both devices need this version.
+- HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.
+- The app icon’s twelve colours are now on iPhone and iPad too, under Settings → App icon.
+- On phones and tablets, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
+- **No internet:** when your phone has no network, a line above the player says so and offers Offline mode, then offers to switch it off once you’re online again.
+- “Load ahead on Wi-Fi only” (Settings → Playback, on phones) saves mobile data: the next songs aren’t fetched early, while downloads go on as you set them.
+- While music plays on a synced device and not on this one, the devices button shows that device’s name.
+- On phones, a moon in the big player shows that the sleep timer is running; tap it to change it.
 
 ## Changed
 - **Search has fewer chips:** Catalog, Independent, Game OSTs, Archive and Podcasts, instead of one for every source and for songs, albums and playlists. The sources you have on still decide what they find. For the old ones, choose “Every source” under Search chips in Settings.
@@ -179,12 +186,6 @@
 - Clear queue also removes queued songs left further down; smart shuffle changes made while paused reach your other devices; quitting while a song plays keeps its listening time.
 - Files opened together play in name order also with shuffle on, and no longer replace a song you pick right after; history no longer merges same-named songs by different artists.
 - Jumping ahead keeps queued songs you moved further down; a folder that takes a while to open no longer replaces a newer pick; a song copied while playing counts once; history only counts listening done with history on.
-- HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.
-- The app icon’s twelve colours are now on iPhone and iPad too, under Settings → App icon.
 - A song counts as the same one on every source, whether its guests are in the title (“feat.”, “with”) or among the artists, and whatever “Featured artists in titles” is set to: for your own files, likes, imports, play counts, covers, lyrics and finding a song elsewhere.
-- On phones and tablets, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
 - On tablets, the player bar’s last button is no longer cut off, and the Mini player button, which only works on computers, is gone.
-- **No internet:** when your phone has no network, a line above the player says so and offers Offline mode, then offers to switch it off once you’re online again.
-- “Load ahead on Wi-Fi only” (Settings → Playback, on phones) saves mobile data: the next songs aren’t fetched early, while downloads go on as you set them.
-- While music plays on a synced device and not on this one, the devices button shows that device’s name.
-- On phones, a moon in the big player shows that the sleep timer is running; tap it to change it. “Turn off timer” is no longer cut off on smaller phones.
+- “Turn off timer” is no longer cut off on smaller phones.
