@@ -640,6 +640,10 @@ class _CollectionPageState extends State<CollectionPage> {
           ]);
           if (mounted) setState(() => _albumName = name ?? _albumName);
         }),
+      // An album of your own files, which has no page anywhere.
+      if (widget.isAlbum && !loading && page == null && archiveUploadsOn(context) && sourceTracks.isNotEmpty &&
+          sourceTracks.every((t) => t.isLocal && user.ownLink(t.id) == null && !user.downloadedPaths.contains(t.path)))
+        (Icons.cloud_upload_outlined, tr('Upload to archive.org'), () => shareAlbumUpload(context, sourceTracks, title)),
       if (inMenu && addCover != null) (Icons.add_photo_alternate_outlined, tr('Apply cover image'), addCover),
     ];
 

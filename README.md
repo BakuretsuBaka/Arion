@@ -194,6 +194,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - **Share a song, album, artist or podcast** as a link to its page on the source site. With **Copy Arion links** on, Arion copies the Arion code’s link instead. Private podcast feed addresses that look like they hold your key aren’t copied.
 - **Your own files** have a link once Arion has come across the same song online.
 - **Links for your own files** (off by default, Settings → Sharing): for a file with no link, **Copy song link** can upload it to [catbox.moe](https://catbox.moe) to stay, or to its litterbox for 1 hour to 3 days. It asks before every upload, and can search online first so that nothing is uploaded when the song is found. Anyone with the link can get the file, and you can't delete it yourself, so upload only what you may share. **Upload links in a Jam**, a separate switch on both devices, lets such a link stand in for a file that can't be sent.
+- **Upload to archive.org** (off by default, Settings → Sharing, shown while you are signed in there): uploads your own songs, or a whole album, to archive.org’s Community audio with the title, artists, tags and cover filled in; you can change them before it goes. The page is public and shows your archive.org email address, and Arion can’t delete it, so upload only what you may share. With links for your own files on as well, you choose catbox.moe or archive.org each time. Playlist files stay on catbox.moe.
 - **Share a playlist** as a link to a small web page listing the songs, with an *Open in Arion* button. The playlist is stored inside the link itself, so sharing it uploads nothing. Files of yours are included when Arion knows their online song or you have uploaded them. Long playlists can be shared as a file instead.
 - **Upload your playlists for links** (off by default, Settings → Sharing): **Copy playlist link** then uploads the playlist file to [catbox.moe](https://catbox.moe), after asking, and gives that short link, however long the playlist is. It also gives the playlist an Arion code. The file holds the songs, description, cover and your sharing name; anyone with the link can get it and you can’t delete it yourself.
 
@@ -230,6 +231,7 @@ Arion has no account, ads or tracking of its own. It does talk to outside servic
 - **Discord**, if it is open on your computer, is told about your song unless you turn that off.
 - **ListenBrainz**, if you connect it, receives the artist, title and album of what you play.
 - **SponsorBlock**, if you turn on skipping non-music parts, is sent a short code made from the video's id.
+- **archive.org** receives songs or albums of yours only if you switch that upload on and confirm it.
 - **catbox.moe** or its litterbox receives a file or a playlist of yours only if you turn on the setting for it and confirm the upload.
 
 ## Building

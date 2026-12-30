@@ -40,6 +40,29 @@ void main() {
     expect(a.signedIn, isFalse);
   });
 
+  test('keeps the upload keys archive.org sends, until you sign out', () async {
+    final client = MockClient((_) async => http.Response(
+          jsonEncode({
+            'success': true,
+            'values': {
+              'cookies': {'logged-in-user': 'me', 'logged-in-sig': 'SIG'},
+              's3': {'access': 'AK', 'secret': 'SK'},
+            },
+          }),
+          200,
+        ));
+    final a = ArchiveAccount(await SharedPreferences.getInstance(), client: client);
+    await a.signIn('me@example.com', 'x');
+    expect(a.uploadAuth, 'LOW AK:SK');
+    expect(a.toSync()?['access'], 'AK');
+    // A login from a device that sends no keys never keeps another account's.
+    await a.takeLogin('other', 'SIG2', 'Other', 1);
+    expect(a.uploadAuth, isNull);
+    await a.signIn('me@example.com', 'x');
+    await a.signOut();
+    expect(a.uploadAuth, isNull);
+  });
+
   test('sends only the cookie values, not their attributes', () async {
     const attrs = '; expires=Sat, 05-Dec-2027 00:00:00 GMT; Max-Age=31536000; path=/; domain=.archive.org';
     final client = MockClient(

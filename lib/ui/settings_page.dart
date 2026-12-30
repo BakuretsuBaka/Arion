@@ -923,7 +923,20 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.localLinks,
           onChanged: (v) => s.localLinks = v,
         ),
-        if (s.localLinks)
+        Builder(builder: (context) {
+          final a = context.watch<ArchiveAccount>();
+          if (!a.signedIn) return const SizedBox.shrink();
+          return SwitchListTile(
+            secondary: const Icon(Icons.account_balance_outlined),
+            title: Text(tr('Upload to archive.org')),
+            subtitle: Text(a.uploadAuth == null
+                ? tr('Sign out of archive.org and in again to use this.')
+                : tr('Songs and albums of your own become public pages there. With links for your own files on too, you choose each time.')),
+            value: s.archiveUploads && a.uploadAuth != null,
+            onChanged: a.uploadAuth == null ? null : (v) => s.archiveUploads = v,
+          );
+        }),
+        if (s.ownLinks)
           SubSetting([tr('Links for your own files')], SwitchListTile(
             secondary: const Icon(Icons.travel_explore_rounded),
             title: Text(tr('Search online before uploading')),

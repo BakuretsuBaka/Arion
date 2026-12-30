@@ -19,6 +19,7 @@ import '../sources/source.dart';
 import '../sources/youtube_music.dart';
 import 'jam_files.dart';
 import 'jam_follower.dart';
+import 'archive_upload.dart';
 import 'local_upload.dart';
 import 'podcast_share.dart';
 import 'profile_picture.dart';
@@ -1089,7 +1090,7 @@ class JamService extends ChangeNotifier {
         final link = m['link'];
         try {
           // Only an address of the upload sites, and only when turned on.
-          t = _exact(m['track']) ?? (link is String && useLinks() && LocalUpload.isLink(link)
+          t = _exact(m['track']) ?? (link is String && useLinks() && (LocalUpload.isLink(link) || ArchiveUpload.isLink(link))
               ? _uploaded(link, title.trim(), artist.trim(), ms is int && ms > 0 ? Duration(milliseconds: ms) : null)
               : await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms));
           if (t != null && await _leadsHome(t)) t = null;
