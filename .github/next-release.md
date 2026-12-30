@@ -190,3 +190,4 @@
 - A song counts as the same one on every source, whether its guests are in the title (“feat.”, “with”) or among the artists, and whatever “Featured artists in titles” is set to: for your own files, likes, imports, play counts, covers, lyrics and finding a song elsewhere.
 - On tablets, the player bar’s last button is no longer cut off, and the Mini player button, which only works on computers, is gone.
 - “Turn off timer” is no longer cut off on smaller phones.
+- On phones, the waveform seek bar is a simple on/off switch: the small player never had one.

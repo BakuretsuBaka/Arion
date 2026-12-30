@@ -377,7 +377,16 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.queueTotals,
           onChanged: (v) => s.queueTotals = v,
         ),
-        ListTile(
+        // A phone's small player has no room for one; a tablet's wide bar does.
+        if (isPhone && MediaQuery.sizeOf(context).shortestSide < 600)
+          SwitchListTile(
+            secondary: const Icon(Icons.waves_rounded),
+            title: Text(tr('Waveform seek bar')),
+            subtitle: Text(tr('Shows how loud each part of a downloaded or local song is')),
+            value: s.waveformSeekBar,
+            onChanged: (v) => s.waveformSeekBar = v,
+          )
+        else ListTile(
           leading: const Icon(Icons.waves_rounded),
           title: Text(tr('Waveform seek bar')),
           // Below the words: beside them it doesn't fit a phone in every language.
