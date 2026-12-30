@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/tr.dart';
+import 'artwork.dart';
 
 /// An empty picture slot you can fill, like Spotify's: it darkens and shows a
 /// pen under the pointer, and a click or tap opens [onEdit]. With no [onEdit]
 /// it is just [child].
 class EditableCover extends StatefulWidget {
-  const EditableCover({super.key, required this.child, required this.onEdit, this.radius = 20, this.stillEmpty});
+  const EditableCover({super.key, required this.child, required this.onEdit, this.radius, this.stillEmpty});
   final Widget child;
   final VoidCallback? onEdit;
 
   /// Asked again under the pointer: a cover looked up online can arrive after
   /// the page was built.
   final bool Function()? stillEmpty;
-  final double radius;
+  /// For a round picture; else it has a large cover's corners.
+  final double? radius;
 
   @override
   State<EditableCover> createState() => _EditableCoverState();
@@ -29,7 +31,7 @@ class _EditableCoverState extends State<EditableCover> {
     return Tooltip(
       message: tr('Apply cover image'),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(widget.radius),
+        borderRadius: switch (widget.radius) { null => coverCorners(context, 20), final radius => BorderRadius.circular(radius) },
         child: Stack(children: [
           widget.child,
           Positioned.fill(

@@ -695,7 +695,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         height: 180,
                         decoration: BoxDecoration(
                           gradient: widget.gradient,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: coverCorners(context, 20),
                         ),
                         child: Icon(widget.icon, size: 72, color: Colors.white),
                       )

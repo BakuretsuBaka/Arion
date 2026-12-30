@@ -32,6 +32,7 @@
 - HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.
 - The app icon’s twelve colours are now on iPhone and iPad too, under Settings → App icon.
 - On phones and tablets, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
+- Two settings under Appearance: “Sharp cover corners”, and “Album name in the player” to leave the album out of the large player.
 - **No internet:** when your phone has no network, a line above the player says so and offers Offline mode, then offers to switch it off once you’re online again.
 - “Load ahead on Wi-Fi only” (Settings → Playback, on phones) saves mobile data: the next songs aren’t fetched early, while downloads go on as you set them.
 - While music plays on a synced device and not on this one, the devices button shows that device’s name.

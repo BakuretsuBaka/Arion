@@ -211,6 +211,14 @@ class SettingsService extends ChangeNotifier {
   bool get steadyPlayer => _prefs.getBool('steadyPlayer') ?? true;
   set steadyPlayer(bool v) => _set(() => _prefs.setBool('steadyPlayer', v));
 
+  /// Covers with sharp corners instead of rounded ones.
+  bool get squareCovers => _prefs.getBool('squareCovers') ?? false;
+  set squareCovers(bool v) => _set(() => _prefs.setBool('squareCovers', v));
+
+  /// The album's name by the artist's in the large player.
+  bool get albumInPlayer => _prefs.getBool('albumInPlayer') ?? true;
+  set albumInPlayer(bool v) => _set(() => _prefs.setBool('albumInPlayer', v));
+
   /// Whether the next songs are only loaded ahead on Wi-Fi; [wifiOnlyDownloads]
   /// covers them too.
   bool get wifiOnlyAhead => _prefs.getBool('wifiOnlyAhead') ?? false;
@@ -697,7 +705,7 @@ class SettingsService extends ChangeNotifier {
   /// Settings that make sense on another device (not folders or caches).
   static const _portable = {
     'artistsTogether', 'artistsApart',
-    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'findHifiServers', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'preloadSongs', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'archiveUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'wifiOnlyDownloads', 'wifiOnlyAhead', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
+    'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'findHifiServers', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'preloadSongs', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'archiveUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'squareCovers', 'albumInPlayer', 'wifiOnlyDownloads', 'wifiOnlyAhead', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'searchChips', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
     'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
@@ -792,7 +800,7 @@ class SettingsService extends ChangeNotifier {
 
   static final Map<String, Object? Function(Object?)> _checks = {
     for (final k in const [
-      'autoUpdate', 'wifiOnlyDownloads', 'wifiOnlyAhead', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'downloadLiked', 'copyLikedFiles', 'autoEmbedCovers',
+      'autoUpdate', 'squareCovers', 'albumInPlayer', 'wifiOnlyDownloads', 'wifiOnlyAhead', 'normalizeVolume', 'eqOn', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'downloadLiked', 'copyLikedFiles', 'autoEmbedCovers',
       'lyricsEnabled', 'pagesInMenu', 'podcasts', 'pureBlack', 'queueSearchResults', 'recordHistory', 'resumeSession', 'skipUnplayable', 'smartPlaylists', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
       'lyricsOtherSources', 'podcastsOtherDirectories', 'findHifiServers', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'songLinkLookup',
       'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'archiveUploads',

@@ -505,7 +505,7 @@ class _QuickTile extends StatelessWidget {
         context.select((PlayerService player) => player.current?.id == trackId);
     return Material(
       color: scheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: coverCorners(context, 6),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -593,7 +593,7 @@ class PlayContextArt extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           gradient: likedGradient,
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: coverCorners(context, radius),
         ),
         child: Icon(
           Icons.favorite_rounded,

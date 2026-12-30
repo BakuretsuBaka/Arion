@@ -173,7 +173,7 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
 
     final cover = Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: coverCorners(context, 28),
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .45), blurRadius: 40, offset: const Offset(0, 16))],
       ),
       child: AspectRatio(aspectRatio: 1, child: Artwork(track: now?.track, url: now?.artUrl, radius: 28)),

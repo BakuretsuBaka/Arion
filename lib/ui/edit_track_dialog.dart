@@ -333,7 +333,7 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
           width: 420,
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ClipRRect(borderRadius: BorderRadius.circular(8), child: cover),
+              ClipRRect(borderRadius: coverCorners(context, 8), child: cover),
               const SizedBox(height: 8),
               Wrap(spacing: 8, children: [
                 TextButton(

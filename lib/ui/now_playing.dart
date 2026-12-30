@@ -92,12 +92,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     // the queue and lyrics are opened from below.
     final phone = MediaQuery.sizeOf(context).width <= 760;
     final stacked = phone || isPhone;
+    final corners = coverCorners(context, 28);
     Widget cover(Track song) => Hero(
       tag: 'artwork',
       flightShuttleBuilder: coverFlight,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: corners,
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 40, offset: const Offset(0, 16))],
         ),
         // Tap the cover to open its album, like Spotify.
@@ -128,6 +129,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     // On a desktop-wide window with "Keep the player still", the room for a
     // two-line title is always there, so a long title doesn't push the
     // controls down.
+    final albumShown = context.select<SettingsService, bool>((s) => s.albumInPlayer);
     final steadyTitle = !(Platform.isAndroid || Platform.isIOS) &&
         MediaQuery.sizeOf(context).width > 760 &&
         context.select<SettingsService, bool>((s) => s.steadyPlayer && s.lyricsEnabled);
@@ -161,7 +163,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     final style = TextStyle(color: scheme.onSurfaceVariant, fontSize: 16);
                     // A podcast's episodes carry the show as artist and album both;
                     // a self-titled album is shown like any other.
-                    final hasAlbum = t.album.isNotEmpty && t.album != 'Unknown album' && !t.albumIsPlaceholder && !(t.isPodcast && t.album == t.artist);
+                    final hasAlbum = albumShown && t.album.isNotEmpty && t.album != 'Unknown album' && !t.albumIsPlaceholder && !(t.isPodcast && t.album == t.artist);
                     const badge = Padding(padding: EdgeInsets.only(right: 8), child: ExplicitBadge(size: 16));
                     final artist = t.isPodcast
                         ? TextLink(text: t.artist, style: style, onTap: () => _leave(context, () => openArtistOf(context, t)))

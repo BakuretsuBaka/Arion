@@ -14,6 +14,7 @@ import '../services/track_metadata.dart';
 import '../services/user_library.dart';
 import '../sources/source.dart';
 import 'crop_dialog.dart';
+import 'widgets/artwork.dart';
 
 /// Gives a song without a cover one: looked up online, or a picture of yours.
 Future<void> applyCoverImage(BuildContext context, Track track) =>
@@ -177,7 +178,7 @@ class _CoverDialogState extends State<CoverDialog> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: coverCorners(context, 8),
                     child: Image.memory(_cover!, width: 200, height: 200, fit: BoxFit.cover, gaplessPlayback: true),
                   ),
                 ),

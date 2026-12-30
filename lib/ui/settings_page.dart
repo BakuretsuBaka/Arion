@@ -189,6 +189,20 @@ class _SettingsPageState extends State<SettingsPage> {
             if (c != null) s.accent = c;
           },
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.crop_square_rounded),
+          title: Text(tr('Sharp cover corners')),
+          subtitle: Text(tr('Covers aren’t rounded. Pictures of artists stay round.')),
+          value: s.squareCovers,
+          onChanged: (v) => s.squareCovers = v,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.album_outlined),
+          title: Text(tr('Album name in the player')),
+          subtitle: Text(tr('In the large player, with the artist. Tapping the cover opens the album either way.')),
+          value: s.albumInPlayer,
+          onChanged: (v) => s.albumInPlayer = v,
+        ),
         if (AppIcon.supported)
           SettingsWords([tr('App icon')], Builder(builder: (context) {
             final names = [

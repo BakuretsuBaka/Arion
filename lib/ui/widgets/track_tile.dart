@@ -255,7 +255,7 @@ class TrackTile extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     color: Colors.black45,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: coverCorners(context, 4),
                   ),
                   child: Icon(
                     isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded,
