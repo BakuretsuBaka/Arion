@@ -1044,6 +1044,7 @@ const Map<String, String> ru = {
   'Uploading needs the internet; offline mode is on': 'Для загрузки нужен интернет; включён офлайн-режим',
   'This file is too large to upload ({0} MB at most)': 'Файл слишком большой для загрузки (не более {0} МБ)',
   'Upload this song to get a link?': 'Загрузить песню, чтобы получить ссылку?',
+  'archive.org is too busy to take uploads right now. Try again later.': 'archive.org сейчас перегружен и не принимает загрузки. Повторите попытку позже.',
   'Upload to archive.org': 'Загрузить на archive.org',
   'Sign out of archive.org and in again to use this.': 'Чтобы это работало, выйдите из archive.org и войдите снова.',
   'Songs and albums of your own become public pages there. With links for your own files on too, you choose each time.': 'Ваши песни и альбомы становятся там общедоступными страницами. Если включены и ссылки для своих файлов, выбор предлагается каждый раз.',

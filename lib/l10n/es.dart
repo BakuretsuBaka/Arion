@@ -1043,6 +1043,7 @@ const Map<String, String> es = {
   'Uploading needs the internet; offline mode is on': 'Para subir se necesita internet; el modo sin conexión está activado',
   'This file is too large to upload ({0} MB at most)': 'Este archivo es demasiado grande para subirlo ({0} MB como máximo)',
   'Upload this song to get a link?': '¿Subir esta canción para obtener un enlace?',
+  'archive.org is too busy to take uploads right now. Try again later.': 'archive.org está demasiado saturado para aceptar subidas ahora. Inténtalo más tarde.',
   'Upload to archive.org': 'Subir a archive.org',
   'Sign out of archive.org and in again to use this.': 'Cierra la sesión de archive.org y vuelve a iniciarla para usarlo.',
   'Songs and albums of your own become public pages there. With links for your own files on too, you choose each time.': 'Tus canciones y álbumes se convierten allí en páginas públicas. Si también están activos los enlaces para tus archivos, eliges cada vez.',

@@ -31,6 +31,14 @@ class ArchiveDetails {
   final String date;
 }
 
+/// archive.org is taking no uploads for now: its queue is full, for everyone or
+/// for this account.
+class ArchiveBusyException implements Exception {
+  const ArchiveBusyException();
+  @override
+  String toString() => 'archive.org is too busy to take uploads right now. Try again later.';
+}
+
 class ArchiveUpload {
   static const collection = 'opensource_audio';
   static const _agent = 'Arion (https://github.com/BakuretsuBaka/Arion)';
@@ -150,6 +158,8 @@ class ArchiveUpload {
           url = to;
         } else if (attempt < 4 && response.statusCode == 503) {
           await Future<void>.delayed(retryAfter);
+        } else if (response.statusCode == 503) {
+          throw const ArchiveBusyException();
         } else {
           final said = RegExp(r'<Message>([^<]*)</Message>').firstMatch(response.body)?[1];
           throw HttpException('archive.org answered ${response.statusCode}${said == null ? '' : ': $said'}');

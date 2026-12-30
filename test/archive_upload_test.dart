@@ -82,6 +82,23 @@ void main() {
     expect(asked, hasLength(1));
   });
 
+  test('a full queue at archive.org is tried again, then said plainly', () async {
+    final folder = await Directory.systemTemp.createTemp('busy');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = await File('${folder.path}/a.mp3').writeAsString('sound');
+    var asked = 0;
+    final client = MockClient((r) async {
+      asked++;
+      return http.Response('<Error><Message>Please reduce your request rate.</Message></Error>', 503);
+    });
+    await expectLater(
+      ArchiveUpload.put(file, 'a.mp3',
+          details: const ArchiveDetails(title: 'Trial', identifier: 'trial-one'), auth: 'LOW a:b', derive: true, client: client, retryAfter: Duration.zero),
+      throwsA(isA<ArchiveBusyException>()),
+    );
+    expect(asked, 5);
+  });
+
   test('a file’s link is handed out as its page', () {
     final link = ArchiveUpload.fileLink('trial-one', '01 A song.mp3');
     expect(ArchiveUpload.isLink(link), isTrue);
