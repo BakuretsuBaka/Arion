@@ -25,24 +25,25 @@ import 'shuffle_icon.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
 class _NetworkLine extends StatelessWidget {
-  const _NetworkLine({required this.icon, required this.text, required this.action, required this.onPressed});
+  const _NetworkLine({required this.icon, required this.text, required this.action, required this.onPressed, required this.onClose});
   final IconData icon;
   final String text, action;
-  final VoidCallback onPressed;
+  final VoidCallback onPressed, onClose;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+      padding: const EdgeInsets.fromLTRB(20, 0, 4, 0),
       child: Row(children: [
         Icon(icon, size: 18, color: scheme.onSurfaceVariant),
         const SizedBox(width: 10),
         Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13))),
         ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .6),
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .5),
           child: TextButton(onPressed: onPressed, child: Text(action, maxLines: 1, overflow: TextOverflow.ellipsis)),
         ),
+        IconButton(tooltip: tr('Close'), iconSize: 18, color: scheme.onSurfaceVariant, icon: const Icon(Icons.close_rounded), onPressed: onClose),
       ]),
     );
   }
@@ -74,8 +75,9 @@ class MiniPlayer extends StatelessWidget {
     if (network == null) return null;
     final offlineMode = context.select<SettingsService, bool>((s) => s.offlineMode);
     final settings = context.read<SettingsService>();
-    if (network.offline && !offlineMode) {
+    if (network.offline && !offlineMode && !network.closed) {
       return _NetworkLine(
+        onClose: network.close,
         icon: Icons.cloud_off_rounded,
         text: tr('No internet'),
         action: tr('Offline mode'),
@@ -87,6 +89,7 @@ class MiniPlayer extends StatelessWidget {
     }
     if (!network.offline && offlineMode && network.choseOfflineMode) {
       return _NetworkLine(
+        onClose: network.close,
         icon: Icons.cloud_done_outlined,
         text: tr('You’re online again'),
         action: tr('Turn off Offline mode'),

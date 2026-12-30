@@ -34,6 +34,16 @@ class NetworkStatus extends ChangeNotifier {
   /// it off again once there is a network.
   bool choseOfflineMode = false;
 
+  /// "No internet" was closed: not said again until the network goes anew.
+  bool _closed = false;
+  bool get closed => _closed;
+
+  /// Closes the line. The offer to leave Offline mode doesn't come back.
+  void close() {
+    _offline ? _closed = true : choseOfflineMode = false;
+    notifyListeners();
+  }
+
   Future<void> refresh() async {
     try {
       _take(await _check());
@@ -65,6 +75,7 @@ class NetworkStatus extends ChangeNotifier {
   void _set(bool offline) {
     if (_disposed || _offline == offline) return;
     _offline = offline;
+    _closed = false;
     notifyListeners();
   }
 

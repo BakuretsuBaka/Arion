@@ -133,6 +133,26 @@ void main() {
     });
   }
 
+  testWidgets('either line can be closed, and stays closed', (tester) async {
+    await show(tester, const Scaffold(bottomNavigationBar: MiniPlayer()));
+    await goTo(tester, ConnectivityResult.none);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(find.text('No internet'), findsNothing);
+    // The next time the network goes is news again.
+    await goTo(tester, ConnectivityResult.wifi);
+    await goTo(tester, ConnectivityResult.none);
+    await tester.tap(find.text('Offline mode'));
+    await goTo(tester, ConnectivityResult.wifi);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    for (final to in [ConnectivityResult.none, ConnectivityResult.wifi]) {
+      await goTo(tester, to);
+      expect(find.byTooltip('Close'), findsNothing);
+    }
+    expect(settings.offlineMode, isTrue);
+  });
+
   testWidgets('Offline mode you switched on yourself is left alone', (tester) async {
     await show(tester, const Scaffold(bottomNavigationBar: MiniPlayer()));
     settings.offlineMode = true;
