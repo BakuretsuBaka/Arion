@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/featured.dart';
 import '../core/genres.dart';
 import '../core/track.dart';
 import '../sources/musify.dart';
@@ -207,16 +208,14 @@ class GenreLookup extends ChangeNotifier {
     }
     final body = jsonDecode(
       await _get(Uri.https('itunes.apple.com', '/search', {
-        'term': '${Track.primaryArtist(t.rawArtist)} ${t.rawTitle}',
+        'term': '${Track.primaryArtist(t.rawArtist)} ${bareTitle(t.rawTitle)}',
         'entity': 'song',
         'limit': '5',
       })),
     );
     for (final r in ((body as Map)['results'] as List? ?? const []).whereType<Map>()) {
-      bool called(String title, String artist) =>
-          DeezerCatalog.plain('${r['trackName']}') == DeezerCatalog.plain(title) &&
-          DeezerCatalog.artistOf('${r['artistName']}') == DeezerCatalog.artistOf(artist);
-      if (called(t.rawTitle, t.rawArtist) || called(t.title, t.artist)) {
+      if (DeezerCatalog.plain('${r['trackName']}') == DeezerCatalog.plain(t.rawTitle) &&
+          DeezerCatalog.artistOf('${r['artistName']}') == DeezerCatalog.artistOf(t.rawArtist)) {
         final genres = cleanGenres(['${r['primaryGenreName']}']);
         if (genres.isNotEmpty) return genres;
       }

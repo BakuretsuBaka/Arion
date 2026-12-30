@@ -1,4 +1,5 @@
 import 'credits.dart';
+import 'track.dart';
 
 /// "(feat. A & B)", "[ft. A]", "(featuring A)".
 final _bracketed = RegExp(
@@ -34,6 +35,48 @@ final _producedBare = RegExp(r'\s+(?:prod\.(?:\s+by)?|prod\s+by)\s+([^()\[\]]+?)
 /// The same for who it says produced it.
 ({String title, List<String> guests}) producersIn(String title, String artist) => _namedIn(title, artist, [_producedBracketed, _producedBare]);
 
+final _names = RegExp(r'feat|ft|with|prod', caseSensitive: false);
+
+/// "Song feat Bo", written without the dot. Only for comparing: shown titles
+/// need the dot, see [_bare]. "10 ft Tall" stays.
+final _dotless = RegExp(r'(?<!\d)\s+(?:feat|ft)\s+[^()\[\]]+?(?=\s*(?:[(\[]|\s-\s|$))', caseSensitive: false);
+
+/// A title to compare by: one source names the guests and producers in it,
+/// another among the artists or not at all. The same whatever the settings
+/// show, so it takes the name a song came with.
+String bareTitle(String title) {
+  if (!_names.hasMatch(title)) return title;
+  final bare = producersIn(featuredIn(title, '').title, '').title;
+  final left = bare.replaceAll(_dotless, '').trim();
+  return left.isEmpty ? bare : left;
+}
+
+/// Whether two songs of one [bareTitle] name the same guests, in the title or
+/// after the main artist: true with one in common, false with none, which makes
+/// it another version, and null when either names nobody.
+bool? sameGuests(String title, String artist, String otherTitle, String otherArtist) {
+  Set<String> guests(String title, String artist) {
+    final main = _nameKey(Track.primaryArtist(artist));
+    final names = {
+      for (final part in creditParts(artist)) if (part.isName) _nameKey(part.text),
+      for (final name in featuredIn(title, '').guests) _nameKey(name),
+    }..removeAll({main, ''});
+    // "JAŸ-Z" and "JAY-Z" are one.
+    return {
+      for (final name in names)
+        name.split('').map((c) => switch (_accented.indexOf(c)) { -1 => c, final i => _unaccented[i] }).join(),
+    };
+  }
+
+  final a = guests(title, artist), b = guests(otherTitle, otherArtist);
+  return a.isEmpty || b.isEmpty ? null : a.any(b.contains);
+}
+
+const _accented = 'àáâãäåçèéêëìíîïñòóôõöøùúûüýÿšžłńśćğ';
+const _unaccented = 'aaaaaaceeeeiiiinoooooouuuuyyszlnscg';
+
+String _nameKey(String name) => name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
 ({String title, List<String> guests}) _namedIn(String title, String artist, List<RegExp> patterns) {
   final found = <String>[];
   var clean = title;
@@ -44,12 +87,11 @@ final _producedBare = RegExp(r'\s+(?:prod\.(?:\s+by)?|prod\s+by)\s+([^()\[\]]+?)
     });
   }
   if (found.isEmpty) return (title: title, guests: const []);
-  String key(String name) => name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
-  final have = {key(artist), for (final part in creditParts(artist)) if (part.isName) key(part.text)};
+  final have = {_nameKey(artist), for (final part in creditParts(artist)) if (part.isName) _nameKey(part.text)};
   final guests = [
     for (final credit in found)
       for (final part in creditParts(credit))
-        if (part.isName && key(part.text).isNotEmpty && have.add(key(part.text))) part.text.trim(),
+        if (part.isName && _nameKey(part.text).isNotEmpty && have.add(_nameKey(part.text))) part.text.trim(),
   ];
   clean = clean.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
   return (title: clean.isEmpty ? title : clean, guests: guests);

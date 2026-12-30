@@ -181,3 +181,4 @@
 - Jumping ahead keeps queued songs you moved further down; a folder that takes a while to open no longer replaces a newer pick; a song copied while playing counts once; history only counts listening done with history on.
 - HiFi finds new public servers by itself: once a day it reads a list of those that work, and asks them after the ones Arion knows. You can turn this off in Settings.
 - The app icon’s twelve colours are now on iPhone and iPad too, under Settings → App icon.
+- A song counts as the same one on every source, whether its guests are in the title (“feat.”, “with”) or among the artists, and whatever “Featured artists in titles” is set to: for your own files, likes, imports, play counts, covers, lyrics and finding a song elsewhere.

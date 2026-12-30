@@ -127,7 +127,7 @@ class KhinsiderSource extends OnlineSource {
   Future<List<OnlineResult>> search(String query) async {
     final known = await read?.search(TrackOrigin.khinsider, query) ?? const <Track>[];
     final listed = await songs?.search(query) ?? const <Track>[];
-    String key(Track t) => '${t.albumId}\n${t.title.toLowerCase()}';
+    String key(Track t) => '${t.albumId}\n${t.rawTitle.toLowerCase()}';
     final seen = {for (final t in known) key(t)};
     // A name the list has twice in one game (two discs) stays twice: an album
     // read doesn't say which disc its song is from.
@@ -409,7 +409,7 @@ class KhinsiderSource extends OnlineSource {
     final wanted = title.toLowerCase();
     final same = [
       for (final t in await this.album(album))
-        if (t.title.toLowerCase() == wanted) t,
+        if (t.rawTitle.toLowerCase() == wanted) t,
     ];
     var likely = [for (final t in same) if (t.trackNumber == number) t];
     if (likely.isEmpty) likely = same;
@@ -447,7 +447,7 @@ class KhinsiderSource extends OnlineSource {
       final disc = int.parse(place[2]!), number = int.parse(place[3]!);
       var at = [
         for (final (i, t) in songs.indexed)
-          if (t.title.toLowerCase() == kept.rawTitle.toLowerCase() && (number == 0 || t.trackNumber == null || t.trackNumber == number)) i,
+          if (t.rawTitle.toLowerCase() == kept.rawTitle.toLowerCase() && (number == 0 || t.trackNumber == null || t.trackNumber == number)) i,
       ];
       if (at.length > 1 && disc > 0) at = [for (final i in at) if (_ofDisc(songs[i].pageUrl, disc)) i];
       if (at.length != 1) continue;

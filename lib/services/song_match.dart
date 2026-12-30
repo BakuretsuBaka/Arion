@@ -1,6 +1,8 @@
 import '../core/isrc.dart';
 import 'dart:async';
 
+import '../core/credits.dart';
+import '../core/featured.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 
@@ -11,9 +13,8 @@ String _recordingName(String value) =>
     value.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
 extension LookUpTrack on LibrarySongLookup {
-  /// Your song that [t] is, by the source's names, else by the shown ones.
-  Track? ofTrack(Track t) =>
-      this(t.rawTitle, t.rawArtist, t.duration) ?? (t.renamed ? this(t.title, t.artist, t.duration) : null);
+  /// Your song that [t] is.
+  Track? ofTrack(Track t) => this(t.rawTitle, t.rawArtist, t.duration);
 }
 
 /// A strict local match keeps version words and avoids picking between
@@ -26,13 +27,11 @@ LibrarySongLookup librarySongLookup(
 }) {
   (String, String) key(String title, String artist) =>
       (_recordingName(title), _recordingName(Track.primaryArtist(artist)));
-  final index = <(String, String), List<Track>>{};
+  final index = <(String, String), List<Track>>{}, bare = <(String, String), List<Track>>{};
   for (final track in tracks) {
     if (track.isRadio || track.isPodcast || track.remix != null || !track.isPlayable) continue;
-    // Under the source's names, and under the shown ones where those differ.
-    for (final identity in {key(track.rawTitle, track.rawArtist), key(track.title, track.artist)}) {
-      (index[identity] ??= []).add(track);
-    }
+    (index[key(track.rawTitle, track.rawArtist)] ??= []).add(track);
+    (bare[key(bareTitle(track.rawTitle), track.rawArtist)] ??= []).add(track);
   }
   return (title, artist, duration) {
     final identity = key(title, artist);
@@ -40,12 +39,21 @@ LibrarySongLookup librarySongLookup(
         identity.$2.isEmpty || identity.$2 == 'unknown artist') {
       return null;
     }
-    final found = [
-      for (final track in index[identity] ?? const <Track>[])
+    List<Track> fitting(List<Track>? tracks) => [
+      for (final track in tracks ?? const <Track>[])
         if ((duration == null || (track.duration != null &&
             (duration - track.duration!).abs() <= const Duration(seconds: 3))) &&
             (!offline || hasFile(track))) track,
     ];
+    var found = fitting(index[identity]);
+    // The guests are often named elsewhere, or not at all. Without a length to
+    // go by, both have to name one.
+    if (found.isEmpty) {
+      found = [
+        for (final track in fitting(bare[key(bareTitle(title), artist)]))
+          if (sameGuests(title, artist, track.rawTitle, track.rawArtist) ?? duration != null) track,
+      ];
+    }
     if (found.length > 1 && duration == null) {
       final first = found.first;
       if (first.album == 'Unknown album' || first.duration == null ||
@@ -106,6 +114,8 @@ Future<Track?> findSong(String query, List<OnlineSource> sources,
     {double confident = 0.9, Duration? duration, Duration? within, String? isrc, String? album}) async {
   final q = query.trim();
   if (q.isEmpty) return null;
+  // Some sources find nothing when the guests are in the search.
+  final asked = bareTitle(q);
   final seen = <Track>[];
   final watch = Stopwatch()..start();
   for (final s in sources) {
@@ -116,7 +126,7 @@ Future<Track?> findSong(String query, List<OnlineSource> sources,
       if (left < wait) wait = left;
     }
     try {
-      final r = await s.search(q).timeout(wait);
+      final r = await s.search(asked).timeout(wait);
       final tracks = [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!];
       // The very recording, where its code is known; names otherwise.
       if (isrc != null) {
@@ -129,7 +139,7 @@ Future<Track?> findSong(String query, List<OnlineSource> sources,
             // What the search left of the time allowed, not the whole again.
             var left = within == null ? wait : within - watch.elapsed;
             if (left > wait) left = wait;
-            if (left > Duration.zero) exact = await (s as IsrcLookup).byIsrc(isrc, q, duration).timeout(left);
+            if (left > Duration.zero) exact = await (s as IsrcLookup).byIsrc(isrc, asked, duration).timeout(left);
           } catch (_) {
             // Its names may still do.
           }
@@ -180,9 +190,15 @@ double matchScore(String onAir, Track t, {Duration? duration}) {
   final asked = onAir.replaceFirst(_remastered, '');
   double as(String title, String artist) => _scoreAs(asked, t, title.replaceFirst(_remastered, ''), artist, duration);
   final score = as(t.rawTitle, t.rawArtist);
-  if (!t.renamed) return score;
-  final shown = as(t.title, t.artist);
-  return shown > score ? shown : score;
+  // Guests in the title are as good as guests among the artists.
+  final everyone = [
+    for (final part in creditParts(t.rawArtist)) if (part.isName) part.text,
+    ...featuredIn(t.rawTitle, t.rawArtist).guests,
+    ...producersIn(t.rawTitle, t.rawArtist).guests,
+  ];
+  if (everyone.length < 2) return score;
+  final credited = as(t.rawTitle, everyone.join(', '));
+  return credited > score ? credited : score;
 }
 
 double _scoreAs(String onAir, Track t, String name, String by, Duration? duration) {
@@ -219,6 +235,8 @@ double _scoreAs(String onAir, Track t, String name, String by, Duration? duratio
 /// "Home Coming" for "Coming Home", which is fine for a list you look through,
 /// not for a file or a stream put in the song's place unasked.
 bool sameNames(Track wanted, Track found) {
+  // "(feat. Bo)" isn't "(feat. Cy)".
+  if (sameGuests(wanted.rawTitle, '', found.rawTitle, '') == false) return false;
   String plain(String s) => _wordList(s).join(' ');
   Set<String> credited(String artist) {
     final name = artist.replaceFirst(RegExp(r'(\s*-\s*topic|\s*vevo|\s+official)$', caseSensitive: false), '');
@@ -228,18 +246,16 @@ bool sameNames(Track wanted, Track found) {
     };
   }
 
-  final titles = {plain(wanted.rawTitle), plain(wanted.title)}..remove('');
-  final artists = {
-    for (final a in [wanted.rawArtist, wanted.artist]) ...[plain(a), plain(Track.primaryArtist(a))],
-  }..remove('');
+  final title = plain(wanted.rawTitle);
+  if (title.isEmpty) return false;
+  final artists = {plain(wanted.rawArtist), plain(Track.primaryArtist(wanted.rawArtist))}..remove('');
   final parts = found.rawTitle.split(RegExp(r'\s+[-–—|]\s+'));
   return [
     (found.rawTitle, found.rawArtist),
-    (found.title, found.artist),
     // "Artist - Title", as uploads are often named.
     if (parts.length >= 2) (parts.sublist(1).join(' '), parts.first),
     if (parts.length >= 2) (parts.first, parts.sublist(1).join(' ')),
-  ].any((as) => titles.contains(plain(as.$1)) && credited(as.$2).any(artists.contains));
+  ].any((as) => plain(as.$1) == title && credited(as.$2).any(artists.contains));
 }
 
 /// How much the length difference changes a match score: 0 when either
@@ -263,7 +279,7 @@ final _noise = RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|ly
 final _otherTake = RegExp(r'\b(live|acoustic|instrumental|remix|demo|karaoke|unplugged|acapella|a cappella)\b');
 final _releaseWords = RegExp(r'\b(official|audio|video|lyrics|version)\b');
 
-List<String> _wordList(String s) => s
+List<String> _wordList(String s) => bareTitle(s)
     .toLowerCase()
     .replaceAllMapped(_noise, (m) => _otherTake.hasMatch(m[0]!) ? m[0]!.replaceAll(_releaseWords, ' ') : ' ')
     // Guests: their bracket, or what follows up to the next bracket or dash.

@@ -1,3 +1,4 @@
+import '../core/featured.dart';
 import '../core/isrc.dart';
 import 'dart:async';
 
@@ -76,7 +77,7 @@ class FlacFirst {
 
   Future<({Track track, ResolvedStream stream})?> _look(Track t) async {
     final artist = Track.primaryArtist(t.rawArtist);
-    final results = await _search('$artist ${t.rawTitle}');
+    final results = await _search('$artist ${bareTitle(t.rawTitle)}');
     final match = sameRecording(t, [for (final r in results) ?r.track]);
     if (match != null) {
       final stream = await _stream(match);

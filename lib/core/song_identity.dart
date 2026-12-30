@@ -1,3 +1,4 @@
+import 'featured.dart';
 import 'track.dart';
 
 /// Which stored songs are the same recording from different sources, for
@@ -28,7 +29,7 @@ class SongIdentity {
   /// A title as words only; who is featured, and labels like "(Official
   /// Audio)", are left out, but a version ("Live", "Remix", "Remastered") stays.
   static String _title(String title) {
-    var s = title.toLowerCase();
+    var s = bareTitle(title).toLowerCase();
     s = s.replaceAllMapped(_brackets, (m) => _noise.hasMatch(m[1]!) ? ' ' : ' ${m[1]} ');
     s = s.replaceFirst(_featured, ' ');
     return _words(s);

@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/featured.dart';
 import '../core/credits.dart';
 import '../core/names.dart';
 import '../core/remix.dart';
@@ -47,7 +48,7 @@ class Album {
   /// A release named a single, or one song under its own name. One song of a
   /// release with another name is an album you have little of.
   late final bool isSingle = _namedSingle.hasMatch(name) ||
-      tracks.length == 1 && (tracks.first.album == 'Unknown album' || normalizeName(tracks.first.album) == normalizeName(tracks.first.title));
+      tracks.length == 1 && (tracks.first.album == 'Unknown album' || normalizeName(bareTitle(tracks.first.album)) == normalizeName(bareTitle(tracks.first.rawTitle)));
   static final _namedSingle = RegExp(r'(\s[-–—]\s*single|[(\[]\s*single\s*[)\]])\s*$', caseSensitive: false);
 }
 

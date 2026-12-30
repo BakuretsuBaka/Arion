@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/featured.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 import '../sources/youtube_music.dart';
@@ -51,7 +52,7 @@ class CreditsLookup {
     var title = t.rawTitle, artist = t.rawArtist;
     if (videoId == null) {
       final match = sameSongIn(t, [
-        for (final r in await source.search('${Track.primaryArtist(t.rawArtist)} ${t.rawTitle}')) ?r.track,
+        for (final r in await source.search('${Track.primaryArtist(t.rawArtist)} ${bareTitle(t.rawTitle)}')) ?r.track,
       ]);
       if (match == null) return null;
       videoId = match.id.substring(3);

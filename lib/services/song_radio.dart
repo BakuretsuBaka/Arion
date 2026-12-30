@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../core/featured.dart';
 import '../core/track.dart';
 import '../sources/soundcloud.dart';
 import '../sources/source.dart';
@@ -34,7 +35,7 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources,
     try {
       var videoId = seed.id.startsWith('yt:') ? seed.id.substring(3) : null;
       if (videoId == null && seed.artist != 'Unknown artist') {
-        final q = '${seed.rawArtist} ${seed.rawTitle}';
+        final q = '${seed.rawArtist} ${bareTitle(seed.rawTitle)}';
         final found = await yt.search(q).timeout(const Duration(seconds: 12));
         final match = bestMatch('${seed.rawArtist} - ${seed.rawTitle}',
             [for (final r in found) if (r.track != null) r.track!]);
@@ -94,7 +95,7 @@ Future<List<Track>> buildSongRadio(Track seed, List<OnlineSource> sources,
 List<Track> _without(List<Track> songs, Track seed) {
   // The same song is the same title by the same artist, wherever it is from.
   // Another artist's song of that name is another song.
-  String key(Track t) => '${t.rawTitle.trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
+  String key(Track t) => '${bareTitle(t.rawTitle).trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
   final seen = <String>{seed.id}, heard = <String>{key(seed)};
   return [
     for (final s in songs)
