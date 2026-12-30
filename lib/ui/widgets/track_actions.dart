@@ -37,6 +37,7 @@ import '../../services/archive_prepare.dart';
 import '../../services/archive_upload.dart';
 import '../upload_dialog.dart';
 import '../../services/local_upload.dart';
+import '../../services/lyrics.dart';
 import '../../services/sharing.dart';
 import '../../services/song_credits.dart';
 import '../../sources/youtube_music.dart';
@@ -972,6 +973,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
   final sources = settings.inSourceOrder(
       context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id) && settings.inAllSearch(s.id)), (s) => s.id);
   final shown = user.resolveForDisplay(t);
+  final lyrics = context.read<LyricsService?>();
   final file = File(t.path!);
   final int size;
   try {
@@ -1029,6 +1031,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
               hours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [hours]),
             ].join('\n\n'),
       draft: auth == null ? null : archiveDraft([shown]),
+      offerLyrics: lyrics?.enabled ?? false,
       archive: toArchive || onArchive,
     ),
   );
@@ -1038,7 +1041,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
   try {
     final String link;
     if (choice.details case final details?) {
-      link = (await _toArchive([shown], details, auth!)).single;
+      link = (await _toArchive([shown], details, auth!, lyricsFor: choice.lyrics ? lyrics?.get : null)).single;
       user.noteUpload(t.id, link, expires: null, size: size);
     } else {
       // Counted from before the upload, so a link is never thought to last longer.
@@ -1057,7 +1060,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
 }
 
 /// [uploadToArchive] under a free address.
-Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, String auth, {String? album, void Function(int done)? onProgress}) async {
+Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, String auth, {String? album, Future<Lyrics?> Function(Track)? lyricsFor, void Function(int done)? onProgress}) async {
   final key = songs.map((t) => t.id).join('\n');
   var identifier = _unfinished[key];
   // The same address asked for again, not one typed since.
@@ -1076,6 +1079,7 @@ Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, Strin
       ),
       auth: auth,
       album: album,
+      lyricsFor: lyricsFor,
       onProgress: onProgress);
   _unfinished.remove(key);
   return links;
@@ -1095,6 +1099,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
   }
   final navigator = Navigator.of(context, rootNavigator: true);
   final shown = [for (final t in songs) user.resolveForDisplay(t)];
+  final lyrics = context.read<LyricsService?>();
   final sizes = <int>[];
   try {
     for (final t in songs) {
@@ -1116,7 +1121,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
   if (!navigator.mounted) return;
   final choice = await showDialog<UploadChoice>(
     context: navigator.context,
-    builder: (context) => UploadDialog(title: tr('Upload this album to archive.org?'), draft: archiveDraft(shown, album: album)),
+    builder: (context) => UploadDialog(title: tr('Upload this album to archive.org?'), draft: archiveDraft(shown, album: album), offerLyrics: lyrics?.enabled ?? false),
   );
   final details = choice?.details;
   if (details == null || _uploading.containsKey(key)) return;
@@ -1128,7 +1133,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
 
   progress(1);
   try {
-    final links = await _toArchive(shown, details, auth, album: album, onProgress: (done) {
+    final links = await _toArchive(shown, details, auth, album: album, lyricsFor: choice!.lyrics ? lyrics?.get : null, onProgress: (done) {
       if (done < songs.length) progress(done + 1);
     });
     for (final (i, t) in songs.indexed) {

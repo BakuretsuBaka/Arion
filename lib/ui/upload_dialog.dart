@@ -4,12 +4,12 @@ import '../l10n/tr.dart';
 import '../services/archive_upload.dart';
 
 /// Where to upload, and for archive.org what its item says ([details]).
-typedef UploadChoice = ({bool archive, ArchiveDetails? details});
+typedef UploadChoice = ({bool archive, ArchiveDetails? details, bool lyrics});
 
 /// Asks before uploading. With both [catboxText] and [draft] there is a choice
 /// of where to.
 class UploadDialog extends StatefulWidget {
-  const UploadDialog({super.key, required this.title, this.notes = const [], this.catboxName = 'catbox.moe', this.catboxText, this.draft, this.archive = false});
+  const UploadDialog({super.key, required this.title, this.notes = const [], this.catboxName = 'catbox.moe', this.catboxText, this.draft, this.archive = false, this.offerLyrics = false});
 
   final String title;
   final List<String> notes;
@@ -19,6 +19,9 @@ class UploadDialog extends StatefulWidget {
 
   /// Which is picked at first, when both are there.
   final bool archive;
+
+  /// Whether lyrics can go to archive.org too; they do unless unticked.
+  final bool offerLyrics;
 
   @override
   State<UploadDialog> createState() => _UploadDialogState();
@@ -32,6 +35,8 @@ class _UploadDialogState extends State<UploadDialog> {
   late final _tags = TextEditingController(text: widget.draft?.tags.join(', '));
   late final _creator = TextEditingController(text: widget.draft?.creator);
   late final _date = TextEditingController(text: widget.draft?.date);
+
+  bool _lyrics = true;
 
   /// The address follows the title until it is typed over.
   bool _ownAddress = false;
@@ -48,6 +53,7 @@ class _UploadDialogState extends State<UploadDialog> {
 
   void _done() => Navigator.pop<UploadChoice>(context, (
     archive: _archive,
+    lyrics: _archive && widget.offerLyrics && _lyrics,
     details: !_archive
         ? null
         : ArchiveDetails(
@@ -110,6 +116,14 @@ class _UploadDialogState extends State<UploadDialog> {
               _field(_description, tr('Description'), lines: 5),
               _field(_tags, tr('Tags, separated by commas'), lines: 3),
               _field(_date, tr('Date')),
+              if (widget.offerLyrics)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(tr('Add lyrics')),
+                  value: _lyrics,
+                  onChanged: (v) => setState(() => _lyrics = v ?? true),
+                ),
               const SizedBox(height: 8),
               Text(tr('A new page can take a few minutes to show everything.'), style: note),
             ],
