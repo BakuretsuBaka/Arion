@@ -48,7 +48,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Playback speed**, with or without the pitch changing along.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
-- **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading; the host of a Jam gets the next five. With **Download on Wi-Fi only** on, this waits for Wi-Fi too.
+- **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading; the host of a Jam gets the next five. With **Download on Wi-Fi only** on, this waits for Wi-Fi too; **Load ahead on Wi-Fi only** limits just this.
 - **Explicit versions.** Turn on **Prefer explicit versions** and, when a song isn’t marked explicit, Arion looks for the explicit one in your sources. It can only find versions a source marks, and a song may take a moment longer to start.
 
 **Your library**
@@ -180,7 +180,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - A download a synced device already has is taken from it over Wi-Fi, and stays a download of the song from its own source. When one device can't get a song, the other fetches it for it.
 - When a song won't stream from any source, Arion can borrow the copy a synced device has downloaded.
 - **Download on Wi-Fi only** waits for Wi-Fi.
-- **Offline mode** shows and plays only what is on the device.
+- **Offline mode** shows and plays only what is on the device. A phone without a network says so above the player and offers it.
 - **Settings → Storage** shows what takes up space and clears the cache.
 - On a Mac, downloads can also be added to Apple's Music app.
 

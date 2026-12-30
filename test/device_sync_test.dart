@@ -1658,6 +1658,36 @@ void main() {
     expect(await phone.sync.playHere(remote), isNotNull);
   });
 
+  test('a sync also tells whether music is on at the other device', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<String?> after() async {
+      while (phone.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return phone.sync.playingElsewhere?.name;
+    }
+
+    expect(await after(), isNull);
+    mac.player.now = {'title': 'Song', 'playing': true};
+    expect(await after(), 'mac');
+    mac.player.now = {'title': 'Song', 'playing': false};
+    expect(await after(), isNull);
+    // Its own music goes first, and what was heard before is forgotten.
+    mac.player.now = {'title': 'Song', 'playing': true};
+    expect(await after(), 'mac');
+    phone.player.playing = true;
+    expect(await after(), isNull);
+    phone.player.playing = false;
+    expect(await after(), 'mac');
+    await mac.sync.stop();
+    expect(await after(), isNull);
+    await phone.sync.stop();
+  });
+
   test('a stranger on the network is refused', () async {
     final mac = await _Device.open('mac');
     expect(await mac.sync.showCode(), isNull);

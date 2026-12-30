@@ -124,6 +124,36 @@ void main() {
     expect((await downloads.fetchCopy(gone, Directory('${dir.path}/same'), exact: true)).path, endsWith('.mp3'));
   });
 
+  test('only loading ahead can keep to Wi-Fi, and downloads go on', () async {
+    downloads.onPhone = true;
+    network.now = [ConnectivityResult.mobile];
+    expect(await downloads.mayFetchAhead(), isTrue);
+    downloads.aheadWifiOnly = true;
+    expect((await downloads.mayFetchAhead(), await downloads.mayFetchNow()), (false, true));
+    network.now = [ConnectivityResult.wifi];
+    expect(await downloads.mayFetchAhead(), isTrue);
+    // The switch for downloads covers both.
+    downloads
+      ..aheadWifiOnly = false
+      ..wifiOnly = true;
+    network.now = [ConnectivityResult.mobile];
+    expect((await downloads.mayFetchAhead(), await downloads.mayFetchNow()), (false, false));
+    downloads.wifiOnly = false;
+
+    // Wi-Fi goes while a song is fetched ahead.
+    stall = true;
+    network.now = [ConnectivityResult.wifi];
+    downloads.aheadWifiOnly = true;
+    final cancellation = RequestCancellation();
+    final ahead = downloads.fetchAhead(song(), await Directory('${dir.path}/ahead').create(), cancellation);
+    unawaited(ahead.then<void>((_) {}, onError: (Object _) {}));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(cancellation.isCancelled, isFalse);
+    network.changes.add([ConnectivityResult.mobile]);
+    await expectLater(ahead.timeout(const Duration(seconds: 5)), throwsA(isNot(isA<TimeoutException>())));
+    expect(cancellation.isCancelled, isTrue);
+  });
+
   test('Wi-Fi only stops what is fetched ahead when Wi-Fi goes, or is switched on away from it', () async {
     stall = true;
     downloads.onPhone = true;

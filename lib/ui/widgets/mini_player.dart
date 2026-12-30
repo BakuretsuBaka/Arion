@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/track.dart';
 import '../../services/desktop_window.dart';
 import '../../services/jam.dart';
+import '../../services/network_status.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../jam_player.dart';
@@ -23,6 +24,30 @@ import '../../l10n/tr.dart';
 import 'shuffle_icon.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
+class _NetworkLine extends StatelessWidget {
+  const _NetworkLine({required this.icon, required this.text, required this.action, required this.onPressed});
+  final IconData icon;
+  final String text, action;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+      child: Row(children: [
+        Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13))),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .6),
+          child: TextButton(onPressed: onPressed, child: Text(action, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Spotify-desktop style bar (controls, seek bar, volume, queue) on wide windows.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key, this.aboveNavBar = false});
@@ -36,6 +61,42 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bar = _bar(context);
+    final line = _networkLine(context);
+    if (line == null) return bar ?? const SizedBox.shrink();
+    if (bar == null) return SafeArea(top: false, bottom: !aboveNavBar, child: line);
+    return Column(mainAxisSize: MainAxisSize.min, children: [line, bar]);
+  }
+
+  /// "No internet" above the player, on every page that has it.
+  Widget? _networkLine(BuildContext context) {
+    final network = context.watch<NetworkStatus?>();
+    if (network == null) return null;
+    final offlineMode = context.select<SettingsService, bool>((s) => s.offlineMode);
+    final settings = context.read<SettingsService>();
+    if (network.offline && !offlineMode) {
+      return _NetworkLine(
+        icon: Icons.cloud_off_rounded,
+        text: tr('No internet'),
+        action: tr('Offline mode'),
+        onPressed: () {
+          network.choseOfflineMode = true;
+          settings.offlineMode = true;
+        },
+      );
+    }
+    if (!network.offline && offlineMode && network.choseOfflineMode) {
+      return _NetworkLine(
+        icon: Icons.cloud_done_outlined,
+        text: tr('You’re online again'),
+        action: tr('Turn off Offline mode'),
+        onPressed: () => settings.offlineMode = false,
+      );
+    }
+    return null;
+  }
+
+  Widget? _bar(BuildContext context) {
     final player = context.read<PlayerService>();
     final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
     // In someone's Jam the player is the Jam's, until you play something
@@ -57,7 +118,7 @@ class MiniPlayer extends StatelessWidget {
     final t = player.current;
     if (t == null) {
       // A Jam without a song yet still shows who is there.
-      if (!_jamOn(context)) return const SizedBox.shrink();
+      if (!_jamOn(context)) return null;
       return SafeArea(
         top: false,
         bottom: wide || !aboveNavBar,

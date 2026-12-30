@@ -395,6 +395,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             icon: const Icon(Icons.queue_music_rounded),
             onPressed: () => openQueue(context),
           ),
+          // The menu starts it; this is there while it runs.
+          if (phone && player.sleepActive)
+            IconButton(
+              tooltip: tr('Sleep timer'),
+              icon: Icon(Icons.bedtime_rounded, color: scheme.primary),
+              onPressed: () => showSleepTimer(context),
+            ),
           if (phone)
             IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
         ],
