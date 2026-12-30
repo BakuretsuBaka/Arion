@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../core/track.dart';
 import '../sources/direct_link.dart';
 import 'player.dart';
+import 'archive_upload.dart';
 import 'settings.dart';
 import 'song_details.dart';
 import 'songlink.dart';
@@ -183,7 +184,9 @@ class DiscordPresence {
   /// you made while that still works. Nothing is uploaded from here.
   String? _ownLink(Track track) =>
       player.user.ownLink(track.id) ??
-      (track.isLocal && settings.localLinkHours != 0 ? player.user.uploadLink(track.id) : null);
+      (track.isLocal && settings.localLinkHours != 0
+          ? switch (player.user.uploadLink(track.id)) { final link? => ArchiveUpload.pageFor(link), null => null }
+          : null);
 
   /// The song as the app shows it: the album and tags you edited or the
   /// download brought, and, for a song that has no cover of its own (or only

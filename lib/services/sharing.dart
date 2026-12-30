@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'page_share.dart';
+import 'archive_upload.dart';
 import 'local_upload.dart';
 import 'playlist_upload.dart';
 import '../core/external_track.dart';
@@ -52,7 +53,10 @@ String? songLink(Track t, [UserLibrary? user]) =>
 String? codeLink(Track t, UserLibrary user, SettingsService? settings) {
   // A remix's code leads to its original.
   final song = t.remix == null ? t : user.sourceOf(t);
-  return songLink(song, user) ?? (song.isLocal && (settings?.localLinks ?? false) ? user.uploadLink(song.id) : null);
+  final own = songLink(song, user);
+  if (own != null || !song.isLocal || !(settings?.ownLinks ?? false)) return own;
+  final uploaded = user.uploadLink(song.id);
+  return uploaded == null ? null : ArchiveUpload.pageFor(uploaded);
 }
 
 /// Whether [t] can be named by an Arion code.

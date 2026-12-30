@@ -22,11 +22,20 @@ class ArchiveAccount extends ChangeNotifier {
   static const _sigKey = 'archive.cookieSig';
   static const _nameKey = 'archive.screenname';
   static const _atKey = 'archive.changedAt';
+  static const _accessKey = 'archive.s3Access';
+  static const _secretKey = 'archive.s3Secret';
 
   bool get signedIn => _prefs.getString(_userKey) != null && _prefs.getString(_sigKey) != null;
 
   /// The name shown on archive.org.
   String? get screenname => _prefs.getString(_nameKey);
+
+  /// The `authorization` header that uploads as you; null when signed out, or
+  /// signed in with a version that didn't keep the keys.
+  String? get uploadAuth {
+    final access = _prefs.getString(_accessKey), secret = _prefs.getString(_secretKey);
+    return signedIn && access != null && secret != null ? 'LOW $access:$secret' : null;
+  }
 
   /// Whether [url] is an https address on archive.org (or one of its
   /// subdomains, which downloads redirect to). Only these get [headers]:
@@ -91,7 +100,9 @@ class ArchiveAccount extends ChangeNotifier {
     if (user == null || sig == null || user.isEmpty || sig.isEmpty) {
       throw const ArchiveSignInException('archive.org didn’t return a session.');
     }
-    await takeLogin(user, sig, '${values['screenname'] ?? email.trim()}', _now);
+    final s3 = (values['s3'] as Map?) ?? const {};
+    await takeLogin(user, sig, '${values['screenname'] ?? email.trim()}', _now,
+        access: s3['access'] is String ? s3['access'] as String : null, secret: s3['secret'] is String ? s3['secret'] as String : null);
   }
 
   /// When you last signed in or out: 0 for a login from before this was kept,
@@ -103,11 +114,26 @@ class ArchiveAccount extends ChangeNotifier {
 
   /// This login for a paired device, see LoginSync; null when signed out.
   Map<String, Object?>? toSync() => signedIn
-      ? {'user': _value(_prefs.getString(_userKey)!), 'sig': _value(_prefs.getString(_sigKey)!), 'name': screenname ?? '', 'at': changedAt}
+      ? {
+          'user': _value(_prefs.getString(_userKey)!),
+          'sig': _value(_prefs.getString(_sigKey)!),
+          'name': screenname ?? '',
+          'at': changedAt,
+          'access': ?_prefs.getString(_accessKey),
+          'secret': ?_prefs.getString(_secretKey),
+        }
       : null;
 
   /// Signs in with the session of a login made at [at].
-  Future<void> takeLogin(String user, String sig, String name, int at) async {
+  Future<void> takeLogin(String user, String sig, String name, int at, {String? access, String? secret}) async {
+    // Never one account's session with another's keys.
+    if (access != null && secret != null && access.isNotEmpty && secret.isNotEmpty) {
+      await _prefs.setString(_accessKey, access);
+      await _prefs.setString(_secretKey, secret);
+    } else {
+      await _prefs.remove(_accessKey);
+      await _prefs.remove(_secretKey);
+    }
     await _prefs.setString(_userKey, user);
     await _prefs.setString(_sigKey, sig);
     await _prefs.setString(_nameKey, name);
@@ -120,6 +146,8 @@ class ArchiveAccount extends ChangeNotifier {
     await _prefs.remove(_userKey);
     await _prefs.remove(_sigKey);
     await _prefs.remove(_nameKey);
+    await _prefs.remove(_accessKey);
+    await _prefs.remove(_secretKey);
     notifyListeners();
   }
 }

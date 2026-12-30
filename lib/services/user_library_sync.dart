@@ -393,7 +393,7 @@ extension UserLibrarySync on UserLibrary {
       if (!hasOwnCopy(id)) {
         if (trackFromExternalJson(data['copy']) case final copy?) noteOwnCopy(id, copy);
       }
-      if (data['up'] case [final String link, final int expires, final int size] when LocalUpload.isLink(link)) {
+      if (data['up'] case [final String link, final int expires, final int size] when LocalUpload.isLink(link) || ArchiveUpload.isLink(link)) {
         final mine = _uploads[id];
         final now = DateTime.now().millisecondsSinceEpoch;
         if (mine == null || (mine.$2 != 0 && mine.$2 < now)) {

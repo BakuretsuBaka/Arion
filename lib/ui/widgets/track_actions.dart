@@ -32,6 +32,10 @@ import '../../services/settings.dart';
 import '../../services/track_metadata.dart';
 import '../edit_track_dialog.dart';
 import '../../core/errors.dart';
+import '../../services/archive_account.dart';
+import '../../services/archive_prepare.dart';
+import '../../services/archive_upload.dart';
+import '../upload_dialog.dart';
 import '../../services/local_upload.dart';
 import '../../services/sharing.dart';
 import '../../services/song_credits.dart';
@@ -582,14 +586,18 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             () => sharePodcast(context, episode: track), id: 'share')
       else if (songLink(track, context.read<UserLibrary>()) != null ||
           copiesSongCode(track, context.read<SettingsService>()) &&
-              (!canUpload(context.read<SettingsService>(), track) || context.read<UserLibrary>().downloadedPaths.contains(track.path)))
+              (!canUpload(context, track) || context.read<UserLibrary>().downloadedPaths.contains(track.path)))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareSong(context, track), id: 'share')
       // Only a file with no link otherwise, and only when turned on.
       // A download's file isn't one of yours: it came from online.
-      else if (canUpload(context.read<SettingsService>(), track) && !context.read<UserLibrary>().downloadedPaths.contains(track.path))
+      else if (canUpload(context, track) && !context.read<UserLibrary>().downloadedPaths.contains(track.path))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareUpload(context, track), id: 'share'),
+      if (archiveUploadsOn(context) && _ownFile(track) && songLink(track, context.read<UserLibrary>()) == null &&
+          !context.read<UserLibrary>().downloadedPaths.contains(track.path) &&
+          !ArchiveUpload.isLink(context.read<UserLibrary>().uploadLink(track.id)))
+        _TrackAction(Icons.cloud_upload_outlined, tr('Upload to archive.org'), () => shareUpload(context, track, toArchive: true), id: 'share'),
       if (track.pageUrl != null && !track.isPlayable)
         _TrackAction(Icons.open_in_new_rounded, tr('Open on {0}', [track.origin.label]),
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication), id: 'openPage'),
@@ -915,27 +923,45 @@ VoidCallback? shareAction(BuildContext context, Track t) {
   if (t.origin == TrackOrigin.podcast) return () => sharePodcast(context, episode: t);
   if (songLink(t, user) != null) return () => shareSong(context, t);
   final settings = context.read<SettingsService>();
-  if (canUpload(settings, t) && !user.downloadedPaths.contains(t.path)) {
+  if (canUpload(context, t) && !user.downloadedPaths.contains(t.path)) {
     return () => shareUpload(context, t);
   }
   return copiesSongCode(t, settings) ? () => shareSong(context, t) : null;
 }
 
-bool canUpload(SettingsService settings, Track t) =>
-    settings.localLinkHours != 0 && t.isLocal && (t.path?.isNotEmpty ?? false) && !t.path!.startsWith('content:');
+bool _ownFile(Track t) => t.isLocal && (t.path?.isNotEmpty ?? false) && !t.path!.startsWith('content:');
+
+/// Whether your own files can go to archive.org: switched on and signed in.
+bool archiveUploadsOn(BuildContext context) =>
+    context.read<SettingsService>().archiveUploads && context.read<ArchiveAccount?>()?.uploadAuth != null;
+
+bool canUpload(BuildContext context, Track t) =>
+    (context.read<SettingsService>().localLinks || archiveUploadsOn(context)) && _ownFile(t);
 
 /// Songs being looked for or uploaded, with what is being done, so one isn't
 /// sent twice at once.
 final _uploading = <String, String>{};
 
+/// The address a failed upload of these songs was going to, so trying again
+/// completes that item instead of starting another.
+final _unfinished = <String, String>{};
+
+void _uploadingToast(String text, Duration duration) => appMessenger.currentState
+  ?..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, duration: duration, showCloseIcon: true));
+
 /// Gives a link to your own file: the one from an earlier upload while it
 /// works, else uploads it, after asking.
 /// [again]: its details changed since it was uploaded, so ask to upload it
 /// once more, for a new link.
-Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) async {
+/// [toArchive]: asked for archive.org by name.
+Future<void> shareUpload(BuildContext context, Track t, {bool again = false, bool toArchive = false}) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
-  final hours = settings.localLinkHours;
+  final catbox = settings.localLinks;
+  final auth = archiveUploadsOn(context) ? context.read<ArchiveAccount?>()?.uploadAuth : null;
+  if (!catbox && auth == null) return;
+  final hours = settings.linkHours;
   if (_uploading[t.id] case final doing?) {
     toastAnywhere(doing);
     return;
@@ -945,6 +971,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
   // Read before the first wait, while the page is surely there.
   final sources = settings.inSourceOrder(
       context.read<List<OnlineSource>>().where((s) => settings.sourceEnabled(s.id) && settings.inAllSearch(s.id)), (s) => s.id);
+  final shown = user.resolveForDisplay(t);
   final file = File(t.path!);
   final int size;
   try {
@@ -953,7 +980,11 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
     toastAnywhere(tr('This file can’t be read'));
     return;
   }
-  final known = user.uploadLink(t.id, size: size, lifetime: hours);
+  final any = user.uploadLink(t.id, size: size);
+  final onArchive = ArchiveUpload.isLink(any);
+  final known = toArchive
+      ? (onArchive ? any : null)
+      : (onArchive ? any : user.uploadLink(t.id, size: size, lifetime: hours));
   if (known != null && !again) {
     await _handOut(known, t, settings);
     return;
@@ -966,13 +997,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
   if (settings.localLinkSearch && !again) {
     if (_uploading.containsKey(t.id)) return;
     _uploading[t.id] = tr('Looking for this song online…');
-    appMessenger.currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(tr('Looking for this song online…')),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 30),
-      ));
+    _uploadingToast(tr('Looking for this song online…'), const Duration(seconds: 30));
     final online = await LocalUpload.findOnline(t, sources).whenComplete(() => _uploading.remove(t.id));
     appMessenger.currentState?.hideCurrentSnackBar();
     if (online != null) {
@@ -983,46 +1008,45 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
       return;
     }
   }
-  if (size > LocalUpload.limit(hours)) {
+  final fits = catbox && size <= LocalUpload.limit(hours);
+  if (!fits && auth == null) {
     toastAnywhere(tr('This file is too large to upload ({0} MB at most)', [LocalUpload.limit(hours) ~/ 1000000]));
     return;
   }
   if (!navigator.mounted) return;
-  final go = await showDialog<bool>(
+  final choice = await showDialog<UploadChoice>(
     context: navigator.context,
-    builder: (context) => AlertDialog(
-      title: Text(again ? tr('Upload again with the new details?') : tr('Upload this song to get a link?')),
-      content: SizedBox(
-        width: 420,
-        child: Text([
-          if (again) tr('The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.'),
-          tr('“{0}” is uploaded to {1}. Anyone with the link can get the file, including its tags, and the site sees your IP address. You can’t delete it yourself. Only upload music you are allowed to share.', [t.title, LocalUpload.host(hours)]),
-          hours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [hours]),
-        ].join('\n\n')),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Upload'))),
+    builder: (context) => UploadDialog(
+      title: again ? tr('Upload again with the new details?') : tr('Upload this song to get a link?'),
+      notes: [
+        if (again) tr('The link you have still gives the file as it was. Uploading again makes a new link; the old one keeps working until it expires.'),
       ],
+      catboxName: LocalUpload.host(hours),
+      catboxText: !fits
+          ? null
+          : [
+              tr('“{0}” is uploaded to {1}. Anyone with the link can get the file, including its tags, and the site sees your IP address. You can’t delete it yourself. Only upload music you are allowed to share.', [t.title, LocalUpload.host(hours)]),
+              hours < 0 ? tr('The file stays until nobody has opened it for 2 years.') : tr('The file is removed after {0} hours.', [hours]),
+            ].join('\n\n'),
+      draft: auth == null ? null : archiveDraft([shown]),
+      archive: toArchive || onArchive,
     ),
   );
-  if (go != true || _uploading.containsKey(t.id)) return;
+  if (choice == null || _uploading.containsKey(t.id)) return;
   _uploading[t.id] = tr('Uploading…');
-  final messenger = appMessenger.currentState;
-  messenger
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(tr('Uploading…')),
-      behavior: SnackBarBehavior.floating,
-      duration: const Duration(minutes: 30),
-      showCloseIcon: true,
-    ));
+  _uploadingToast(tr('Uploading…'), const Duration(minutes: 30));
   try {
-    // Counted from before the upload, so a link is never thought to last longer.
-    final expires = hours < 0 ? null : DateTime.now().add(Duration(hours: hours));
-    final link = await LocalUpload.upload(file, hours);
-    user.noteUpload(t.id, link, expires: expires, size: size, hours: hours);
-    messenger?.hideCurrentSnackBar();
+    final String link;
+    if (choice.details case final details?) {
+      link = (await _toArchive([shown], details, auth!)).single;
+      user.noteUpload(t.id, link, expires: null, size: size);
+    } else {
+      // Counted from before the upload, so a link is never thought to last longer.
+      final expires = hours < 0 ? null : DateTime.now().add(Duration(hours: hours));
+      link = await LocalUpload.upload(file, hours);
+      user.noteUpload(t.id, link, expires: expires, size: size, hours: hours);
+    }
+    appMessenger.currentState?.hideCurrentSnackBar();
     await _handOut(link, t, settings);
   } catch (e) {
     logError('Could not upload a song', e);
@@ -1032,7 +1056,105 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
   }
 }
 
+/// [uploadToArchive] under a free address.
+Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, String auth, {String? album, void Function(int done)? onProgress}) async {
+  final key = songs.map((t) => t.id).join('\n');
+  var identifier = _unfinished[key];
+  // The same address asked for again, not one typed since.
+  if (identifier == null || !RegExp('^${RegExp.escape(details.identifier)}(-\\d+)?\$').hasMatch(identifier)) {
+    identifier = await ArchiveUpload.freeIdentifier(details.identifier, client: httpClient);
+  }
+  _unfinished[key] = identifier;
+  final links = await uploadToArchive(songs,
+      details: ArchiveDetails(
+        title: details.title,
+        identifier: identifier,
+        description: details.description,
+        tags: details.tags,
+        creator: details.creator,
+        date: details.date,
+      ),
+      auth: auth,
+      album: album,
+      onProgress: onProgress);
+  _unfinished.remove(key);
+  return links;
+}
+
+/// Uploads an album of your own files as one archive.org item, after asking,
+/// and hands out its page. One that is there already just hands it out.
+Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String album) async {
+  final user = context.read<UserLibrary>();
+  final settings = context.read<SettingsService>();
+  final auth = context.read<ArchiveAccount?>()?.uploadAuth;
+  if (auth == null || songs.isEmpty || !songs.every(_ownFile)) return;
+  final key = 'album:${songs.map((t) => t.id).join('\n')}';
+  if (_uploading[key] case final doing?) {
+    toastAnywhere(doing);
+    return;
+  }
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final shown = [for (final t in songs) user.resolveForDisplay(t)];
+  final sizes = <int>[];
+  try {
+    for (final t in songs) {
+      sizes.add(await File(t.path!).length());
+    }
+  } on FileSystemException {
+    toastAnywhere(tr('This file can’t be read'));
+    return;
+  }
+  final items = {for (final (i, t) in songs.indexed) ArchiveUpload.itemOf(user.uploadLink(t.id, size: sizes[i]))};
+  if (items.length == 1 && items.single != null) {
+    await _handOutLink(ArchiveUpload.itemPage(items.single!), tr('Album link copied'));
+    return;
+  }
+  if (settings.offlineMode) {
+    toastAnywhere(tr('Uploading needs the internet; offline mode is on'));
+    return;
+  }
+  if (!navigator.mounted) return;
+  final choice = await showDialog<UploadChoice>(
+    context: navigator.context,
+    builder: (context) => UploadDialog(title: tr('Upload this album to archive.org?'), draft: archiveDraft(shown, album: album)),
+  );
+  final details = choice?.details;
+  if (details == null || _uploading.containsKey(key)) return;
+  void progress(int done) {
+    final text = tr('Uploading song {0} of {1}…', [done, songs.length]);
+    _uploading[key] = text;
+    _uploadingToast(text, const Duration(minutes: 30));
+  }
+
+  progress(1);
+  try {
+    final links = await _toArchive(shown, details, auth, album: album, onProgress: (done) {
+      if (done < songs.length) progress(done + 1);
+    });
+    for (final (i, t) in songs.indexed) {
+      user.noteUpload(t.id, links[i], expires: null, size: sizes[i]);
+    }
+    appMessenger.currentState?.hideCurrentSnackBar();
+    await _handOutLink(ArchiveUpload.itemPage(ArchiveUpload.itemOf(links.first)!), tr('Album link copied'));
+  } catch (e) {
+    logError('Could not upload an album', e);
+    toastAnywhere(tr('Upload failed: {0}', [friendlyError(e)]));
+  } finally {
+    _uploading.remove(key);
+  }
+}
+
+Future<void> _handOutLink(String link, String copied) async {
+  if (Platform.isAndroid || Platform.isIOS) {
+    await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: link));
+    return;
+  }
+  await Clipboard.setData(ClipboardData(text: link));
+  toastAnywhere(copied);
+}
+
 Future<void> _handOut(String link, Track t, SettingsService settings) async {
+  link = ArchiveUpload.pageFor(link);
   if (copiesSongCode(t, settings)) link = songCode(t, link);
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: link));

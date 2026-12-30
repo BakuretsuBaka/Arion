@@ -33,7 +33,12 @@ class LoginSync {
     }
     if (theirs['archive'] case {'user': final String user, 'sig': final String sig, 'name': final String name, 'at': final int at}
         when at > archive.changedAt && _secret.hasMatch(user) && _secret.hasMatch(sig) && name.length <= 200) {
-      await archive.takeLogin(user, sig, name, at);
+      // Upload keys, which a device on an older version doesn't send.
+      String? key(String k) => switch ((theirs['archive'] as Map)[k]) {
+        final String v when _secret.hasMatch(v) => v,
+        _ => null,
+      };
+      await archive.takeLogin(user, sig, name, at, access: key('access'), secret: key('secret'));
     }
   }
 }

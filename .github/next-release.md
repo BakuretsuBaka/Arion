@@ -36,6 +36,7 @@
 - “Load ahead on Wi-Fi only” (Settings → Playback, on phones) saves mobile data: the next songs aren’t fetched early, while downloads go on as you set them.
 - While music plays on a synced device and not on this one, the devices button shows that device’s name.
 - On phones, a moon in the big player shows that the sleep timer is running; tap it to change it.
+- **Upload to archive.org:** signed in there, you can switch on uploading your own songs and albums as Community audio pages, with names, tags and cover filled in (Settings, under links for your own files). With catbox on too, you choose each time.
 
 ## Changed
 - **Search has fewer chips:** Catalog, Independent, Game OSTs, Archive and Podcasts, instead of one for every source and for songs, albums and playlists. The sources you have on still decide what they find. For the old ones, choose “Every source” under Search chips in Settings.
