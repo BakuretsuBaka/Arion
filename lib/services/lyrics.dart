@@ -405,7 +405,34 @@ class LyricsService extends ChangeNotifier {
   /// "Earth, Wind & Fire" are one.
   static String _firstArtist(String s) => Track.primaryArtist(s);
 
+  /// The lyrics file an archive.org item has beside [t]'s audio file, as
+  /// Arion's own uploads do. Null when there is none, or [t] is elsewhere.
+  Future<Map<String, dynamic>?> _fetchBeside(Track t) async {
+    final url = Uri.tryParse(t.uri ?? '');
+    if (url == null || url.scheme != 'https' || url.host != 'archive.org') return null;
+    final path = url.pathSegments;
+    if (path.length < 3 || path.first != 'download') return null;
+    for (final (extension, key) in const [('.lrc', 'syncedLyrics'), ('.txt', 'plainLyrics')]) {
+      final beside = Uri(scheme: 'https', host: 'archive.org', pathSegments: [
+        ...path.take(path.length - 1),
+        p.url.setExtension(path.last, extension),
+      ]);
+      try {
+        final r = await _client.get(beside, headers: _headers).timeout(const Duration(seconds: 10));
+        if (r.statusCode != 200 || r.bodyBytes.length > 1024 * 1024) continue;
+        final text = utf8.decode(r.bodyBytes, allowMalformed: true);
+        if (extension == '.lrc' ? Lyrics.parseLrc(text).isNotEmpty : text.trim().isNotEmpty) return {key: text};
+      } catch (_) {
+        // Looked up like any song.
+      }
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>?> _fetch(Track t) async {
+    // The song's own page first, before looking elsewhere.
+    final own = await _fetchBeside(t);
+    if (own != null) return own;
     Object? failure;
     Map<String, dynamic>? hit;
     try {

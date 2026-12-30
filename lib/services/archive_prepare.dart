@@ -12,6 +12,8 @@ import '../core/track.dart';
 import '../sources/source.dart' show httpClient, userAgent;
 import 'archive_upload.dart';
 import 'clean_names.dart';
+import 'lrc_files.dart';
+import 'lyrics.dart';
 import 'square_cover.dart';
 import 'track_metadata.dart';
 
@@ -87,14 +89,26 @@ Future<Uint8List?> archiveCover(Track t, {http.Client? client}) async {
   }
 }
 
+/// The lyrics file that goes beside a song's: timed lines as `.lrc`, else the
+/// plain words as `.txt`. Null when there are none.
+({String extension, String text})? archiveLyrics(Lyrics? found) {
+  if (found == null || found.instrumental) return null;
+  final lines = found.synced;
+  if (lines != null && lines.isNotEmpty) return (extension: '.lrc', text: '${lrcText(lines)}\n');
+  final plain = found.plain?.trim() ?? '';
+  return plain.isEmpty ? null : (extension: '.txt', text: '$plain\n');
+}
+
 /// Uploads [songs] into one item and answers with each file's address. The
 /// files sent are copies that carry the names Arion shows and the cover; your
-/// own stay as they are.
+/// own stay as they are. With [lyricsFor], a song's lyrics go along, as a file
+/// of the same name and in the copy's tags.
 Future<List<String>> uploadToArchive(
   List<Track> songs, {
   required ArchiveDetails details,
   required String auth,
   String? album,
+  Future<Lyrics?> Function(Track)? lyricsFor,
   void Function(int done)? onProgress,
   http.Client? client,
   Directory? folder,
@@ -110,9 +124,16 @@ Future<List<String>> uploadToArchive(
       final shown = _names(t);
       final extension = p.extension(t.path!);
       var name = ArchiveUpload.fileName(shown.title, extension, number: album == null ? null : t.trackNumber ?? i + 1);
-      if (names.contains(name)) name = ArchiveUpload.fileName('${shown.title} (${i + 1})', extension, number: album == null ? null : t.trackNumber ?? i + 1);
+      // Told apart without the ending too: a lyrics file has only the rest.
+      if (names.any((other) => p.withoutExtension(other) == p.withoutExtension(name))) name = ArchiveUpload.fileName('${shown.title} (${i + 1})', extension, number: album == null ? null : t.trackNumber ?? i + 1);
       names.add(name);
       final copy = await File(t.path!).copy(p.join(directory.path, name));
+      ({String extension, String text})? words;
+      try {
+        words = archiveLyrics(await lyricsFor?.call(t));
+      } catch (_) {
+        // The song goes without them.
+      }
       if (TrackMetadata.editable(copy.path)) {
         // A file whose tags can't be written goes as it is.
         try {
@@ -121,7 +142,13 @@ Future<List<String>> uploadToArchive(
             await TrackMetadata.write(copy.path, title: shown.title, artist: shown.artist, album: into.isEmpty ? null : into);
           }
           await TrackMetadata.tag(copy.path, t, cover: cover);
+          if (words != null) await TrackMetadata.addLyrics(copy.path, words.text.trim());
         } catch (_) {}
+      }
+      // Before the song, so the last song stays the last thing put.
+      if (words != null) {
+        final file = await File(p.setExtension(copy.path, words.extension)).writeAsString(words.text);
+        await ArchiveUpload.put(file, p.basename(file.path), details: details, auth: auth, derive: false, client: client);
       }
       final last = i == songs.length - 1;
       await ArchiveUpload.put(copy, name, details: details, auth: auth, derive: last && cover == null, client: client);

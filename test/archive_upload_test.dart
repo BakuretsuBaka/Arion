@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/archive_prepare.dart';
 import 'package:arion/services/archive_upload.dart';
+import 'package:arion/services/lyrics.dart';
 import 'package:arion/ui/upload_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,6 +103,34 @@ void main() {
     expect(asked, 5);
   });
 
+  test('timed lyrics go as .lrc, plain ones as .txt, and are read from the item', () async {
+    final timed = archiveLyrics(Lyrics(synced: Lyrics.parseLrc('[00:01.00]made up line')))!;
+    expect(timed.extension, '.lrc');
+    expect(archiveLyrics(const Lyrics(plain: 'made up words'))!.extension, '.txt');
+    expect(archiveLyrics(const Lyrics(instrumental: true)), isNull);
+
+    final folder = await Directory.systemTemp.createTemp('beside');
+    addTearDown(() => folder.delete(recursive: true));
+    final asked = <String>[];
+    final lyrics = LyricsService(
+      client: MockClient((r) async {
+        asked.add('${r.url}');
+        return r.url.path.endsWith('.lrc') ? http.Response(timed.text, 200) : http.Response('', 404);
+      }),
+      dir: () async => folder,
+    );
+    final found = await lyrics.get(Track(
+      id: 'archive:trial-one/A song.mp3',
+      title: 'A song',
+      artist: 'The Testers',
+      album: '',
+      origin: TrackOrigin.archive,
+      uri: 'https://archive.org/download/trial-one/A%20song.mp3',
+    ));
+    expect(found!.synced!.single.text, 'made up line');
+    expect(asked, ['https://archive.org/download/trial-one/A%20song.lrc']);
+  });
+
   test('a file’s link is handed out as its page', () {
     final link = ArchiveUpload.fileLink('trial-one', '01 A song.mp3');
     expect(ArchiveUpload.isLink(link), isTrue);
@@ -136,5 +165,7 @@ void main() {
     expect(choice!.details!.title, 'Another Name');
     expect(choice!.details!.identifier, 'another-name');
     expect(choice!.details!.creator, 'The Testers');
+    // Not offered, so not sent.
+    expect(choice!.lyrics, isFalse);
   });
 }
