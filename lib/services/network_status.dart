@@ -1,0 +1,79 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/widgets.dart';
+
+/// Whether a phone has any network, for the "No internet" line. A network
+/// without internet behind it isn't noticed.
+class NetworkStatus extends ChangeNotifier {
+  NetworkStatus({
+    Stream<List<ConnectivityResult>>? changes,
+    Future<List<ConnectivityResult>> Function()? check,
+    this.wait = const Duration(seconds: 3),
+  }) : _check = check ?? Connectivity().checkConnectivity {
+    _changes = (changes ?? Connectivity().onConnectivityChanged).listen(_take, onError: (Object _) {});
+    // A change while the app sleeps may never be told.
+    _resumed = AppLifecycleListener(onResume: refresh);
+    refresh();
+  }
+
+  final Future<List<ConnectivityResult>> Function() _check;
+
+  /// Going from Wi-Fi to mobile data has a moment without either.
+  final Duration wait;
+
+  late final StreamSubscription<List<ConnectivityResult>> _changes;
+  late final AppLifecycleListener _resumed;
+  Timer? _gone;
+  bool _disposed = false;
+
+  bool _offline = false;
+  bool get offline => _offline;
+
+  /// Offline mode was switched on from the line, which then offers to switch
+  /// it off again once there is a network.
+  bool choseOfflineMode = false;
+
+  Future<void> refresh() async {
+    try {
+      _take(await _check());
+    } catch (_) {
+      // Not known: nothing is said.
+    }
+  }
+
+  static bool _none(List<ConnectivityResult> results) =>
+      results.isNotEmpty && results.every((r) => r == ConnectivityResult.none);
+
+  void _take(List<ConnectivityResult> results) {
+    if (_disposed) return;
+    if (!_none(results)) {
+      _gone?.cancel();
+      _gone = null;
+      _set(false);
+    } else if (!_offline) {
+      _gone ??= Timer(wait, () async {
+        _gone = null;
+        // Looked at again: the app may have slept in between.
+        try {
+          if (_none(await _check())) _set(true);
+        } catch (_) {}
+      });
+    }
+  }
+
+  void _set(bool offline) {
+    if (_disposed || _offline == offline) return;
+    _offline = offline;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _gone?.cancel();
+    _changes.cancel();
+    _resumed.dispose();
+    super.dispose();
+  }
+}

@@ -10,6 +10,8 @@ class _Sync extends ChangeNotifier implements DeviceSyncService {
   final devices = [PairedDevice('a', 'Desk computer', 'k', 'h', 1), PairedDevice('b', 'Old phone', 'k', 'h', 2)];
   final pressed = <String>[];
   @override
+  Null get playingElsewhere => null;
+  @override
   Future<RemoteState?> remoteState(PairedDevice peer) async => peer.id == 'b'
       ? null
       : RemoteState('s', {'title': 'A made-up song', 'artist': 'Nobody', 'playing': true, 'positionMs': 61000, 'durationMs': 200000, 'volume': 60});
@@ -26,6 +28,8 @@ class _Sync extends ChangeNotifier implements DeviceSyncService {
 class _Player extends ChangeNotifier implements PlayerService {
   @override
   Null get current => null;
+  @override
+  bool get playing => false;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -184,3 +184,7 @@
 - A song counts as the same one on every source, whether its guests are in the title (“feat.”, “with”) or among the artists, and whatever “Featured artists in titles” is set to: for your own files, likes, imports, play counts, covers, lyrics and finding a song elsewhere.
 - On phones and tablets, the devices button shows what the music plays on: a Bluetooth, headphones, AirPlay or car icon in the accent colour, with the device’s name in the big player.
 - On tablets, the player bar’s last button is no longer cut off, and the Mini player button, which only works on computers, is gone.
+- **No internet:** when your phone has no network, a line above the player says so and offers Offline mode, then offers to switch it off once you’re online again.
+- “Load ahead on Wi-Fi only” (Settings → Playback, on phones) saves mobile data: the next songs aren’t fetched early, while downloads go on as you set them.
+- While music plays on a synced device and not on this one, the devices button shows that device’s name.
+- On phones, a moon in the big player shows that the sleep timer is running; tap it to change it. “Turn off timer” is no longer cut off on smaller phones.

@@ -145,6 +145,9 @@ class PairedDevice {
   DateTime? syncedAt;
   bool reachable = false;
 
+  /// Whether music was on there when it was last asked.
+  bool playing = false;
+
   /// Its Arion is from before sync was encrypted, so nothing is exchanged.
   bool outdated = false;
 
@@ -1293,6 +1296,27 @@ class DeviceSyncService extends ChangeNotifier {
       _syncing = false;
       _notify();
     }
+    unawaited(_askPlaying());
+  }
+
+  /// A paired device with music on, for the devices button.
+  PairedDevice? get playingElsewhere => devices.where((d) => d.reachable && d.playing).firstOrNull;
+
+  /// Asks the others what is on there, along with every sync: another round of
+  /// its own would cost battery. Not while music is on here, which goes first.
+  Future<void> _askPlaying() async {
+    if (_disposed || player == null) return;
+    if (player!.playing) {
+      // Old news by the time this one is paused.
+      for (final peer in devices) {
+        peer.playing = false;
+      }
+      return;
+    }
+    for (final peer in [...devices]) {
+      // One that is gone was just found out by the sync.
+      if (peer.reachable && !peer.outdated) await remoteState(peer).catchError((Object _) => null);
+    }
   }
 
   /// Where the other device reaches this one. A round still running when sync
@@ -1575,8 +1599,13 @@ class DeviceSyncService extends ChangeNotifier {
     if (_server == null) return null;
     final answer = await _remote(peer, {'do': 'state'});
     peer.reachable = answer != null;
-    if (answer == null) return null;
-    return RemoteState(answer['stamp'] as String, (answer['now'] as Map?)?.cast());
+    final state = answer == null ? null : RemoteState(answer['stamp'] as String, (answer['now'] as Map?)?.cast());
+    final playing = state?.playing ?? false;
+    if (peer.playing != playing) {
+      peer.playing = playing;
+      _notify();
+    }
+    return state;
   }
 
   Future<Map<String, dynamic>?> _command(PairedDevice peer, String action, [Map<String, dynamic> extra = const {}]) async {

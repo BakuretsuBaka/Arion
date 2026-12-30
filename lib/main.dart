@@ -18,6 +18,7 @@ import 'core/upload_title.dart';
 import 'services/hifi_servers.dart';
 import 'services/ios_container.dart';
 import 'services/snapshot_writer.dart';
+import 'services/network_status.dart';
 import 'services/next_preload.dart';
 import 'services/page_songs.dart';
 import 'services/artist_memory.dart';
@@ -292,7 +293,7 @@ Future<void> main(List<String> args) async {
   player.preload = NextPreload(
     downloads.fetchAhead,
     () async => Directory(p.join((await getTemporaryDirectory()).path, 'next_song')),
-    allowed: downloads.mayFetchNow,
+    allowed: downloads.mayFetchAhead,
   );
   String? lastCover;
   void refreshCurrentCover() {
@@ -407,7 +408,13 @@ Future<void> main(List<String> args) async {
   applyAudio();
   downloads.wifiOnly = settings.wifiOnlyDownloads;
   watch(() => settings.wifiOnlyDownloads, (v) => downloads.wifiOnly = v);
-  watch(() => settings.offlineMode, (v) => offlineMode.value = v);
+  downloads.aheadWifiOnly = settings.wifiOnlyAhead;
+  watch(() => settings.wifiOnlyAhead, (v) => downloads.aheadWifiOnly = v);
+  final network = Platform.isAndroid || Platform.isIOS ? NetworkStatus() : null;
+  watch(() => settings.offlineMode, (v) {
+    offlineMode.value = v;
+    if (!v) network?.choseOfflineMode = false;
+  });
   watch(
     () => (settings.fadeSeconds, settings.normalizeVolume, settings.eqOn, settings.eqGains.join(',')),
     (_) => applyAudio(),
@@ -752,7 +759,7 @@ Future<void> main(List<String> args) async {
   watch(() => settings.smartShuffle, (v) => player.smartShuffleEnabled = v);
   player.smartShuffleEvery = settings.smartShuffleEvery;
   watch(() => settings.smartShuffleEvery, (v) => player.smartShuffleEvery = v);
-  watch(() => settings.preloadSongs, (_) => player.preloadCountChanged());
+  watch(() => (settings.preloadSongs, settings.wifiOnlyAhead, settings.wifiOnlyDownloads), (_) => player.preloadCountChanged());
   player.turnedDown = settings.turnedDown;
   player.onTurnedDown = settings.turnDown;
   player.similarTo = (seed) async {
@@ -828,6 +835,7 @@ Future<void> main(List<String> args) async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider<NetworkStatus?>.value(value: network),
         ChangeNotifierProvider.value(value: waveforms),
         ChangeNotifierProvider.value(value: archiveAccount),
         ChangeNotifierProvider.value(value: user),

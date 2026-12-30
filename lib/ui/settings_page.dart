@@ -355,6 +355,14 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => s.preloadSongs = v ?? 1,
           ),
         ),
+        if (Platform.isAndroid || Platform.isIOS)
+          SwitchListTile(
+            secondary: const Icon(Icons.wifi_rounded),
+            title: Text(tr('Load ahead on Wi-Fi only')),
+            subtitle: Text(tr('On mobile data, the next songs aren’t fetched early. “Download on Wi-Fi only” does this too.')),
+            value: s.wifiOnlyAhead || s.wifiOnlyDownloads,
+            onChanged: s.wifiOnlyDownloads ? null : (v) => s.wifiOnlyAhead = v,
+          ),
         SwitchListTile(
           secondary: const Icon(Icons.all_inclusive_rounded),
           title: Text(tr('Gapless playback')),

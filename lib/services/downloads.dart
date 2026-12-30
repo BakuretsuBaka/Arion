@@ -103,6 +103,15 @@ class DownloadService extends ChangeNotifier {
     waiting.complete();
   }
 
+  /// The same for the songs loaded ahead alone, see [fetchAhead].
+  bool _aheadWifiOnly = false;
+  bool get aheadWifiOnly => _aheadWifiOnly;
+  set aheadWifiOnly(bool value) {
+    if (_aheadWifiOnly == value) return;
+    _aheadWifiOnly = value;
+    if (value) unawaited(_stopIfMetered());
+  }
+
   var _anyNetwork = Completer<void>();
   bool _offline = false;
   bool get offline => _offline;
@@ -128,15 +137,19 @@ class DownloadService extends ChangeNotifier {
   Future<bool> mayFetchNow() async =>
       !wifiOnly || !onPhone || _unmetered(await Connectivity().checkConnectivity());
 
+  /// The same for loading ahead, which has a switch of its own.
+  Future<bool> mayFetchAhead() async =>
+      !(wifiOnly || aheadWifiOnly) || !onPhone || _unmetered(await Connectivity().checkConnectivity());
+
   /// [track]'s audio as a file in [folder], fetched the way a download is but
   /// kept out of the library: for the player to have the next song ready.
   Future<File> fetchAhead(Track track, Directory folder, RequestCancellation cancellation) async {
     _ahead.add(cancellation);
-    final network = _stopOnMetered(cancellation);
+    final network = _stopOnMetered(cancellation, ahead: true);
     try {
       // Asked again now that changes are heard: the network may have changed
       // between the first look and the listening.
-      if (offline || !await mayFetchNow()) {
+      if (offline || !await mayFetchAhead()) {
         cancellation.cancel();
         throw const SocketException('Download paused');
       }
@@ -156,11 +169,11 @@ class DownloadService extends ChangeNotifier {
 
   /// Wi-Fi can drop halfway: stops [cancellation] then, where only Wi-Fi may
   /// be used.
-  StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation) => !onPhone
+  StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation, {bool ahead = false}) => !onPhone
       ? null
       : Connectivity().onConnectivityChanged.listen(
           (results) {
-            if (wifiOnly && !_unmetered(results)) cancellation.cancel();
+            if ((wifiOnly || (ahead && aheadWifiOnly)) && !_unmetered(results)) cancellation.cancel();
           },
           onError: (Object _) {},
         );
@@ -168,11 +181,11 @@ class DownloadService extends ChangeNotifier {
   /// "Wi-Fi only" switched on away from Wi-Fi: what is under way stops.
   Future<void> _stopIfMetered() async {
     try {
-      if (await mayFetchNow()) return;
+      if (await mayFetchAhead()) return;
     } catch (_) {
       return;
     }
-    for (final cancellation in [..._active.values, ..._ahead]) {
+    for (final cancellation in [if (wifiOnly) ..._active.values, ..._ahead]) {
       cancellation.cancel();
     }
   }

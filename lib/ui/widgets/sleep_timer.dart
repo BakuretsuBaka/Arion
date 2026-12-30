@@ -32,6 +32,9 @@ Future<void> showSleepTimer(BuildContext context) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    // With "Turn off timer" the list is taller than a sheet is by default.
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (ctx) {
       Widget option(String label, {Duration? after, bool endOfSong = false}) => ListTile(
             title: Text(tr(label)),
@@ -41,13 +44,13 @@ Future<void> showSleepTimer(BuildContext context) {
             },
           );
       return SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(tr('Sleep timer'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
           for (final (label, after, endOfSong) in times) option(label, after: after, endOfSong: endOfSong),
-        ]),
+        ])),
       );
     },
   );

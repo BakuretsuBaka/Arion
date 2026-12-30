@@ -33,18 +33,27 @@ class DevicesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.select((DeviceSyncService? s) => s?.devices.isNotEmpty ?? false)) return const SizedBox.shrink();
+    final elsewhere = _playingElsewhere(context);
     return IconButton(
-      tooltip: tr('Devices'),
+      tooltip: elsewhere == null ? tr('Devices') : '${tr('Devices')} · ${tr('Playing on {0}', [elsewhere])}',
       iconSize: iconSize,
+      color: elsewhere == null ? null : Theme.of(context).colorScheme.primary,
       icon: const Icon(Icons.devices_rounded),
       onPressed: () => showDevices(context),
     );
   }
 }
 
+/// The name of a paired device with music on, while there is none on here.
+String? _playingElsewhere(BuildContext context) {
+  final name = context.select((DeviceSyncService? s) => s?.playingElsewhere?.name);
+  return context.select((PlayerService? p) => p?.playing ?? false) ? null : name;
+}
+
 /// Where the sound comes out, on a phone: the system's list, or with a paired
 /// device one that holds both, like Spotify's. Headphones and the like show as
-/// what they are, with their name when [named].
+/// what they are, with their name when [named]; so does a paired device that
+/// plays while this one doesn't.
 class OutputButton extends StatelessWidget {
   const OutputButton({super.key, this.iconSize, this.named = false});
 
@@ -62,15 +71,17 @@ class OutputButton extends StatelessWidget {
             if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
           }
 
-          final color = output == null ? null : Theme.of(context).colorScheme.primary;
-          final name = _outputName(output);
+          final elsewhere = _playingElsewhere(context);
+          final color = output == null && elsewhere == null ? null : Theme.of(context).colorScheme.primary;
+          final name = elsewhere ?? _outputName(output);
+          final icon = elsewhere == null ? _outputIcon(output) : Icons.devices_rounded;
           if (named && name != null) {
             return Tooltip(
               message: tr('Devices'),
               child: TextButton.icon(
                 // The icon stays where it is without a name.
                 style: TextButton.styleFrom(foregroundColor: color, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(48, 48)),
-                icon: Icon(_outputIcon(output), size: iconSize ?? 24),
+                icon: Icon(icon, size: iconSize ?? 24),
                 label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: open,
               ),
@@ -80,7 +91,7 @@ class OutputButton extends StatelessWidget {
             tooltip: name == null ? tr('Devices') : '${tr('Devices')} · $name',
             iconSize: iconSize,
             color: color,
-            icon: Icon(_outputIcon(output)),
+            icon: Icon(icon),
             onPressed: open,
           );
         },
