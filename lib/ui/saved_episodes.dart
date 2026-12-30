@@ -10,17 +10,21 @@ import 'podcast_pages.dart' show EpisodeTile;
 import 'widgets/track_actions.dart' show DownloadButton;
 import 'widgets/mini_player.dart';
 import 'widgets/open_once.dart';
+import 'widgets/artwork.dart';
 
 void openSavedEpisodes(BuildContext context) =>
     openOnce(Navigator.of(context), 'saved-episodes', (_) => const SavedEpisodesPage());
 
 Widget _bookmark(BuildContext context, double size) {
   final scheme = Theme.of(context).colorScheme;
-  return Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(size / 4)),
-    child: Icon(Icons.bookmark_rounded, size: size / 2, color: scheme.onPrimaryContainer),
+  // With a context of its own: it is also an item of a list.
+  return Builder(
+    builder: (context) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: coverCorners(context, size / 4)),
+      child: Icon(Icons.bookmark_rounded, size: size / 2, color: scheme.onPrimaryContainer),
+    ),
   );
 }
 

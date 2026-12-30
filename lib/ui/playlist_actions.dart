@@ -77,7 +77,7 @@ class TracksCover extends StatelessWidget {
     }
     Widget cell(Track t) => Artwork(track: t, bytes: t.artBytes, url: t.artUrl, radius: 0);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: coverCorners(context, radius),
       child: SizedBox(
         width: size,
         height: size,
@@ -413,7 +413,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
           Container(
             width: side,
             height: side,
-            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(4)),
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.35), borderRadius: coverCorners(context, 4)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.edit_outlined, color: Colors.white, size: 36),
               SizedBox(height: 4),

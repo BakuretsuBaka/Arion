@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/tr.dart';
 import '../services/square_cover.dart';
+import 'widgets/artwork.dart';
 
 /// Lets you choose which square of [picture] to use: drag to move it, pinch,
 /// scroll or the slider to zoom. Null when cancelled.
@@ -86,7 +87,7 @@ class _CropDialogState extends State<CropDialog> {
                     onScaleStart: (_) => _zoomAtStart = _zoom,
                     onScaleUpdate: (d) => _set(zoom: d.pointerCount > 1 ? _zoomAtStart * d.scale : null, move: -d.focalPointDelta / scale),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: coverCorners(context, 8),
                       child: SizedBox.square(
                         dimension: box,
                         child: Stack(

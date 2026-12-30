@@ -8,6 +8,7 @@ import '../services/listening_history.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import 'collection_page.dart';
+import 'widgets/artwork.dart';
 
 class SmartPlaylist {
   const SmartPlaylist(this.key, this.name, this.tracks, this.art);
@@ -61,7 +62,7 @@ class _SmartCoverState extends State<SmartCover> {
     // In a list row the name takes more of the picture, to stay readable.
     final small = size < 100;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: coverCorners(context, radius),
       child: SizedBox.square(
         dimension: size,
         child: Stack(fit: StackFit.expand, children: [

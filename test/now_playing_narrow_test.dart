@@ -437,6 +437,24 @@ void main() {
     expect(album.top, greaterThanOrEqualTo(artists.bottom));
     expect(album.left, artists.left);
     expect(find.text(' • '), findsNothing);
+    // Both the album's line and the cover's corners are yours to choose.
+    double corner() => tester
+        .widget<ClipRRect>(find.descendant(of: find.byWidgetPredicate((w) => w is Artwork && w.radius == 28 && w.track?.id == 'saavn:b'), matching: find.byType(ClipRRect)).first)
+        .borderRadius
+        .resolve(TextDirection.ltr)
+        .topLeft
+        .x;
+    expect(corner(), 28);
+    settings
+      ..squareCovers = true
+      ..albumInPlayer = false;
+    await tester.pump();
+    expect(corner(), 0);
+    expect(find.text('A Long Album Name, Volume Three'), findsNothing);
+    settings
+      ..squareCovers = false
+      ..albumInPlayer = true;
+    await tester.pump();
     // A song you added isn't from the playlist it plays in between.
     await tester.runAsync(() => player.playQueue([player.current!], from: 'Road trip'));
     await tester.pump(const Duration(seconds: 1));

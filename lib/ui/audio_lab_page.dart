@@ -598,7 +598,7 @@ class _SaveDialogState extends State<_SaveDialog> {
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: coverCorners(context, 8),
               child: _picture != null
                   ? Image.memory(_picture!, width: 120, height: 120, fit: BoxFit.cover)
                   : Artwork(track: shown, bytes: shown.artBytes, file: shown.artPath, url: shown.artUrl, size: 120, radius: 8),

@@ -294,7 +294,7 @@ class StationTile extends StatelessWidget {
           if (current)
             Positioned.fill(
               child: Container(
-                decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(6)),
+                decoration: BoxDecoration(color: Colors.black45, borderRadius: coverCorners(context, 6)),
                 child: Icon(playing ? Icons.equalizer_rounded : Icons.pause_rounded, color: Colors.white),
               ),
             ),

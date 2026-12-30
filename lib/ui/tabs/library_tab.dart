@@ -29,6 +29,7 @@ import 'radio_tab.dart';
 import 'songs_tab.dart';
 import '../../l10n/tr.dart';
 import '../widgets/audio_lab_icon.dart';
+import '../widgets/artwork.dart';
 
 enum LibraryView { playlists, albums, artists, genres, songs, stations, podcasts }
 
@@ -258,7 +259,7 @@ class _Playlists extends StatelessWidget {
               height: 48,
               decoration: BoxDecoration(
                 gradient: likedGradient,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: coverCorners(context, 12),
               ),
               child: const Icon(Icons.favorite_rounded, color: Colors.white),
             ),
@@ -494,7 +495,7 @@ class _FolderTileState extends State<_FolderTile> {
             leading: Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: coverCorners(context, 12)),
               child: const Icon(Icons.folder_rounded),
             ),
             title: Text(widget.folder.name, style: const TextStyle(fontWeight: FontWeight.w600)),

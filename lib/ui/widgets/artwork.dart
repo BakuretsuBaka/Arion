@@ -14,6 +14,10 @@ import '../../services/user_library.dart';
 import '../../sources/musify.dart';
 import 'cover_image.dart';
 
+/// The corners of a cover: [radius], or sharp ones if you chose those.
+BorderRadius coverCorners(BuildContext context, double radius) =>
+    context.select<SettingsService?, bool>((s) => s?.squareCovers ?? false) ? BorderRadius.zero : BorderRadius.circular(radius);
+
 /// Downloads a large cover before it is shown, so the small one never is.
 Future<String?> fetchedCover(Future<String?> url, ArtworkCache? cache) async {
   final found = await url;
@@ -33,7 +37,7 @@ Widget coverFlight(BuildContext _, Animation<double> _, HeroFlightDirection dire
   final destination = (to.widget as Hero).child;
   if (direction == HeroFlightDirection.pop) return destination;
   return Stack(fit: StackFit.expand, children: [
-    ClipRRect(borderRadius: BorderRadius.circular(28), child: (from.widget as Hero).child),
+    Builder(builder: (context) => ClipRRect(borderRadius: coverCorners(context, 28), child: (from.widget as Hero).child)),
     destination,
   ]);
 }
@@ -189,7 +193,8 @@ class Artwork extends StatelessWidget {
     return radius == 0
         ? picture
         : ClipRRect(
-            borderRadius: BorderRadius.circular(radius),
+            // A round one is a person's picture, and stays round.
+            borderRadius: size != null && radius * 2 >= size! ? BorderRadius.circular(radius) : coverCorners(context, radius),
             child: picture,
           );
   }
