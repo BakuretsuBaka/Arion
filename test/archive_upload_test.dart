@@ -57,6 +57,9 @@ void main() {
     expect(headers['x-archive-meta-title'], 'uri(%C3%9Cberall)');
     expect(headers['x-archive-meta-description'], 'a<br>b');
     expect(headers['x-archive-meta02-subject'], 'pop');
+    // Kept as text, not taken for a tag.
+    expect(ArchiveUpload.metadataHeaders(const ArchiveDetails(title: 'T', identifier: 'trial', description: 'A <Remix> & more'))['x-archive-meta-description'],
+        'A &lt;Remix&gt; &amp; more');
     expect(headers['x-archive-meta01-collection'], 'opensource_audio');
   });
 

@@ -112,11 +112,15 @@ class ArchiveUpload {
         : 'uri(${Uri.encodeComponent(line)})';
   }
 
+  /// A description is read as a web page's text: what looks like a tag, such as
+  /// a title's `<Remix>`, would be dropped from it.
+  static String _text(String value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
   static Map<String, String> metadataHeaders(ArchiveDetails d, {String collection = ArchiveUpload.collection}) => {
     'x-archive-meta-mediatype': 'audio',
     'x-archive-meta01-collection': collection,
     'x-archive-meta-title': _header(d.title),
-    if (d.description.isNotEmpty) 'x-archive-meta-description': _header(d.description),
+    if (d.description.isNotEmpty) 'x-archive-meta-description': _header(_text(d.description)),
     if (d.creator.isNotEmpty) 'x-archive-meta-creator': _header(d.creator),
     if (d.date.isNotEmpty) 'x-archive-meta-date': _header(d.date),
     for (final (i, tag) in d.tags.indexed) 'x-archive-meta${'${i + 1}'.padLeft(2, '0')}-subject': _header(tag),
