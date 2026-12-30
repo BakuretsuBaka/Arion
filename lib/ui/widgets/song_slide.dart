@@ -20,6 +20,7 @@ class SongSlide extends StatefulWidget {
     required this.builder,
     this.gap = 16,
     this.bleed,
+    this.softEdge,
   });
 
   final Track song;
@@ -37,6 +38,10 @@ class SongSlide extends StatefulWidget {
 
   /// When set, the slide shows only this far outside its own box.
   final double? bleed;
+
+  /// When set, songs come in fully visible and vanish softly over this width
+  /// at both sides, instead of fading as a whole.
+  final double? softEdge;
 
   @override
   State<SongSlide> createState() => _SongSlideState();
@@ -171,15 +176,36 @@ class _SongSlideState extends State<SongSlide> with SingleTickerProviderStateMix
       );
     });
     final bleed = widget.bleed;
-    return bleed == null ? sliding : ClipRect(clipper: _Bleed(bleed), child: sliding);
+    final edged = widget.softEdge == null ? sliding : _softened(sliding, widget.softEdge!);
+    return bleed == null ? edged : ClipRect(clipper: _Bleed(bleed), child: edged);
   }
+
+  /// The edges are only soft on the way: at rest the song reaches them.
+  Widget _softened(Widget child, double edge) => AnimatedBuilder(
+    animation: _at,
+    child: child,
+    builder: (context, child) {
+      final hidden = Colors.black.withValues(alpha: 1 - (_at.value.abs() * 10).clamp(0.0, 1.0));
+      return ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (box) {
+          final part = (edge / box.width).clamp(0.0, 0.5);
+          return LinearGradient(
+            colors: [hidden, Colors.black, Colors.black, hidden],
+            stops: [0, part, 1 - part, 1],
+          ).createShader(box);
+        },
+        child: child,
+      );
+    },
+  );
 
   Widget _placed(Track song, int step, double width, {required Key key}) => AnimatedBuilder(
     key: key,
     animation: _at,
     builder: (context, child) {
       final at = _at.value + step, away = at.abs();
-      final seen = away >= 1 ? 0.0 : song.id == _solid ? 1.0 : ((1 - away) * 2).clamp(0.0, 1.0);
+      final seen = away >= 1 ? 0.0 : widget.softEdge != null || song.id == _solid ? 1.0 : ((1 - away) * 2).clamp(0.0, 1.0);
       return Transform.translate(offset: Offset(at * width, 0), child: Opacity(opacity: seen, child: child));
     },
     child: ExcludeSemantics(
