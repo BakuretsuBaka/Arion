@@ -301,11 +301,14 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         if (phone)
           Row(children: [
             if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
-              Transform.translate(
-                offset: const Offset(-12, 0),
-                child: const OutputButton(),
-              ),
-            const Spacer(),
+              Expanded(
+                child: Transform.translate(
+                  offset: const Offset(-12, 0),
+                  child: const Align(alignment: Alignment.centerLeft, child: OutputButton(named: true)),
+                ),
+              )
+            else
+              const Spacer(),
             IconButton(
               tooltip: tr('Share'),
               icon: const Icon(Icons.ios_share_rounded),

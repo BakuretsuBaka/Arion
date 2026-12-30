@@ -1,3 +1,4 @@
+import AVFAudio
 import AVKit
 import Flutter
 import UIKit
@@ -20,15 +21,40 @@ import UIKit
   }
 }
 
-/// The player's devices button: iOS's own list of speakers and headphones.
+/// The player's devices button: iOS's own list of speakers and headphones, and
+/// which of them the sound goes to.
 enum AudioOutputs {
   // Stays in the window: the list it opens belongs to it.
   private static let picker = AVRoutePickerView(frame: .zero)
 
   static func register(with messenger: FlutterBinaryMessenger) {
-    FlutterMethodChannel(name: "arion/output", binaryMessenger: messenger).setMethodCallHandler { call, result in
-      if call.method == "show" { result(show()) } else { result(FlutterMethodNotImplemented) }
+    let channel = FlutterMethodChannel(name: "arion/output", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "show": result(show())
+      case "current": result(current())
+      default: result(FlutterMethodNotImplemented)
+      }
     }
+    // Sent from another thread.
+    NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { _ in
+      channel.invokeMethod("changed", arguments: current())
+    }
+  }
+
+  /// What the sound goes to, nil for the phone's own speaker.
+  private static func current() -> [String: String]? {
+    guard let port = AVAudioSession.sharedInstance().currentRoute.outputs.first else { return nil }
+    let kind: String
+    switch port.portType {
+    case .builtInSpeaker, .builtInReceiver: return nil
+    case .headphones: kind = "wired"
+    case .airPlay: kind = "airplay"
+    case .carAudio: kind = "car"
+    // Hearing aids have a type of their own that iOS gives no constant for.
+    default: kind = port.portType.rawValue.contains("Bluetooth") ? "bluetooth" : "other"
+    }
+    return ["kind": kind, "name": port.portName]
   }
 
   private static func show() -> Bool {

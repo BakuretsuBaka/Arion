@@ -1095,6 +1095,7 @@ const Map<String, String> es = {
   'Play here': 'Reproducir aquí',
   'Play there': 'Reproducir allí',
   'Looking…': 'Buscando…',
+  'Headphones': 'Auriculares',
   'Speakers and headphones': 'Altavoces y auriculares',
   'Arion code': 'Código de Arion',
   'Scan with Arion': 'Escanea con Arion',

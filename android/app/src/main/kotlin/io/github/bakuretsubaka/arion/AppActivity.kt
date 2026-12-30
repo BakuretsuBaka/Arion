@@ -3,6 +3,11 @@ package io.github.bakuretsubaka.arion
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.MediaRouter
 import android.media.MediaRouter2
 import android.os.Build
 import android.provider.Settings
@@ -112,6 +117,68 @@ class AppActivity : AudioServiceActivity() {
         }
     }
 
+    private val audio get() = applicationContext.getSystemService(AudioManager::class.java)
+    private var outputWatcher: AudioDeviceCallback? = null
+
+    private fun watchOutputs(changed: () -> Unit) {
+        stopWatchingOutputs()
+        val watcher = object : AudioDeviceCallback() {
+            // The sound moves a moment after the device comes or goes.
+            private val later = Runnable { if (outputWatcher === this) changed() }
+
+            private fun soon() {
+                main.removeCallbacks(later)
+                changed()
+                main.postDelayed(later, 1000)
+            }
+
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = soon()
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = soon()
+        }
+        outputWatcher = watcher
+        audio.registerAudioDeviceCallback(watcher, main)
+    }
+
+    private fun stopWatchingOutputs() {
+        outputWatcher?.let(audio::unregisterAudioDeviceCallback)
+        outputWatcher = null
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        stopWatchingOutputs()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    // What the sound goes to, null for the phone's own speaker.
+    private fun currentOutput(): Map<String, String>? = runCatching {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val music = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            return@runCatching audio.getAudioDevicesForAttributes(music).firstNotNullOfOrNull(::describe)
+        }
+        val route = applicationContext.getSystemService(MediaRouter::class.java).getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
+        if (route?.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH) {
+            return@runCatching mapOf("kind" to "bluetooth", "name" to route.name.toString())
+        }
+        // Bluetooth ones are listed too when the sound doesn't go there.
+        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstNotNullOfOrNull { d -> describe(d)?.takeIf { it["kind"] != "bluetooth" } }
+    }.getOrNull()
+
+    private fun describe(device: AudioDeviceInfo): Map<String, String>? {
+        val kind = when (device.type) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_HEARING_AID,
+            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_BROADCAST -> "bluetooth"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "wired"
+            else -> return null
+        }
+        // Android gives the phone's own name for what has none.
+        val name = device.productName.toString().takeIf { it != Build.MODEL }.orEmpty()
+        return mapOf("kind" to kind, "name" to name)
+    }
+
     private var pendingSave: Pair<String, MethodChannel.Result>? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -194,9 +261,15 @@ class AppActivity : AudioServiceActivity() {
             result.success(null)
         }
         // The player's devices button.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/output").setMethodCallHandler { call, result ->
-            if (call.method == "show") result.success(showOutputs()) else result.notImplemented()
+        val outputs = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/output")
+        outputs.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> result.success(showOutputs())
+                "current" -> result.success(currentOutput())
+                else -> result.notImplemented()
+            }
         }
+        watchOutputs { outputs.invokeMethod("changed", currentOutput()) }
         // "Save file as": the file is copied a piece at a time to the place chosen.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/save").setMethodCallHandler { call, result ->
             val path = call.argument<String>("path")

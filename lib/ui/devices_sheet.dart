@@ -43,25 +43,65 @@ class DevicesButton extends StatelessWidget {
 }
 
 /// Where the sound comes out, on a phone: the system's list, or with a paired
-/// device one that holds both, like Spotify's.
+/// device one that holds both, like Spotify's. Headphones and the like show as
+/// what they are, with their name when [named].
 class OutputButton extends StatelessWidget {
-  const OutputButton({super.key, this.iconSize});
+  const OutputButton({super.key, this.iconSize, this.named = false});
 
   static bool get available => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   final double? iconSize;
+  final bool named;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tr('Devices'),
-        iconSize: iconSize,
-        icon: const Icon(Icons.speaker_group_outlined),
-        onPressed: () async {
-          if (context.read<DeviceSyncService?>()?.devices.isNotEmpty ?? false) return showDevices(context);
-          if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: AudioOutput.instance,
+        builder: (context, output, _) {
+          Future<void> open() async {
+            if (context.read<DeviceSyncService?>()?.devices.isNotEmpty ?? false) return showDevices(context);
+            if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+          }
+
+          final color = output == null ? null : Theme.of(context).colorScheme.primary;
+          final name = _outputName(output);
+          if (named && name != null) {
+            return Tooltip(
+              message: tr('Devices'),
+              child: TextButton.icon(
+                // The icon stays where it is without a name.
+                style: TextButton.styleFrom(foregroundColor: color, padding: const EdgeInsets.symmetric(horizontal: 12), minimumSize: const Size(48, 48)),
+                icon: Icon(_outputIcon(output), size: iconSize ?? 24),
+                label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                onPressed: open,
+              ),
+            );
+          }
+          return IconButton(
+            tooltip: name == null ? tr('Devices') : '${tr('Devices')} · $name',
+            iconSize: iconSize,
+            color: color,
+            icon: Icon(_outputIcon(output)),
+            onPressed: open,
+          );
         },
       );
 }
+
+IconData _outputIcon(({OutputKind kind, String name})? output) => switch (output?.kind) {
+      OutputKind.bluetooth => Icons.bluetooth_audio_rounded,
+      OutputKind.wired => Icons.headphones_rounded,
+      OutputKind.airplay => Icons.airplay_rounded,
+      OutputKind.car => Icons.directions_car_rounded,
+      OutputKind.other || null => Icons.speaker_group_outlined,
+    };
+
+String? _outputName(({OutputKind kind, String name})? output) => switch (output) {
+      null => null,
+      (kind: _, name: final name) when name.isNotEmpty => name,
+      (kind: OutputKind.bluetooth, name: _) => 'Bluetooth',
+      (kind: OutputKind.wired, name: _) => tr('Headphones'),
+      _ => null,
+    };
 
 class _DevicesSheet extends StatefulWidget {
   const _DevicesSheet();
@@ -137,13 +177,17 @@ class _DevicesSheetState extends State<_DevicesSheet> {
         Text(tr('Devices'), style: Theme.of(context).textTheme.titleLarge),
         for (final device in sync.devices) _device(context, sync, device, playingHere),
         if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.speaker_group_outlined),
-            title: Text(tr('Speakers and headphones')),
-            onTap: () async {
-              if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
-            },
+          ValueListenableBuilder(
+            valueListenable: AudioOutput.instance,
+            builder: (context, output, _) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(_outputIcon(output)),
+              title: Text(tr('Speakers and headphones')),
+              subtitle: switch (_outputName(output)) { null => null, final name => Text(name, maxLines: 1, overflow: TextOverflow.ellipsis) },
+              onTap: () async {
+                if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+              },
+            ),
           ),
       ]),
     );
