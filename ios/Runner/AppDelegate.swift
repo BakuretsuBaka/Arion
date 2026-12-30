@@ -65,7 +65,7 @@ enum AppIcons {
     if app.alternateIconName == name { return done(nil) }
     guard app.supportsAlternateIcons else { return done("Not supported") }
     app.setAlternateIconName(name) { error in
-      DispatchQueue.main.async { done(error?.localizedDescription) }
+      DispatchQueue.main.async { done(error.map { "\($0 as NSError)" }) }
     }
   }
 }
@@ -155,13 +155,19 @@ enum YtDlp {
           "--print", "%(title)s | %(format_id)s | %(protocol)s | %(url).80s", "--", String(page),
         ], processId: "selftest"))  // with an id, as when a song is played
       }
-      DispatchQueue.main.async {
+      // A few times: a simulator that has only just started may refuse.
+      func changeIcon(tries: Int) {
         AppIcons.set("blue") { error in
           report("icon", error.map { ["error": $0] } ?? ["value": UIApplication.shared.alternateIconName ?? "none"])
+          if error != nil, tries > 1 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { changeIcon(tries: tries - 1) }
+            return
+          }
           print("SELFTEST done")
           fflush(stdout)
         }
       }
+      DispatchQueue.main.async { changeIcon(tries: 5) }
     }
   }
 }

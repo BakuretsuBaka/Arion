@@ -43,6 +43,7 @@ jobs:
           sleep 10
           xcrun simctl io "$DEVICE" screenshot screen.png
           cat run.log
+          xcrun simctl spawn "$DEVICE" log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "icon" AND (eventMessage CONTAINS[c] "arion" OR eventMessage CONTAINS[c] "alternate")' > icon.log || true
           grep -q "SELFTEST init: OK" run.log
           grep -q "SELFTEST icon: OK AppIcon-blue" run.log
           # A site may turn the build's address away, but Arion's own code must run.
@@ -53,5 +54,6 @@ jobs:
           name: simulator
           path: |
             run.log
+            icon.log
             screen.png
           if-no-files-found: ignore
