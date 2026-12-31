@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'tab_shell.dart';
+
 /// ⌘F / Ctrl+F. A page with a search box of its own says how to get to it;
 /// without one on screen the shortcut opens Search instead.
 class Findable extends StatefulWidget {
@@ -16,8 +18,7 @@ final _boxes = <_FindableState>[];
 /// Goes to the search box of the page on screen. False if it has none.
 bool findOnPage() {
   for (final box in _boxes.reversed) {
-    if (!box.mounted || !TickerMode.valuesOf(box.context).enabled) continue;
-    if (!(ModalRoute.of(box.context)?.isCurrent ?? true)) continue;
+    if (!box.mounted || !onTop(box.context)) continue;
     // It may have been scrolled out of sight.
     Scrollable.ensureVisible(box.context);
     box.widget.onFind();

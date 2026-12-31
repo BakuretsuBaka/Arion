@@ -100,6 +100,7 @@ class SortBar extends StatelessWidget {
           icon: Icon(reverse ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 20),
         ),
         PopupMenuButton<int>(
+          useRootNavigator: true,
           onSelected: onSelect,
           itemBuilder: (_) => [for (var i = 0; i < options.length; i++) PopupMenuItem(value: i, child: Text(options[i]))],
           child: Padding(padding: const EdgeInsets.all(8), child: Text(label)),

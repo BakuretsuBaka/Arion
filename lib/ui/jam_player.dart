@@ -58,7 +58,8 @@ class JamPlayerPage extends StatefulWidget {
   static Route<void>? _open;
 
   /// Opens it once, however often it is tapped.
-  static void open(NavigatorState navigator) {
+  static void open(NavigatorState from) {
+    final navigator = Navigator.of(from.context, rootNavigator: true);
     final current = _open;
     if (current != null && current.isActive && current.navigator == navigator) return;
     navigator.push(_open = SheetRoute(pageBuilder: (_, _, _) => const JamPlayerPage()));

@@ -31,6 +31,7 @@ Future<void> showSleepTimer(BuildContext context) {
   }
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     // With "Turn off timer" the list is taller than a sheet is by default.
     isScrollControlled: true,

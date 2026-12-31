@@ -43,6 +43,7 @@
 - **Upload to archive.org:** signed in there, you can switch on uploading your own songs and albums as Community audio pages, with names, tags, cover and, if you like, lyrics filled in (Settings, under links for your own files). With catbox on too, you choose each time.
 
 ## Changed
+- **On phones and tablets, the small player and the tab bar stay where they are** when you open a page, like in Spotify; only what is above them moves. Each tab remembers the pages you had open in it, and tapping the tab you are in goes back to its start.
 - **Search has fewer chips:** Catalog, Independent, Game OSTs, Archive and Podcasts, instead of one for every source and for songs, albums and playlists. The sources you have on still decide what they find. For the old ones, choose “Every source” under Search chips in Settings.
 - While a song you added to the queue plays, the large player says it plays from the queue, not from the playlist around it.
 - On a phone, the large player shows the album below the artists, so several artists fit.

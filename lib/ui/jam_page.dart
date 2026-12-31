@@ -14,6 +14,7 @@ import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show toast;
 import 'widgets/jam_parts.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/tab_shell.dart';
 
 /// Start a Jam on this device, or join someone else's.
 class JamPage extends StatelessWidget {
@@ -78,7 +79,7 @@ class _StartState extends State<_Start> {
     if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
-    final code = await Navigator.of(context).push<String>(
+    final code = await wholeScreen(context).push<String>(
       MaterialPageRoute(builder: (_) => const JamQrScanner()),
     );
     if (!mounted) return;
@@ -420,6 +421,7 @@ class _GuestState extends State<_Guest> {
               // Each entry holds on to its own song: the row the menu hangs
               // on shows the next one once the queue moves.
               ? PopupMenuButton<void>(
+                  useRootNavigator: true,
                   tooltip: tr('More'),
                   itemBuilder: (_) {
                     void move(int by) {

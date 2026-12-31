@@ -31,6 +31,7 @@ import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
 import 'share_origin.dart';
+import '../ui/widgets/tab_shell.dart';
 
 // ---------------------------------------------------------------------------
 // Sharing a link: the share sheet on Android, "copy link" on desktop (like
@@ -390,7 +391,7 @@ Future<void> addSharedList(BuildContext context, String name, List<Track> tracks
       logError('Could not use the playlist cover', e);
     }
   }
-  navigator.push(MaterialPageRoute<void>(builder: (_) => PlaylistPage(playlist: pl)));
+  openPage(navigator, MaterialPageRoute<void>(builder: (_) => PlaylistPage(playlist: pl)));
 }
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import '../services/year_lookup.dart';
 import '../services/year_recap.dart';
 import 'playlist_page.dart';
 import 'widgets/artwork.dart';
+import 'widgets/tab_shell.dart';
 
 /// Your year in music, a few slides at a time, like Spotify's Wrapped.
 class RecapPage extends StatefulWidget {
@@ -733,7 +734,7 @@ class _Playlist extends StatelessWidget {
       if (playlist != null)
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistPage(playlist: playlist))),
+          onPressed: () => openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => PlaylistPage(playlist: playlist))),
           icon: const Icon(Icons.queue_music_rounded),
           label: Text(tr('Open playlist')),
         ),

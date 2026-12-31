@@ -23,6 +23,7 @@ import 'text_link.dart';
 import 'track_actions.dart';
 import '../../l10n/tr.dart';
 import 'shuffle_icon.dart';
+import 'tab_shell.dart';
 
 /// The player shown under every page: a compact bar on phones and a full
 class _NetworkLine extends StatelessWidget {
@@ -63,6 +64,8 @@ class MiniPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The tabs' own is below.
+    if (TabShell.holds(context)) return const SizedBox.shrink();
     final bar = _bar(context);
     final line = _networkLine(context);
     if (line == null) return bar ?? const SizedBox.shrink();

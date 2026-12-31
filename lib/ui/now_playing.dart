@@ -53,7 +53,8 @@ class NowPlayingPage extends StatefulWidget {
   /// a song, or the player bar on a page reached from here would otherwise
   /// stack another copy, and closing would take two goes. A copy further down
   /// is gone back to instead. [route] is for tests.
-  static void open(NavigatorState navigator, {Route<void> Function()? route}) {
+  static void open(NavigatorState from, {Route<void> Function()? route}) {
+    final navigator = Navigator.of(from.context, rootNavigator: true);
     final current = _open;
     if (current != null && current.isActive && current.navigator == navigator) {
       if (!current.isCurrent) navigator.popUntil((r) => r == current);

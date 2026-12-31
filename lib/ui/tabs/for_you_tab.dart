@@ -27,6 +27,7 @@ import 'discover_shelves.dart';
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
 import '../widgets/pointer_popup.dart';
+import '../widgets/tab_shell.dart';
 
 class ForYouTab extends StatefulWidget {
   const ForYouTab({super.key, required this.offline, required this.onGoOnline});
@@ -409,7 +410,7 @@ class _QuickTiles extends StatelessWidget {
         _QuickTile(
           title: tr('Yearly Recap'),
           art: CustomPaint(painter: TopSongsArt(year, const [9, 7, 8, 5, 6, 3], title: false)),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecapPage())),
+          onTap: () => wholeScreen(context).push(MaterialPageRoute(builder: (_) => const RecapPage())),
         ),
       for (final (pl, name, _) in playlists)
         FileDrop.playlist(pl, child: _QuickTile(

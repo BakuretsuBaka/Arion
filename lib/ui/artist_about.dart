@@ -22,6 +22,7 @@ typedef _About = ({String? text, String from, List<({String label, String url})>
 
 Future<void> _sheet(BuildContext context, Widget child) => showModalBottomSheet<void>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   constraints: const BoxConstraints(maxWidth: 720),

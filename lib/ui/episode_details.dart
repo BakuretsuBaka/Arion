@@ -11,6 +11,7 @@ import '../sources/podcasts.dart';
 /// has them. A chapter or a timed line plays from there.
 Future<void> showEpisodeDetails(BuildContext context, Track track) => showModalBottomSheet<void>(
   context: context,
+  useRootNavigator: true,
   isScrollControlled: true,
   useSafeArea: true,
   constraints: const BoxConstraints(maxWidth: 720),

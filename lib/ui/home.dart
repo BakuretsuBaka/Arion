@@ -36,9 +36,11 @@ import 'tabs/radio_tab.dart';
 import 'tabs/search_tab.dart';
 import 'update_dialog.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/pointer_popup.dart';
 import 'widgets/track_actions.dart' show addSongsTo, askName, shareAction, toast;
 import 'playlist_actions.dart' show newPlaylistFolder;
 import '../l10n/tr.dart';
+import 'widgets/tab_shell.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -56,6 +58,42 @@ class _HomePageState extends State<HomePage> {
   /// crosses the phone/desktop layout breakpoint, e.g. entering full screen.
   final _bodyKey = GlobalKey();
   final _visited = <String>{};
+
+  /// Each tab's own pages, where the bars stay put (see [TabShell]).
+  final _tabs = <String, GlobalKey<NavigatorState>>{};
+  final _tabWatches = <String, NavigatorObserver>{};
+
+  bool get _shell => !desktopMenus;
+
+  NavigatorState? _pagesOf(String id) => _tabs[id]?.currentState;
+
+  /// The tab on screen. The one you opened stays while it has a page open,
+  /// also when it is taken out of the bar on that page.
+  String _shown(List<String> bar) =>
+      bar.contains(_page) || _shell && (_pagesOf(_page)?.canPop() ?? false) ? _page : bar.first;
+
+  NavigatorState? _currentPages() => mounted && _shell ? _pagesOf(_shown(_bar())) : null;
+
+  /// Back goes through the tab's pages first: whether there are any is known
+  /// before it is pressed.
+  void _pagesChanged() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) setState(() {});
+  });
+
+  void _show(String id) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _page = id);
+  }
+
+  /// Tapped in the bar: that tab as it was left, or its start when it is the
+  /// one on screen.
+  void _tapped(String id) {
+    if (_shell && id == _shown(_bar())) {
+      _pagesOf(id)?.popUntil((r) => r.isFirst);
+    } else {
+      _show(id);
+    }
+  }
   bool _updatePrompted = false;
   late final RecapSeason? _recap = context.read<RecapSeason?>();
 
@@ -72,6 +110,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    TabShell.current = _currentPages;
     HardwareKeyboard.instance.addHandler(_onKey);
     _recap?.addListener(_announceRecap);
     WidgetsBinding.instance.addPostFrameCallback((_) => _announceRecap());
@@ -182,6 +221,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (TabShell.current == _currentPages) TabShell.current = null;
     _recap?.removeListener(_announceRecap);
     _links?.cancel();
     _arriving.cancel();
@@ -302,13 +342,15 @@ class _HomePageState extends State<HomePage> {
   void _openPage(String id, {String? query}) {
     if (_bar().contains(id)) {
       Navigator.of(context).popUntil((r) => r.isFirst);
-      setState(() => _page = id);
+      if (_shell) _pagesOf(id)?.popUntil((r) => r.isFirst);
+      _show(id);
       return;
     }
     final label = tr(pageInfo[id]!.$3);
-    if (query != null) Navigator.of(context).popUntil((r) => r.isFirst);
-    Navigator.of(context).push(
-      MaterialPageRoute(
+    if (query != null) (_currentPages() ?? Navigator.of(context)).popUntil((r) => r.isFirst);
+    openPage(
+      Navigator.of(context),
+      MaterialPageRoute<void>(
         builder: (routeContext) => Scaffold(
           appBar: AppBar(
             title: Text(
@@ -342,7 +384,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final screen = _screen(context);
+    final screen = _shell ? _withBack(context, _screen(context)) : _screen(context);
     if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) return screen;
     // Music files and folders can be dragged onto the window to play them, or
     // onto a playlist or Liked Songs to add them there.
@@ -355,6 +397,21 @@ class _HomePageState extends State<HomePage> {
         final spot = FileDrop.at(context, drop.globalPosition);
         FileDrop.leave();
         spot == null ? _openDropped(paths) : addDroppedFiles(context, spot, paths);
+      },
+      child: screen,
+    );
+  }
+
+  /// Back closes the tab's pages, then goes to the first tab, then leaves.
+  Widget _withBack(BuildContext context, Widget screen) {
+    final bar = _bar();
+    final page = _shown(bar);
+    return PopScope(
+      canPop: page == bar.first && !(_pagesOf(page)?.canPop() ?? false),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final pages = _currentPages();
+        pages != null && pages.canPop() ? pages.maybePop() : _show(_bar().first);
       },
       child: screen,
     );
@@ -373,53 +430,36 @@ class _HomePageState extends State<HomePage> {
     await _openFiles([for (final f in files) Uri.file(f).toString()], asked: asked);
   }
 
-  Widget _screen(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
+  /// A tab and the pages opened from it.
+  Widget _tab(String id) => TabShell(
+    // Back is answered in [build], for the tab on screen only.
+    child: NotificationListener<NavigationNotification>(
+      onNotification: (_) => true,
+      child: Navigator(
+        key: _tabs[id] ??= GlobalKey(),
+        observers: [_tabWatches[id] ??= _PageWatch(_pagesChanged)],
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (context) => Scaffold(appBar: _appBar(context, id), body: _pageBody(id, screenContext: context)),
+        ),
+      ),
+    ),
+  );
+
+  PreferredSizeWidget _appBar(BuildContext context, String page) {
     final lib = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
-    final bar = context.select<SettingsService, List<String>>(
-      (s) => s.barPages(wide: wide),
-    );
-    final pageOrder = context.select<SettingsService, List<String>>(
-      (s) => s.pageOrder,
-    );
+    final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
+    final bar = context.select<SettingsService, List<String>>((s) => s.barPages(wide: wide));
+    final pageOrder = context.select<SettingsService, List<String>>((s) => s.pageOrder);
     final offline = context.select<SettingsService, bool>((s) => s.offlineMode);
     final inMenu = context.select<SettingsService, bool>((s) => s.pagesInMenu);
-    // The page you opened stays if it was taken out of the bar; it's then
-    // reached from the menu. A start page that's only in the menu opens on
-    // top of the first page.
-    final page = bar.contains(_page) ? _page : bar.first;
-    if (!_startChecked) {
-      _startChecked = true;
-      // A hidden page can't be the start page.
-      if (page != _page && inMenu) {
-        final start = _page;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _openPage(start);
-        });
-      }
-    }
     final menuPages = [
       for (final p in pageOrder)
         if (inMenu && !bar.contains(p)) p,
     ];
 
-    _visited.add(page);
-    final body = Stack(
-      key: _bodyKey,
-      fit: StackFit.expand,
-      children: [
-        for (final id in bar)
-          if (_visited.contains(id))
-            _TabPanel(
-              key: ValueKey(id),
-              active: id == page,
-              child: TickerMode(enabled: id == page, child: _pageBody(id)),
-            ),
-      ],
-    );
-
-    final appBar = AppBar(
+    return AppBar(
       centerTitle: false,
       title: Text(
         tr(pageInfo[page]!.$3),
@@ -428,6 +468,7 @@ class _HomePageState extends State<HomePage> {
       actions: [
         if (page == 'library')
           PopupMenuButton<String>(
+            useRootNavigator: true,
             tooltip: tr('Create'),
             icon: const Icon(Icons.add_rounded),
             itemBuilder: (_) => [
@@ -447,6 +488,7 @@ class _HomePageState extends State<HomePage> {
             },
           ),
         PopupMenuButton<String>(
+          useRootNavigator: true,
           onSelected: (v) {
             if (v == 'rescan') {
               lib.scan([...settings.libraryFolders, settings.downloadFolder]);
@@ -490,7 +532,46 @@ class _HomePageState extends State<HomePage> {
         ),
       ],
     );
+  }
 
+  Widget _screen(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= MiniPlayer.wideBreakpoint;
+    final bar = context.select<SettingsService, List<String>>(
+      (s) => s.barPages(wide: wide),
+    );
+    final inMenu = context.select<SettingsService, bool>((s) => s.pagesInMenu);
+    // The page you opened stays if it was taken out of the bar; it's then
+    // reached from the menu. A start page that's only in the menu opens on
+    // top of the first page.
+    final page = _shown(bar);
+    if (!_startChecked) {
+      _startChecked = true;
+      // A hidden page can't be the start page.
+      if (page != _page && inMenu) {
+        final start = _page;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openPage(start);
+        });
+      }
+    }
+
+    // One that left the bar starts over when it comes back.
+    _visited
+      ..removeWhere((id) => _shell && id != page && !bar.contains(id))
+      ..add(page);
+    final body = Stack(
+      key: _bodyKey,
+      fit: StackFit.expand,
+      children: [
+        for (final id in {...bar, page})
+          if (_visited.contains(id))
+            _TabPanel(
+              key: ValueKey(id),
+              active: id == page,
+              child: TickerMode(enabled: id == page, child: _shell ? _tab(id) : _pageBody(id)),
+            ),
+      ],
+    );
     if (wide) {
       // Spotify desktop: the player bar spans the whole window under the sidebar and content.
       return Scaffold(
@@ -498,8 +579,8 @@ class _HomePageState extends State<HomePage> {
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: bar.indexOf(page),
-              onDestinationSelected: (i) => setState(() => _page = bar[i]),
+              selectedIndex: bar.contains(page) ? bar.indexOf(page) : null,
+              onDestinationSelected: (i) => _tapped(bar[i]),
               labelType: NavigationRailLabelType.all,
               leading: const SizedBox(height: 8),
               destinations: [
@@ -513,7 +594,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const VerticalDivider(width: 1),
             Expanded(
-              child: Scaffold(appBar: appBar, body: body),
+              child: _shell ? body : Scaffold(appBar: _appBar(context, page), body: body),
             ),
           ],
         ),
@@ -521,17 +602,18 @@ class _HomePageState extends State<HomePage> {
     }
 
     return Scaffold(
-      appBar: appBar,
+      appBar: _shell ? null : _appBar(context, page),
       body: body,
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const MiniPlayer(aboveNavBar: true),
+          MiniPlayer(aboveNavBar: bar.length > 1),
           // NavigationBar needs two or more destinations.
           if (bar.length > 1)
             NavigationBar(
-              selectedIndex: bar.indexOf(page),
-              onDestinationSelected: (i) => setState(() => _page = bar[i]),
+              // It always marks one.
+              selectedIndex: bar.contains(page) ? bar.indexOf(page) : 0,
+              onDestinationSelected: (i) => _tapped(bar[i]),
               destinations: [
                 for (final id in bar)
                   NavigationDestination(
@@ -545,6 +627,19 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+/// Tells when a tab's pages change.
+class _PageWatch extends NavigatorObserver {
+  _PageWatch(this.changed);
+  final VoidCallback changed;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) => changed();
+
+  // One further down can go too.
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) => changed();
 }
 
 /// Retains tab state while keeping inactive tabs out of layout and painting.

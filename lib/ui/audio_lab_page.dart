@@ -20,6 +20,7 @@ import 'widgets/track_actions.dart' show LikeButton, showAddToPlaylist, toast;
 import 'widgets/track_tile.dart';
 import 'widgets/audio_lab_icon.dart';
 import 'widgets/mini_player.dart';
+import 'widgets/tab_shell.dart';
 
 /// Whether [t] is a song Audio Lab can work from.
 bool canRemix(Track t) => !t.isRadio && !t.isPodcast && !t.fromJamHost && t.openedFile == null && t.isPlayable;
@@ -39,7 +40,7 @@ Future<void> openInAudioLab(BuildContext context, Track track) {
     // As saved, not pointed at a download: a remix keeps where the song is from.
     original = track.isLocal ? library.byId(track.id) ?? track : user.stored(track.id) ?? track;
   }
-  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => RemixEditor(original: original, remix: remix)));
+  return wholeScreen(context).push(MaterialPageRoute(builder: (_) => RemixEditor(original: original, remix: remix)));
 }
 
 /// The starting points; each leaves the cuts and fades as they are.
@@ -77,7 +78,7 @@ class AudioLabPage extends StatelessWidget {
               child: FilledButton.icon(
                 icon: const Icon(Icons.add_rounded),
                 label: Text(tr('New remix')),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PickSong())),
+                onPressed: () => wholeScreen(context).push(MaterialPageRoute(builder: (_) => const _PickSong())),
               ),
             ),
           ),

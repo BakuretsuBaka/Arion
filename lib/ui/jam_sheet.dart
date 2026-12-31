@@ -15,13 +15,14 @@ import 'search_request.dart';
 import 'widgets/artwork.dart';
 import 'widgets/jam_parts.dart';
 import 'widgets/track_actions.dart';
+import 'widgets/tab_shell.dart';
 
 /// The queue: the Jam's while you are in one.
 void openQueue(BuildContext context) {
   if (context.read<JamService?>()?.active ?? false) {
     showJamSheet(context);
   } else {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
+    wholeScreen(context).push(MaterialPageRoute(builder: (_) => const QueuePage()));
   }
 }
 
@@ -29,6 +30,7 @@ void openQueue(BuildContext context) {
 /// comes up.
 Future<void> showJamSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -302,7 +304,7 @@ class _JamSheetState extends State<JamSheet> {
               icon: const Icon(Icons.tune_rounded),
               onPressed: () {
                 final navigator = Navigator.of(context)..pop();
-                navigator.push(MaterialPageRoute(builder: (_) => const JamPage()));
+                openPage(navigator, MaterialPageRoute<void>(builder: (_) => const JamPage()));
               },
             ),
           ]),

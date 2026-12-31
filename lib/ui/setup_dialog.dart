@@ -11,6 +11,7 @@ import '../services/sharing.dart';
 import '../sources/source.dart';
 import '../l10n/tr.dart';
 import 'playlist_import_page.dart';
+import 'widgets/tab_shell.dart';
 
 /// What each source is good for, in everyday words.
 const _about = {
@@ -30,7 +31,7 @@ const _about = {
 
 /// The questions asked on a fresh install. Closing it either way ends it.
 Future<void> showSetup(BuildContext context) =>
-    showDialog<void>(context: context, barrierDismissible: false, builder: (_) => const SetupDialog());
+    showDialog<void>(context: context, barrierDismissible: false, routeSettings: TabShell.stays, builder: (_) => const SetupDialog());
 
 class SetupDialog extends StatefulWidget {
   const SetupDialog({super.key, this.phone});
@@ -142,7 +143,7 @@ class _SetupDialogState extends State<SetupDialog> {
       icon: Icons.move_to_inbox_rounded,
       title: tr('Import a playlist'),
       subtitle: tr('From Spotify, Deezer, Apple Music or a file'),
-      onTap: () => _import((n) => n.push(MaterialPageRoute<void>(builder: (_) => const PlaylistImportPage()))),
+      onTap: () => _import((n) => openPage(n, MaterialPageRoute<void>(builder: (_) => const PlaylistImportPage()))),
     ),
     _offer(
       icon: Icons.upload_file_rounded,

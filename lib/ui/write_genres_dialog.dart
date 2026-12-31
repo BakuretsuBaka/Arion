@@ -7,6 +7,7 @@ import '../services/library.dart';
 import '../services/settings.dart';
 import '../services/write_genres.dart';
 import 'widgets/track_actions.dart' show toast;
+import 'widgets/tab_shell.dart';
 
 /// Settings → "Write found genres into my files": asks first, then fills in
 /// the genre of the songs whose files name none.
@@ -46,6 +47,7 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
   final shown = showDialog<void>(
     context: context,
     barrierDismissible: false,
+    routeSettings: TabShell.stays,
     // Back stops it, like the button; the dialog closes once it has stopped.
     builder: (context) => PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) {
       if (!didPop) stop = true;

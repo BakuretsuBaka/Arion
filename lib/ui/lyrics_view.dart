@@ -10,6 +10,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../l10n/tr.dart';
 import 'widgets/playback_position.dart';
+import 'widgets/tab_shell.dart';
 
 /// The lyrics of the song that's playing, or null while unknown / missing /
 /// switched off. Starts the fetch if needed.
@@ -43,7 +44,7 @@ Color lyricColor(ColorScheme scheme, int line, int now, {Color? background}) {
   return scheme.onSurface.withValues(alpha: 0.35);
 }
 
-void openLyrics(BuildContext context) => Navigator.of(context).push(
+void openLyrics(BuildContext context) => wholeScreen(context).push(
   MaterialPageRoute(fullscreenDialog: true, builder: (_) => const LyricsPage()),
 );
 

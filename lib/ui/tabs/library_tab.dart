@@ -30,6 +30,7 @@ import 'songs_tab.dart';
 import '../../l10n/tr.dart';
 import '../widgets/audio_lab_icon.dart';
 import '../widgets/artwork.dart';
+import '../widgets/tab_shell.dart';
 
 enum LibraryView { playlists, albums, artists, genres, songs, stations, podcasts }
 
@@ -214,8 +215,8 @@ const likedGradient = LinearGradient(
   colors: [Color(0xFF5B3FD9), Color(0xFFB98CF5)],
 );
 
-void openLikedSongs(BuildContext context) => Navigator.push(
-  context,
+void openLikedSongs(BuildContext context) => openPage(
+  Navigator.of(context),
   MaterialPageRoute(
     builder: (_) => Selector<LibraryService, int>(
       selector: (_, library) => library.metadataRevision,
@@ -416,7 +417,7 @@ class _Playlists extends StatelessWidget {
               ),
               title: Text(tr('Yearly Recap')),
               subtitle: Text(tr('Your year in music')),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RecapPage())),
+              onTap: () => wholeScreen(context).push(MaterialPageRoute(builder: (_) => const RecapPage())),
             ),
             if (user.likedIds.isEmpty && user.playlists.isEmpty)
               Padding(

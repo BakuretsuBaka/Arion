@@ -53,6 +53,7 @@ import '../../core/track_query.dart';
 import '../../services/year_lookup.dart';
 import '../jam_qr.dart';
 import '../../services/song_code.dart';
+import '../widgets/tab_shell.dart';
 export '../../services/search_ranking.dart';
 
 enum SearchFilter {
@@ -681,7 +682,7 @@ class _SearchTabState extends State<SearchTab>
   static const _cacheTtl = Duration(minutes: 10);
 
   Future<void> _scan() async {
-    final code = await Navigator.of(context).push<String>(
+    final code = await wholeScreen(context).push<String>(
       MaterialPageRoute(builder: (_) => const JamQrScanner(songs: true)),
     );
     if (code != null && mounted) await openMusicLink(context, code);

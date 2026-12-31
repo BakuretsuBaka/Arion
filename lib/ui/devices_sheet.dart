@@ -18,6 +18,7 @@ Future<void> showDevices(BuildContext context) => desktopMenus
     ? showAtPointer(context, width: 360, builder: (_) => const _DevicesSheet())
     : showModalBottomSheet(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         showDragHandle: true,
         useSafeArea: true,

@@ -57,6 +57,7 @@ import '../song_code_dialog.dart';
 import 'audio_lab_icon.dart';
 import 'shuffle_icon.dart';
 import '../../services/share_origin.dart';
+import 'tab_shell.dart';
 
 /// For messages from outside any page (the app's own messenger).
 final appMessenger = GlobalKey<ScaffoldMessengerState>();
@@ -251,6 +252,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Track> tracks) async {
       ? await showAtPointer<PlaylistChoice>(context, width: 340, builder: (_) => AddToPlaylistSheet(tracks: tracks, popup: true))
       : await showModalBottomSheet<PlaylistChoice>(
           context: context,
+          useRootNavigator: true,
           showDragHandle: true,
           isScrollControlled: true,
           builder: (_) => AddToPlaylistSheet(tracks: tracks),
@@ -365,7 +367,8 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   // Their online page is a step on from your songs by them, not the same page.
   final page = online ? 'profile:${artistPageKey(name)}' : artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
-  if (isOnTop(nav, page) || !_openingArtists.add(page)) return;
+  if (isOnTop(nav, page)) return showTabs(pagesFor(nav));
+  if (!_openingArtists.add(page)) return;
   // The platform the song comes from first, then the others.
   final settings = context.read<SettingsService>();
   // Switched-off sources are only asked about their own songs.
@@ -675,6 +678,7 @@ Future<void> showPlaybackSpeed(BuildContext context) {
   }
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
@@ -718,6 +722,7 @@ Future<void> showTrackActions(BuildContext context, Track track, {Playlist? play
   final groups = _trackActions(context, track, playlist, nowPlaying: nowPlaying);
   final picked = await showModalBottomSheet<VoidCallback>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
@@ -766,6 +771,7 @@ Future<void> showActionsMenu(
   if (at != null || desktopMenus) return showPointerMenu(context, at ?? pointerSpot(context), actions);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
@@ -792,9 +798,10 @@ Future<void> showActionsMenu(
 Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackAction>> groups) async {
   if (groups.every((g) => g.isEmpty)) return;
   final scheme = Theme.of(context).colorScheme;
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  final overlay = Overlay.of(context, rootOverlay: true).context.findRenderObject() as RenderBox;
   final picked = await showMenu<VoidCallback>(
     context: context,
+    useRootNavigator: true,
     position: RelativeRect.fromRect(position & Size.zero, Offset.zero & overlay.size),
     color: scheme.surfaceContainerHigh,
     elevation: 8,

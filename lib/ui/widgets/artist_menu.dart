@@ -100,6 +100,7 @@ class ArtistMenu extends StatelessWidget {
     PopupMenuItem<VoidCallback> item(IconData icon, String label, VoidCallback run) => PopupMenuItem(
         value: run, child: Row(children: [Icon(icon), const SizedBox(width: 12), Flexible(child: Text(label))]));
     return PopupMenuButton<VoidCallback>(
+      useRootNavigator: true,
       icon: const Icon(Icons.more_horiz_rounded),
       onSelected: (run) => run(),
       itemBuilder: (_) => [

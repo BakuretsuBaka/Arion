@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../services/library.dart';
 import '../../services/settings.dart';
+import 'tab_shell.dart';
 
 /// ⌘R / Ctrl+R. Each page says how it reloads itself, and only what is on
 /// screen does: not hidden tabs, and not pages under the one you're on.
@@ -21,8 +22,7 @@ final _pages = <_ReloadableState>[];
 bool reloadPage() {
   var any = false;
   for (final page in List.of(_pages)) {
-    if (!page.mounted || !TickerMode.valuesOf(page.context).enabled) continue;
-    if (!(ModalRoute.of(page.context)?.isCurrent ?? true)) continue;
+    if (!page.mounted || !onTop(page.context)) continue;
     page.widget.onReload();
     any = true;
   }

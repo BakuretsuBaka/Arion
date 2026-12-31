@@ -194,6 +194,7 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset
   }
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
@@ -283,6 +284,7 @@ Future<Uint8List?> pickPhoto(BuildContext context) async {
 /// The menu on a picture you chose: 'choose', 'remove' or nothing.
 Future<String?> _changeOrRemove(BuildContext context, Offset at) => showMenu<String>(
       context: context,
+      useRootNavigator: true,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
         PopupMenuItem(value: 'choose', child: Text(tr('Change photo'))),

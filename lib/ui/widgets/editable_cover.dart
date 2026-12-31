@@ -59,6 +59,7 @@ class CoverMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<void>(
+    useRootNavigator: true,
     icon: const Icon(Icons.more_horiz_rounded),
     itemBuilder: (_) => [
       PopupMenuItem(

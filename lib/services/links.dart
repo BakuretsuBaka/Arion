@@ -55,6 +55,7 @@ import 'player.dart';
 import 'user_library.dart';
 import '../core/errors.dart';
 import '../l10n/tr.dart';
+import '../ui/widgets/tab_shell.dart';
 
 enum LinkKind { song, album, playlist, artist }
 
@@ -665,7 +666,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
     if (PlaylistImport.isArtistLink(text)) return _openArtistLink(context, text.trim(), wanted);
     if (PlaylistImport.isAlbumLink(text)) return _openMatchedAlbum(context, text.trim(), wanted);
     if (PlaylistImport.isImportLink(text)) {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
+      openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(link: text.trim())));
       return true;
     }
     if (PlaylistImport.isSongLink(text)) return _playMatchedSong(context, text.trim(), wanted);
@@ -832,7 +833,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       NetEaseSource.sourceId => NetEaseSource.page(album ? 'album' : 'playlist', link.id),
       _ => text.trim(),
     };
-    navigator.push(MaterialPageRoute(
+    openPage(navigator, MaterialPageRoute<void>(
       builder: (_) => CollectionPage(
         title: album ? first.album : name ?? (songList ? first.artist : tr('Playlist')),
         subtitle: album ? first.artist : songCountText(tracks.length),
@@ -937,7 +938,7 @@ Future<void> openSiteLink(BuildContext context, String text) async {
         await player.playQueue(List.of(songs.tracks), from: songs.tracks.first.artist);
         NowPlayingPage.open(navigator);
       } else {
-        unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => PageListPage(songs: songs, page: text.trim()))));
+        unawaited(openPage(navigator, MaterialPageRoute<void>(builder: (_) => PageListPage(songs: songs, page: text.trim()))));
       }
       return;
     }

@@ -244,6 +244,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
                 ),
               ),
               PopupMenuButton<PlaylistTrackOrder>(
+                useRootNavigator: true,
                 tooltip: tr('Sort by {0}', [labels[view.order]]),
                 icon: const Icon(Icons.sort_rounded),
                 onSelected: (order) =>

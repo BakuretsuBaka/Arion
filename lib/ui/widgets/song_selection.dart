@@ -7,6 +7,7 @@ import '../../core/track.dart';
 import '../../l10n/tr.dart';
 import '../../services/user_library.dart';
 import 'track_actions.dart';
+import 'tab_shell.dart';
 
 /// The songs of a list picked with ⌘/Ctrl-click and Shift-click, like Spotify
 /// on a computer. Right-click or drag them together.
@@ -102,7 +103,7 @@ class _SongSelectionState extends State<SongSelection> {
       final keys = HardwareKeyboard.instance;
       _press = !_selection.isEmpty && e.kind == PointerDeviceKind.mouse && e.buttons == kPrimaryButton &&
               !keys.isMetaPressed && !keys.isControlPressed && !keys.isShiftPressed &&
-              (ModalRoute.of(context)?.isCurrent ?? true)
+              onTop(context)
           ? (e.pointer, e.position)
           : null;
     } else if (e is PointerUpEvent) {
@@ -131,7 +132,7 @@ class _SongSelectionState extends State<SongSelection> {
   /// Escape lets go of the songs, ⌘/Ctrl+A takes them all. Only once some are
   /// picked, so neither key is taken from anything else.
   bool _onKey(KeyEvent e) {
-    if (e is! KeyDownEvent || _selection.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (e is! KeyDownEvent || _selection.isEmpty || !onTop(context)) return false;
     final keys = HardwareKeyboard.instance;
     if (e.logicalKey == LogicalKeyboardKey.escape) {
       _selection.clear();

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'tab_shell.dart';
+
 /// ⌘C / Ctrl+C. A page with a link of its own says how to copy it; on any
 /// other, the shortcut copies the playing song's.
 class Copyable extends StatefulWidget {
@@ -18,8 +20,7 @@ final _pages = <_CopyableState>[];
 /// Copies the link of the page on screen. False if it has none.
 bool copyPageLink() {
   for (final page in _pages.reversed) {
-    if (!page.mounted || !TickerMode.valuesOf(page.context).enabled) continue;
-    if (!(ModalRoute.of(page.context)?.isCurrent ?? true)) continue;
+    if (!page.mounted || !onTop(page.context)) continue;
     if (page.widget.onCopy() case final copy?) {
       copy();
       return true;
