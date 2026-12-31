@@ -1023,7 +1023,7 @@ const Map<String, String> de = {
   'archive.org audio — free & public-domain recordings': 'Audio von archive.org – freie und gemeinfreie Aufnahmen',
   'Independent music on audius.co': 'Unabhängige Musik auf audius.co',
   'Independent artists on bandcamp.com': 'Unabhängige Künstler auf bandcamp.com',
-  'NetEase and related catalogs; play matches from your other sources': 'NetEase und verwandte Kataloge; passende Titel aus deinen anderen Quellen abspielen',
+  'NetEase and Kugou music catalogs': 'NetEase- und Kugou-Musikkataloge',
   'TIDAL music via HiFi API servers': 'TIDAL-Musik über HiFi-API-Server',
   'Game soundtracks (downloads.khinsider.com)': 'Spielesoundtracks (downloads.khinsider.com)',
   'JioSaavn via listenfree.in': 'JioSaavn über listenfree.in',

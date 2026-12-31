@@ -114,7 +114,7 @@ Stream<Track> findReplacements(Track song, Iterable<OnlineSource> sources) {
     final priority = exact.timeout(const Duration(seconds: 5), onTimeout: () {});
     final deferred = await Future.wait([
       for (final source in sources)
-        if (canSearch && source.suppliesAudio && source.id != song.origin.name && source != soundtrackSource)
+        if (canSearch && source.id != song.origin.name && source != soundtrackSource)
           ask(source).then((tracks) async {
             await priority;
             final certain = tracks.where((t) => wanted == null || t.duration != null);

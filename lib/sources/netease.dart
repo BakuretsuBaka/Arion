@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 
 import '../core/track.dart';
 import 'api_host_pool.dart';
+import 'resolver.dart';
 import 'source.dart';
 
-/// NetEase & Co. looks up catalog metadata, never requests protected audio.
-/// A lookup token is portable across mirrors. Playback of the recording is
-/// left to Arion's ordinary matching of the listener's library and sources.
+/// NetEase & Co. searches NetEase and Kugou catalogs and resolves audio URLs
+/// through the public API mirrors and Meting endpoints.
 class NetEaseSource extends OnlineSource {
   NetEaseSource({
     Iterable<String> mirrors = publicMirrors,
@@ -45,11 +45,9 @@ class NetEaseSource extends OnlineSource {
   @override
   String get name => 'NetEase & Co.';
   @override
-  String get description => 'NetEase and related catalogs; play matches from your other sources';
+  String get description => 'NetEase and Kugou music catalogs';
   @override
   IconData get icon => Icons.library_music_outlined;
-  @override
-  bool get suppliesAudio => false;
 
   static bool numericId(String id) => RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(id);
   static bool lookupId(String id) => numericId(id) ||
@@ -127,7 +125,6 @@ class NetEaseSource extends OnlineSource {
       artist: artists.isEmpty ? 'Unknown artist' : artists.join(', '),
       album: _text(row['album']) ?? 'Unknown album',
       uri: '$scheme$value',
-      // Never use a mirror's audio URL, even if a metadata result contains one.
       pageUrl: platform == 'netease' ? page('song', id) : null,
       artUrl: _art(row['cover'] ?? row['pic']),
     );
@@ -377,5 +374,60 @@ class NetEaseSource extends OnlineSource {
       yield [for (final t in rows.map(nativeTrack).nonNulls) if (seen.add(t.id)) t];
       if (rows.length < 100 || j['more'] != true) return;
     }
+  }
+
+  static const _audioDomains = ['music.126.net', 'music.163.com', 'kugou.com', 'trackcontent.kugou.com'];
+
+  static Uri? _audioUri(Object? value) {
+    final s = _text(value);
+    if (s == null) return null;
+    final u = Uri.tryParse(s);
+    if (u == null || u.userInfo.isNotEmpty || u.host.isEmpty ||
+        (u.scheme != 'http' && u.scheme != 'https')) {
+      return null;
+    }
+    final host = u.host.toLowerCase();
+    if (!_audioDomains.any((d) => host == d || host.endsWith('.$d'))) return null;
+    return u.replace(scheme: 'https');
+  }
+
+  Future<ResolvedStream> stream(Track track) async {
+    final uri = track.uri ?? '';
+    if (!uri.startsWith(scheme)) throw const FormatException('Not a NetEase track');
+    final value = uri.substring(scheme.length);
+    if (!lookupId(value)) throw const FormatException('Invalid NetEase track id');
+
+    if (numericId(value)) {
+      // Native mirrors: /song/url returns a playable audio URL for a numeric id.
+      try {
+        final j = await _native('song/url', {'id': value, 'br': '320000'},
+          (j) => _rows(j['data']).any((r) => _audioUri(r['url']) != null));
+        final row = _rows(j['data']).firstWhere((r) => _audioUri(r['url']) != null);
+        return ResolvedStream(_audioUri(row['url'])!.toString());
+      } catch (_) {
+        // Mirrors may be down; try Meting.
+      }
+    }
+
+    // Meting: works for both NetEase numeric ids and Kugou hashes.
+    final platform = value.startsWith('kugou:') ? 'kugou' : 'netease';
+    final metingId = value.startsWith('kugou:') ? value.substring('kugou:'.length) : value;
+    for (final base in [meting, injahow]) {
+      try {
+        final j = await _read(Uri.parse(base).replace(queryParameters: {
+          'server': platform, 'type': 'url', 'id': metingId,
+        }));
+        final url = _text(j is Map ? j['url'] : j is List && j.isNotEmpty ? j[0]['url'] : null);
+        if (url != null) {
+          final u = Uri.tryParse(url);
+          if (u != null && (u.scheme == 'http' || u.scheme == 'https') && u.host.isNotEmpty) {
+            return ResolvedStream(u.replace(scheme: 'https').toString());
+          }
+        }
+      } catch (_) {
+        // Try the next Meting endpoint.
+      }
+    }
+    throw StateError('No audio URL available for this track');
   }
 }
