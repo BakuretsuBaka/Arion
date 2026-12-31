@@ -90,6 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($m[1] === 's') {
         $kind = preg_match('~[#&]k=(album|playlist|artist|show)(?:&|$)~D', $url, $k) ? $k[1] : 'track';
     }
+    // One at a time from here on, so two new links never get the same code.
+    // Let go when this request ends.
+    $turn = fopen(DIR . '/turn.lock', 'c');
+    if ($turn === false || !flock($turn, LOCK_EX)) answer(500, 'Could not save');
     if (random_int(1, 50) === 1) clean();
     // The same link gets the same short one again.
     for ($try = 0; $try < 20; $try++) {
@@ -118,11 +122,9 @@ $kind = $_GET['kind'] ?? '';
 $code = $_GET['code'] ?? '';
 if (!is_string($kind) || !is_string($code) || !in_array($kind, KINDS, true) || !preg_match('~^[a-z0-9]{6}$~D', $code)) answer(404, 'No such link');
 $file = DIR . "/$kind-$code.txt";
-if (!is_file($file)) answer(404, 'No such link');
-if (expired($file)) {
-    @unlink($file);
-    answer(404, 'No such link');
-}
+// An expired one is deleted when links are made: here a new one could be taking
+// its place.
+if (!is_file($file) || expired($file)) answer(404, 'No such link');
 $url = file_get_contents($file);
 touch($file);
 

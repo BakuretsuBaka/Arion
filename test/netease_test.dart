@@ -116,6 +116,26 @@ void main() {
     await expectLater(source.playlistPage('99'), throwsStateError);
   });
 
+  test('a playlist one mirror gives only in part is completed by another', () async {
+    final asked = <String>[];
+    final source = NetEaseSource(mirrors: mirrors, fetch: (u) async {
+      asked.add('${u.host} ${u.pathSegments.last}');
+      final first = u.host == 'first.invalid';
+      if (u.path.endsWith('playlist/detail')) {
+        return jsonEncode({'code': 200, 'playlist': u.queryParameters['id'] == '99'
+            ? {'trackCount': 2, 'tracks': first ? [song(11)] : [song(12), song(11)]}
+            : {'trackCount': 3, 'tracks': [song(11)], 'trackIds': [{'id': 13}, {'id': 11}, {'id': 12}]}});
+      }
+      return jsonEncode({'code': 200, 'songs': [first ? song(12) : song(13)]});
+    });
+    expect([for (final t in (await source.playlistPage('99')).$2) t.id], ['netease:12', 'netease:11']);
+    expect(asked, ['first.invalid detail', 'second.invalid detail']);
+    asked.clear();
+    // The songs left out by one are kept from it when another has the rest.
+    expect([for (final t in (await source.playlistPage('98')).$2) t.id], ['netease:13', 'netease:11', 'netease:12']);
+    expect(asked, ['first.invalid detail', 'first.invalid detail', 'second.invalid detail']);
+  });
+
   test('automatic playback matching includes the source', () async {
     var calls = 0;
     final source = NetEaseSource(mirrors: ['https://mirror.invalid'], metingPlatforms: const [], fetch: (u) async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
+import 'package:arion/services/arion_server.dart';
 import 'package:arion/services/links.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
@@ -17,6 +19,8 @@ import 'package:arion/ui/song_code_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zxing2/qrcode.dart';
@@ -406,5 +410,56 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing, reason: '“Opening link…” is taken down');
+  });
+
+  testWidgets('a slow short link does not replace what you picked meanwhile', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    addTearDown(() => ArionServer.client = httpClient);
+    final song = const SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries').encode().replaceFirst(ArionServer.github, ArionServer.felikode);
+    final list = PlaylistCode.encode('Mix', [Track(id: 'yt:abc', title: 'Two', artist: 'x', origin: TrackOrigin.youtube)]).replaceFirst(ArionServer.github, ArionServer.felikode);
+    final mine = Track(id: 'mine', title: 'Mine', artist: 'x', origin: TrackOrigin.saavn);
+    // The way of a pasted or incoming link, and Search's for a playlist.
+    for (final open in [openMusicLink, openPlaylistCode]) {
+      for (final (long, picks) in [(song, true), (list, true), (null, true), (song, false), (list, false)]) {
+        final player = _Player(), source = _Source();
+        late BuildContext context;
+        await tester.pumpWidget(MultiProvider(
+          key: UniqueKey(),
+          providers: [
+            ChangeNotifierProvider<PlayerService>.value(value: player),
+            ChangeNotifierProvider<SettingsService>.value(value: settings),
+            Provider<List<OnlineSource>>.value(value: [source]),
+          ],
+          child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+            context = c;
+            return const SizedBox();
+          }))),
+        ));
+        await tester.runAsync(() async {
+          final answer = Completer<http.Response>();
+          ArionServer.client = MockClient((_) => answer.future);
+          final opening = open(context, 'https://arion.feliko.de/track/abc123');
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          if (picks) player.playQueue([mine]).ignore();
+          answer.complete(long == null ? http.Response('', 404) : http.Response(long, 200));
+          // An asked question waits for its answer.
+          await Future.any([opening, if (long == list) Future<void>.delayed(const Duration(milliseconds: 300))]);
+        });
+        await tester.pump();
+        final reason = '$long, picks: $picks';
+        if (picks) {
+          expect(player.queued, [mine], reason: reason);
+          expect(find.byType(AlertDialog), findsNothing, reason: reason);
+          expect(find.byType(SnackBar), findsNothing, reason: reason);
+        } else {
+          expect(find.byType(AlertDialog), long == list ? findsOneWidget : findsNothing, reason: reason);
+          if (long == song) expect(player.queued?.single.title, 'Paper Lanterns', reason: reason);
+        }
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 }

@@ -99,6 +99,20 @@ Future<Uint8List?> archiveCover(Track t, {http.Client? client}) async {
   return plain.isEmpty ? null : (extension: '.txt', text: '$plain\n');
 }
 
+List<String> _fileNames(List<Track> songs, String? album) => ArchiveUpload.fileNames([
+  for (final (i, t) in songs.indexed)
+    (title: _names(t).title, extension: p.extension(t.path!), number: album == null ? null : t.trackNumber ?? i + 1),
+]);
+
+/// What tells one upload from another: these files, under these names. Only the
+/// very same one goes on in the item an earlier try left behind; else that item
+/// would keep a song under its old name too.
+String archiveUploadKey(List<Track> songs, {required String auth, String? album, bool lyrics = false}) => [
+  for (final (i, name) in _fileNames(songs, album).indexed) '${songs[i].id}\n$name',
+  auth,
+  '$lyrics',
+].join('\n');
+
 /// Uploads [songs] into one item and answers with each file's address. The
 /// files sent are copies that carry the names Arion shows and the cover; your
 /// own stay as they are. With [lyricsFor], a song's lyrics go along, as a file
@@ -115,10 +129,7 @@ Future<List<String>> uploadToArchive(
 }) async {
   final directory = await (folder ?? await getTemporaryDirectory()).createTemp('archive');
   try {
-    final names = ArchiveUpload.fileNames([
-      for (final (i, t) in songs.indexed)
-        (title: _names(t).title, extension: p.extension(t.path!), number: album == null ? null : t.trackNumber ?? i + 1),
-    ]);
+    final names = _fileNames(songs, album);
     Uint8List? cover;
     for (final t in songs) {
       cover ??= await archiveCover(t);

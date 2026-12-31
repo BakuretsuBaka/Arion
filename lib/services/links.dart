@@ -646,8 +646,10 @@ Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request r
 Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
   final wanted = request is _Request ? request : _Request(context);
   if (ArionServer.shortLink(text) case final short?) {
-    final long = await expandShortLink(context, short);
-    if (long == null || !context.mounted) return true;
+    if (offlineLink(context)) return true;
+    final long = await expandShortLink(context, short, wanted: () => !wanted.dropped);
+    // Something else has been picked meanwhile.
+    if (long == null || !context.mounted || wanted.dropped) return true;
     if (await openPlaylistCode(context, long) || !context.mounted) return true;
     return openMusicLink(context, long, otherwise: otherwise, request: wanted);
   }

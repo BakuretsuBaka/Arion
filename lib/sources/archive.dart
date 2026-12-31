@@ -167,7 +167,8 @@ class ArchiveSource extends OnlineSource {
   }
 
   /// In a podcast every audio file is an episode in whatever format it came,
-  /// so none is passed over for another's MP3.
+  /// so none is passed over for another's MP3. Elsewhere a song that is there
+  /// only in another format joins the MP3s, unless it is one of them again.
   static List<Map<String, dynamic>> _recordings(List<Map<String, dynamic>> files, {bool podcast = false}) {
     bool mp3(Map<String, dynamic> f) => _playable.contains(_str(f['format'])) || _extension(f) == '.mp3';
     var found = files.where((f) => mp3(f) || (podcast && _otherKinds.first.contains(_extension(f)))).toList();
@@ -189,6 +190,16 @@ class ArchiveSource extends OnlineSource {
       if (podcast) key = p.withoutExtension(key);
       final existing = byOriginal[key];
       if (existing == null || rank(f) < rank(existing)) byOriginal[key] = f;
+    }
+    if (!podcast && found.any(mp3)) {
+      final again = _SameSong(byOriginal.values);
+      bool original(Map<String, dynamic> f) => _str(f['source']) == 'original';
+      final others = files.where((f) => _otherKinds.first.contains(_extension(f)));
+      for (final f in [...others.where(original), ...others.where((f) => !original(f))]) {
+        final from = _str(f['original']);
+        if (byOriginal.containsKey(from.isEmpty ? _str(f['name']) : from) || !again.add(f)) continue;
+        byOriginal[_str(f['name'])] = f;
+      }
     }
     return byOriginal.values.toList()
       ..sort((a, b) {
@@ -336,5 +347,41 @@ class ArchiveSource extends OnlineSource {
     }
     final v = double.tryParse(s);
     return v == null ? null : Duration(milliseconds: (v * 1000).round());
+  }
+}
+
+/// Knows an item's songs by path, name and title: many items hold each song as
+/// an MP3 and once more as a FLAC, neither said to be made from the other.
+class _SameSong {
+  _SameSong(Iterable<Map<String, dynamic>> files) {
+    files.forEach(add);
+  }
+
+  final _paths = <String>{};
+  final _lengths = <String, List<double?>>{};
+
+  static double? _seconds(Object? length) {
+    var total = 0.0;
+    for (final part in ArchiveSource._str(length).split(':')) {
+      final n = double.tryParse(part);
+      if (n == null) return null;
+      total = total * 60 + n;
+    }
+    return total;
+  }
+
+  /// Notes [f]; false when it is a song already noted. Of one name or title,
+  /// two are told apart only by their lengths.
+  bool add(Map<String, dynamic> f) {
+    final path = p.withoutExtension(ArchiveSource._str(f['name'])).toLowerCase();
+    final title = ArchiveSource._str(f['title']).toLowerCase();
+    final length = _seconds(f['length']);
+    final called = ['name ${p.basename(path)}', if (title.isNotEmpty) 'title $title'];
+    bool same(double? other) => length == null || other == null || (length - other).abs() <= 2;
+    if (!_paths.add(path) || called.any((name) => _lengths[name]?.any(same) ?? false)) return false;
+    for (final name in called) {
+      (_lengths[name] ??= []).add(length);
+    }
+    return true;
   }
 }

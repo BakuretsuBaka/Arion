@@ -55,6 +55,7 @@ class AutomaticCoverBackfill {
     this.startupDelay = const Duration(seconds: 20),
     this.idleDelay = const Duration(seconds: 5),
     this.fileInterval = const Duration(seconds: 3),
+    this.retryAfter = const Duration(days: 1),
     CoverCatalog? catalog,
   }) : _catalog = catalog ?? CoverCatalog();
 
@@ -66,11 +67,15 @@ class AutomaticCoverBackfill {
   final Duration startupDelay;
   final Duration idleDelay;
   final Duration fileInterval;
+
+  /// When a file is tried again whose cover couldn't be looked up.
+  final Duration retryAfter;
   final CoverCatalog _catalog;
   final _writer = SnapshotWriter();
   final _processed = <String, (String, int)>{};
   final _clock = Stopwatch();
   Timer? _timer;
+  Timer? _again;
   Duration _lastInput = Duration.zero;
   Duration _nextFile = Duration.zero;
   bool _ready = false;
@@ -172,6 +177,7 @@ class AutomaticCoverBackfill {
         if (_files?.moveNext() != true) {
           _files = null;
           _save();
+          _planAgain();
           return;
         }
         _current = _files!.current;
@@ -199,7 +205,7 @@ class AutomaticCoverBackfill {
           key,
           before,
           result == CoverBackfillOutcome.failed
-              ? const Duration(days: 1)
+              ? retryAfter
               : const Duration(days: 30),
         );
       }
@@ -213,6 +219,20 @@ class AutomaticCoverBackfill {
               : fileInterval);
       _operation = null;
     }
+  }
+
+  /// With all files done, looks at them again once the first may be tried
+  /// again, also when nothing in the library changes until then.
+  void _planAgain() {
+    _again?.cancel();
+    if (_disposed) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final next = _processed.values.map((mark) => mark.$2).where((until) => until > now).fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    if (next == null) return;
+    _again = Timer(Duration(milliseconds: next - now + 1), () {
+      _refresh = true;
+      _schedule();
+    });
   }
 
   /// The "2" looks at every file once more, now that any picture format can
@@ -286,6 +306,7 @@ class AutomaticCoverBackfill {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _again?.cancel();
     _operation?.cancel();
     settings.removeListener(_schedule);
     library.removeListener(_libraryChanged);

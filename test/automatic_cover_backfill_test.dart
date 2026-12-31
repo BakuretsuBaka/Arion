@@ -85,4 +85,52 @@ void main() {
       }
     },
   );
+
+  test('a cover that could not be looked up is tried again later by itself', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final directory = await Directory.systemTemp.createTemp('arion-cover-again');
+    addTearDown(() => directory.delete(recursive: true));
+    await File('test/fixtures/cover_backfill.m4a').copy('${directory.path}/track.m4a');
+    final user = await UserLibrary.load(directory: directory);
+    final artwork = ArtworkCache(Directory('${directory.path}/art'));
+    final library = LibraryService(user);
+    await library.scan([directory.path]);
+    var down = true;
+    var requests = 0;
+    final backfill = AutomaticCoverBackfill(
+      library,
+      user,
+      settings,
+      artwork,
+      File('${directory.path}/cover_checks.json'),
+      startupDelay: Duration.zero,
+      idleDelay: Duration.zero,
+      fileInterval: const Duration(milliseconds: 10),
+      retryAfter: const Duration(milliseconds: 600),
+      catalog: CoverCatalog(request: (_) async {
+        requests++;
+        return down ? http.Response('', 503) : http.Response('{"results":[]}', 200);
+      }),
+    )..start();
+    addTearDown(() async {
+      backfill.dispose();
+      await backfill.flush();
+      library.dispose();
+      artwork.dispose();
+      user.dispose();
+      settings.dispose();
+    });
+    for (var i = 0; i < 200 && requests == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final failed = requests;
+    expect(failed, greaterThan(0));
+    down = false;
+    for (var i = 0; i < 300 && requests == failed; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(requests, greaterThan(failed));
+  });
 }

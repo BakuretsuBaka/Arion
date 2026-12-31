@@ -82,9 +82,10 @@ class ArchiveUpload {
   static bool validIdentifier(String id) => RegExp(r'^[A-Za-z0-9][A-Za-z0-9._\-]{4,99}$').hasMatch(id);
 
   /// [wanted], or the first of "[wanted]-2", "-3" … that no item has yet.
-  static Future<String> freeIdentifier(String wanted, {required http.Client client}) async {
+  static Future<String> freeIdentifier(String wanted, {required http.Client client, Set<String> except = const {}}) async {
     for (var i = 1; i <= 30; i++) {
       final id = i == 1 ? wanted : '$wanted-$i';
+      if (except.contains(id)) continue;
       final r = await client
           .get(Uri.https('archive.org', '/metadata/$id'), headers: const {'User-Agent': _agent})
           .timeout(const Duration(seconds: 20));

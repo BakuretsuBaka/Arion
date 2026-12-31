@@ -246,15 +246,19 @@ class NetEaseSource extends OnlineSource {
     return songs;
   }
 
-  Future<Map<String, Track>> _details(Iterable<String> ids) async {
+  /// With [all], another mirror is asked for what one leaves out.
+  Future<Map<String, Track>> _details(Iterable<String> ids, {bool all = false}) async {
     final valid = ids.where(numericId).toSet().toList();
     final tracks = <String, Track>{};
     for (var i = 0; i < valid.length; i += 100) {
-      final j = await _native('song/detail', {'ids': valid.skip(i).take(100).join(',')},
-        (j) => _rows(j['songs']).isNotEmpty);
-      for (final t in _rows(j['songs']).map(nativeTrack).nonNulls) {
-        tracks[t.id] = t;
-      }
+      final wanted = valid.skip(i).take(100).toList();
+      await _native('song/detail', {'ids': wanted.join(',')}, (j) {
+        final songs = _rows(j['songs']);
+        for (final t in songs.map(nativeTrack).nonNulls) {
+          tracks[t.id] ??= t;
+        }
+        return all ? wanted.every((id) => tracks.containsKey('$scheme$id')) : songs.isNotEmpty;
+      });
     }
     return tracks;
   }
@@ -295,7 +299,11 @@ class NetEaseSource extends OnlineSource {
 
   Future<(String?, List<Track>)> playlistPage(String id) async {
     if (!numericId(id)) return (null, const <Track>[]);
-    final j = await _native('playlist/detail', {'id': id}, (j) => _map(j['playlist']).isNotEmpty);
+    final j = await _native('playlist/detail', {'id': id}, (j) {
+      final p = _map(j['playlist']);
+      final listed = _rows(p['trackIds']).length;
+      return p.isNotEmpty && (listed > 0 ? listed : _rows(p['tracks']).length) >= (_positive(p['trackCount']) ?? 0);
+    });
     final p = _map(j['playlist']);
     final name = _text(p['name']);
     final initial = _rows(p['tracks']).map(nativeTrack).nonNulls.toList();
@@ -306,7 +314,7 @@ class NetEaseSource extends OnlineSource {
     }
     final tracks = {for (final t in initial) t.id: t};
     final missing = [for (final id in ids) if (!tracks.containsKey('$scheme$id')) id];
-    if (missing.isNotEmpty) tracks.addAll(await _details(missing));
+    if (missing.isNotEmpty) tracks.addAll(await _details(missing, all: true));
     final complete = [for (final id in ids) if (tracks.containsKey('$scheme$id')) tracks['$scheme$id']!];
     // Never silently present a truncated playlist as the complete one.
     if (complete.length != ids.length || (_positive(p['trackCount']) ?? 0) > ids.length) {

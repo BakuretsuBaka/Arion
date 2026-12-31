@@ -93,6 +93,9 @@
 - Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
+- An archive.org item that holds some songs as MP3 and others only in another format, such as FLAC, shows all of them.
+- Trying a failed archive.org upload again after renaming a song no longer leaves the song there twice.
+- A cover that couldn’t be looked up is tried again after a day, also when Arion stays open.
 - Settings shows Arion’s version on iPhone, and on other devices also when looking for updates is off.
 - In a Jam, the same song added twice is two entries, each removed and moved by its own, and a song the host can’t play is no longer reported as added.
 - In a Jam, a paused seek reaches everyone, a station or episode is never replaced by a song of the same name, private podcast feeds aren’t shared, and a guest can’t make the host open addresses on their home network.

@@ -1,14 +1,20 @@
+import 'dart:io';
+
 import 'package:arion/services/arion_server.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/sharing.dart';
 import 'package:arion/services/song_code.dart';
+import 'package:arion/sources/source.dart' show httpClient;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  tearDown(() => ArionServer.useFelikode = false);
+  tearDown(() {
+    ArionServer.useFelikode = false;
+    httpClient.offline = false;
+  });
 
   const song = SongCode(title: 'Paper Lanterns', artist: 'The Night Ferries');
 
@@ -54,6 +60,15 @@ void main() {
     expect(await ArionServer.shorten(own, client: MockClient((_) => throw http.ClientException('offline'))), own);
     ArionServer.useFelikode = false;
     expect(await ArionServer.shorten(own, client: client), own);
+  });
+
+  test('Offline mode keeps the long link and asks no server', () async {
+    ArionServer.useFelikode = true;
+    httpClient.offline = true;
+    // As the app calls it, with no client of its own.
+    expect(ArionServer.client, same(httpClient));
+    expect(await ArionServer.shorten(song.encode()), song.encode());
+    await expectLater(ArionServer.expand('https://arion.feliko.de/track/abc123'), throwsA(isA<SocketException>()));
   });
 
   test('a short link is found in a message and leads only to Arion’s own pages', () async {

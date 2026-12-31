@@ -40,8 +40,33 @@ void main() {
     List<Track> of(String collection) => ArchiveSource.tracksOf('item', {'collection': collection, 'creator': 'Host'}, mixed, fallbackTitle: 'x');
     final episodes = ArchiveSource.newestFirst(of('podcasts'), mixed);
     expect([for (final t in episodes) t.id.split('/').last], ['c.m4a', 'b.mp3', 'a.m4b']);
-    // Music keeps to the MP3s it has.
-    expect(of('audio').single.id, 'archive:item/b.mp3');
+    // Music has the MP3 of a song that has one.
+    expect([for (final t in of('audio')) t.id.split('/').last], ['a.m4b', 'b.mp3', 'c.m4a']);
+  });
+
+  test('a song that is only there in another format joins the MP3s, none twice', () {
+    List<String> of(List<Map<String, dynamic>> files) =>
+        [for (final t in ArchiveSource.tracksOf('item', const {'creator': 'Host'}, files, fallbackTitle: 'x')) t.id.substring('archive:item/'.length)];
+    final mixed = [
+      {'name': '01 A.mp3', 'source': 'original', 'format': 'VBR MP3', 'title': 'A', 'length': '200.5'},
+      {'name': '02 B.flac', 'source': 'original', 'format': 'Flac', 'title': 'B', 'length': '180'},
+      {'name': '02 B.ogg', 'source': 'derivative', 'original': '02 B.flac', 'format': 'Ogg Vorbis', 'title': 'B', 'length': '180'},
+      {'name': 'making of.mp4', 'source': 'original', 'format': 'MPEG4'},
+    ];
+    expect(of(mixed), ['01 A.mp3', '02 B.flac']);
+    expect(of([...mixed, {'name': '02 B.mp3', 'source': 'derivative', 'original': '02 B.flac', 'format': 'VBR MP3', 'title': 'B', 'length': '3:00'}]), ['01 A.mp3', '02 B.mp3']);
+    // Each song uploaded as both, in folders or under other names.
+    expect(of([
+      {'name': 'mp3/01 A.mp3', 'source': 'original', 'format': 'VBR MP3', 'length': '200'},
+      {'name': 'flac/01 A.flac', 'source': 'original', 'format': 'Flac', 'length': '3:20'},
+      {'name': 'mp3/two.mp3', 'source': 'original', 'format': 'VBR MP3', 'title': 'Two'},
+      {'name': 'flac/host-02-two.flac', 'source': 'original', 'format': 'Flac', 'title': 'Two'},
+    ]), ['mp3/01 A.mp3', 'mp3/two.mp3']);
+    // Two discs that number their songs alike.
+    expect(of([
+      {'name': 'cd1/01.mp3', 'source': 'original', 'format': 'VBR MP3', 'length': '200'},
+      {'name': 'cd2/01.flac', 'source': 'original', 'format': 'Flac', 'length': '100'},
+    ]), ['cd1/01.mp3', 'cd2/01.flac']);
   });
 
   test('a followed item is known by its page', () {

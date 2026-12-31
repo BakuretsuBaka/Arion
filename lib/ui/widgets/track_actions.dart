@@ -940,8 +940,8 @@ bool canUpload(BuildContext context, Track t) =>
 /// sent twice at once.
 final _uploading = <String, String>{};
 
-/// The address a failed upload of these songs was going to, so trying again
-/// completes that item instead of starting another.
+/// The address a failed upload was going to (by [archiveUploadKey]), so trying
+/// it again completes that item instead of starting another.
 final _unfinished = <String, String>{};
 
 void _uploadingToast(String text, Duration duration) => appMessenger.currentState
@@ -1056,11 +1056,13 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) as
 
 /// [uploadToArchive] under a free address.
 Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, String auth, {String? album, Future<Lyrics?> Function(Track)? lyricsFor, void Function(int done)? onProgress}) async {
-  final key = songs.map((t) => t.id).join('\n');
+  final key = archiveUploadKey(songs, auth: auth, album: album, lyrics: lyricsFor != null);
   var identifier = _unfinished[key];
   // The same address asked for again, not one typed since.
   if (identifier == null || !RegExp('^${RegExp.escape(details.identifier)}(-\\d+)?\$').hasMatch(identifier)) {
-    identifier = await ArchiveUpload.freeIdentifier(details.identifier, client: httpClient);
+    identifier = await ArchiveUpload.freeIdentifier(details.identifier,
+        // archive.org can take a while to show what was just begun.
+        client: httpClient, except: _unfinished.values.toSet());
   }
   _unfinished[key] = identifier;
   final links = await uploadToArchive(songs,

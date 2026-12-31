@@ -86,6 +86,17 @@ void main() {
     }
   });
 
+  test('a failed upload goes on only as the very same one', () async {
+    String key({String title = 'One', String auth = 'LOW a:b', bool lyrics = false}) =>
+        archiveUploadKey([_song('Zero'), _song('File').copyWith(title: title)], auth: auth, album: 'Trials', lyrics: lyrics);
+    expect(key(), key());
+    expect({key(), key(title: 'Two'), key(auth: 'LOW c:d'), key(lyrics: true)}, hasLength(4));
+    // The item begun before isn't taken again, also while it doesn't show yet.
+    final client = MockClient((_) async => http.Response('{}', 200));
+    expect(await ArchiveUpload.freeIdentifier('trials', client: client), 'trials');
+    expect(await ArchiveUpload.freeIdentifier('trials', client: client, except: {'trials'}), 'trials-2');
+  });
+
   test('the page of any song of yours is that song, not its item', () {
     for (final extension in audioExtensions) {
       final link = ArchiveUpload.pageFor(ArchiveUpload.fileLink('trial-one', '01 A song$extension'));

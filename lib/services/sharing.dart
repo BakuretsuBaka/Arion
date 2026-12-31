@@ -331,15 +331,16 @@ Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tr
   }
 }
 
-/// The long link behind [short], or null after saying why there is none.
-Future<String?> expandShortLink(BuildContext context, String short) async {
+/// The long link behind [short], or null after saying why there is none, unless
+/// it is no longer [wanted].
+Future<String?> expandShortLink(BuildContext context, String short, {required bool Function() wanted}) async {
   try {
     final long = await ArionServer.expand(short);
-    if (long == null && context.mounted) toast(context, tr('This short link doesn’t exist any more. Ask for it again.'));
+    if (long == null && context.mounted && wanted()) toast(context, tr('This short link doesn’t exist any more. Ask for it again.'));
     return long;
   } catch (e) {
     logError('Could not expand a short link', e);
-    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+    if (context.mounted && wanted()) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
     return null;
   }
 }
@@ -347,12 +348,8 @@ Future<String?> expandShortLink(BuildContext context, String short) async {
 /// Asks to add a shared playlist; opens it when added. Returns false if
 /// [text] has no playlist code.
 Future<bool> openPlaylistCode(BuildContext context, String text) async {
-  if (ArionServer.shortLink(text) case final short?) {
-    final long = await expandShortLink(context, short);
-    if (long == null || !context.mounted) return true;
-    // A code for a page's playlist is opened like any other code.
-    return await openPlaylistCode(context, long) || (context.mounted && await openMusicLink(context, long));
-  }
+  // What it stands for is asked for first, which something picked since ends.
+  if (ArionServer.shortLink(text) != null) return openMusicLink(context, text);
   final shared = PlaylistCode.decode(text);
   if (shared == null) {
     if (!PlaylistCode.contains(text)) return false;
