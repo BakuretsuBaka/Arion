@@ -9,17 +9,19 @@ import 'api_host_pool.dart';
 import 'resolver.dart';
 import 'source.dart';
 
-/// NetEase & Co. searches NetEase and Kugou catalogs and resolves audio URLs
+/// Searches the NetEase and Kugou catalogs and resolves audio URLs
 /// through the public API mirrors and Meting endpoints.
 class NetEaseSource extends OnlineSource {
   NetEaseSource({
     Iterable<String> mirrors = publicMirrors,
     Future<String> Function(Uri)? fetch,
     bool Function()? enabled,
+    bool Function()? preferFlac,
     Iterable<String> metingPlatforms = const ['kugou'],
   }) : _mirrors = mirrors.toList(growable: false),
        _fetch = fetch,
        _enabled = enabled ?? (() => true),
+       _preferFlac = preferFlac ?? (() => false),
        _platforms = metingPlatforms.toSet();
 
   static const sourceId = 'netease';
@@ -37,13 +39,14 @@ class NetEaseSource extends OnlineSource {
   final List<String> _mirrors;
   final Future<String> Function(Uri)? _fetch;
   final bool Function() _enabled;
+  final bool Function() _preferFlac;
   final Set<String> _platforms;
   final _pool = ApiHostPool();
 
   @override
   String get id => sourceId;
   @override
-  String get name => 'NetEase & Co.';
+  String get name => 'NetEase/Kugou';
   @override
   String get description => 'NetEase and Kugou music catalogs';
   @override
@@ -152,7 +155,7 @@ class NetEaseSource extends OnlineSource {
 
   Future<Object?> _read(Uri uri) async {
     if (!_enabled() || httpClient.offline || RequestCancellation.current?.isCancelled == true) {
-      throw StateError('NetEase & Co. is unavailable');
+      throw StateError('NetEase/Kugou is unavailable');
     }
     final fetch = _fetch;
     if (fetch != null) return jsonDecode(await fetch(uri));
@@ -399,6 +402,10 @@ class NetEaseSource extends OnlineSource {
     return u.replace(scheme: 'https');
   }
 
+  /// Whether [row] has the audio of the whole song: a mirror without a paid
+  /// account gives 45 seconds of many.
+  static bool _wholeSong(Map<String, dynamic> row) => row['freeTrialInfo'] == null && _audioUri(row['url']) != null;
+
   Future<ResolvedStream> stream(Track track) async {
     final uri = track.uri ?? '';
     if (!uri.startsWith(scheme)) throw const FormatException('Not a NetEase track');
@@ -406,12 +413,19 @@ class NetEaseSource extends OnlineSource {
     if (!lookupId(value)) throw const FormatException('Invalid NetEase track id');
 
     if (numericId(value)) {
-      // Native mirrors: /song/url returns a playable audio URL for a numeric id.
+      // Native mirrors: /song/url returns a playable audio URL for a numeric id,
+      // the best there is up to the rate asked for: above 320 kbps that is FLAC,
+      // or the MP3 of a song without one.
       try {
-        final j = await _native('song/url', {'id': value, 'br': '320000'},
-          (j) => _rows(j['data']).any((r) => _audioUri(r['url']) != null));
-        final row = _rows(j['data']).firstWhere((r) => _audioUri(r['url']) != null);
-        return ResolvedStream(_audioUri(row['url'])!.toString());
+        final j = await _native('song/url', {'id': value, 'br': _preferFlac() ? '999000' : '320000'},
+          (j) => _rows(j['data']).any(_wholeSong));
+        final row = _rows(j['data']).firstWhere(_wholeSong);
+        final type = _text(row['type'])?.toLowerCase();
+        return ResolvedStream.withExtension(
+          _audioUri(row['url'])!.toString(),
+          const ['mp3', 'flac', 'm4a'].contains(type) ? type : null,
+          lossless: type == 'flac',
+        );
       } catch (_) {
         // Mirrors may be down; try Meting.
       }

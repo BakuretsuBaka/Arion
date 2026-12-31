@@ -3,7 +3,7 @@
 ## New
 
 - **Link server** (Settings): choose arion.feliko.de for your Arion codes and playlist links, and they are copied short. Arion opens links from both servers.
-- **NetEase & Co.** searches NetEase and Kugou catalogs, with artist, album and playlist pages from NetEase. Songs play through the NetEase and Kugou APIs.
+- **NetEase/Kugou** searches NetEase and Kugou catalogs, with artist, album and playlist pages from NetEase. Songs play through the NetEase and Kugou APIs. With “Prefer FLAC when available” on, NetEase songs come as FLAC where there is one.
 
 - A setting for how many of the next songs are loaded ahead, from 0 to 10 (Settings → Playback; 1 as before).
 - On computers, drag song files or folders onto a playlist or Liked Songs to add them.

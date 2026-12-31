@@ -80,7 +80,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | --- | --- |
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
-| **NetEase & Co.** | NetEase and Kugou songs, NetEase albums, artists and playlists |
+| **NetEase/Kugou** | NetEase and Kugou songs, NetEase albums, artists and playlists |
 | **HiFi** | TIDAL music through third-party servers, also lossless. Arion looks for new public servers once a day |
 | **YouTube Music** (with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a fallback) | Songs, albums and playlists |
 | **SoundCloud** (with yt-dlp for search and as a fallback) | Tracks, sets and artists. Some are only offered as 30-second previews |

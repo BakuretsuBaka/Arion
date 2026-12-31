@@ -25,7 +25,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.khinsider => 'KHInsider',
         TrackOrigin.zophar => "Zophar's Domain",
         TrackOrigin.hifi => 'HiFi',
-        TrackOrigin.netease => 'NetEase & Co.',
+        TrackOrigin.netease => 'NetEase/Kugou',
         TrackOrigin.remix => 'Remix',
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',

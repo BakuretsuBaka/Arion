@@ -755,7 +755,7 @@ class _SearchTabState extends State<SearchTab>
           (SearchFilter.mailru, 'Mail.ru'),
           (SearchFilter.listenfree, 'ListenFree'),
           (SearchFilter.hifi, 'HiFi'),
-          (SearchFilter.netease, 'NetEase & Co.'),
+          (SearchFilter.netease, 'NetEase/Kugou'),
         ], (chip) => chip.$1.name),
         (SearchFilter.podcasts, tr('Podcasts')),
       ])

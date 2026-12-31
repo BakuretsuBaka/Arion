@@ -492,8 +492,8 @@ class SettingsService extends ChangeNotifier {
   String get musifyCovers => _prefs.getString('musifyCovers') ?? 'release';
   set musifyCovers(String v) => _set(() => _prefs.setString('musifyCovers', v));
 
-  /// FLAC instead of MP3 from every source that offers both (for now KHInsider
-  /// and Zophar's Domain).
+  /// FLAC instead of MP3 from every source that offers both (HiFi, NetEase,
+  /// KHInsider and Zophar's Domain).
   bool get preferFlac => _prefs.getBool('preferFlac') ?? false;
   set preferFlac(bool v) => _set(() => _prefs.setBool('preferFlac', v));
 

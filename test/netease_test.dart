@@ -52,6 +52,42 @@ void main() {
     expect(resolved.url, 'https://m801.music.126.net/audio.mp3');
   });
 
+  test('Prefer FLAC asks for it, and takes the MP3 of a song without one', () async {
+    var flac = false;
+    final source = NetEaseSource(mirrors: ['https://mirror.invalid'], preferFlac: () => flac, fetch: (u) async {
+      expect(u.path, '/song/url');
+      final lossless = u.queryParameters['br'] == '999000' && u.queryParameters['id'] == '11';
+      final type = lossless ? 'flac' : 'mp3';
+      return jsonEncode({'code': 200, 'data': [{'url': 'http://m801.music.126.net/a.$type', 'type': type, 'freeTrialInfo': null}]});
+    });
+    Future<(String, String?, bool)> of(int id) async {
+      final s = await source.stream(NetEaseSource.nativeTrack(song(id))!);
+      return (s.url, s.extension, s.lossless);
+    }
+    expect(await of(11), ('https://m801.music.126.net/a.mp3', 'mp3', false));
+    flac = true;
+    expect(await of(11), ('https://m801.music.126.net/a.flac', 'flac', true));
+    expect(await of(12), ('https://m801.music.126.net/a.mp3', 'mp3', false));
+  });
+
+  test('a preview is never taken for the song', () async {
+    var whole = true;
+    final source = NetEaseSource(mirrors: mirrors, fetch: (u) async {
+      if (u.path.endsWith('/song/url')) {
+        final preview = u.host == 'first.invalid' || !whole;
+        return jsonEncode({'code': 200, 'data': [{
+          'url': 'https://m801.music.126.net/${preview ? 'preview' : 'whole'}.mp3', 'type': 'mp3',
+          'freeTrialInfo': preview ? {'start': 0, 'end': 45} : null,
+        }]});
+      }
+      return jsonEncode({'url': 'https://music.163.com/song/media/outer/url?id=11.mp3'});
+    });
+    final t = NetEaseSource.nativeTrack(song(11))!;
+    expect((await source.stream(t)).url, 'https://m801.music.126.net/whole.mp3');
+    whole = false;
+    expect((await source.stream(t)).url, 'https://music.163.com/song/media/outer/url?id=11.mp3');
+  });
+
   test('stream falls back to Meting when native mirrors fail', () async {
     final calls = <Uri>[];
     final source = NetEaseSource(mirrors: ['https://mirror.invalid'], metingPlatforms: const [], fetch: (u) async {

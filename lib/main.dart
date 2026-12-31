@@ -175,7 +175,7 @@ Future<void> main(List<String> args) async {
   final khinsiderSongs = KhinsiderSongs(Directory(p.join(support.path, 'khinsider_songs')), allowed: () => downloads.mayFetchNow());
   final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac, songs: khinsiderSongs, read: readGames);
   final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac, moreMirrors: HifiServers(prefs, enabled: () => settings.findHifiServers).call);
-  final netease = NetEaseSource(enabled: () => settings.sourceEnabled(NetEaseSource.sourceId));
+  final netease = NetEaseSource(enabled: () => settings.sourceEnabled(NetEaseSource.sourceId), preferFlac: () => settings.preferFlac);
   final youtube = YouTubeMusicSource();
   final soundcloudWeb = SoundCloudWeb();
   final artistImages = ArtistImageService(youtube);
