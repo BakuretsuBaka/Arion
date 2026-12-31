@@ -80,6 +80,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | --- | --- |
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
+| **NetEase & Co.** | NetEase and Kugou catalog search, NetEase albums, artists and playlists; playback matches from your other sources |
 | **HiFi** | TIDAL music through third-party servers, also lossless. Arion looks for new public servers once a day |
 | **YouTube Music** (with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a fallback) | Songs, albums and playlists |
 | **SoundCloud** (with yt-dlp for search and as a fallback) | Tracks, sets and artists. Some are only offered as 30-second previews |
@@ -130,7 +131,7 @@ Type in Search and pick a result, or narrow it with the chips. You can also past
 
 | Link | What happens |
 | --- | --- |
-| YouTube and YouTube Music (also `@name` channel links), SoundCloud, Bandcamp, Audius, JioSaavn, ListenFree, Musify, Mail.ru, TIDAL, archive.org, KHInsider | Opens the song, album, playlist or artist |
+| YouTube and YouTube Music (also `@name` channel links), SoundCloud, Bandcamp, Audius, JioSaavn, ListenFree, Musify, Mail.ru, NetEase, TIDAL, archive.org, KHInsider | Opens the song, album, playlist or artist |
 | An Apple Podcasts or fyyd link, or an archive.org podcast | Opens the show, or plays the episode |
 | A Spotify podcast show or episode | Finds the show by name and opens it. Shows that exist only on Spotify can’t be played |
 | An Arion code’s link | Plays the song or episode, or opens the album, playlist, artist or show |

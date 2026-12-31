@@ -5,7 +5,7 @@ import 'track.dart';
 /// Whether [t]'s artist was named by a music catalogue or the file's tags,
 /// not by whoever uploaded it. A YouTube upload has no album of its own.
 bool isCatalogueCredit(Track t) => switch (t.origin) {
-  TrackOrigin.local || TrackOrigin.saavn || TrackOrigin.musify || TrackOrigin.bandcamp || TrackOrigin.listenfree || TrackOrigin.hifi || TrackOrigin.khinsider || TrackOrigin.zophar => true,
+  TrackOrigin.local || TrackOrigin.saavn || TrackOrigin.musify || TrackOrigin.bandcamp || TrackOrigin.listenfree || TrackOrigin.hifi || TrackOrigin.netease || TrackOrigin.khinsider || TrackOrigin.zophar => true,
   TrackOrigin.youtube => t.albumId != null,
   _ => false,
 };
