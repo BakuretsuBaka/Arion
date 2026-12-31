@@ -121,6 +121,7 @@ extension UserLibrarySync on UserLibrary {
         'copy': ?_ownCopy(id)?.toPortableJson(),
         if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'up': [upload.$1, upload.$2, upload.$3],
         if (upload != null && upload.$2 > now) 'hours': ?_uploadHours[upload.$1],
+        if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'at': ?_uploadTimes[upload.$1],
       };
       if (data.isNotEmpty) state['links:$sent'] = data;
     }
@@ -396,9 +397,14 @@ extension UserLibrarySync on UserLibrary {
       if (data['up'] case [final String link, final int expires, final int size] when LocalUpload.isLink(link) || ArchiveUpload.isLink(link)) {
         final mine = _uploads[id];
         final now = DateTime.now().millisecondsSinceEpoch;
-        if (mine == null || (mine.$2 != 0 && mine.$2 < now)) {
-          final hours = data['hours'];
-          noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size, hours: hours is int ? hours : null);
+        final hours = data['hours'], at = data['at'];
+        final made = at is int ? at : 0;
+        // A newer upload is the one to hand out, but one that runs out doesn't
+        // take the place of one that stays.
+        final newer = mine != null && link != mine.$1 && made > (_uploadTimes[mine.$1] ?? 0) && (expires == 0 || mine.$2 != 0);
+        if (mine == null || (mine.$2 != 0 && mine.$2 < now) || newer || _replaced(id, mine.$3)) {
+          noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size, hours: hours is int ? hours : null, at: DateTime.fromMillisecondsSinceEpoch(made));
+          if (made == 0) _uploadTimes.remove(link);
         }
       }
     }

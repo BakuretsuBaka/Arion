@@ -466,6 +466,10 @@ class UserLibrary extends ChangeNotifier {
   /// For how many hours each expiring link in [_uploads] was made.
   final _uploadHours = <String, int>{};
 
+  /// When each link in [_uploads] was made, for your devices to keep the newest.
+  /// Not known for those from before this was kept.
+  final _uploadTimes = <String, int>{};
+
   /// The link from an earlier upload of [id] that still works, or null. With a
   /// [lifetime] (in hours, below 0 for good), only one made to last that long.
   String? uploadLink(String id, {int? size, int? lifetime, DateTime? now}) {
@@ -526,9 +530,10 @@ class UserLibrary extends ChangeNotifier {
     };
   }
 
-  void noteUpload(String id, String link, {required DateTime? expires, required int size, int? hours}) {
+  void noteUpload(String id, String link, {required DateTime? expires, required int size, int? hours, DateTime? at}) {
     _uploads[id] = (link, expires?.millisecondsSinceEpoch ?? 0, size);
     if (expires != null && hours != null) _uploadHours[link] = hours;
+    _uploadTimes[link] = (at ?? DateTime.now()).millisecondsSinceEpoch;
     _stamp(id, size);
     _changed(tracksChanged: false);
   }
@@ -1029,6 +1034,11 @@ class UserLibrary extends ChangeNotifier {
             if (k is String && v is int) lib._uploadHours[k] = v;
           }),
         );
+        part(
+          () => ((j!['uploadTimes'] as Map?) ?? {}).forEach((k, v) {
+            if (k is String && v is int) lib._uploadTimes[k] = v;
+          }),
+        );
         for (final MapEntry(:key, value: (_, _, size)) in lib._uploads.entries) {
           if (!lib._uploadStamps.containsKey(key)) lib._stamp(key, size);
         }
@@ -1199,6 +1209,7 @@ class UserLibrary extends ChangeNotifier {
           if (_uploadStamps.isNotEmpty) 'uploadStamps': {..._uploadStamps},
           if (_uploads.isNotEmpty) 'uploads': {for (final MapEntry(:key, value: (link, expires, size)) in _uploads.entries) key: [link, expires, size]},
           if (_uploadHours.isNotEmpty) 'uploadHours': {for (final (link, _, _) in _uploads.values) link: ?_uploadHours[link]},
+          if (_uploadTimes.isNotEmpty) 'uploadTimes': {for (final (link, _, _) in _uploads.values) link: ?_uploadTimes[link]},
           if (_ownCopies.isNotEmpty) 'ownCopies': {for (final e in _ownCopies.entries) e.key: e.value.toJson()},
           if (_albumCovers.isNotEmpty) 'albumCovers': {..._albumCovers},
           'offline': _offline.toList(),

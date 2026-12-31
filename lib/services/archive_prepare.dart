@@ -115,18 +115,17 @@ Future<List<String>> uploadToArchive(
 }) async {
   final directory = await (folder ?? await getTemporaryDirectory()).createTemp('archive');
   try {
-    final names = <String>[];
+    final names = ArchiveUpload.fileNames([
+      for (final (i, t) in songs.indexed)
+        (title: _names(t).title, extension: p.extension(t.path!), number: album == null ? null : t.trackNumber ?? i + 1),
+    ]);
     Uint8List? cover;
     for (final t in songs) {
       cover ??= await archiveCover(t);
     }
     for (final (i, t) in songs.indexed) {
       final shown = _names(t);
-      final extension = p.extension(t.path!);
-      var name = ArchiveUpload.fileName(shown.title, extension, number: album == null ? null : t.trackNumber ?? i + 1);
-      // Told apart without the ending too: a lyrics file has only the rest.
-      if (names.any((other) => p.withoutExtension(other) == p.withoutExtension(name))) name = ArchiveUpload.fileName('${shown.title} (${i + 1})', extension, number: album == null ? null : t.trackNumber ?? i + 1);
-      names.add(name);
+      final name = names[i];
       final copy = await File(t.path!).copy(p.join(directory.path, name));
       ({String extension, String text})? words;
       try {

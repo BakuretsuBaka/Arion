@@ -142,8 +142,10 @@ class ArchiveSource extends OnlineSource {
   /// What an item without any MP3 is played from, the first kind it has:
   /// other audio, else a video, of which downloads keep the sound.
   static const _otherKinds = [
-    ['.flac', '.m4a', '.m4b', '.ogg', '.opus', '.wav'],
+    ['.flac', '.m4a', '.m4b', '.ogg', '.opus', '.wav', '.aac', '.aif', '.aiff', '.alac', '.wma'],
     ['.mp4', '.m4v'],
+    // Sound or a video.
+    ['.webm'],
   ];
 
   static String _extension(Map<String, dynamic> f) => p.extension(_str(f['name'])).toLowerCase();

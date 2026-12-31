@@ -45,7 +45,10 @@ LibrarySongLookup librarySongLookup(
             (duration - track.duration!).abs() <= const Duration(seconds: 3))) &&
             (!offline || hasFile(track))) track,
     ];
-    var found = fitting(index[identity]);
+    var found = [
+      for (final track in fitting(index[identity]))
+        if (sameGuests(title, artist, track.rawTitle, track.rawArtist) != false) track,
+    ];
     // The guests are often named elsewhere, or not at all. Without a length to
     // go by, both have to name one.
     if (found.isEmpty) {
@@ -235,8 +238,6 @@ double _scoreAs(String onAir, Track t, String name, String by, Duration? duratio
 /// "Home Coming" for "Coming Home", which is fine for a list you look through,
 /// not for a file or a stream put in the song's place unasked.
 bool sameNames(Track wanted, Track found) {
-  // "(feat. Bo)" isn't "(feat. Cy)".
-  if (sameGuests(wanted.rawTitle, '', found.rawTitle, '') == false) return false;
   String plain(String s) => _wordList(s).join(' ');
   Set<String> credited(String artist) {
     final name = artist.replaceFirst(RegExp(r'(\s*-\s*topic|\s*vevo|\s+official)$', caseSensitive: false), '');
@@ -255,7 +256,11 @@ bool sameNames(Track wanted, Track found) {
     // "Artist - Title", as uploads are often named.
     if (parts.length >= 2) (parts.sublist(1).join(' '), parts.first),
     if (parts.length >= 2) (parts.first, parts.sublist(1).join(' ')),
-  ].any((as) => plain(as.$1) == title && credited(as.$2).any(artists.contains));
+  ].any((as) =>
+      plain(as.$1) == title &&
+      credited(as.$2).any(artists.contains) &&
+      // "(feat. Bo)" isn't "(feat. Cy)", however either is written.
+      sameGuests(wanted.rawTitle, wanted.rawArtist, as.$1, as.$2) != false);
 }
 
 /// How much the length difference changes a match score: 0 when either

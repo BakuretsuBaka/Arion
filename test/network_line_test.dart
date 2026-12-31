@@ -162,6 +162,35 @@ void main() {
     expect(find.text('You’re online again'), findsNothing);
   });
 
+  testWidgets('an answer from before the network came back says nothing', (tester) async {
+    final heard = StreamController<List<ConnectivityResult>>.broadcast();
+    final asked = <Completer<List<ConnectivityResult>>>[];
+    final status = NetworkStatus(changes: heard.stream, check: () => (asked..add(Completer())).last.future);
+    // The first look, answered late.
+    heard.add([ConnectivityResult.wifi]);
+    await tester.pump();
+    asked.single.complete([ConnectivityResult.none]);
+    await tester.pump(const Duration(seconds: 4));
+    expect(asked, hasLength(1));
+    // Gone, asked about, and back before the answer.
+    heard.add([ConnectivityResult.none]);
+    await tester.pump(const Duration(seconds: 4));
+    expect(asked, hasLength(2));
+    heard.add([ConnectivityResult.wifi]);
+    await tester.pump();
+    asked.last.complete([ConnectivityResult.none]);
+    await tester.pump(const Duration(seconds: 4));
+    expect(status.offline, isFalse);
+    // Really gone.
+    heard.add([ConnectivityResult.none]);
+    await tester.pump(const Duration(seconds: 4));
+    asked.last.complete([ConnectivityResult.none]);
+    await tester.pump();
+    expect(status.offline, isTrue);
+    status.dispose();
+    await heard.close();
+  });
+
   testWidgets('the big player shows a running sleep timer, and the paired device that plays', (tester) async {
     await show(tester, const NowPlayingPage());
     expect(find.byIcon(Icons.bedtime_rounded), findsNothing);
