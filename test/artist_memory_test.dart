@@ -18,6 +18,7 @@ import 'package:arion/sources/source.dart';
 import 'package:arion/ui/artist_page.dart';
 import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/widgets/artwork.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -98,6 +99,15 @@ class _NoCount extends _Other {
   @override
   Future<ArtistPageData> artist(OnlineResult r) async =>
       ArtistPageData([Track(id: 'x', title: 'Northbound', artist: r.title, uri: 'https://example.com/x', origin: TrackOrigin.audius)], const []);
+}
+
+/// Has no count of its own, only maybe a line.
+class _Plain extends _Other {
+  _Plain([this.line]);
+  final String? line;
+  @override
+  Future<ArtistPageData> artist(OnlineResult r) async => ArtistPageData(
+      [Track(id: 'x', title: 'Northbound', artist: r.title, uri: 'https://example.com/x', origin: TrackOrigin.audius)], const [], subtitle: line);
 }
 
 class _Musify extends MusifySource {
@@ -256,6 +266,37 @@ void main() {
     expect(find.text('Website'), findsOneWidget);
     expect(find.text('Mastodon'), findsOneWidget);
   });
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.windows]) {
+    testWidgets('listeners and followers, whichever there are: ${platform.name}', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      final phone = platform == TargetPlatform.iOS;
+      const name = 'The Paper Kites Club';
+      Future<List<String>> lines(ArtistFacts? seen, OnlineSource source) async {
+        final memory = ArtistMemory.shared = ArtistMemory(null);
+        if (seen != null) memory.note('musify', _page(name, 'artist/paper-9'), const ['Northbound'], seen);
+        await _pump(tester, ArtistPage(key: UniqueKey(), artist: _page(name, 'u1'), source: source));
+        return [
+          for (final text in tester.widgetList<Text>(find.descendant(of: find.byType(ArtistPage), matching: find.byType(Text))))
+            if (text.data case final data? when data.contains('listeners') || data.contains('followers') || data.contains('Artist') || data.isEmpty) data,
+        ];
+      }
+
+      try {
+        const monthly = ArtistFacts(monthly: '1.2K');
+        expect(await lines(monthly, _Other()), phone ? ['1.2K monthly listeners', '23 followers'] : ['1.2K monthly listeners • 23 followers']);
+        expect(await lines(monthly, _Plain()), ['1.2K monthly listeners']);
+        expect(await lines(null, _Other()), ['23 followers']);
+        // Nothing known: no empty row stays, and it doesn't say "Artist".
+        expect(await lines(null, _Plain()), isEmpty);
+        // A source's own line only without its "Artist".
+        expect(await lines(null, _Plain('Artist • 5 followers')), ['5 followers']);
+        expect(await lines(null, _Plain('Artist')), isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 
   testWidgets('with adding up switched off, a page shows its own count', (tester) async {
     final memory = ArtistMemory.shared = ArtistMemory(null);
