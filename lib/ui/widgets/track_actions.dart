@@ -595,10 +595,6 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       else if (canUpload(context, track) && !context.read<UserLibrary>().downloadedPaths.contains(track.path))
         _TrackAction(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy song link'),
             () => shareUpload(context, track), id: 'share'),
-      if (archiveUploadsOn(context) && _ownFile(track) && songLink(track, context.read<UserLibrary>()) == null &&
-          !context.read<UserLibrary>().downloadedPaths.contains(track.path) &&
-          !ArchiveUpload.isLink(context.read<UserLibrary>().uploadLink(track.id)))
-        _TrackAction(Icons.cloud_upload_outlined, tr('Upload to archive.org'), () => shareUpload(context, track, toArchive: true), id: 'share'),
       if (track.pageUrl != null && !track.isPlayable)
         _TrackAction(Icons.open_in_new_rounded, tr('Open on {0}', [track.origin.label]),
             () => launchUrl(Uri.parse(track.pageUrl!), mode: LaunchMode.externalApplication), id: 'openPage'),
@@ -955,8 +951,7 @@ void _uploadingToast(String text, Duration duration) => appMessenger.currentStat
 /// works, else uploads it, after asking.
 /// [again]: its details changed since it was uploaded, so ask to upload it
 /// once more, for a new link.
-/// [toArchive]: asked for archive.org by name.
-Future<void> shareUpload(BuildContext context, Track t, {bool again = false, bool toArchive = false}) async {
+Future<void> shareUpload(BuildContext context, Track t, {bool again = false}) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final catbox = settings.localLinks;
@@ -984,9 +979,8 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
   }
   final any = user.uploadLink(t.id, size: size);
   final onArchive = ArchiveUpload.isLink(any);
-  final known = toArchive
-      ? (onArchive ? any : null)
-      : (onArchive ? any : user.uploadLink(t.id, size: size, lifetime: hours));
+  // With catbox off its setting for how long says nothing: one for good will do.
+  final known = onArchive ? any : user.uploadLink(t.id, size: size, lifetime: catbox ? hours : -1);
   if (known != null && !again) {
     await _handOut(known, t, settings);
     return;
@@ -1032,7 +1026,7 @@ Future<void> shareUpload(BuildContext context, Track t, {bool again = false, boo
             ].join('\n\n'),
       draft: auth == null ? null : archiveDraft([shown]),
       offerLyrics: lyrics?.enabled ?? false,
-      archive: toArchive || onArchive,
+      archive: onArchive,
     ),
   );
   if (choice == null || _uploading.containsKey(t.id)) return;

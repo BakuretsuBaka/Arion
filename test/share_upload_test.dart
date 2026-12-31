@@ -1,0 +1,99 @@
+import 'dart:io';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/archive_account.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/library.dart';
+import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
+import 'package:arion/sources/source.dart';
+import 'package:arion/ui/upload_dialog.dart';
+import 'package:arion/ui/widgets/track_actions.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Quiet extends PlatformPlayer {
+  _Quiet() : super(configuration: const PlayerConfiguration());
+}
+
+void main() {
+  for (final (catbox, archive) in [(true, true), (false, true), (true, false)]) {
+    testWidgets('copying the link of a file asks where to upload it: catbox $catbox, archive.org $archive', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('arion-share-upload');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      SharedPreferences.setMockInitialValues({
+        'archive.cookieUser': 'someone', 'archive.cookieSig': 'made-up', 'archive.s3Access': 'a', 'archive.s3Secret': 'b',
+        'archiveUploads': archive,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService(prefs)..localLinkHours = catbox ? -1 : 0;
+      final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+      final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+      final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+      final file = File('${dir.path}/song.mp3')..writeAsBytesSync([1, 2, 3]);
+      final song = Track(id: 'local:${file.path}', title: 'Paper Lanterns', artist: 'The Night Ferries', origin: TrackOrigin.local, path: file.path, uri: file.path);
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      late BuildContext context;
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider(create: (_) => LibraryService(user)),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<ArchiveAccount?>(create: (_) => ArchiveAccount(prefs)),
+          ChangeNotifierProvider(create: (_) => DownloadService(resolver)),
+          Provider<List<OnlineSource>>.value(value: const []),
+        ],
+        child: MaterialApp(home: Scaffold(body: Builder(builder: (c) {
+          context = c;
+          return const SizedBox();
+        }))),
+      ));
+
+      Future<void> choose() async {
+        showTrackActions(context, song);
+        await tester.pumpAndSettle();
+        // One way to a link, wherever it goes.
+        expect(find.text('Upload to archive.org'), findsNothing);
+        await tester.scrollUntilVisible(find.text('Copy song link'), 200, scrollable: find.byType(Scrollable).last);
+        await tester.tap(find.text('Copy song link'));
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pumpAndSettle();
+      }
+
+      await choose();
+      final dialog = tester.widget<UploadDialog>(find.byType(UploadDialog));
+      expect(dialog.catboxText != null, catbox);
+      expect(dialog.draft != null, archive);
+      expect(find.byType(SegmentedButton<bool>), catbox && archive ? findsOneWidget : findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(copied, isNull);
+
+      // With a link there is nothing to upload, wherever it is.
+      const link = 'https://files.catbox.moe/abc.mp3';
+      user.noteUpload(song.id, link, expires: null, size: 3);
+      await choose();
+      expect(find.byType(UploadDialog), findsNothing);
+      expect(copied, link);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+      player.dispose();
+    });
+  }
+}
