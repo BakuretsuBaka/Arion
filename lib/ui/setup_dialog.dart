@@ -25,7 +25,7 @@ const _about = {
   'audius': 'Independent music',
   'mailru': 'Songs its users uploaded',
   'listenfree': 'The Saavn catalog, another way in',
-  'netease': 'NetEase and related catalogs; play matches from your other sources',
+  'netease': 'NetEase and Kugou music catalogs',
 };
 
 /// The questions asked on a fresh install. Closing it either way ends it.

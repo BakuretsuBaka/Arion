@@ -136,7 +136,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       // In the order you arranged your sources.
       final use = settings.inSourceOrder([
         for (final s in sources)
-          if (!settings.offlineMode && s.findsSongs && s.suppliesAudio && settings.sourceEnabled(s.id)) s,
+          if (!settings.offlineMode && s.findsSongs && settings.sourceEnabled(s.id)) s,
       ], (s) => s.id);
       setState(() {
         _stage = tr('Finding songs…');

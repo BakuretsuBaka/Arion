@@ -175,6 +175,7 @@ Future<void> main(List<String> args) async {
   final khinsiderSongs = KhinsiderSongs(Directory(p.join(support.path, 'khinsider_songs')), allowed: () => downloads.mayFetchNow());
   final khinsider = KhinsiderSource(preferFlac: () => settings.preferFlac, songs: khinsiderSongs, read: readGames);
   final hifi = HifiSource(server: () => settings.hifiHost, preferFlac: () => settings.preferFlac, moreMirrors: HifiServers(prefs, enabled: () => settings.findHifiServers).call);
+  final netease = NetEaseSource(enabled: () => settings.sourceEnabled(NetEaseSource.sourceId));
   final youtube = YouTubeMusicSource();
   final soundcloudWeb = SoundCloudWeb();
   final artistImages = ArtistImageService(youtube);
@@ -186,6 +187,7 @@ Future<void> main(List<String> args) async {
     khinsider,
     archive: archiveAccount,
     hifi: hifi,
+    netease: netease,
     direct: DirectStreams(join: ytdlp.joined, soundcloud: soundcloudWeb),
   );
   resolver.anyPage = settings.mayOpenAnyPage;
@@ -569,7 +571,7 @@ Future<void> main(List<String> args) async {
     listenFree,
     ZopharSource(preferFlac: () => settings.preferFlac, read: readGames),
     hifi,
-    NetEaseSource(enabled: () => settings.sourceEnabled(NetEaseSource.sourceId)),
+    netease,
   ];
   artistImages.allSources = () => onlineSources;
   artistImages.yourSources = library.sourcesOf;

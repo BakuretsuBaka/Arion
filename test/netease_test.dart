@@ -36,8 +36,35 @@ void main() {
     expect(t.duration, const Duration(seconds: 125));
     expect(t.artUrl, 'https://p1.music.126.net/image.jpg');
     expect(albumLink([t]), 'https://music.163.com/album?id=42');
-    expect(t.isDownloadable, isFalse);
-    expect(source.suppliesAudio, isFalse);
+    expect(t.isDownloadable, isTrue);
+  });
+
+  test('stream resolves audio URL from native mirror', () async {
+    final source = NetEaseSource(mirrors: ['https://mirror.invalid'], metingPlatforms: const [], fetch: (u) async {
+      if (u.path == '/song/url') {
+        expect(u.queryParameters['id'], '11');
+        return jsonEncode({'code': 200, 'data': [{'id': 11, 'url': 'https://m801.music.126.net/audio.mp3'}]});
+      }
+      throw StateError('unexpected call: ${u.path}');
+    });
+    final t = NetEaseSource.nativeTrack(song(11))!;
+    final resolved = await source.stream(t);
+    expect(resolved.url, 'https://m801.music.126.net/audio.mp3');
+  });
+
+  test('stream falls back to Meting when native mirrors fail', () async {
+    final calls = <Uri>[];
+    final source = NetEaseSource(mirrors: ['https://mirror.invalid'], metingPlatforms: const [], fetch: (u) async {
+      calls.add(u);
+      if (u.host == 'mirror.invalid') throw StateError('down');
+      if (u.host == 'meting-woker.elaina.cat') {
+        return jsonEncode({'url': 'https://m801.music.126.net/fallback.mp3'});
+      }
+      throw StateError('unexpected');
+    });
+    final t = NetEaseSource.nativeTrack(song(11))!;
+    final resolved = await source.stream(t);
+    expect(resolved.url, 'https://m801.music.126.net/fallback.mp3');
   });
 
   test('metadata sharing retains identity and rejects substituted media URLs', () {
@@ -89,10 +116,20 @@ void main() {
     await expectLater(source.playlistPage('99'), throwsStateError);
   });
 
-  test('automatic playback matching skips the catalog source', () async {
+  test('automatic playback matching includes the source', () async {
     var calls = 0;
-    final source = NetEaseSource(fetch: (_) async { calls++; throw StateError('not expected'); });
-    expect(await findSong('Example artist Example song', [source]), isNull);
-    expect(calls, 0);
+    final source = NetEaseSource(mirrors: ['https://mirror.invalid'], metingPlatforms: const [], fetch: (u) async {
+      calls++;
+      if (u.path == '/search') {
+        return jsonEncode({'code': 200, 'result': {'songs': [song(11)]}});
+      }
+      if (u.path == '/song/detail') {
+        return jsonEncode({'code': 200, 'songs': [song(11)]});
+      }
+      throw StateError('unexpected: ${u.path}');
+    });
+    final found = await findSong('Example artist Example 11', [source]);
+    expect(calls, greaterThan(0));
+    expect(found?.id, 'netease:11');
   });
 }

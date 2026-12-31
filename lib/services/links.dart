@@ -725,10 +725,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
-      final found = known?.isPlayable == true ? known! : await _withCover(
-        link.source == NetEaseSource.sourceId
-            ? (await fromSource() ?? (throw StateError('NetEase catalog song unavailable')))
-            : await songOrFallback(fromSource, ytdlp, text), settings);
+      final found = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
       final t = await _keepCover(found, library?.user);
       if (wanted.dropped) return true;
       await wanted.play(t);
