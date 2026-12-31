@@ -39,6 +39,18 @@ void main() {
         ]), 200);
       });
 
+  test('the version is known without looking for an update', () async {
+    asked.clear();
+    final updater = service();
+    var told = 0;
+    updater.addListener(() => told++);
+    await updater.readVersion();
+    expect(updater.currentVersion, '1.22.0');
+    expect(told, 1);
+    expect(asked, isEmpty);
+    expect(updater.state, UpdateState.idle);
+  });
+
   test('GitLab is asked only when GitHub can’t be reached', () async {
     asked.clear();
     final fine = service(github: 200);

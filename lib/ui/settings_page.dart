@@ -1277,7 +1277,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.info_outline_rounded),
           title: Text(tr('Arion')),
-          subtitle: Text(tr('Version {0} • Respect the terms of each source and the rights of artists.', [context.read<UpdateService>().currentVersion])),
+          subtitle: Text(tr('Version {0} • Respect the terms of each source and the rights of artists.', [context.select((UpdateService u) => u.currentVersion)])),
         ),
         ListTile(
           leading: const Icon(Icons.code_rounded),
