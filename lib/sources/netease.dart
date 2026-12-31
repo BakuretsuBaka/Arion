@@ -67,7 +67,9 @@ class NetEaseSource extends OnlineSource {
     if (s == null) return null;
     final u = Uri.tryParse(s);
     if (u == null || u.userInfo.isNotEmpty || u.host.isEmpty ||
-        (u.scheme != 'http' && u.scheme != 'https')) return null;
+        (u.scheme != 'http' && u.scheme != 'https')) {
+      return null;
+    }
     final host = u.host.toLowerCase();
     final known = const ['music.126.net', 'music.163.com', 'kugou.com', 'kgimg.com']
         .any((d) => host == d || host.endsWith('.$d'));
@@ -282,11 +284,11 @@ class NetEaseSource extends OnlineSource {
       (await _nativeSearch(q, key, code)).map((r) => _result(r, kind)).nonNulls.toList();
 
   @override
-  Future<List<OnlineResult>> searchAlbums(String q) => _collections(q, 'albums', 10, 'album');
+  Future<List<OnlineResult>> searchAlbums(String query) => _collections(query, 'albums', 10, 'album');
   @override
-  Future<List<OnlineResult>> searchArtists(String q) => _collections(q, 'artists', 100, 'artist');
+  Future<List<OnlineResult>> searchArtists(String query) => _collections(query, 'artists', 100, 'artist');
   @override
-  Future<List<OnlineResult>> searchPlaylists(String q) => _collections(q, 'playlists', 1000, 'playlist');
+  Future<List<OnlineResult>> searchPlaylists(String query) => _collections(query, 'playlists', 1000, 'playlist');
 
   Future<List<Track>> album(String id) async {
     if (!numericId(id)) return const [];
@@ -295,7 +297,7 @@ class NetEaseSource extends OnlineSource {
   }
 
   Future<(String?, List<Track>)> playlistPage(String id) async {
-    if (!numericId(id)) return (null, const []);
+    if (!numericId(id)) return (null, const <Track>[]);
     final j = await _native('playlist/detail', {'id': id}, (j) => _map(j['playlist']).isNotEmpty);
     final p = _map(j['playlist']);
     final name = _text(p['name']);
@@ -317,9 +319,9 @@ class NetEaseSource extends OnlineSource {
   }
 
   @override
-  Future<List<Track>> expand(OnlineResult r) async => r.collectionType == 'playlist'
-      ? (await playlistPage(r.collectionId ?? '')).$2
-      : await album(r.collectionId ?? '');
+  Future<List<Track>> expand(OnlineResult result) async => result.collectionType == 'playlist'
+      ? (await playlistPage(result.collectionId ?? '')).$2
+      : await album(result.collectionId ?? '');
 
   Future<OnlineResult?> artistById(String id) async {
     if (!numericId(id)) return null;
@@ -328,8 +330,8 @@ class NetEaseSource extends OnlineSource {
   }
 
   @override
-  Future<ArtistPageData> artist(OnlineResult result) async {
-    final id = result.collectionId ?? '';
+  Future<ArtistPageData> artist(OnlineResult artist) async {
+    final id = artist.collectionId ?? '';
     if (!numericId(id)) return ArtistPageData(const [], const []);
     final j = await _native('artists', {'id': id}, (j) => _map(j['artist']).isNotEmpty);
     final person = _map(j['artist']);
@@ -364,8 +366,8 @@ class NetEaseSource extends OnlineSource {
   }
 
   @override
-  Stream<List<Track>> moreByArtist(OnlineResult result, ArtistPageData page) async* {
-    final id = result.collectionId ?? '';
+  Stream<List<Track>> moreByArtist(OnlineResult artist, ArtistPageData page) async* {
+    final id = artist.collectionId ?? '';
     if (!numericId(id)) return;
     final seen = {for (final t in page.topSongs) t.id};
     for (var offset = 0; offset < 1000; offset += 100) {
