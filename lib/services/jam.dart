@@ -1224,7 +1224,7 @@ class JamService extends ChangeNotifier {
   /// the first confident match in the usual source order.
   Future<Track?> _matchOnline(String query, Object? id, Duration? duration) async {
     final asked = bareTitle(query);
-    final results = await Future.wait(_enabledSources.map((source) async {
+    final results = await Future.wait(_enabledSources.where((source) => source.suppliesAudio).map((source) async {
       try {
         return [
           for (final r in await source.search(asked).timeout(const Duration(seconds: 12)))

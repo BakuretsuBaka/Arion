@@ -24,10 +24,11 @@ Track? trackFromExternalJson(Object? raw) {
   if (prefix == null || !id.startsWith(prefix) || id.length == prefix.length) {
     return null;
   }
+  if (origin == TrackOrigin.netease && !_neteaseToken(id)) return null;
   if (origin == TrackOrigin.hifi && !RegExp(r'^hifi:\d+$').hasMatch(id)) return null;
   final uri = j['uri'];
   if (uri != null && (uri is! String || !_uriAllowed(origin, uri))) return null;
-  if (origin == TrackOrigin.hifi && uri != null && uri != id) return null;
+  if ((origin == TrackOrigin.hifi || origin == TrackOrigin.netease) && uri != null && uri != id) return null;
   final ext = _string(j['ext']);
   return Track(
     id: id,
@@ -44,7 +45,7 @@ Track? trackFromExternalJson(Object? raw) {
     // A radio station's other addresses, checked like the first one.
     alternateUris: [
       for (final other in _list(j['alternateUris']))
-        if (other is String && _uriAllowed(origin, other)) other,
+        if (other is String && _uriAllowed(origin, other) && (origin != TrackOrigin.netease || other == id)) other,
     ].take(2).toList(),
     genres: cleanGenres(_list(j['genres']).whereType<String>()),
     pageUrl: _webUrl(j['pageUrl']),
@@ -118,6 +119,7 @@ const _idPrefix = {
   TrackOrigin.khinsider: 'khinsider:',
   TrackOrigin.zophar: 'zophar:',
   TrackOrigin.hifi: 'hifi:',
+  TrackOrigin.netease: 'netease:',
   TrackOrigin.bandcamp: 'bandcamp:',
   TrackOrigin.audius: 'audius:',
   TrackOrigin.mailru: 'mailru:',
@@ -131,6 +133,7 @@ const _idPrefix = {
 bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.archive => _https(uri, const ['archive.org']),
   TrackOrigin.hifi => RegExp(r'^hifi:\d+$').hasMatch(uri),
+  TrackOrigin.netease => _neteaseToken(uri),
   TrackOrigin.musify => RegExp(r'^musify:[A-Za-z0-9_-]+$').hasMatch(uri),
   TrackOrigin.khinsider =>
     uri.startsWith('khinsider:') &&
@@ -157,6 +160,8 @@ bool _uriAllowed(TrackOrigin origin, String uri) => switch (origin) {
   TrackOrigin.saavn || TrackOrigin.listenfree || TrackOrigin.radio || TrackOrigin.podcast || TrackOrigin.link => _webUrl(uri) != null,
   TrackOrigin.local || TrackOrigin.remix => false,
 };
+
+bool _neteaseToken(String value) => RegExp(r'^netease:([1-9][0-9]{0,18}|kugou:[a-f0-9]{32})$').hasMatch(value);
 
 /// An https address on one of [domains] or a subdomain of one.
 bool _https(String url, List<String> domains) {

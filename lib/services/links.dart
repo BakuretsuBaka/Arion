@@ -38,6 +38,7 @@ import '../sources/direct_link.dart';
 import '../sources/site_link.dart';
 import 'ytdlp.dart';
 import '../sources/hifi.dart';
+import '../sources/netease.dart';
 import '../sources/khinsider.dart';
 import '../sources/saavn.dart';
 import '../sources/soundcloud.dart';
@@ -131,6 +132,15 @@ class MusicLink {
         }
         return null;
 
+      case 'music.163.com':
+        // NetEase desktop links can hold the address after #. Do not follow
+        // arbitrary links or accept non-catalog ids from a shared address.
+        final item = uri.fragment.startsWith('/') ? Uri.tryParse(uri.fragment) : uri;
+        if (item == null || item.pathSegments.where((x) => x.isNotEmpty).length != 1) return null;
+        final id = item.queryParameters['id'] ?? '';
+        if (!NetEaseSource.numericId(id)) return null;
+        final kind = const {'song': LinkKind.song, 'album': LinkKind.album, 'playlist': LinkKind.playlist, 'artist': LinkKind.artist}[item.pathSegments.where((x) => x.isNotEmpty).single];
+        return kind == null ? null : MusicLink(NetEaseSource.sourceId, kind, id);
       case 'tidal.com':
       case 'listen.tidal.com':
         final item = seg.firstOrNull == 'browse' ? seg.skip(1).toList() : seg;
@@ -374,6 +384,7 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link, _Request wa
     final (OnlineSource? source, OnlineResult? artist) = switch (link.source) {
       'youtube' => (src<YouTubeMusicSource>(), await src<YouTubeMusicSource>()?.artistById(link.id)),
       HifiSource.sourceId => (src<HifiSource>(), await src<HifiSource>()?.artistById(link.id)),
+      NetEaseSource.sourceId => (src<NetEaseSource>(), await src<NetEaseSource>()?.artistById(link.id)),
       'listenfree' => (src<ListenFreeSource>(), await src<ListenFreeSource>()?.artistById(link.id)),
       'audius' => (src<AudiusSource>(), await src<AudiusSource>()?.artistAt(link.id)),
       'saavn' => (src<SaavnSource>(), await src<SaavnSource>()?.artistAt(link.id)),
@@ -685,6 +696,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       final known = switch (link.source) {
         'youtube' => library?.byId('yt:${link.id}'),
         HifiSource.sourceId => library?.byId('${HifiSource.scheme}${link.id}'),
+        NetEaseSource.sourceId => library?.byId('${NetEaseSource.scheme}${link.id}'),
         'musify' => library?.byId('musify:${link.id.split('-').last}'),
         'zophar' => library?.tracks.where((track) => ZopharSource.shareLink(track) == link.id).firstOrNull,
         'saavn' || 'soundcloud' => library?.tracks.where(
@@ -700,6 +712,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       Future<Track?> fromSource() async => switch (link.source) {
         'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
         HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
+        NetEaseSource.sourceId => await src<NetEaseSource>()?.song(link.id),
         'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
         'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
         'musify' => await src<MusifySource>()?.song(link.id),
@@ -712,7 +725,10 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
         'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
         _ => null,
       };
-      final found = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
+      final found = known?.isPlayable == true ? known! : await _withCover(
+        link.source == NetEaseSource.sourceId
+            ? (await fromSource() ?? (throw StateError('NetEase catalog song unavailable')))
+            : await songOrFallback(fromSource, ytdlp, text), settings);
       final t = await _keepCover(found, library?.user);
       if (wanted.dropped) return true;
       await wanted.play(t);
@@ -736,6 +752,12 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       HifiSource.sourceId => await (link.kind == LinkKind.album
               ? src<HifiSource>()?.album(link.id)
               : src<HifiSource>()?.playlist(link.id)) ?? const [],
+      NetEaseSource.sourceId => await (link.kind == LinkKind.album
+              ? src<NetEaseSource>()?.album(link.id)
+              : src<NetEaseSource>()?.playlistPage(link.id).then((found) {
+                  name = found.$1;
+                  return found.$2;
+                })) ?? const [],
       'listenfree' => await (link.kind == LinkKind.album
               ? src<ListenFreeSource>()?.album(link.id)
               : src<ListenFreeSource>()?.playlist(link.id)) ??
@@ -801,6 +823,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       'youtube' => YouTubeMusicSource.browseUrl(album ? tracks.first.albumId ?? link.id : link.id),
       'zophar' => link.id,
       HifiSource.sourceId => HifiSource.page(album ? 'album' : 'playlist', link.id),
+      NetEaseSource.sourceId => NetEaseSource.page(album ? 'album' : 'playlist', link.id),
       _ => text.trim(),
     };
     navigator.push(MaterialPageRoute(

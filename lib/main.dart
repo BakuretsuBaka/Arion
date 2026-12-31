@@ -92,6 +92,7 @@ import 'sources/listenfree.dart';
 import 'sources/mailru.dart';
 import 'sources/direct_streams.dart';
 import 'sources/hifi.dart';
+import 'sources/netease.dart';
 import 'services/game_songs.dart';
 import 'sources/khinsider.dart';
 import 'sources/zophar.dart';
@@ -568,6 +569,7 @@ Future<void> main(List<String> args) async {
     listenFree,
     ZopharSource(preferFlac: () => settings.preferFlac, read: readGames),
     hifi,
+    NetEaseSource(enabled: () => settings.sourceEnabled(NetEaseSource.sourceId)),
   ];
   artistImages.allSources = () => onlineSources;
   artistImages.yourSources = library.sourcesOf;
