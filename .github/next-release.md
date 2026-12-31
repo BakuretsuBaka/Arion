@@ -195,3 +195,4 @@
 - On tablets, the player bar’s last button is no longer cut off, and the Mini player button, which only works on computers, is gone.
 - “Turn off timer” is no longer cut off on smaller phones.
 - On phones, the waveform seek bar is a simple on/off switch: the small player never had one.
+- Musify links from the site’s other languages (musify.club/en/…, /de/… and so on) open the song, album or artist, not a video on the page.

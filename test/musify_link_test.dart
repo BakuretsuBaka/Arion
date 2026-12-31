@@ -23,6 +23,16 @@ void main() {
     expect(MusicLink.parse('https://www.musify.club/release/some-artist-album-1994-1343'),
         const MusicLink('musify', LinkKind.album, '/release/some-artist-album-1994-1343'));
     expect(MusicLink.parse('https://musify.club/track/no-number'), isNull);
+    // In the site's other languages.
+    for (final language in ['ru', 'en', 'tr', 'de', 'es', 'pl', 'pt']) {
+      final page = 'https://musify.club/$language';
+      expect(MusicLink.parse('$page/track/some-artist-some-song-20296'),
+          const MusicLink('musify', LinkKind.song, 'https://musify.club/track/some-artist-some-song-20296'));
+      expect(MusicLink.parse('$page/release/some-album-1343'), MusicLink.parse('https://musify.club/release/some-album-1343'));
+      expect(MusicLink.parse('$page/artist/someone-1'), MusicLink.parse('https://musify.club/artist/someone-1'));
+      expect(MusicLink.parse('$page/playlist/some-list-7'), MusicLink.parse('https://musify.club/playlist/some-list-7'));
+      expect(MusicLink.parse('$page/hits/top100week'), MusicLink.parse('https://musify.club/hits/top100week'));
+    }
     expect(MusicLink.parse('https://musify.club/artist/someone-1')?.kind, LinkKind.artist);
   });
 

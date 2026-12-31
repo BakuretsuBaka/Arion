@@ -119,6 +119,10 @@
                 <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/track/" />
                 <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/release/" />
                 <data android:scheme="https" android:host="www.musify.club" android:pathPrefix="/artist/" />
+                <!-- The same in the site's other languages: /en/track/… -->
+                <data android:scheme="https" android:host="musify.club" android:pathPattern="/../track/.*" />
+                <data android:scheme="https" android:host="musify.club" android:pathPattern="/../release/.*" />
+                <data android:scheme="https" android:host="musify.club" android:pathPattern="/../artist/.*" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

@@ -179,6 +179,8 @@ class MusicLink {
             ? MusicLink('khinsider', LinkKind.song, '$game#${uri.fragment}')
             : MusicLink('khinsider', LinkKind.album, game);
       case 'musify.club':
+        // The site's other languages put theirs first: /en/track/… is /track/….
+        if (seg.length == 3 && const {'ru', 'en', 'tr', 'de', 'es', 'pl', 'pt'}.contains(seg[0])) seg.removeAt(0);
         if (seg.length != 2) return null;
         return switch (seg[0]) {
           // A song's address ends in its number.
