@@ -66,6 +66,7 @@ import 'services/media_session.dart';
 import 'ui/switch_theme.dart';
 import 'ui/widgets/track_actions.dart' show appMessenger, toastAnywhere;
 import 'ui/widgets/portrait_phones.dart';
+import 'ui/widgets/sheet_route.dart';
 import 'ui/mini_window.dart';
 import 'services/new_episodes.dart';
 import 'services/april_first.dart';
@@ -935,6 +936,7 @@ class _ArionAppState extends State<ArionApp> {
   late ThemeData _dark;
   late final AppLifecycleListener _lifecycle;
   bool _visible = true;
+  final _covers = SheetHeroController();
   bool _slept = false;
 
   late final _coverBackfill = context.read<AutomaticCoverBackfill?>();
@@ -1019,6 +1021,7 @@ class _ArionAppState extends State<ArionApp> {
 
   @override
   void dispose() {
+    _covers.dispose();
     if (_coverBackfill != null) {
       GestureBinding.instance.pointerRouter.removeGlobalRoute(
         _artworkPointerActivity,
@@ -1265,7 +1268,9 @@ class _ArionAppState extends State<ArionApp> {
         valueListenable: DesktopWindow.mini,
         builder: (_, mini, _) => TickerMode(
           enabled: _visible,
-          child: mini ? const MiniWindow() : PortraitPhones(child: child!),
+          child: mini
+              ? const MiniWindow()
+              : HeroControllerScope(controller: _covers, child: PortraitPhones(child: child!)),
         ),
       ),
     );
