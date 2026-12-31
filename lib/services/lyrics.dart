@@ -320,6 +320,19 @@ class LyricsService extends ChangeNotifier {
     // An "instrumental" saved before other entries were looked at: asked once
     // more, and kept if that can't be done.
     Lyrics? unchecked;
+    // Its item's own lyrics, once they were asked for, and whether they were.
+    Map<String, dynamic>? own;
+    var besideChecked = false;
+    Future<void> lookBeside() async {
+      if (besideChecked || own != null) return;
+      try {
+        own = await _fetchBeside(t);
+        besideChecked = true;
+      } catch (_) {
+        // Asked again the next time; until then looked up like any song.
+      }
+    }
+
     // Disk first.
     try {
       final saved = await file.exists() ? file : File(p.join(folder.path, _legacyFileName(t.id)));
@@ -331,8 +344,16 @@ class LyricsService extends ChangeNotifier {
           await saved.delete();
         }
         final none = j['none'] == true;
+        // Saved before an item's own lyrics were looked for: once more.
+        besideChecked = j['besideChecked'] == true;
+        if (!besideChecked && !offline && _beside(t) != null) {
+          await lookBeside();
+          if (besideChecked && own == null) await file.writeAsString(jsonEncode(j..['besideChecked'] = true));
+        }
         final at = DateTime.tryParse('${j['at']}') ?? DateTime(2000);
-        if (!none) {
+        if (own != null) {
+          // Those are for this very file.
+        } else if (!none) {
           // Saved before words were asked for: once more, keeping it if that fails.
           final wordsMissing = _wordByWord && j['wordsChecked'] != true && j['lrc'] != null;
           if (!wordsMissing && (j['instrumental'] != true || j['checked'] == true)) return (_keep(key, _fromJson(j)), untimed);
@@ -340,6 +361,9 @@ class LyricsService extends ChangeNotifier {
           if (wordsMissing) old = j;
         } else if (DateTime.now().difference(at) < _retryMissingAfter) {
           return (_keep(key, null), untimed);
+        } else {
+          // Looked for anew, there too.
+          besideChecked = false;
         }
       }
     } catch (e) {
@@ -352,7 +376,9 @@ class LyricsService extends ChangeNotifier {
       return (null, untimed);
     }
     try {
-      final hit = await _fetch(t);
+      // The song's own page first, before looking elsewhere.
+      await lookBeside();
+      final hit = own ?? await _fetch(t);
       final lyrics = hit == null ? null : _fromJson(hit);
       final result = (lyrics == null || lyrics.isEmpty) ? null : lyrics;
       // Asking for something better never costs what is saved: timed lines
@@ -364,9 +390,10 @@ class LyricsService extends ChangeNotifier {
       }
       _keep(key, result);
       await file.writeAsString(jsonEncode(result == null
-          ? {'none': true, 'at': DateTime.now().toIso8601String()}
+          ? {'none': true, 'at': DateTime.now().toIso8601String(), if (besideChecked) 'besideChecked': true}
           : {
               'lrc': hit!['syncedLyrics'], 'plain': hit['plainLyrics'], 'instrumental': hit['instrumental'] == true, 'checked': true,
+              if (besideChecked) 'besideChecked': true,
               if (_wordByWord) 'wordsChecked': true,
               if (_wordByWord && hit['hasWordSync'] == true) 'words': hit['lyricsfile'],
             }));
@@ -405,13 +432,21 @@ class LyricsService extends ChangeNotifier {
   /// "Earth, Wind & Fire" are one.
   static String _firstArtist(String s) => Track.primaryArtist(s);
 
-  /// The lyrics file an archive.org item has beside [t]'s audio file, as
-  /// Arion's own uploads do. Null when there is none, or [t] is elsewhere.
-  Future<Map<String, dynamic>?> _fetchBeside(Track t) async {
+  /// The address of a file in an archive.org item, in parts; null elsewhere.
+  static List<String>? _beside(Track t) {
     final url = Uri.tryParse(t.uri ?? '');
     if (url == null || url.scheme != 'https' || url.host != 'archive.org') return null;
     final path = url.pathSegments;
-    if (path.length < 3 || path.first != 'download') return null;
+    return path.length < 3 || path.first != 'download' ? null : path;
+  }
+
+  /// The lyrics file an archive.org item has beside [t]'s audio file, as
+  /// Arion's own uploads do. Null when there is none, or [t] is elsewhere;
+  /// throws when that can't be told now.
+  Future<Map<String, dynamic>?> _fetchBeside(Track t) async {
+    final path = _beside(t);
+    if (path == null) return null;
+    Object? failure;
     for (final (extension, key) in const [('.lrc', 'syncedLyrics'), ('.txt', 'plainLyrics')]) {
       final beside = Uri(scheme: 'https', host: 'archive.org', pathSegments: [
         ...path.take(path.length - 1),
@@ -419,20 +454,19 @@ class LyricsService extends ChangeNotifier {
       ]);
       try {
         final r = await _client.get(beside, headers: _headers).timeout(const Duration(seconds: 10));
+        if (r.statusCode >= 500 || r.statusCode == 429) failure = http.ClientException('${r.statusCode}', beside);
         if (r.statusCode != 200 || r.bodyBytes.length > 1024 * 1024) continue;
         final text = utf8.decode(r.bodyBytes, allowMalformed: true);
         if (extension == '.lrc' ? Lyrics.parseLrc(text).isNotEmpty : text.trim().isNotEmpty) return {key: text};
-      } catch (_) {
-        // Looked up like any song.
+      } catch (e) {
+        failure = e;
       }
     }
+    if (failure != null) throw failure;
     return null;
   }
 
   Future<Map<String, dynamic>?> _fetch(Track t) async {
-    // The song's own page first, before looking elsewhere.
-    final own = await _fetchBeside(t);
-    if (own != null) return own;
     Object? failure;
     Map<String, dynamic>? hit;
     try {

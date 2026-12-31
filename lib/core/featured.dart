@@ -39,7 +39,7 @@ final _names = RegExp(r'feat|ft|with|prod', caseSensitive: false);
 
 /// "Song feat Bo", written without the dot. Only for comparing: shown titles
 /// need the dot, see [_bare]. "10 ft Tall" stays.
-final _dotless = RegExp(r'(?<!\d)\s+(?:feat|ft)\s+[^()\[\]]+?(?=\s*(?:[(\[]|\s-\s|$))', caseSensitive: false);
+final _dotless = RegExp(r'(?<!\d)\s+(?:feat|ft)\s+([^()\[\]]+?)(?=\s*(?:[(\[]|\s-\s|$))', caseSensitive: false);
 
 /// A title to compare by: one source names the guests and producers in it,
 /// another among the artists or not at all. The same whatever the settings
@@ -53,23 +53,23 @@ String bareTitle(String title) {
 
 /// Whether two songs of one [bareTitle] name the same guests, in the title or
 /// after the main artist: true with one in common, false with none, which makes
-/// it another version, and null when either names nobody.
+/// it another version, and null when either names nobody. The main artist of one
+/// may be a guest of the other: "Ann, Bob" is "Bob, Ann".
 bool? sameGuests(String title, String artist, String otherTitle, String otherArtist) {
-  Set<String> guests(String title, String artist) {
+  ({Set<String> all, Set<String> guests}) named(String title, String artist) {
+    String plain(String name) => name.split('').map((c) => switch (_accented.indexOf(c)) { -1 => c, final i => _unaccented[i] }).join();
     final main = _nameKey(Track.primaryArtist(artist));
     final names = {
       for (final part in creditParts(artist)) if (part.isName) _nameKey(part.text),
-      for (final name in featuredIn(title, '').guests) _nameKey(name),
+      for (final name in _namedIn(title, '', [_bracketed, _with, _bare, _dotless]).guests) _nameKey(name),
     }..removeAll({main, ''});
     // "JAŸ-Z" and "JAY-Z" are one.
-    return {
-      for (final name in names)
-        name.split('').map((c) => switch (_accented.indexOf(c)) { -1 => c, final i => _unaccented[i] }).join(),
-    };
+    final guests = {for (final name in names) plain(name)};
+    return (all: {...guests, plain(main)}, guests: guests);
   }
 
-  final a = guests(title, artist), b = guests(otherTitle, otherArtist);
-  return a.isEmpty || b.isEmpty ? null : a.any(b.contains);
+  final a = named(title, artist), b = named(otherTitle, otherArtist);
+  return a.guests.isEmpty || b.guests.isEmpty ? null : a.guests.any(b.all.contains) || b.guests.any(a.all.contains);
 }
 
 const _accented = 'àáâãäåçèéêëìíîïñòóôõöøùúûüýÿšžłńśćğ';

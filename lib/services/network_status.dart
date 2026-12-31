@@ -27,6 +27,10 @@ class NetworkStatus extends ChangeNotifier {
   Timer? _gone;
   bool _disposed = false;
 
+  /// Counts what was heard of the network. An answer that took a while is
+  /// dropped when something newer came in the meantime.
+  int _heard = 0;
+
   bool _offline = false;
   bool get offline => _offline;
 
@@ -45,8 +49,10 @@ class NetworkStatus extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final asked = ++_heard;
     try {
-      _take(await _check());
+      final results = await _check();
+      if (asked == _heard) _take(results);
     } catch (_) {
       // Not known: nothing is said.
     }
@@ -57,6 +63,7 @@ class NetworkStatus extends ChangeNotifier {
 
   void _take(List<ConnectivityResult> results) {
     if (_disposed) return;
+    _heard++;
     if (!_none(results)) {
       _gone?.cancel();
       _gone = null;
@@ -65,8 +72,9 @@ class NetworkStatus extends ChangeNotifier {
       _gone ??= Timer(wait, () async {
         _gone = null;
         // Looked at again: the app may have slept in between.
+        final asked = _heard;
         try {
-          if (_none(await _check())) _set(true);
+          if (_none(await _check()) && asked == _heard) _set(true);
         } catch (_) {}
       });
     }

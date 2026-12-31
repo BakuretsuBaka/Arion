@@ -1,10 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/archive_prepare.dart';
 import 'package:arion/services/archive_upload.dart';
+import 'package:arion/services/library.dart' show audioExtensions;
+import 'package:arion/services/links.dart';
 import 'package:arion/services/lyrics.dart';
+import 'package:arion/sources/archive.dart';
 import 'package:arion/ui/upload_dialog.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -34,6 +39,104 @@ void main() {
   test('a file name has no characters an address would trip over', () {
     expect(ArchiveUpload.fileName('Who? / Me #1', '.MP3', number: 3), '03 Who Me 1.mp3');
     expect(ArchiveUpload.fileName('...', '.flac'), 'song.flac');
+  });
+
+  test('songs of one name get files of their own, that a disk takes', () async {
+    final long = 'a' * 120;
+    names(List<String> titles) => ArchiveUpload.fileNames([for (final t in titles) (title: t, extension: '.ogg', number: 1)]);
+    expect(names([long, long]).toSet(), hasLength(2));
+    expect(names(['A (2)', 'A', 'A', 'a']), ['01 A (2).ogg', '01 A.ogg', '01 A (3).ogg', '01 a (4).ogg']);
+    // A lyrics file has only the part before the ending.
+    expect(ArchiveUpload.fileNames([(title: 'A', extension: '.mp3', number: null), (title: 'A', extension: '.ogg', number: null)]), ['A.mp3', 'A (2).ogg']);
+    for (final title in ['測' * 90, '🎵' * 90, 'é' * 200]) {
+      final two = names([title, title]);
+      expect(two.toSet(), hasLength(2));
+      for (final name in two) {
+        expect(utf8.encode(name).length, lessThanOrEqualTo(230));
+        expect(name, isNot(contains('\uFFFD')));
+      }
+    }
+
+    final folder = await Directory.systemTemp.createTemp('twins');
+    addTearDown(() => folder.delete(recursive: true));
+    final songs = <Track>[];
+    for (final (i, title) in ['測' * 90, '測' * 90, long, long].indexed) {
+      final file = await File('${folder.path}/$i.ogg').writeAsString('sound $i');
+      songs.add(Track(id: 'local:${file.path}', title: title, artist: 'The Testers', album: 'Trials', origin: TrackOrigin.local, path: file.path, trackNumber: 1));
+    }
+    final put = <String, String>{};
+    final links = await uploadToArchive(
+      songs,
+      details: const ArchiveDetails(title: 'Trials', identifier: 'trials'),
+      auth: 'LOW a:b',
+      album: 'Trials',
+      lyricsFor: (t) async => Lyrics(plain: 'words of ${t.path!.split('/').last}'),
+      folder: folder,
+      client: MockClient((r) async {
+        expect(put.containsKey(r.url.pathSegments.last), isFalse);
+        put[r.url.pathSegments.last] = r.body;
+        return http.Response('', 200);
+      }),
+    );
+    expect(put, hasLength(8));
+    for (final (i, link) in links.indexed) {
+      final name = Uri.parse(link).pathSegments.last;
+      expect(put[name], 'sound $i');
+      expect(put[name.replaceFirst('.ogg', '.txt')], 'words of $i.ogg\n');
+    }
+  });
+
+  test('the page of any song of yours is that song, not its item', () {
+    for (final extension in audioExtensions) {
+      final link = ArchiveUpload.pageFor(ArchiveUpload.fileLink('trial-one', '01 A song$extension'));
+      expect(MusicLink.parse(link), MusicLink('archive', LinkKind.song, 'trial-one/01 A song$extension'), reason: extension);
+      final file = {'name': '01 A song$extension', 'source': 'original', 'format': 'Unknown'};
+      expect(ArchiveSource.tracksOf('trial-one', const {}, [file], fallbackTitle: 'x', only: '01 A song$extension'), hasLength(1));
+      expect(ArchiveSource.tracksOf('trial-one', const {}, [file], fallbackTitle: 'x'), hasLength(1), reason: extension);
+    }
+  });
+
+  test('lyrics saved before items had their own are looked for there once', () async {
+    final folder = await Directory.systemTemp.createTemp('saved');
+    addTearDown(() => folder.delete(recursive: true));
+    await Directory('${folder.path}/lyrics').create();
+    Track song(String name) => Track(
+        id: 'archive:trial-one/$name.mp3', title: name, artist: 'The Testers', album: '', origin: TrackOrigin.archive, uri: 'https://archive.org/download/trial-one/$name.mp3');
+    final asked = <String>[];
+    var down = false;
+    LyricsService open() => LyricsService(
+          client: MockClient((r) async {
+            asked.add(r.url.pathSegments.last);
+            if (down) return http.Response('', 503);
+            return r.url.path.endsWith('/has.lrc') ? http.Response('[00:01.00]its own', 200) : http.Response('[]', 404);
+          }),
+          dir: () async => folder,
+        );
+    Future<void> save(String name, Map<String, Object?> what) =>
+        File('${folder.path}/lyrics/${sha256.convert(utf8.encode(song(name).id))}.json').writeAsString(jsonEncode(what));
+    const found = {'lrc': '[00:01.00]found by name', 'plain': null, 'instrumental': false, 'checked': true, 'wordsChecked': true};
+
+    await save('has', found);
+    down = true;
+    expect((await open().get(song('has')))!.synced!.single.text, 'found by name');
+    down = false;
+    expect((await open().get(song('has')))!.synced!.single.text, 'its own');
+    await save('has', {'none': true, 'at': DateTime.now().toIso8601String()});
+    expect((await open().get(song('has')))!.synced!.single.text, 'its own');
+    asked.clear();
+    expect((await open().get(song('has')))!.synced!.single.text, 'its own');
+    expect(asked, isEmpty);
+
+    await save('not', found);
+    expect((await open().get(song('not')))!.synced!.single.text, 'found by name');
+    expect(asked, ['not.lrc', 'not.txt']);
+    expect((await open().get(song('not')))!.synced!.single.text, 'found by name');
+    expect(asked, hasLength(2));
+
+    await save('has', found);
+    asked.clear();
+    expect((await (open()..offline = true).get(song('has')))!.synced!.single.text, 'found by name');
+    expect(asked, isEmpty);
   });
 
   test('a taken address gets a number', () async {

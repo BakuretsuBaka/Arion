@@ -903,6 +903,25 @@ void main() {
         expect(d.user.onlineCopy(d.local('Mine'))?.id, 'saavn:one');
       }
     }
+    Future<void> expectOn(_Device from, String link) async {
+      for (var round = 0; round < 2; round++) {
+        while (phone.sync.busy || mac.sync.busy) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        await from.sync.syncNow(force: true);
+      }
+      for (final d in [mac, phone]) {
+        expect(d.user.uploadLink(d.local('Mine').id), link);
+      }
+    }
+
+    // Uploaded again, on either device: the newest link is the one.
+    const item = 'https://archive.org/download/mine/Mine.mp3';
+    mac.user.noteUpload(id, item, expires: null, size: 13);
+    await expectOn(mac, item);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    phone.user.noteUpload(phone.local('Mine').id, 'https://files.catbox.moe/new.mp3', expires: null, size: 13);
+    await expectOn(phone, 'https://files.catbox.moe/new.mp3');
   }, timeout: const Timeout(Duration(seconds: 50)));
 
   test('a song only your other device has downloaded is borrowed to play', () async {

@@ -95,12 +95,33 @@ class ArchiveUpload {
     throw const HttpException('archive.org has no free address for this title');
   }
 
-  /// A name for a file within an item.
-  static String fileName(String title, String extension, {int? number}) {
+  /// How long a file's name may be, in bytes: a disk takes 255, and lyrics
+  /// beside it can have a longer ending.
+  static const _longest = 230;
+
+  /// A name for a file within an item. [copy] tells songs of one name apart.
+  static String fileName(String title, String extension, {int? number, int copy = 1}) {
     var name = title.replaceAll(RegExp(r'[\x00-\x1f\\/?#%*:|"<>]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    name = String.fromCharCodes(name.runes.take(100)).replaceAll(RegExp(r'^\.+'), '').trim();
+    final before = number == null ? '' : '${'$number'.padLeft(2, '0')} ';
+    final after = '${copy == 1 ? '' : ' ($copy)'}${extension.toLowerCase()}';
+    var room = _longest - utf8.encode('$before$after').length;
+    // Whole characters only, of one to four bytes each.
+    name = String.fromCharCodes(
+      name.runes.take(100).takeWhile((r) => (room -= utf8.encode(String.fromCharCode(r)).length) >= 0),
+    ).replaceAll(RegExp(r'^\.+'), '').trim();
     if (name.isEmpty) name = 'song';
-    return '${number == null ? '' : '${'$number'.padLeft(2, '0')} '}$name${extension.toLowerCase()}';
+    return '$before$name$after';
+  }
+
+  /// A [fileName] for each of [files], no two the same, and not without their
+  /// endings either: a lyrics file has only the rest.
+  static List<String> fileNames(Iterable<({String title, String extension, int? number})> files) {
+    final taken = <String>{};
+    return [
+      for (final f in files)
+        Iterable.generate(taken.length + 1, (i) => fileName(f.title, f.extension, number: f.number, copy: i + 1))
+            .firstWhere((name) => taken.add(name.substring(0, name.length - f.extension.length).toLowerCase())),
+    ];
   }
 
   /// A header's value: headers hold ASCII, so anything else is sent as

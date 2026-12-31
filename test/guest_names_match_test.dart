@@ -5,6 +5,7 @@ import 'package:arion/core/play_queue.dart';
 import 'package:arion/core/song_identity.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/deezer_catalog.dart';
+import 'package:arion/services/flac_first.dart';
 import 'package:arion/services/lyrics.dart';
 import 'package:arion/services/replacement.dart';
 import 'package:arion/services/song_match.dart';
@@ -71,6 +72,20 @@ void main() {
       expect(_own([bob], cy), isNull);
       expect(sameNames(bob, cy), isFalse);
       expect(_own([bob], _song('b', 'Song', 'Ann, Cy')), isNull);
+      // Each names another guest, however it does.
+      for (final (title, artist) in ways) {
+        for (final (other, by) in [('Song', 'Ann, Cy'), ('Song (feat. Cy)', 'Ann'), ('Song feat Cy', 'Ann'), ('Ann, Cy - Song', 'Uploads')]) {
+          final a = _song('a', title, artist), b = _song('b', other, by, origin: TrackOrigin.hifi);
+          final why = '$title by $artist / $other by $by';
+          expect(sameNames(a, b), isFalse, reason: why);
+          expect(sameNames(b, a), isFalse, reason: why);
+          expect(FlacFirst.sameRecording(a, [b]), isNull, reason: why);
+          if (by != 'Uploads') expect(_own([a], b), isNull, reason: why);
+        }
+      }
+      // The other way round, or by whoever uploaded it, it is the same.
+      expect(sameNames(_song('a', 'Song', 'Ann, Bob'), _song('b', 'Song', 'Bob, Ann')), isTrue);
+      expect(sameNames(_song('a', 'Song', 'Ann, Bob'), _song('b', 'Ann - Song', 'Some Label, Cy')), isTrue);
       expect(_own([bob], _song('b', 'Song (Remix) [feat. Bob]', 'Ann')), isNull);
       expect(_own([bob], _song('b', 'Song', 'Ann', seconds: 230)), isNull);
       // No length and no guest named: it could be the one without Bob.
@@ -117,5 +132,6 @@ void main() {
     expect((await findReplacement(wanted, [source]))?.id, 'saavn:1');
     expect((await findSong('Ann - Song (feat. Bob)', [source], duration: wanted.duration))?.id, 'saavn:1');
     expect(source.asked, ['Ann - Song', 'Ann - Song']);
+    expect(await findReplacement(wanted, [_Strict(_song('saavn:1', 'Song', 'Ann, Cy'))]), isNull);
   });
 }
