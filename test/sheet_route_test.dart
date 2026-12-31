@@ -33,12 +33,17 @@ void main() {
   final key = GlobalKey<NavigatorState>();
   final page = find.byType(_Page), small = find.byKey(const Key('small')), large = find.byKey(const Key('large'));
 
+  late SheetHeroController covers;
+  setUp(() => covers = SheetHeroController());
+  tearDown(() => covers.dispose());
+
   Future<void> open(WidgetTester tester, {Size size = const Size(400, 800)}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       navigatorKey: key,
+      builder: (_, child) => HeroControllerScope(controller: covers, child: child!),
       home: const Scaffold(
         body: Align(
           alignment: Alignment.bottomLeft,
@@ -99,6 +104,50 @@ void main() {
     await drag(120, ms: 100);
     expect(page, findsNothing);
   });
+
+  testWidgets('from page to page each small player keeps its cover', (tester) async {
+    await open(tester);
+    const second = Key('second');
+    MaterialPageRoute<void> other() => MaterialPageRoute(
+      builder: (_) => const Scaffold(
+        body: Align(
+          alignment: Alignment.bottomRight,
+          child: Hero(tag: 'cover', child: SizedBox(key: second, width: 40, height: 40, child: Placeholder())),
+        ),
+      ),
+    );
+    // Where its page has it, half way in or out.
+    void stays() {
+      final at = tester.getRect(find.byKey(second)), on = tester.getRect(find.ancestor(of: find.byKey(second), matching: find.byType(Scaffold)));
+      expect(at.bottomRight, on.bottomRight);
+    }
+
+    for (final below in [large, small]) {
+      key.currentState!.push(other());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      stays();
+      expect(below, findsOneWidget);
+      await tester.pumpAndSettle();
+      key.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      stays();
+      expect(below, findsOneWidget);
+      await tester.pumpAndSettle();
+      // First over the sheet, then over the page below it.
+      if (below == large) key.currentState!.pop();
+      await tester.pumpAndSettle();
+    }
+
+    // Opening the sheet it still flies.
+    key.currentState!.push(SheetRoute(pageBuilder: (_, _, _) => const _Page()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(small.evaluate().isEmpty || large.evaluate().isEmpty || tester.getTopLeft(large).dy != top(tester), isTrue);
+    await tester.pumpAndSettle();
+    expect(large, findsOneWidget);
+  }, variant: TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.windows}));
 
   testWidgets('scrolled down, a swipe down scrolls', (tester) async {
     await open(tester);

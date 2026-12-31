@@ -127,6 +127,20 @@ class SheetRoute extends PageRouteBuilder<void> {
   }
 }
 
+/// Flies the cover only between the small player and a [SheetRoute] that opens
+/// or closes. Every page has a small player of its own: between two of those
+/// it would leave its card and glide across the changing pages.
+class SheetHeroController extends HeroController {
+  SheetHeroController() : super(createRectTween: (begin, end) => MaterialRectArcTween(begin: begin, end: end));
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    final opens = topRoute is SheetRoute && topRoute.animation?.status == AnimationStatus.forward;
+    final closes = previousTopRoute is SheetRoute && previousTopRoute.animation?.status == AnimationStatus.reverse;
+    if (opens || closes) super.didChangeTop(topRoute, previousTopRoute);
+  }
+}
+
 /// For the scrolling content of a [SheetRoute]: pulled down at its top, it
 /// moves the sheet, and pushed up again first puts the sheet back.
 class SheetScrollController extends ScrollController {
