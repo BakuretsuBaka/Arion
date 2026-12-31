@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../l10n/tr.dart';
 import '../services/square_cover.dart';
 import 'widgets/artwork.dart';
+import 'widgets/tab_shell.dart';
 
 /// Lets you choose which square of [picture] to use: drag to move it, pinch,
 /// scroll or the slider to zoom. Null when cancelled.
@@ -53,7 +54,7 @@ class _CropDialogState extends State<CropDialog> {
     );
     setState(() => _busy = true);
     final jpg = await compute(cutSquare, cut);
-    if (mounted) Navigator.pop(context, jpg);
+    if (mounted) closeOwn(context, jpg);
   }
 
   @override

@@ -18,6 +18,7 @@ import 'playlist_actions.dart' show pickPhoto;
 import 'widgets/artwork.dart';
 import 'widgets/track_actions.dart' show shareUpload, toast;
 import '../services/user_library.dart';
+import 'widgets/tab_shell.dart';
 
 /// [appOnly]: the file can't be written to, so the changes are kept in Arion.
 Future<void> editTrackMetadata(
@@ -90,13 +91,13 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       if (beside) user.undoAppEdit(track.id);
       user.saveRemix(updated);
       player.refreshTrack(user.resolve(updated));
-      if (mounted) Navigator.pop(context);
+      if (mounted) closeOwn(context);
       return;
     }
     if (widget.appOnly) {
       user.editInApp(track.id, title: title, artist: artist, album: album, genres: genres, was: track);
       player.refreshTrack(user.resolve(track.copyWith(title: title, artist: artist, album: album, genres: genres)));
-      if (mounted) Navigator.pop(context);
+      if (mounted) closeOwn(context);
       return;
     }
     try {
@@ -116,7 +117,7 @@ class _EditTrackDialogState extends State<_EditTrackDialog> {
       user.noteFileEdit(updated, genres: genresChanged ? genres : null);
       player.refreshTrack(user.resolve(updated));
       await library.scan([...settings.libraryFolders, settings.downloadFolder]);
-      if (mounted) Navigator.pop(context);
+      if (mounted) closeOwn(context);
       if (uploaded && root.mounted) await shareUpload(root, user.resolve(updated), again: true);
     } catch (error) {
       if (!mounted) return;
@@ -311,7 +312,7 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
                   }),
         ));
     }
-    if (mounted) Navigator.pop(context, renamed ? name : null);
+    if (mounted) closeOwn(context, renamed ? name : null);
   }
 
   @override
@@ -425,7 +426,7 @@ class _EditManyDialogState extends State<_EditManyDialog> {
     final done = await save.write([
       for (final (t, path) in widget.songs) (track: t, path: path, artist: artist ?? t.rawArtist, album: album ?? t.album, genres: wanted),
     ]);
-    if (mounted) Navigator.pop(context);
+    if (mounted) closeOwn(context);
     final failed = before.length - done.length;
     widget.messenger
       ..hideCurrentSnackBar()

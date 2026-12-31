@@ -94,6 +94,7 @@
 - Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
+- A window that is still working, such as “Write found genres” or saving a cover, closes when it is done, also when a link opened the player over it.
 - An archive.org item that holds some songs as MP3 and others only in another format, such as FLAC, shows all of them.
 - Trying a failed archive.org upload again after renaming a song no longer leaves the song there twice.
 - A cover that couldn’t be looked up is tried again after a day, also when Arion stays open.

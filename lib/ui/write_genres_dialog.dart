@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -44,10 +46,11 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
     onProgress: (n) => done.value = n,
     cancelled: () => stop,
   );
-  final shown = showDialog<void>(
+  final dialog = DialogRoute<void>(
     context: context,
+    themes: InheritedTheme.capture(from: context, to: null),
     barrierDismissible: false,
-    routeSettings: TabShell.stays,
+    settings: TabShell.stays,
     // Back stops it, like the button; the dialog closes once it has stopped.
     builder: (context) => PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) {
       if (!didPop) stop = true;
@@ -63,10 +66,10 @@ Future<void> writeGenresIntoFiles(BuildContext context) async {
       actions: [TextButton(onPressed: () => stop = true, child: Text(tr('Stop')))],
     )),
   );
+  unawaited(wholeScreen(context).push(dialog));
   final result = await working;
-  if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-  await shown;
-  done.dispose();
+  // Not whatever has opened over it, such as the large player from a link.
+  closeRoute<void>(dialog);
   if (result.written > 0) await library.scan([...settings.libraryFolders, settings.downloadFolder]);
   if (!context.mounted) return;
   toast(

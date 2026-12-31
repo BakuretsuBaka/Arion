@@ -21,7 +21,8 @@ class TabShell extends InheritedWidget {
 }
 
 /// Where a page opens that is asked for from [from]: in its own tab, else (from
-/// the bars, the large player, a sheet) in the one on screen.
+/// the bars, the large player, a sheet) in the one on screen. [from] must still
+/// be there: a tab taken out of the bar takes its pages along.
 NavigatorState pagesFor(NavigatorState from) {
   final tab = TabShell.current?.call();
   return tab == null || !tab.mounted || TabShell.holds(from.context) ? from : tab;
@@ -34,11 +35,24 @@ void showTabs(NavigatorState tab) {
 }
 
 /// Opens a page that has the bars. One that covers them (the queue, lyrics,
-/// a camera, an editor) goes to [wholeScreen] instead.
-Future<T?> openPage<T>(NavigatorState from, Route<T> page) {
+/// a camera, an editor) goes to [wholeScreen] instead. Nothing opens when the tab
+/// that asked has gone while the page was being looked up.
+Future<T?> openPage<T>(NavigatorState from, Route<T> page) async {
+  if (!from.mounted) return null;
   final to = pagesFor(from);
   if (to != from || TabShell.holds(to.context)) showTabs(to);
   return to.push(page);
+}
+
+/// Closes the dialog or page [context] is in, once it is done: that one, though
+/// something else has opened over it since.
+void closeOwn<T>(BuildContext context, [T? result]) {
+  if (ModalRoute.of(context) case final route?) closeRoute(route, result);
+}
+
+void closeRoute<T>(Route<dynamic> route, [T? result]) {
+  if (!route.isActive) return;
+  route.isCurrent ? route.navigator!.pop(result) : route.navigator!.removeRoute(route, result);
 }
 
 /// Whether the page [context] is on is the one you see: on top in its tab, with

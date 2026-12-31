@@ -1,5 +1,6 @@
 import 'widgets/findable.dart';
 import 'widgets/settings_search.dart';
+import 'widgets/tab_shell.dart';
 import 'dart:io';
 
 import '../core/song_menu.dart';
@@ -1596,7 +1597,7 @@ class _ArchiveSignInDialogState extends State<_ArchiveSignInDialog> {
     try {
       await context.read<ArchiveAccount>().signIn(_email.text, _password.text);
       if (!mounted) return;
-      Navigator.pop(context);
+      closeOwn(context);
       toast(context, tr('Signed in to archive.org'));
     } catch (e) {
       if (mounted) setState(() => _error = e is ArchiveSignInException ? tr(e.message, e.args) : friendlyError(e));

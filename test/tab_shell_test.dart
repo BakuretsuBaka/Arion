@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
@@ -5,6 +6,7 @@ import 'package:arion/services/archive_account.dart';
 import 'package:arion/services/artist_images.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/genre_lookup.dart';
 import 'package:arion/services/jam.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/lyrics.dart';
@@ -19,6 +21,7 @@ import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/radio_browser.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
+import 'package:arion/ui/artist_page.dart';
 import 'package:arion/ui/collection_page.dart';
 import 'package:arion/ui/home.dart';
 import 'package:arion/ui/jam_sheet.dart';
@@ -31,6 +34,7 @@ import 'package:arion/ui/widgets/mini_player.dart';
 import 'package:arion/ui/widgets/sheet_route.dart';
 import 'package:arion/ui/widgets/tab_shell.dart';
 import 'package:arion/ui/widgets/track_actions.dart';
+import 'package:arion/ui/write_genres_dialog.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,13 +73,52 @@ class _NoPhotos extends ChangeNotifier implements ArtistImageService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Answers when told to.
+class _Slow extends OnlineSource {
+  final answers = <Completer<List<OnlineResult>>>[];
+  @override
+  String get id => 'saavn';
+  @override
+  String get name => 'Slow';
+  @override
+  String get description => '';
+  @override
+  IconData get icon => Icons.abc;
+  @override
+  Future<List<OnlineResult>> searchArtists(String query) {
+    answers.add(Completer());
+    return answers.last.future;
+  }
+
+  @override
+  Future<ArtistPageData> artist(OnlineResult artist) async => ArtistPageData(const [], const []);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Genres implements GenreLookup {
+  final answer = Completer<List<String>>();
+  @override
+  Future<List<String>> ensure(Track t) => answer.future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _OneSong extends ChangeNotifier implements LibraryService {
+  _OneSong(this.tracks);
+  @override
+  final List<Track> tracks;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late SettingsService settings;
   late UserLibrary user;
   late SheetHeroController covers;
   final song = Track(id: 'saavn:a', title: 'Paper Lanterns', artist: 'The Night Ferries', album: 'Harbour', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3');
 
-  Future<void> start(WidgetTester tester, {Size size = const Size(390, 844), Map<String, Object> prefs = const {}}) async {
+  Future<void> start(WidgetTester tester, {Size size = const Size(390, 844), Map<String, Object> prefs = const {}, List<OnlineSource> sources = const []}) async {
     final dir = Directory.systemTemp.createTempSync('arion-tabs');
     addTearDown(() => dir.deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({'offlineMode': true, 'startPage': 'library', ...prefs});
@@ -103,7 +146,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => UpdateService()),
         ChangeNotifierProvider(create: (_) => ArchiveAccount(store)),
         ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
-        Provider<List<OnlineSource>>.value(value: const []),
+        Provider<List<OnlineSource>>.value(value: sources),
         ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: PodcastLibrary(File('${dir.path}/podcasts.json'))),
         ChangeNotifierProvider(create: (_) => JamService(player, const [])),
@@ -294,6 +337,91 @@ void main() {
     expect(onScreen(find.byType(NavigationRail)), findsNothing);
     expect(onScreen(find.byType(MiniPlayer)), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  /// Asks the sources, which only the lookup needs to be online for.
+  void lookUp(BuildContext context) {
+    settings.offlineMode = false;
+    openArtistOf(context, song);
+    settings.offlineMode = true;
+  }
+
+  testWidgets('an artist looked up for a tab that is gone opens nothing', (tester) async {
+    for (final found in [true, false]) {
+      final source = _Slow();
+      await start(tester, sources: [source]);
+      await openPlaylist(tester);
+      lookUp(tester.element(find.byType(PlaylistPage)));
+      await tab(tester, 'Home');
+      expect(source.answers, hasLength(1));
+      settings.setInBar('library', false, wide: false);
+      await tester.pumpAndSettle();
+      source.answers.single.complete([
+        if (found) OnlineResult(title: 'The Night Ferries', subtitle: '', kind: ResultKind.artist, collectionId: '1'),
+      ]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ArtistPage), findsNothing);
+      expect(find.byType(CollectionPage), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+  }, variant: touch);
+
+  testWidgets('two tabs can look up the same artist at once', (tester) async {
+    final source = _Slow();
+    await start(tester, sources: [source]);
+    await openPlaylist(tester);
+    final page = tester.element(find.byType(PlaylistPage));
+    lookUp(page);
+    lookUp(page);
+    await tester.pump();
+    expect(source.answers, hasLength(1), reason: 'a double click asks once');
+    await tab(tester, 'Home');
+    lookUp(tester.element(bar));
+    await tester.pump();
+    expect(source.answers, hasLength(2));
+    for (final a in source.answers) {
+      a.complete(const []);
+    }
+    await tester.pumpAndSettle();
+    expect(onScreen(find.byType(CollectionPage)), findsOneWidget);
+    await tab(tester, 'Your Library');
+    expect(onScreen(find.byType(CollectionPage)), findsOneWidget);
+  }, variant: touch);
+
+  testWidgets('writing genres closes its own dialog, not the player opened over it', (tester) async {
+    await start(tester);
+    final dir = Directory.systemTemp.createTempSync('arion-genres');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    final genres = GenreLookup.shared = _Genres();
+    addTearDown(() => GenreLookup.shared = null);
+    late BuildContext context;
+    final root = Navigator.of(tester.element(find.byType(HomePage)));
+    root.push(MaterialPageRoute<void>(builder: (_) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider<LibraryService>.value(value: _OneSong([Track(id: 'local:a', title: 'A', artist: 'B', origin: TrackOrigin.local, path: file.path)])),
+      ],
+      child: Builder(builder: (c) {
+        context = c;
+        return const Text('from here');
+      }),
+    )));
+    await tester.pumpAndSettle();
+    writeGenresIntoFiles(context);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Write genres'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Stop'), findsOneWidget);
+    NowPlayingPage.open(root);
+    await tester.pump(const Duration(seconds: 1));
+    genres.answer.complete(const []);
+    await tester.pumpAndSettle();
+    expect(onScreen(find.byType(NowPlayingPage)), findsOneWidget);
+    expect(find.text('Stop', skipOffstage: false), findsNothing);
+    root.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('from here'), findsOneWidget);
+  }, variant: touch);
 
   test('pages are opened with openPage or wholeScreen, so none hides the bars by accident', () {
     // Those that open from a page itself, which is always in its tab.

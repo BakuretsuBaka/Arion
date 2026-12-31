@@ -81,11 +81,24 @@ class ArchiveUpload {
 
   static bool validIdentifier(String id) => RegExp(r'^[A-Za-z0-9][A-Za-z0-9._\-]{4,99}$').hasMatch(id);
 
+  /// Addresses uploads have gone to since the start. archive.org can take a
+  /// while to show what was just begun.
+  static final _claimed = <String>{};
+
+  /// [freeIdentifier], kept from every other upload.
+  static Future<String> claimIdentifier(String wanted, {required http.Client client}) async {
+    while (true) {
+      final id = await freeIdentifier(wanted, client: client);
+      // Another upload may have been given the same one while both were asking.
+      if (_claimed.add(id)) return id;
+    }
+  }
+
   /// [wanted], or the first of "[wanted]-2", "-3" … that no item has yet.
-  static Future<String> freeIdentifier(String wanted, {required http.Client client, Set<String> except = const {}}) async {
+  static Future<String> freeIdentifier(String wanted, {required http.Client client}) async {
     for (var i = 1; i <= 30; i++) {
       final id = i == 1 ? wanted : '$wanted-$i';
-      if (except.contains(id)) continue;
+      if (_claimed.contains(id)) continue;
       final r = await client
           .get(Uri.https('archive.org', '/metadata/$id'), headers: const {'User-Agent': _agent})
           .timeout(const Duration(seconds: 20));

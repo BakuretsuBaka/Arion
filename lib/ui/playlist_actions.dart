@@ -21,6 +21,7 @@ import '../core/errors.dart';
 import 'song_code_dialog.dart';
 import '../l10n/tr.dart';
 import 'widgets/pointer_popup.dart';
+import 'widgets/tab_shell.dart';
 
 /// A playlist's picture, like Spotify: the user's own photo, else a 2×2 grid
 /// of the first four album covers, else the first cover, else an icon.
@@ -392,7 +393,7 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
       await user.setPlaylistCover(pl, null);
     }
     user.setPlaylistDetails(pl, name: _name.text, description: _desc.text);
-    if (mounted) Navigator.pop(context);
+    if (mounted) closeOwn(context);
   }
 
   @override

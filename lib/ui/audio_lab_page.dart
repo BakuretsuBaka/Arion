@@ -372,7 +372,7 @@ class _RemixEditorState extends State<RemixEditor> {
     await _player.endPreview();
     // What is queued gets the changes too.
     _player.refreshTrack(library.resolve(track));
-    if (mounted) Navigator.pop(context);
+    if (mounted) closeOwn(context);
   }
 
   @override

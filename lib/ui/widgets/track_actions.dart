@@ -350,8 +350,8 @@ List<OnlineSource> profileSources(List<OnlineSource> all, List<String> yours, bo
   ];
 }
 
-/// Artist pages being looked up, so a double click opens one.
-final _openingArtists = <String>{};
+/// Artist pages being looked up, and for which tab, so a double click opens one.
+final _openingArtists = <(NavigatorState, String)>{};
 
 /// Opens the artist [named], else the first one of [t]: their page on the platform the song is
 /// from when it has one, else on another source with that exact artist,
@@ -368,7 +368,8 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   final page = online ? 'profile:${artistPageKey(name)}' : artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
   if (isOnTop(nav, page)) return showTabs(pagesFor(nav));
-  if (!_openingArtists.add(page)) return;
+  final opening = (pagesFor(nav), page);
+  if (!_openingArtists.add(opening)) return;
   // The platform the song comes from first, then the others.
   final settings = context.read<SettingsService>();
   // Switched-off sources are only asked about their own songs.
@@ -385,16 +386,18 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
     try {
       final hit = (s.id == t.origin.name ? await s.artistOf(t, name) : null) ?? bestArtist(await s.searchArtists(name), name);
       if (hit != null) {
-        _openingArtists.remove(page);
+        _openingArtists.remove(opening);
         openOnce(nav, page, (_) => ArtistPage(artist: hit, source: s));
         return;
       }
     } catch (_) {
       // try the next source
     }
+    // Its tab was taken away meanwhile.
+    if (!nav.mounted) break;
   }
   final local = lib.artists.where((a) => _artistKey(a.name) == _artistKey(name)).firstOrNull;
-  _openingArtists.remove(page);
+  _openingArtists.remove(opening);
   if (online) {
     if (nav.mounted) toast(nav.context, tr('No artist page found'));
     return;
@@ -1067,9 +1070,7 @@ Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, Strin
   var identifier = _unfinished[key];
   // The same address asked for again, not one typed since.
   if (identifier == null || !RegExp('^${RegExp.escape(details.identifier)}(-\\d+)?\$').hasMatch(identifier)) {
-    identifier = await ArchiveUpload.freeIdentifier(details.identifier,
-        // archive.org can take a while to show what was just begun.
-        client: httpClient, except: _unfinished.values.toSet());
+    identifier = await ArchiveUpload.claimIdentifier(details.identifier, client: httpClient);
   }
   _unfinished[key] = identifier;
   final links = await uploadToArchive(songs,

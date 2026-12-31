@@ -54,6 +54,8 @@ class NowPlayingPage extends StatefulWidget {
   /// stack another copy, and closing would take two goes. A copy further down
   /// is gone back to instead. [route] is for tests.
   static void open(NavigatorState from, {Route<void> Function()? route}) {
+    // Its tab can go while a link is looked up.
+    if (!from.mounted) return;
     final navigator = Navigator.of(from.context, rootNavigator: true);
     final current = _open;
     if (current != null && current.isActive && current.navigator == navigator) {

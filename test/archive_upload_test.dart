@@ -93,8 +93,10 @@ void main() {
     expect({key(), key(title: 'Two'), key(auth: 'LOW c:d'), key(lyrics: true)}, hasLength(4));
     // The item begun before isn't taken again, also while it doesn't show yet.
     final client = MockClient((_) async => http.Response('{}', 200));
-    expect(await ArchiveUpload.freeIdentifier('trials', client: client), 'trials');
-    expect(await ArchiveUpload.freeIdentifier('trials', client: client, except: {'trials'}), 'trials-2');
+    // Nor do two that ask at the same time get the same one.
+    final claimed = await Future.wait([for (var i = 0; i < 3; i++) ArchiveUpload.claimIdentifier('claimed', client: client)]);
+    expect(claimed.toSet(), {'claimed', 'claimed-2', 'claimed-3'});
+    expect(await ArchiveUpload.claimIdentifier('claimed', client: client), 'claimed-4');
   });
 
   test('the page of any song of yours is that song, not its item', () {

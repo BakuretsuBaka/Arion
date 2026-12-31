@@ -15,6 +15,7 @@ import '../services/user_library.dart';
 import '../sources/source.dart';
 import 'crop_dialog.dart';
 import 'widgets/artwork.dart';
+import 'widgets/tab_shell.dart';
 
 /// Gives a song without a cover one: looked up online, or a picture of yours.
 Future<void> applyCoverImage(BuildContext context, Track track) =>
@@ -121,7 +122,6 @@ class _CoverDialogState extends State<CoverDialog> {
     final library = context.read<LibraryService>();
     final settings = context.read<SettingsService>();
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
     final cover = _cover!;
     setState(() => _busy = _applying = true);
     try {
@@ -156,7 +156,7 @@ class _CoverDialogState extends State<CoverDialog> {
       }
     }
     if (rescan) await library.scan([...settings.libraryFolders, settings.downloadFolder]);
-    if (mounted) navigator.pop();
+    if (mounted) closeOwn(context);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(tr('Cover added'))));

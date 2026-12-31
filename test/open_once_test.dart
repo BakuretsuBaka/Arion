@@ -31,6 +31,29 @@ void main() {
     expect(find.text('artist'), findsOneWidget);
   });
 
+  testWidgets('each history keeps one copy of its own', (tester) async {
+    final keys = [GlobalKey<NavigatorState>(), GlobalKey<NavigatorState>()];
+    await tester.pumpWidget(MaterialApp(home: Column(children: [
+      for (final (i, key) in keys.indexed)
+        Expanded(child: Navigator(key: key, onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => Text('home $i')))),
+    ])));
+    Future<void> open(int tab, String page) async {
+      openOnce(keys[tab].currentState!, page, (_) => Scaffold(body: Text('$page $tab')));
+      await tester.pumpAndSettle();
+    }
+
+    await open(0, 'album');
+    await open(1, 'album');
+    await open(0, 'other');
+    await open(0, 'album');
+    for (final expected in ['other 0', 'home 0']) {
+      keys[0].currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(find.text(expected), findsOneWidget);
+    }
+    expect(find.text('album 1'), findsOneWidget);
+  });
+
   test('the same artist has one key however it is written', () {
     expect(artistPageKey('AC/DC'), artistPageKey('ac dc'));
     expect(artistPageKey('Björk'), isNot(artistPageKey('Bjork')));
