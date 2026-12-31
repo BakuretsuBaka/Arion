@@ -585,8 +585,14 @@ class _CollectionPageState extends State<CollectionPage> {
     final code = loading || widget.isLikedSongs || widget.generated && widget.artistName == null
         ? null
         : pageCode(codeKind, title: codeTitle, subtitle: codeSubtitle, link: page);
+    // An album of your own files, which has no page anywhere: it can be given one.
+    final canGoUp = widget.isAlbum && !loading && page == null && archiveUploadsOn(context) && sourceTracks.isNotEmpty &&
+        sourceTracks.every((t) => t.isLocal && user.ownLink(t.id) == null && !user.downloadedPaths.contains(t.path));
     _copyLink = link == null
-        ? null
+        ? canGoUp
+              ? () => shareAlbumUpload(context, sourceTracks, title,
+                    code: (link) => pageCode(codeKind, title: codeTitle, subtitle: codeSubtitle, link: link))
+              : null
         : () => context.read<SettingsService>().shareArionLinks && code != null
               ? shareText(context, code, copied: tr('Link copied'))
               : shareText(context, link, copied: widget.isAlbum ? tr('Album link copied') : tr('Link copied'));
@@ -628,7 +634,7 @@ class _CollectionPageState extends State<CollectionPage> {
           _view.filtered ? tr('Add results to playlist') : tr('Add all to playlist'),
           () => showAddToPlaylist(context, _view.filtered ? _visible.where((t) => t.isPlayable).toList() : sourceTracks),
         ),
-      if (link != null) (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copyLink?.call()),
+      if (_copyLink != null) (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => _copyLink?.call()),
       // An artist's page has these in its ⋯ menu.
       if (code != null && (widget.artistName == null || widget.generated))
         (Icons.qr_code_rounded, tr('Arion code'), () => showPageCode(context, code: code, title: codeTitle, subtitle: codeSubtitle)),
@@ -640,10 +646,6 @@ class _CollectionPageState extends State<CollectionPage> {
           ]);
           if (mounted) setState(() => _albumName = name ?? _albumName);
         }),
-      // An album of your own files, which has no page anywhere.
-      if (widget.isAlbum && !loading && page == null && archiveUploadsOn(context) && sourceTracks.isNotEmpty &&
-          sourceTracks.every((t) => t.isLocal && user.ownLink(t.id) == null && !user.downloadedPaths.contains(t.path)))
-        (Icons.cloud_upload_outlined, tr('Upload to archive.org'), () => shareAlbumUpload(context, sourceTracks, title)),
       if (inMenu && addCover != null) (Icons.add_photo_alternate_outlined, tr('Apply cover image'), addCover),
     ];
 

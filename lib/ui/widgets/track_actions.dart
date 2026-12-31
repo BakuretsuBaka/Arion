@@ -1081,7 +1081,9 @@ Future<List<String>> _toArchive(List<Track> songs, ArchiveDetails details, Strin
 
 /// Uploads an album of your own files as one archive.org item, after asking,
 /// and hands out its page. One that is there already just hands it out.
-Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String album) async {
+/// [code] makes an Arion code of the page's link, which is handed out instead when
+/// the setting for that is on.
+Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String album, {String? Function(String link)? code}) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final auth = context.read<ArchiveAccount?>()?.uploadAuth;
@@ -1103,9 +1105,15 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
     toastAnywhere(tr('This file can’t be read'));
     return;
   }
+  Future<void> handOut(String item) {
+    final link = ArchiveUpload.itemPage(item);
+    final asCode = settings.shareArionLinks ? code?.call(link) : null;
+    return _handOutLink(asCode ?? link, asCode == null ? tr('Album link copied') : tr('Link copied'));
+  }
+
   final items = {for (final (i, t) in songs.indexed) ArchiveUpload.itemOf(user.uploadLink(t.id, size: sizes[i]))};
   if (items.length == 1 && items.single != null) {
-    await _handOutLink(ArchiveUpload.itemPage(items.single!), tr('Album link copied'));
+    await handOut(items.single!);
     return;
   }
   if (settings.offlineMode) {
@@ -1134,7 +1142,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
       user.noteUpload(t.id, links[i], expires: null, size: sizes[i]);
     }
     appMessenger.currentState?.hideCurrentSnackBar();
-    await _handOutLink(ArchiveUpload.itemPage(ArchiveUpload.itemOf(links.first)!), tr('Album link copied'));
+    await handOut(ArchiveUpload.itemOf(links.first)!);
   } catch (e) {
     logError('Could not upload an album', e);
     toastAnywhere(e is ArchiveBusyException ? tr(e.toString()) : tr('Upload failed: {0}', [friendlyError(e)]));
