@@ -480,8 +480,8 @@ class SettingsService extends ChangeNotifier {
   set uploadCovers(bool v) => _set(() => _prefs.setBool('uploadCovers', v));
 
   /// Songs with no cover of their own, including your files, are looked up
-  /// online. Off: it sends their names out.
-  bool get lookupCovers => _prefs.getBool('lookupCovers') ?? false;
+  /// online. On until you switch it off.
+  bool get lookupCovers => _prefs.getBool('lookupCovers') ?? true;
   set lookupCovers(bool v) => _set(() => _prefs.setBool('lookupCovers', v));
 
   /// Where a Musify song's large cover comes from: Apple's of the same release
