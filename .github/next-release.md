@@ -80,7 +80,7 @@
 - A file you uploaded for a link has that link in its Arion code.
 - Covers found for a song also show on search rows.
 - **Find covers for songs without one** is on unless you switched it off. It sends the artist and title of a song with no cover to Deezer and Apple; you can switch it off in Settings.
-- Artist pages say “monthly listeners” instead of “monthly audience”, and neither that nor the follower count names its source.
+- Artist pages say “monthly listeners” instead of “monthly audience”, and neither that nor the follower count names its source. On a phone they are two rows, and the word “Artist” before them is gone.
 - On computers, more menus open by the mouse, like on a right-click: the ⋯ and ⋮ buttons, playlist and folder menus, playback speed, the sleep timer, Add to playlist and Devices.
 - The large player on computers has no lyrics button any more: click the lyrics card instead.
 - Band members on Musify artist pages show their pictures, open their own artist page where they have one, and are listed once with all their years.

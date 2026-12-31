@@ -1,5 +1,6 @@
 import 'widgets/file_drop.dart';
 import 'widgets/hide_keyboard.dart';
+import 'widgets/pointer_popup.dart';
 import 'widgets/result_cards.dart';
 import 'widgets/copyable.dart';
 import 'widgets/album_extras.dart';
@@ -418,7 +419,7 @@ class _CollectionPageState extends State<CollectionPage> {
     return [
       if (seen.monthly case final monthly?) tr('{0} monthly listeners', [monthly]),
       if (count != null) followerCountText(count),
-    ].join(' • ');
+    ].join(!desktopMenus ? '\n' : ' • ');
   }
 
   /// "Fans also like", where it was seen. Not offline: the cards open online

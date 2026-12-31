@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'widgets/copyable.dart';
+import 'widgets/pointer_popup.dart';
 import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -564,15 +565,23 @@ class _ArtistPageState extends State<ArtistPage> {
                   : subscribers != null
                   ? tr('{0} followers', [subscribers])
                   : data.subtitle;
-              return Text(
-                [
-                  if (count == null || !count.startsWith(tr('Artist'))) tr('Artist'),
-                  if (monthly != null) tr('{0} monthly listeners', [monthly]),
-                  if (count != null && count.isNotEmpty) count,
-                ].join(' • '),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              );
+              // Not what the page is anyway, which some sources' lines open with.
+              final said = count?.split(' • ').where((part) => part != 'Artist' && part != tr('Artist')).join(' • ') ?? '';
+              final asking = audience.connectionState == ConnectionState.waiting;
+              final listeners = monthly == null ? '' : tr('{0} monthly listeners', [monthly]);
+              final style = TextStyle(color: scheme.onSurfaceVariant);
+              // One above the other on a phone. A number still on its way keeps
+              // its place, so nothing below moves when it comes.
+              final rows = !desktopMenus
+                  ? [
+                      if (listeners.isNotEmpty || asking) listeners,
+                      if (said.isNotEmpty || waiting) said,
+                    ]
+                  : [
+                      if (listeners.isNotEmpty || said.isNotEmpty || asking || waiting)
+                        [listeners, said].where((part) => part.isNotEmpty).join(' • '),
+                    ];
+              return Column(children: [for (final row in rows) Text(row, textAlign: TextAlign.center, style: style)]);
             },
           ),
         ),
