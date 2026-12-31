@@ -1,0 +1,5 @@
+# Short links for arion.feliko.de (see short.php). Goes in the site's root.
+RewriteEngine On
+RewriteRule ^shorten$ short.php [L]
+RewriteRule ^(track|album|playlist|artist|show)/([a-z0-9]{6})/?$ short.php?kind=$1&code=$2 [L,QSA]
+RewriteRule ^links/ - [F,L]

@@ -925,6 +925,20 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.shareArionLinks,
           onChanged: (v) => s.shareArionLinks = v,
         ),
+        ListTile(
+          leading: const Icon(Icons.dns_outlined),
+          title: Text(tr('Link server')),
+          subtitle: Text(tr('Where Arion codes and playlist links lead. felikode is arion.feliko.de and copies short links.')),
+          trailing: DropdownButton<String>(
+            value: s.arionServer,
+            underline: const SizedBox.shrink(),
+            items: const [
+              DropdownMenuItem(value: 'github', child: Text('GitHub')),
+              DropdownMenuItem(value: 'felikode', child: Text('felikode')),
+            ],
+            onChanged: (v) => s.arionServer = v ?? 'github',
+          ),
+        ),
         SwitchListTile(
           secondary: const Icon(Icons.share_outlined),
           title: Text(tr('Share song.link links')),

@@ -1,3 +1,4 @@
+import '../../services/arion_server.dart';
 import '../episode_details.dart';
 import 'dart:io';
 
@@ -1152,6 +1153,7 @@ Future<void> shareAlbumUpload(BuildContext context, List<Track> songs, String al
 }
 
 Future<void> _handOutLink(String link, String copied) async {
+  link = await ArionServer.shorten(link);
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: link));
     return;
@@ -1162,7 +1164,7 @@ Future<void> _handOutLink(String link, String copied) async {
 
 Future<void> _handOut(String link, Track t, SettingsService settings) async {
   link = ArchiveUpload.pageFor(link);
-  if (copiesSongCode(t, settings)) link = songCode(t, link);
+  if (copiesSongCode(t, settings)) link = await ArionServer.shorten(songCode(t, link));
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: link));
     return;

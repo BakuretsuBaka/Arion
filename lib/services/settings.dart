@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'arion_server.dart';
 import '../core/song_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -14,7 +15,9 @@ import 'recent_item.dart';
 import 'profile_picture.dart';
 
 class SettingsService extends ChangeNotifier {
-  SettingsService(this._prefs);
+  SettingsService(this._prefs) {
+    ArionServer.useFelikode = arionServer == 'felikode';
+  }
 
   final SharedPreferences _prefs;
 
@@ -545,6 +548,14 @@ class SettingsService extends ChangeNotifier {
         return _prefs.setBool('shareArionLinks', v);
       });
 
+  /// Where Arion codes and playlist links lead: "github" or "felikode" (see
+  /// [ArionServer]).
+  String get arionServer => _prefs.getString('arionServer') == 'felikode' ? 'felikode' : 'github';
+  set arionServer(String v) => _set(() {
+        ArionServer.useFelikode = v == 'felikode';
+        return _prefs.setString('arionServer', v);
+      });
+
   bool get shareSongLinks => _prefs.getBool('shareSongLinks') ?? false;
   set shareSongLinks(bool v) => _set(() {
         if (v) _prefs.setBool('shareArionLinks', false);
@@ -707,7 +718,7 @@ class SettingsService extends ChangeNotifier {
     'artistsTogether', 'artistsApart',
     'accent', 'genreLimit', 'lyricsOtherSources', 'podcastsOtherDirectories', 'findHifiServers', 'lookupGenres', 'lookupArtistPhotos', 'lookupArtistNames', 'lookupCovers', 'uploadCovers', 'smartShuffle', 'smartShuffleEvery', 'preloadSongs', 'musifyCovers', 'songLinkLookup', 'shareArionLinks', 'shareSongLinks', 'discordPresence', 'discordButtons', 'steadyPlayer', 'skipNonMusic', 'skipNonMusicUnrated', 'preferFlac', 'preferExplicit', 'preservePitch', 'playlistUploads', 'archiveUploads', 'wordLyrics', 'playCounts', 'albumDetails', 'moreSimilarArtists', 'rememberArtists', 'combineFollowers', 'musicVideoButton', 'songMenuHidden', 'podcastExtras', 'tagChips', 'autoUpdate', 'language', 'squareCovers', 'albumInPlayer', 'wifiOnlyDownloads', 'wifiOnlyAhead', 'normalizeVolume', 'fadeSeconds', 'eqOn', 'eqGains', 'gapless', 'queueTotals', 'waveformSeekBar', 'waveformPlayerOnly', 'defaultSource', 'disabledSources', 'downloadLiked', 'copyLikedFiles', 'featuredArtists', 'producerCredits', 'autoEmbedCovers', 'lyricsEnabled', 'podcasts', 'lyricsInTags', 'lyricsLrcFiles', 'namesFromTitles', 'checkTitleArtists', 'radioWhenDone', 'lyricsWithDownloads', 'keepPlayingWhenClosed',
     'notInAllSearch', 'pureBlack', 'queueSearchResults', 'searchChips', 'recordHistory', 'resumeSession', 'saavnHost', 'saavnQuality', 'shareName', 'profilePicture', 'skipUnplayable', 'smartPlaylists',
-    'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
+    'arionServer', 'startTab', 'startPage', 'barPagesPhone', 'barPagesDesktop', 'pagesInMenu', 'pageOrder', 'sourceOrder', 'radioCountry', 'theme', 'themeMode',
   };
 
   Map<String, Object> exportPortable() => {
@@ -728,6 +739,7 @@ class SettingsService extends ChangeNotifier {
     }
     // A backup can't turn on both kinds of link.
     if (shareArionLinks && shareSongLinks) _prefs.setBool('shareSongLinks', false);
+    ArionServer.useFelikode = arionServer == 'felikode';
     notifyListeners();
   }
 
@@ -820,6 +832,7 @@ class SettingsService extends ChangeNotifier {
     'lyricsInTags': (v) => const ['off', 'plain', 'timed'].contains(v) ? v : null,
     'producerCredits': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
     'featuredArtists': (v) => const ['off', 'list', 'move'].contains(v) ? v : null,
+    'arionServer': (v) => const ['github', 'felikode'].contains(v) ? v : null,
     'theme': (v) => v is String && ThemeMode.values.asNameMap().containsKey(v) ? v : null,
     'language': (v) => const ['system', 'en', 'de', 'es', 'fr', 'ru'].contains(v) ? v : null,
     'startPage': (v) => v is String && pages.contains(v) ? v : null,

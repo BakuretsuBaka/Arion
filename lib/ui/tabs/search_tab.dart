@@ -1,3 +1,4 @@
+import '../../services/arion_server.dart';
 import '../widgets/hide_keyboard.dart';
 import '../../sources/youtube_music.dart';
 import '../widgets/browse_categories.dart';
@@ -473,7 +474,7 @@ class _SearchTabState extends State<SearchTab>
 
   /// A link or playlist code: opened with Enter, never worth searching for.
   @visibleForTesting
-  static bool isLinkText(String v) => SiteLink.parse(v) != null || PlaylistCode.decode(v) != null || SongCode.decode(v) != null;
+  static bool isLinkText(String v) => ArionServer.shortLink(v) != null || SiteLink.parse(v) != null || PlaylistCode.decode(v) != null || SongCode.decode(v) != null;
 
   void _onChanged(String v) {
     setState(() {});
@@ -801,7 +802,7 @@ class _SearchTabState extends State<SearchTab>
                 return;
               }
               // A pasted music or playlist link opens directly, like Spotify.
-              if (PlaylistCode.decode(v) != null) {
+              if (PlaylistCode.decode(v) != null || ArionServer.shortLink(v) != null) {
                 await openPlaylistCode(context, v);
                 return;
               }

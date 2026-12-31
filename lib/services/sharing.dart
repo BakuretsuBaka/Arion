@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'page_share.dart';
+import 'links.dart' show openMusicLink;
+import 'arion_server.dart';
 import 'archive_upload.dart';
 import 'local_upload.dart';
 import 'playlist_upload.dart';
@@ -35,6 +37,7 @@ import 'share_origin.dart';
 // Spotify's "Copy song link").
 
 Future<void> shareText(BuildContext context, String text, {required String copied}) async {
+  text = await ArionServer.shorten(text);
   if (Platform.isAndroid || Platform.isIOS) {
     await SharePlus.instance.share(ShareParams(sharePositionOrigin: shareOrigin, text: text));
     return;
@@ -141,7 +144,7 @@ class _CappedSink implements Sink<List<int>> {
 }
 
 class PlaylistCode {
-  static const prefix = 'https://bakuretsubaka.github.io/Arion/p/#';
+  static String get prefix => '${ArionServer.base}/p/#';
 
   /// Builds the link; local files can't be shared and are left out.
   static String encode(String name, List<Track> tracks, {String? description, String? by}) =>
@@ -162,7 +165,7 @@ class PlaylistCode {
     return '$prefix${base64Url.encode(packed).replaceAll('=', '')}';
   }
 
-  static final _code = RegExp(r'(?:arion:(?://)?playlist/|github\.io/Arion/p/?#)([A-Za-z0-9_\-]+)');
+  static final _code = RegExp(r'(?:arion:(?://)?playlist/|(?:github\.io/Arion|arion\.feliko\.de)/p/?#)([A-Za-z0-9_\-]+)');
 
   /// Whether [text] has something that looks like a playlist link, even a
   /// damaged one, so a broken link can be told apart from no link at all.
@@ -328,9 +331,28 @@ Future<void> sharePlaylistFile(BuildContext context, Playlist pl, List<Track> tr
   }
 }
 
+/// The long link behind [short], or null after saying why there is none.
+Future<String?> expandShortLink(BuildContext context, String short) async {
+  try {
+    final long = await ArionServer.expand(short);
+    if (long == null && context.mounted) toast(context, tr('This short link doesn’t exist any more. Ask for it again.'));
+    return long;
+  } catch (e) {
+    logError('Could not expand a short link', e);
+    if (context.mounted) toast(context, tr('Couldn’t open link: {0}', [friendlyError(e)]));
+    return null;
+  }
+}
+
 /// Asks to add a shared playlist; opens it when added. Returns false if
 /// [text] has no playlist code.
 Future<bool> openPlaylistCode(BuildContext context, String text) async {
+  if (ArionServer.shortLink(text) case final short?) {
+    final long = await expandShortLink(context, short);
+    if (long == null || !context.mounted) return true;
+    // A code for a page's playlist is opened like any other code.
+    return await openPlaylistCode(context, long) || (context.mounted && await openMusicLink(context, long));
+  }
   final shared = PlaylistCode.decode(text);
   if (shared == null) {
     if (!PlaylistCode.contains(text)) return false;

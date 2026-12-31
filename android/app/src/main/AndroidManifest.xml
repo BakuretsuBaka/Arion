@@ -179,6 +179,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="bakuretsubaka.github.io" android:pathPrefix="/Arion/s/" />
             </intent-filter>
+            <!-- The same on arion.feliko.de, and its short links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/p/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/s/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/track/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/album/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/playlist/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/artist/" />
+                <data android:scheme="https" android:host="arion.feliko.de" android:pathPrefix="/show/" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -1,4 +1,5 @@
 import 'package:crypto/crypto.dart';
+import 'arion_server.dart';
 import '../core/remix.dart';
 import 'dart:convert';
 import '../core/isrc.dart';
@@ -409,7 +410,7 @@ Future<bool> _openSourceArtist(BuildContext context, MusicLink link, _Request wa
 String? pastedLink(String? clipboard) {
   final text = clipboard?.trim() ?? '';
   if (text.isEmpty || text.contains(RegExp(r'\s'))) return null;
-  return SiteLink.parse(text) != null || PlaylistCode.decode(text) != null || SongCode.decode(text) != null ? text : null;
+  return ArionServer.shortLink(text) != null || SiteLink.parse(text) != null || PlaylistCode.decode(text) != null || SongCode.decode(text) != null ? text : null;
 }
 
 /// True, after saying so, when Offline mode rules out opening a link.
@@ -644,6 +645,12 @@ Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request r
 /// [otherwise]: the song to look for by name when a song's link fails.
 Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
   final wanted = request is _Request ? request : _Request(context);
+  if (ArionServer.shortLink(text) case final short?) {
+    final long = await expandShortLink(context, short);
+    if (long == null || !context.mounted) return true;
+    if (await openPlaylistCode(context, long) || !context.mounted) return true;
+    return openMusicLink(context, long, otherwise: otherwise, request: wanted);
+  }
   if (SongCode.decode(text) case final code?) return _openSongCode(context, code, text, wanted);
   if (PodcastLink.parse(text) case final podcast?) return _openPodcastLink(context, podcast, wanted);
   if (PlaylistUpload.isLink(text)) return _openUploadedPlaylist(context, text.trim(), wanted);

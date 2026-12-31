@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'arion_server.dart';
 import '../core/track.dart';
 import '../sources/direct_link.dart';
 import 'player.dart';
@@ -70,7 +71,7 @@ class DiscordPresence {
   int _nonce = 0;
 
   static const _fallbackArt = 'arion';
-  static const _getArion = 'https://bakuretsubaka.github.io/Arion/';
+  static String get _getArion => '${ArionServer.base}/';
 
   /// The page others can listen to [track] on, or null: for your own files
   /// only the [ownLink] remembered for them, and never an address that may

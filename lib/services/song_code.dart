@@ -1,4 +1,5 @@
 import '../core/remix.dart';
+import 'arion_server.dart';
 
 enum CodeKind { album, playlist, artist, show }
 
@@ -50,7 +51,7 @@ class SongCode {
     return RemixFx.fromJson(j);
   }
 
-  static const prefix = 'https://bakuretsubaka.github.io/Arion/s/#';
+  static String get prefix => '${ArionServer.base}/s/#';
 
   /// Longer codes get fine to scan off a screen: past the first length the
   /// link is left out, and only past the second are names cut.
@@ -97,7 +98,7 @@ class SongCode {
     return build(null, 40);
   }
 
-  static final _code = RegExp(r'(?:arion:(?://)?song/|github\.io/Arion/s/?#)(\S+)', caseSensitive: false);
+  static final _code = RegExp(r'(?:arion:(?://)?song/|(?:github\.io/Arion|arion\.feliko\.de)/s/?#)(\S+)', caseSensitive: false);
 
   /// The song in [text] (a link, or a message holding one), else null.
   static SongCode? decode(String text) {
