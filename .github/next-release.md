@@ -89,6 +89,7 @@
 - Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
+- Settings shows Arion’s version on iPhone, and on other devices also when looking for updates is off.
 - In a Jam, the same song added twice is two entries, each removed and moved by its own, and a song the host can’t play is no longer reported as added.
 - In a Jam, a paused seek reaches everyone, a station or episode is never replaced by a song of the same name, private podcast feeds aren’t shared, and a guest can’t make the host open addresses on their home network.
 - Shuffling an artist page reaches their other songs again.

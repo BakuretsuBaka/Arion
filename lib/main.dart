@@ -911,6 +911,7 @@ Future<void> main(List<String> args) async {
     unawaited(
       library.scan([...settings.libraryFolders, settings.downloadFolder]),
     );
+    unawaited(updater.readVersion());
     if (settings.autoUpdate && !Platform.isIOS) unawaited(updater.check());
     unawaited(startMediaSession(player));
     unawaited(DesktopWindow.startTray(player).then((_) async {

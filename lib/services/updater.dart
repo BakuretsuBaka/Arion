@@ -99,6 +99,13 @@ class UpdateService extends ChangeNotifier {
 
   bool offline = false;
 
+  /// Fills in [currentVersion], also where no update is ever looked for.
+  Future<void> readVersion() async {
+    if (currentVersion.isNotEmpty) return;
+    currentVersion = (await PackageInfo.fromPlatform()).version;
+    notifyListeners();
+  }
+
   Future<void> check() async {
     // Not over a download or an install that is under way.
     if (offline || _installing) return;
@@ -106,7 +113,7 @@ class UpdateService extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      currentVersion = (await PackageInfo.fromPlatform()).version;
+      await readVersion();
       AppRelease? found;
       Object? failure;
       try {
