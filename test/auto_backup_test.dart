@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,6 +44,37 @@ void main() {
     settings.autoBackupFolder = p.join(dir.path, 'missing');
     expect(await backup.run(force: true), isFalse);
     expect(backup.failed, isTrue);
+  });
+
+  test('a folder picked while a backup is under way gets one of its own', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_backup');
+    addTearDown(() => dir.delete(recursive: true));
+    final a = Directory(p.join(dir.path, 'a'))..createSync(), b = Directory(p.join(dir.path, 'b'))..createSync();
+    var answers = <Completer<Map<String, dynamic>>>[];
+    final backup = AutoBackup(settings, () => (answers..add(Completer())).last.future);
+    Future<bool> pick(String folder) {
+      settings.autoBackupFolder = folder;
+      return backup.run(force: true);
+    }
+
+    for (final (first, second, fine) in [(a.path, b.path, true), (a.path, p.join(dir.path, 'missing'), false), (p.join(dir.path, 'missing'), b.path, true)]) {
+      answers = [];
+      settings.autoBackupAt = 0;
+      final one = pick(first), two = pick(second);
+      answers.single.complete({'n': 1});
+      await one;
+      expect((settings.autoBackupAt, backup.failed), (0, false), reason: 'says nothing about $second');
+      await Future<void>.delayed(Duration.zero);
+      answers.last.complete({'n': 1});
+      expect(await two, fine);
+      expect(backup.failed, !fine);
+      expect(settings.autoBackupAt > 0, fine);
+      if (fine) expect(Directory(second).listSync(), hasLength(1));
+      await pick('');
+      backup.failed = false;
+    }
   });
 
   test('another device’s backup in the folder doesn’t stand in for yours', () async {

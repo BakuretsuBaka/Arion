@@ -407,6 +407,98 @@ void main() {
     expect({for (final t in phone.library.tracks) t.title}, {'Pier', 'Else'});
   });
 
+  test('tags that can’t be written now don’t undo the edit they came from', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    final frame = [0xff, 0xfb, 0x90, 0x00, ...List.filled(413, 0)];
+    File(p.join(mac.music.path, 'song.mp3')).writeAsBytesSync([for (var i = 0; i < 20; i++) ...frame]);
+    await mac.library.scan([mac.music.path]);
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    Track on(_Device d) => d.library.tracks.singleWhere((t) => t.isLocal);
+    String title(_Device d) => readMetadata(File(on(d).path!)).title!;
+    Future<void> edit(_Device d, String title) async {
+      final track = on(d);
+      await TrackMetadata.write(track.path!, title: title, artist: 'Ferry', album: 'Crossing', genres: ['Folk']);
+      d.user.noteFileEdit(track.copyWith(title: title, artist: 'Ferry', album: 'Crossing', genres: ['Folk']), genres: ['Folk']);
+      await d.library.scan([d.music.path]);
+    }
+
+    // The first tags it gets, then a change of tags both have.
+    for (final (now, before) in [('Harbour', null), ('Pier', 'Harbour')]) {
+      await edit(mac, now);
+      phone.sync.beforeRetag = () => throw const FileSystemException('in use');
+      await _sync(mac, phone);
+      await _sync(mac, phone);
+      expect(title(mac), now);
+      if (before != null) expect(title(phone), before);
+      phone.sync.beforeRetag = null;
+      await _sync(mac, phone);
+      await _sync(mac, phone);
+      expect((title(mac), title(phone)), (now, now));
+    }
+    // An edit made here meanwhile is the newer one.
+    await edit(mac, 'Quay');
+    phone.sync.beforeRetag = () => throw const FileSystemException('in use');
+    await _sync(mac, phone);
+    phone.sync.beforeRetag = null;
+    await edit(phone, 'Mole');
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect((title(mac), title(phone)), ('Mole', 'Mole'));
+  });
+
+  test('two devices sending changes at once both keep theirs', () async {
+    final all = [for (final name in ['one', 'two', 'three']) await _Device.open(name)]..sort((a, b) => a.sync.id.compareTo(b.sync.id));
+    addTearDown(() async {
+      for (final d in all) {
+        await d.sync.stop();
+        await d.user.flush();
+      }
+    });
+    // The one with the highest id answers while it is busy, too.
+    final [first, second, middle] = all;
+    for (final d in [first, second]) {
+      expect(await middle.sync.showCode(), isNull);
+      expect(await d.sync.pair(middle.sync.code!), isNull);
+      await _sync(middle, d);
+    }
+    final list = middle.user.createPlaylist('Shared');
+    middle.user.addToPlaylist(list, online('x'));
+    for (final d in [first, second]) {
+      await _sync(middle, d);
+    }
+    List<String> songs(_Device d) => [...d.user.playlists.single.trackIds]..sort();
+    expect(songs(first) + songs(second), ['saavn:x', 'saavn:x']);
+    first.user.addToPlaylist(first.user.playlists.single, online('y'));
+    second.user.addToPlaylist(second.user.playlists.single, online('z'));
+    // Lets both read the playlist before either changes it, if they can.
+    var waiting = 0;
+    middle.sync.beforeApply = () async {
+      waiting++;
+      for (var i = 0; i < 25 && waiting < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    };
+    await Future.wait([first.sync.syncNow(force: true), second.sync.syncNow(force: true)]);
+    middle.sync.beforeApply = null;
+    expect(songs(middle), ['saavn:x', 'saavn:y', 'saavn:z']);
+    for (var i = 0; i < 2; i++) {
+      for (final d in [first, second]) {
+        await _sync(middle, d);
+      }
+    }
+    for (final d in all) {
+      expect(songs(d), ['saavn:x', 'saavn:y', 'saavn:z']);
+    }
+  });
+
   test('edited file tags are still to be sent after a restart', () async {
     final dir = Directory.systemTemp.createTempSync('arion_tags');
     addTearDown(() => dir.deleteSync(recursive: true));

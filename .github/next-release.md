@@ -94,6 +94,9 @@
 - Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
+- Two devices syncing with a third at the same moment no longer lose one of their changes to a playlist.
+- A download shared by two copies of a song is still found when one of them is removed while the file moves into its album’s folder.
+- Picking another folder for automatic backups while one is being written checks and uses the new folder.
 - A window that is still working, such as “Write found genres” or saving a cover, closes when it is done, also when a link opened the player over it.
 - An archive.org item that holds some songs as MP3 and others only in another format, such as FLAC, shows all of them.
 - Trying a failed archive.org upload again after renaming a song no longer leaves the song there twice.

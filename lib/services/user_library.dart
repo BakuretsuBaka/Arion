@@ -2196,9 +2196,15 @@ class UserLibrary extends ChangeNotifier {
   List<MapEntry<String, String>> get downloadEntries => _downloads.entries.toList();
 
   /// A downloaded file was moved (into or out of an album folder).
-  void moveDownload(String id, String path) {
-    final old = _downloads[id];
-    if (old == null) return;
+  /// Whoever still uses it goes along; with nobody left, all of them removed
+  /// while it moved, the file goes too. Returns whether it is still there.
+  bool moveDownload(String old, String path) {
+    if (!_downloads.containsValue(old)) {
+      final root = downloadRoot?.call();
+      final folder = p.dirname(path);
+      _deleteQuietly(path, thenEmpty: root != null && p.isWithin(root, folder) ? folder : null);
+      return false;
+    }
     if (_unreadableDownloads.remove(old)) _unreadableDownloads.add(path);
     _displayFiles.remove(old);
     for (final other in _downloads.keys.toList()) {
@@ -2207,6 +2213,7 @@ class UserLibrary extends ChangeNotifier {
     _displayFiles[path] = (true, DateTime.now());
     _downloadsRevision++;
     _changed(tracksChanged: false);
+    return true;
   }
 
   /// What a song's file says, read after the song was already saved.

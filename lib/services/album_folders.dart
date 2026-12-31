@@ -159,10 +159,14 @@ class AlbumFolders {
       }
       try {
         await Directory(p.dirname(to)).create(recursive: true);
+        // Removed meanwhile, and its file with it.
+        if (!user.downloadedPaths.contains(path)) {
+          await removeIfEmpty(p.dirname(to));
+          continue;
+        }
         await File(path).rename(to);
         moveLrc(path, to);
-        user.moveDownload(ids.first, to);
-        moved.add(to);
+        if (user.moveDownload(path, to)) moved.add(to);
         if (!p.equals(from, top)) await removeIfEmpty(from);
       } on FileSystemException catch (error) {
         // In use (Windows) or not writable: try again another time.

@@ -1038,7 +1038,7 @@ class _SettingsPageState extends State<SettingsPage> {
               s.autoBackupFolder = dir;
               // Write one now, so a folder Arion can't use shows at once.
               if (!await backup.run(force: true)) {
-                s.autoBackupFolder = '';
+                if (s.autoBackupFolder == dir) s.autoBackupFolder = '';
                 if (context.mounted) toast(context, tr('Couldn’t write to {0}', [dir]));
               }
             },

@@ -34,7 +34,20 @@ class AutoBackup extends ChangeNotifier {
   }
 
   /// False only when a backup was due and couldn't be written.
-  Future<bool> run({bool force = false}) => _running ??= _run(force).whenComplete(() => _running = null);
+  Future<bool> run({bool force = false}) {
+    final before = _running;
+    if (before != null && !force && _folder == settings.autoBackupFolder) return before;
+    // One under way may be for the folder picked before, or not due.
+    late final Future<bool> next;
+    next = (before == null ? _run(force) : before.then((_) => _run(force))).whenComplete(() {
+      if (identical(_running, next)) _running = null;
+    });
+    _folder = settings.autoBackupFolder;
+    return _running = next;
+  }
+
+  /// The folder [_running] is for.
+  String? _folder;
 
   Future<bool> _run(bool force) async {
     final folder = settings.autoBackupFolder;
@@ -59,14 +72,17 @@ class AutoBackup extends ChangeNotifier {
         for (final old in all.take(all.length > keep ? all.length - keep : 0)) {
           await old.delete();
         }
+        if (folder != settings.autoBackupFolder) return true;
         settings.autoBackupHash = hash;
       }
+      // Another folder has been picked meanwhile, which this says nothing about.
+      if (folder != settings.autoBackupFolder) return true;
       settings.autoBackupAt = now.millisecondsSinceEpoch;
       _setFailed(false);
       return true;
     } catch (error) {
       debugPrint('Could not write the automatic backup: ${error is FileSystemException ? error.osError?.errorCode : error.runtimeType}');
-      _setFailed(true);
+      if (folder == settings.autoBackupFolder) _setFailed(true);
       return false;
     }
   }

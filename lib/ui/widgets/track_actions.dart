@@ -363,12 +363,13 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
   final name = named?.trim() ?? Track.primaryArtist(t.artist);
   final sources = context.read<List<OnlineSource>>();
   final lib = context.read<LibraryService>();
-  final nav = Navigator.of(context);
+  // Asked for from the large player, it stays with the tab that was on screen.
+  final nav = pagesFor(Navigator.of(context));
   // Their online page is a step on from your songs by them, not the same page.
   final page = online ? 'profile:${artistPageKey(name)}' : artistPageKey(name);
   // Already there, or still looking them up from an earlier click.
-  if (isOnTop(nav, page)) return showTabs(pagesFor(nav));
-  final opening = (pagesFor(nav), page);
+  if (isOnTop(nav, page)) return showTabs(nav);
+  final opening = (nav, page);
   if (!_openingArtists.add(opening)) return;
   // The platform the song comes from first, then the others.
   final settings = context.read<SettingsService>();

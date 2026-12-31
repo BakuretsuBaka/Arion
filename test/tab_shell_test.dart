@@ -388,6 +388,38 @@ void main() {
     expect(onScreen(find.byType(CollectionPage)), findsOneWidget);
   }, variant: touch);
 
+  testWidgets('an artist asked for in the large player opens in the tab that was on screen', (tester) async {
+    final source = _Slow();
+    await start(tester, sources: [source]);
+    Future<void> ask() async {
+      NowPlayingPage.open(Navigator.of(tester.element(find.byType(HomePage))));
+      await tester.pumpAndSettle();
+      final player = tester.element(find.byType(NowPlayingPage));
+      final root = Navigator.of(player);
+      lookUp(player);
+      root.pop();
+      await tester.pumpAndSettle();
+    }
+
+    await ask();
+    await tab(tester, 'Home');
+    source.answers.single.complete(const []);
+    await tester.pumpAndSettle();
+    expect(onScreen(find.byType(CollectionPage)), findsNothing);
+    await tab(tester, 'Your Library');
+    expect(onScreen(find.byType(CollectionPage)), findsOneWidget);
+    // Nowhere once that tab is gone.
+    await tab(tester, 'Your Library');
+    await ask();
+    await tab(tester, 'Home');
+    settings.setInBar('library', false, wide: false);
+    await tester.pumpAndSettle();
+    source.answers.last.complete(const []);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(CollectionPage), findsNothing);
+  }, variant: touch);
+
   testWidgets('writing genres closes its own dialog, not the player opened over it', (tester) async {
     await start(tester);
     final dir = Directory.systemTemp.createTempSync('arion-genres');

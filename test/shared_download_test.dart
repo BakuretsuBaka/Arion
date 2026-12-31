@@ -52,6 +52,38 @@ void main() {
     expect(moved.existsSync(), isFalse);
   });
 
+  test('a copy removed while the file moves takes none of the others’ along', () async {
+    for (final both in [false, true]) {
+      final liked = song('a$both', title: 'Moving $both'), onAlbum = song('b$both', title: 'Moving $both');
+      user.like(liked);
+      final file = download(liked);
+      final album = 'Album $both';
+      user.saveAlbum(album, [onAlbum]);
+      user.setOffline(user.savedAlbums.singleWhere((a) => a.name == album), true);
+      expect(user.shareDownload(onAlbum), isTrue);
+      expect(user.downloadedPath(onAlbum), file.path);
+      var asked = 0;
+      // Asked once for the plan and once more before the file moves.
+      await AlbumFolders(user, root: () => dir.path, busy: (id) {
+        if (id == liked.id && ++asked == 2) {
+          user.unlike(liked);
+          if (both) user.removeSavedAlbum(user.savedAlbums.singleWhere((a) => a.name == album));
+        }
+        return false;
+      }).sort();
+      expect(asked, greaterThanOrEqualTo(2));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final moved = File('${dir.path}/$album/Moving $both.m4a');
+      expect(moved.existsSync(), !both);
+      expect(file.existsSync(), isFalse);
+      expect(moved.parent.existsSync(), !both);
+      await user.flush();
+      final again = await UserLibrary.load(directory: dir);
+      expect(again.downloadedPath(onAlbum), both ? isNull : moved.path);
+      again.dispose();
+    }
+  });
+
   test('a copy waiting for the same song gets the file too', () {
     final liked = song('a'), other = song('b');
     user.likeAll([liked, other]);
@@ -68,7 +100,7 @@ void main() {
     user.markDownloaded(onAlbum, first.path);
     // As earlier versions left it: a second file of its own.
     final second = File('${dir.path}/Revenge (2).m4a')..writeAsStringSync('audio');
-    user.moveDownload(liked.id, second.path);
+    user.moveDownload(user.downloadedPath(liked)!, second.path);
     user.markDownloaded(liked, second.path);
     user.markDownloaded(onAlbum, '${dir.path}/Revenge.m4a');
     expect(user.downloadedPath(liked), second.path);
@@ -90,7 +122,7 @@ void main() {
     final first = File('${dir.path}/Revenge.m4a')..writeAsStringSync('audio');
     user.markDownloaded(onAlbum, first.path);
     final second = File('${dir.path}/Revenge (2).m4a')..writeAsStringSync('audio');
-    user.moveDownload(liked.id, second.path);
+    user.moveDownload(user.downloadedPath(liked)!, second.path);
     user.markDownloaded(liked, second.path);
     user.markDownloaded(onAlbum, first.path);
     await user.flush();
@@ -115,7 +147,7 @@ void main() {
     final clean = File('${dir.path}/clean.mp3')..writeAsStringSync('clean');
     final other = File('${dir.path}/explicit.flac')..writeAsStringSync('other');
     user.markDownloaded(liked, clean.path);
-    user.moveDownload(onAlbum.id, other.path);
+    user.moveDownload(user.downloadedPath(onAlbum)!, other.path);
     user.markDownloaded(onAlbum, other.path);
     user.markDownloaded(liked, clean.path);
     expect(await user.mergeDownloads(), (removed: false, waiting: false));

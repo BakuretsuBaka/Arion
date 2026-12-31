@@ -174,6 +174,9 @@ class _Base {
   /// Pictures agreed on that didn't arrive: entry to (the one owed, what was
   /// here instead).
   Map<String, (String, String?)> owed = {};
+
+  /// Tags agreed on that couldn't be written into the file here, likewise.
+  Map<String, (Object?, Object?)> owedTags = {};
 }
 
 String _randomHex(int bytes) {
@@ -504,6 +507,9 @@ class DeviceSyncService extends ChangeNotifier {
         for (final e in (j['owed'] as Map? ?? const {}).entries)
           e.key as String: ((e.value as List)[0] as String, e.value[1] as String?),
       };
+      base.owedTags = {
+        for (final e in (j['owedTags'] as Map? ?? const {}).entries) e.key as String: ((e.value as List)[0], e.value[1]),
+      };
     } catch (_) {
       // None yet.
     }
@@ -517,6 +523,7 @@ class DeviceSyncService extends ChangeNotifier {
       'had': base.had.toList(),
       'seen': base.seen.toList(),
       'owed': {for (final e in base.owed.entries) e.key: [e.value.$1, e.value.$2]},
+      'owedTags': {for (final e in base.owedTags.entries) e.key: [e.value.$1, e.value.$2]},
     }, background: base.state.length > 500);
   }
 
@@ -726,12 +733,19 @@ class DeviceSyncService extends ChangeNotifier {
         out[key] = value.$1;
       }
     }
+    // Nor are the old tags of a file that couldn't be written your choice.
+    base.owedTags.removeWhere((key, owed) => own.containsKey(key) && !_same(own[key], owed.$2));
+    for (final MapEntry(:key, :value) in base.owedTags.entries) {
+      out[key] = value.$1;
+    }
     return (out, base.state, sent(own));
   }
 
   /// Whether [key] is kept in the library's own file. Podcasts and settings
   /// have files of their own, and recently played says nothing about it.
   static bool _ofLibrary(String key) => !const ['recent', 'artist', 'setting', 'show', 'pos', 'heard'].contains(key.split(':').first);
+
+  static bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
 
   static String? _pictureIn(SyncState state, String key) {
     final value = state[key];
@@ -745,7 +759,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// meanwhile is written over.
   Future<(SyncState, String)> _merge(PairedDevice peer, SyncState Function(SyncState mine, SyncState base) change) async {
     final fetched = <String, Uint8List>{};
-    var (mine, base, own) = await _snapshot(peer.id);
+    final (mine, base, own) = await _snapshot(peer.id);
     final first = change(mine, base);
     for (final key in first.keys) {
       if (!key.startsWith('pl:') && !key.startsWith('cover:') && !key.startsWith('albumcover:')) continue;
@@ -753,12 +767,25 @@ class DeviceSyncService extends ChangeNotifier {
       if (sha == null || sha == _pictureIn(own, key) || fetched.containsKey(sha)) continue;
       if (await _picture(peer, sha) case final bytes?) fetched[sha] = bytes;
     }
-    (mine, base, own) = await _snapshot(peer.id);
-    final merged = change(mine, base);
-    await _apply(own, merged, peer, fetched);
-    final (_, _, applied) = await _snapshot(peer.id);
-    return (merged, jsonEncode(applied));
+    // One at a time: two devices can send what they have at once, and the
+    // second must be merged with what the first one changed.
+    final merging = _merging.then((_) async {
+      final (mine, base, own) = await _snapshot(peer.id);
+      if (beforeApply case final wait?) await wait();
+      final merged = change(mine, base);
+      await _apply(own, merged, peer, fetched);
+      final (_, _, applied) = await _snapshot(peer.id);
+      return (merged, jsonEncode(applied));
+    });
+    _merging = merging.then((_) {}, onError: (_) {});
+    return merging;
   }
+
+  Future<void> _merging = Future.value();
+
+  /// For tests: holds up a merge that has read this device and not changed it.
+  @visibleForTesting
+  Future<void> Function()? beforeApply;
 
   Future<void> _apply(SyncState before, SyncState after, PairedDevice peer, Map<String, Uint8List> fetched) async {
     final missed = <String>{};
@@ -777,8 +804,8 @@ class DeviceSyncService extends ChangeNotifier {
     podcasts?.applySync(before, after);
     settings?.applySync(before, after);
     await applying;
-    await _retag(before, after);
     final base = await _base(peer.id);
+    base.owedTags = await _retag(before, after, base.owedTags);
     // What the other device has since changed or removed isn't owed any more.
     base.owed.removeWhere((key, owed) => _pictureIn(after, key) != owed.$1);
     for (final key in after.keys) {
@@ -786,7 +813,7 @@ class DeviceSyncService extends ChangeNotifier {
       final sha = _pictureIn(after, key);
       if (sha != null && missed.contains(sha)) base.owed[key] = (sha, _pictureIn(before, key));
     }
-    if (base.owed.isNotEmpty) _retryLater(peer);
+    if (base.owed.isNotEmpty || base.owedTags.isNotEmpty) _retryLater(peer);
     await _saveBase(peer.id);
   }
 
@@ -794,22 +821,33 @@ class DeviceSyncService extends ChangeNotifier {
   void Function(Track track)? onRetagged;
 
   /// Writes the tags you gave a file on the other device into the copy here.
-  /// One that can't be written stays unsaid, so the next round tries again.
-  Future<void> _retag(SyncState before, SyncState after) async {
+  /// Returns those that couldn't be written, which the next round tries again:
+  /// with what they should say, and what is said here instead.
+  Future<Map<String, (Object?, Object?)>> _retag(SyncState before, SyncState after, Map<String, (Object?, Object?)> owed) async {
+    final missed = <String, (Object?, Object?)>{};
     var written = false;
     for (final MapEntry(:key, value: tags) in after.entries) {
-      if (!key.startsWith('filetags:') || jsonEncode(tags) == jsonEncode(before[key])) continue;
+      if (!key.startsWith('filetags:') || _same(tags, before[key])) continue;
       final id = _in(key.substring('filetags:'.length));
-      if (id == null || !id.startsWith('local:') || tags is! Map) continue;
+      if (id == null || !id.startsWith('local:') || tags is! Map) {
+        // Its file isn't here just now.
+        if (owed[key] case final still? when _same(still.$1, tags)) missed[key] = still;
+        continue;
+      }
       final path = id.substring('local:'.length);
       final here = user.stored(id) ?? library.byId(id);
       final genres = tags['genres'] is List ? (tags['genres'] as List).whereType<String>().toList() : null;
-      if (here == null || !TrackMetadata.editable(path)) continue;
+      if (here == null || !TrackMetadata.editable(path)) {
+        missed[key] = (tags, before[key]);
+        continue;
+      }
       if (tags case {'title': final String title, 'artist': final String artist, 'album': final String album}) {
         try {
+          beforeRetag?.call();
           await TrackMetadata.write(path, title: title, artist: artist, album: album, genres: genres);
         } catch (e) {
           debugPrint('Could not write synced tags: ${e.runtimeType}');
+          missed[key] = (tags, before[key]);
           continue;
         }
         final updated = here.copyWith(title: title, artist: artist, album: album, genres: genres);
@@ -819,7 +857,12 @@ class DeviceSyncService extends ChangeNotifier {
       }
     }
     if (written) await library.scan(_roots);
+    return missed;
   }
+
+  /// For tests: throws when a file can't be written.
+  @visibleForTesting
+  void Function()? beforeRetag;
 
   /// For tests: holds up the answer to another device.
   @visibleForTesting
