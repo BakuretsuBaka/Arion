@@ -1195,7 +1195,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _replacements[track.id] = other;
     _links.remove(track.id);
     _retried = false;
-    await _playAt(index, fresh: true, play: _playWhenLoaded, resumeAt: at);
+    // A seek during the lookup has the last word, including one to zero.
+    await _playAt(index, fresh: true, play: _playWhenLoaded,
+        resumeAt: track.isRadio ? null : _resumeAt ?? at);
     return true;
   }
 
@@ -1394,9 +1396,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       return;
     }
-    if (previewing && !preview) {
-      previewing = false;
-      _beforePreview = null;
+    if (!preview) {
+      // A new, accepted selection isn't part of restoring a preview.
+      _restoringPreview = null;
+      if (previewing) {
+        previewing = false;
+        _beforePreview = null;
+      }
     }
     playingFrom = from;
     playingContext = context;
@@ -2463,6 +2469,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// or handed to your other devices, and what was queued comes back after.
   bool previewing = false;
   int _previewTurn = 0;
+  int? _restoringPreview;
+
+  /// Restoring the interrupted queue also moves the playhead; none of those
+  /// changes are ordinary listening. A new accepted queue ends this boundary.
+  bool get previewAudio => previewing || _restoringPreview != null;
   Duration? _previewFrom;
   Map<String, dynamic>? _beforePreview;
   bool _playAfterPreview = false;
@@ -2475,11 +2486,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> preview(Track t, {Duration? at}) async {
     // One that can't play leaves your own music as it is.
     final song = user.resolveForDisplay(t);
-    if (_offlineMode ? !canPlay(song) : !song.isPlayable) return;
+    if (!canPlay(song)) {
+      if (user.blocks(song)) onBlocked?.call();
+      return;
+    }
     _previewTurn++;
     final entering = !previewing;
     if (entering) {
       if (inJam?.call() ?? false) return;
+      _restoringPreview = null;
       _playAfterPreview = playing || (_loading && _playWhenLoaded);
       _beforePreview = sessionSnapshot();
       // Saved now: nothing is until you're back.
@@ -2498,30 +2513,47 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (!previewing) return;
     final turn = ++_previewTurn;
     final gen = ++_generation;
+    _stopFallbacks();
     _cancelStreamRequests();
     await _stopPlayer();
     // You started something else, or the recap a song, meanwhile: that stays.
-    if (turn != _previewTurn || !previewing) return;
+    if (turn != _previewTurn || gen != _generation || !previewing) return;
+    _restoringPreview = turn;
     previewing = false;
     final before = _beforePreview;
+    final resume = _playAfterPreview;
     _beforePreview = null;
+    // The superseded opening exits at its generation guard; it won't do
+    // this cleanup itself, and an empty or paused queue won't open again.
+    _loading = false;
+    _openingMedia = false;
+    _openingError = null;
+    buffering = false;
+    playing = false;
     _needsOpen = true;
-    if (before != null) {
-      _showSession(before);
-    } else {
-      _queue.replace([], []);
-      _queue.index = -1;
-      position = Duration.zero;
-      duration = Duration.zero;
+    _updateSessionTimer();
+    try {
+      if (before != null) {
+        _showSession(before);
+      } else {
+        _queue.replace([], []);
+        _queue.index = -1;
+        _resumeAt = null;
+        position = Duration.zero;
+        duration = Duration.zero;
+      }
+      if (turn != _previewTurn || gen != _generation) return;
+      _savedQueue = null;
+      _lastSavedKey = null;
+      // Paused, nothing is opened that would take the draft's effects off.
+      await _applyEffects(current);
+      if (turn != _previewTurn || gen != _generation) return;
+      notifyListeners();
+      // Unless you have started something else in the meantime.
+      if (before != null && resume && gen == _generation) await play();
+    } finally {
+      if (_restoringPreview == turn) _restoringPreview = null;
     }
-    _savedQueue = null;
-    _lastSavedKey = null;
-    // Paused, nothing is opened that would take the draft's effects off.
-    await _applyEffects(current);
-    if (turn != _previewTurn) return;
-    notifyListeners();
-    // Unless you have started something else in the meantime.
-    if (before != null && _playAfterPreview && gen == _generation) await play();
   }
 
   // ---- sync between your devices ----

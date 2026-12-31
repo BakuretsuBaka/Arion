@@ -5,6 +5,7 @@ import 'package:arion/core/play_context.dart';
 import 'package:arion/core/play_queue.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/listenbrainz.dart';
 import 'package:arion/services/open_files.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
@@ -36,6 +37,15 @@ class _Quiet extends PlatformPlayer {
 
 Track _song(String title) => Track(id: 'saavn:$title', title: title, artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/$title');
 
+class _RecordingScrobbler extends ListenBrainz {
+  _RecordingScrobbler(super.settings);
+  int listens = 0;
+  @override
+  Future<void> playingNow(Track t) async {}
+  @override
+  Future<void> listened(Track t, DateTime at) async { listens++; }
+}
+
 File? _historyFile;
 
 void main() {
@@ -53,14 +63,17 @@ void main() {
     expect(queue.queuedCount, 1);
   });
 
-  Future<(PlayerService, SettingsService, ListeningHistory)> playing() async {
+  Future<(PlayerService, SettingsService, ListeningHistory)> playing({
+    ListenBrainz Function(SettingsService)? scrobbler,
+    Duration? length,
+  }) async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
     final dir = await Directory.systemTemp.createTemp('arion_paused');
     final user = await UserLibrary.load(directory: dir);
     final history = await ListeningHistory.load(_historyFile = File(p.join(dir.path, 'history.json')));
     final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
-    final counter = PlayCounter(player, settings, history);
+    final counter = PlayCounter(player, settings, history, scrobbler?.call(settings));
     addTearDown(() async {
       counter.dispose();
       player.dispose();
@@ -68,7 +81,7 @@ void main() {
       await history.flush();
       await dir.delete(recursive: true).then((_) {}, onError: (Object _) {});
     });
-    await player.playQueue([_song('one'), _song('two')]);
+    await player.playQueue([_song('one').copyWith(duration: length), _song('two')]);
     await pumpEventQueue();
     return (player, settings, history);
   }
@@ -98,6 +111,46 @@ void main() {
     settings.recordHistory = true;
     listen(player, 81, 90);
     expect(heard(history), noted + 10);
+  });
+
+  test('same-song preview never earns ordinary listening or scrobble time', () async {
+    late _RecordingScrobbler scrobbler;
+    const length = Duration(seconds: 80);
+    final (player, _, history) = await playing(
+      length: length,
+      scrobbler: (settings) => scrobbler = _RecordingScrobbler(settings),
+    );
+    int plays() => (history.toSync((id) => id)['plays'] as List).length;
+    listen(player, 1, 6);
+    await player.preview(_song('one').copyWith(duration: length), at: const Duration(seconds: 50));
+    await pumpEventQueue();
+    listen(player, 51, 73);
+    expect(plays(), 0);
+    expect(scrobbler.listens, 0);
+    await player.endPreview();
+    await pumpEventQueue();
+    player.position = const Duration(seconds: 6);
+    listen(player, 7, 24);
+    expect(plays(), 0);
+    expect(scrobbler.listens, 0);
+    listen(player, 25, 45);
+    expect(plays(), 1);
+    expect(scrobbler.listens, 1);
+    expect(heard(history), inInclusiveRange(30, 45));
+  });
+
+  test('a preview does not split a play already counted in history', () async {
+    final (player, _, history) = await playing();
+    listen(player, 1, 40);
+    final before = heard(history);
+    await player.preview(_song('one'), at: const Duration(seconds: 70));
+    await pumpEventQueue();
+    listen(player, 71, 105);
+    await player.endPreview();
+    await pumpEventQueue();
+    player.position = const Duration(seconds: 40);
+    listen(player, 41, 50);
+    expect(heard(history), before + 10);
   });
 
   test('a seek or a queue change while paused counts as the newer state', () async {

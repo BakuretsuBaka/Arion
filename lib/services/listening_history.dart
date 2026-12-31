@@ -454,6 +454,13 @@ class PlayCounter {
 
   void _tick() {
     final song = player.current, at = player.position;
+    // Keep the interrupted ordinary play's accounting, but never add time
+    // from a recap or Audio Lab preview (even one with the same track id).
+    // Rebaseline throughout restoration, which can move the playhead again.
+    if (player.previewAudio) {
+      _last = at;
+      return;
+    }
     if (song == null || player.isPrank(song)) return;
     // The same playback, of a file that moved (a liked song's copy).
     if (_id case final id? when id != song.id && history.movedTo(id, song.id)) _id = song.id;

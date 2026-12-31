@@ -94,6 +94,9 @@
 - Pairing devices for sync is protected against someone on the same network stepping in between. To pair, both devices need this version; devices already paired stay paired.
 
 ## Fixed
+- The Yearly Recap and Audio Lab no longer add preview time to listening history or scrobbles; closing a loading preview restores your player, and blocked tracks leave your music alone.
+- Moving the seek bar while a song is recovering keeps the new position when it plays again.
+- Songs arriving from a Jam keep their reserved places when you reorder a playlist during the transfer.
 - Two devices syncing with a third at the same moment no longer lose one of their changes to a playlist.
 - A download shared by two copies of a song is still found when one of them is removed while the file moves into its album’s folder.
 - Picking another folder for automatic backups while one is being written checks and uses the new folder.

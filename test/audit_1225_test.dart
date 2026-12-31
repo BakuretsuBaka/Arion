@@ -19,6 +19,8 @@ class _Engine extends PlatformPlayer {
   _Engine() : super(configuration: const PlayerConfiguration());
   Completer<void>? hold, holdStop;
   bool broken = false;
+  Media? opened;
+  Duration? sought;
   @override
   Future<void> stop() async {
     final wait = holdStop;
@@ -31,7 +33,7 @@ class _Engine extends PlatformPlayer {
   @override
   Future<void> playOrPause() async => playingController.add(true);
   @override
-  Future<void> seek(Duration d) async {}
+  Future<void> seek(Duration d) async => sought = d;
   @override
   Future<void> open(Playable playable, {bool play = true}) async {
     final wait = hold;
@@ -41,6 +43,8 @@ class _Engine extends PlatformPlayer {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       throw StateError('no such stream');
     }
+    opened = playable as Media;
+    sought = null;
     playingController.add(play);
   }
 }
@@ -151,6 +155,60 @@ void main() {
     await player.endPreview();
     expect(player.current?.id, 'saavn:2');
   });
+
+  for (final prior in [false, true]) {
+    test('closing a loading preview restores an adoptable ${prior ? 'paused' : 'empty'} player', () async {
+      if (prior) {
+        await player.playQueue([song(1)]);
+        await player.pause();
+        await pumpEventQueue();
+      }
+      final wait = engine.holdStop = Completer<void>();
+      final preview = player.preview(song(9));
+      await pumpEventQueue();
+      expect(player.previewing, isTrue);
+      expect(player.buffering, isTrue);
+
+      await player.endPreview();
+      wait.complete();
+      await preview;
+      await pumpEventQueue();
+      expect(player.current?.id, prior ? 'saavn:1' : null);
+      expect(player.previewing, isFalse);
+      expect(player.previewAudio, isFalse);
+      expect(player.buffering, isFalse);
+      expect(player.playing, isFalse);
+
+      await player.adoptSession({
+        'order': [song(2).toJson()],
+        'index': 0,
+        'positionMs': 5000,
+      });
+      expect(player.current?.id, 'saavn:2');
+      expect(player.position, const Duration(seconds: 5));
+    });
+  }
+
+  for (final target in [Duration.zero, const Duration(seconds: 90)]) {
+    test('the latest seek to $target survives playback recovery', () async {
+      final looking = Completer<void>();
+      final replacement = Completer<Track>();
+      player.findReplacements = (_) async* {
+        looking.complete();
+        yield await replacement.future;
+      };
+      engine.broken = true;
+      final loading = player.playQueue([song(7)], startAt: const Duration(seconds: 45));
+      await looking.future.timeout(const Duration(seconds: 5));
+      await player.seek(target);
+      replacement.complete(song(8));
+      await loading;
+      expect(player.lastError, isNull);
+      expect(engine.opened?.uri, contains('/8'));
+      expect(engine.opened?.start, target == Duration.zero ? null : target);
+      expect(engine.sought, target == Duration.zero ? null : target);
+    });
+  }
 
   test('Next, Previous and a handoff drop a link still being looked up', () async {
     await player.playQueue([song(1), song(2)]);

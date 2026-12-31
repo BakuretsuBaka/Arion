@@ -755,9 +755,14 @@ class UserLibrary extends ChangeNotifier {
       if (pl.trackIds.contains(next.id)) {
         // In the list already: once is enough.
         pl.trackIds.removeAt(i);
+        _placing[pl]?.remove(id);
         continue;
       }
       pl.trackIds[i] = next.id;
+      if (_placing[pl] case final order?) {
+        final slot = order.indexOf(id);
+        if (slot >= 0) order[slot] = next.id;
+      }
       if (at != null) pl.added[next.id] = at;
     }
     _renameRecent(id, next);
@@ -1714,6 +1719,34 @@ class UserLibrary extends ChangeNotifier {
   /// them: a copy has its Jam id there until it arrives.
   final _placing = Map<Playlist, List<String>>.identity();
 
+  /// Pending copies occupy invisible slots amongst the visible songs. A
+  /// reorder changes which visible songs occupy those slots, not the slots
+  /// of the copies that are still on their way. Reconcile other edits too
+  /// (such as a removal, undo, or a track replaced by a kept local file).
+  void _alignPlacing(Playlist pl) {
+    final order = _placing[pl];
+    if (order == null) return;
+    bool pending(String id) => id.startsWith(Track.jamHostPrefix);
+    final visible = pl.trackIds.toSet();
+    final known = <String>{};
+    order.removeWhere((id) => !pending(id) && (!visible.contains(id) || !known.add(id)));
+    final reordered = pl.trackIds.where(known.contains).iterator;
+    for (var i = 0; i < order.length; i++) {
+      if (pending(order[i])) continue;
+      reordered.moveNext();
+      order[i] = reordered.current;
+    }
+    // A newly restored/replaced visible entry may not have a reservation.
+    // Insert it next to its preceding visible entry, without displacing an
+    // already reserved trailing copy to before it.
+    for (final (i, id) in pl.trackIds.indexed) {
+      if (known.contains(id)) continue;
+      final before = i == 0 ? -1 : order.indexOf(pl.trackIds[i - 1]);
+      order.insert(before + 1, id);
+      known.add(id);
+    }
+  }
+
   Future<bool> _placeCopy(Playlist pl, Track song, {required bool notify}) async {
     Track? copy;
     try {
@@ -1722,6 +1755,7 @@ class UserLibrary extends ChangeNotifier {
       // One failed transfer must not prevent the remaining songs from saving.
     }
     if (_disposed) return false;
+    _alignPlacing(pl);
     final order = _placing[pl];
     if (order == null || !playlists.contains(pl)) return false;
     final at = order.indexOf(song.id);
@@ -1732,9 +1766,13 @@ class UserLibrary extends ChangeNotifier {
       onCopyFailed?.call(song);
       return false;
     }
+    if (pl.trackIds.contains(copy.id)) {
+      order.removeAt(at);
+      if (!order.any((id) => id.startsWith(Track.jamHostPrefix))) _placing.remove(pl);
+      return false;
+    }
     order[at] = copy.id;
     if (!order.any((id) => id.startsWith(Track.jamHostPrefix))) _placing.remove(pl);
-    if (pl.trackIds.contains(copy.id)) return false;
     _remember(copy);
     // Keep the reservation between its neighbours, whichever arrived first.
     final before = order.take(at).toList().reversed.map(pl.trackIds.indexOf).where((i) => i >= 0).firstOrNull;
@@ -2763,6 +2801,7 @@ class UserLibrary extends ChangeNotifier {
   Future<bool>? _addSong(Playlist pl, Track t, {required bool notify, Set<String>? present}) {
     t = hostCopy(t.id) ?? t;
     if (t.fromJamHost) {
+      _alignPlacing(pl);
       final order = _placing[pl] ??= [...pl.trackIds];
       if (order.contains(t.id)) return null;
       order.add(t.id);
@@ -2797,6 +2836,7 @@ class UserLibrary extends ChangeNotifier {
 
   void removeFromPlaylist(Playlist pl, String trackId) {
     pl.trackIds.remove(trackId);
+    _alignPlacing(pl);
     _prune();
     _changed();
   }
@@ -2813,6 +2853,7 @@ class UserLibrary extends ChangeNotifier {
     final dates = {for (final id in gone) id: ?pl.added[id]};
     final songs = [for (final id in gone) ?_tracks[id]];
     gone.forEach(pl.trackIds.remove);
+    _alignPlacing(pl);
     _prune();
     _changed();
     _undoRemoval = () {
@@ -2823,6 +2864,7 @@ class UserLibrary extends ChangeNotifier {
         if (!pl.trackIds.contains(id)) pl.trackIds.insert(min(before.indexOf(id), pl.trackIds.length), id);
       }
       pl.added.addAll(dates);
+      _alignPlacing(pl);
       _changed();
       // An offline playlist gets the songs' files again.
       if (isOffline(pl)) onWantOffline?.call(songs);
@@ -2840,6 +2882,7 @@ class UserLibrary extends ChangeNotifier {
   void movePlaylistTrack(Playlist pl, int from, int to) {
     final id = pl.trackIds.removeAt(from);
     pl.trackIds.insert(to > from ? to - 1 : to, id);
+    _alignPlacing(pl);
     _changed();
   }
 }

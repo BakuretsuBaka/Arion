@@ -420,6 +420,27 @@ void main() {
     await user.flush();
   });
 
+  test('a playlist reordered during two Jam transfers keeps the latest order', () async {
+    final user = await UserLibrary.load(directory: dir);
+    addTearDown(user.dispose);
+    final h = Track(id: 'jam:h', title: 'H', origin: TrackOrigin.link);
+    final j = Track(id: 'jam:j', title: 'J', origin: TrackOrigin.link);
+    final first = Completer<Track?>(), last = Completer<Track?>();
+    user.keepCopy = (t) => t.id == h.id ? first.future : last.future;
+    final pl = user.createPlaylist('mix', tracks: [song('a'), song('b'), song('c')]);
+    final adding = user.addSongsToPlaylist(pl, [h, j]);
+    user.movePlaylistTrack(pl, 2, 0);
+    expect(pl.trackIds, ['saavn:c', 'saavn:a', 'saavn:b']);
+
+    last.complete(song('j'));
+    await pumpEventQueue();
+    expect(pl.trackIds, ['saavn:c', 'saavn:a', 'saavn:b', 'saavn:j']);
+    first.complete(song('h'));
+    expect(await adding, 2);
+    expect(pl.trackIds, ['saavn:c', 'saavn:a', 'saavn:b', 'saavn:h', 'saavn:j']);
+    await user.flush();
+  });
+
   test('a song streamed from a Jam’s host is not kept: its address holds the key', () async {
     final user = await UserLibrary.load(directory: dir);
     addTearDown(user.dispose);

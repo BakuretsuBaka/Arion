@@ -343,6 +343,31 @@ void main() {
       expect(player.current!.title, 'a');
     });
 
+    test('a blocked preview leaves ordinary music and its session intact', () async {
+      await player.playQueue([song('a'), song('b')]);
+      await pumpEventQueue();
+      player.position = const Duration(seconds: 12);
+      user.setBlocked('Blocked', true);
+      final blocked = song('blocked').copyWith(artist: 'Blocked');
+      final before = player.sessionSnapshot();
+      await player.preview(blocked);
+      expect(player.previewing, isFalse);
+      expect(player.previewAudio, isFalse);
+      expect(player.current!.title, 'a');
+      expect(player.sessionSnapshot()!['order'], before!['order']);
+      expect(player.position, const Duration(seconds: 12));
+      expect(player.playing, isTrue);
+      await player.endPreview();
+      expect(player.position, const Duration(seconds: 12));
+
+      await player.preview(song('recap'));
+      await player.preview(blocked);
+      expect(player.previewing, isTrue);
+      expect(player.current!.title, 'recap');
+      await player.endPreview();
+      expect(player.current!.title, 'a');
+    });
+
     test('skipping to a later song in the queue drops the ones before it', () async {
       await player.playQueue([for (final n in ['a', 'b']) song(n)], shuffled: false);
       player.addAllToQueue([song('x'), song('y'), song('z')]);
