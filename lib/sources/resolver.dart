@@ -6,6 +6,7 @@ import 'direct_streams.dart';
 import 'hifi.dart';
 import 'khinsider.dart';
 import 'musify.dart';
+import 'netease.dart';
 
 /// A playable link plus any HTTP headers the server expects with it.
 class ResolvedStream {
@@ -54,6 +55,11 @@ class StreamResolver {
       usesYtDlp(t);
 
   Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
+    // Catalog lookups are not stream URLs. The player can match the recording
+    // in the user's enabled playback sources instead.
+    if (t.uri?.startsWith(NetEaseSource.scheme) ?? false) {
+      throw StateError('No direct audio from NetEase & Co.');
+    }
     if (usesYtDlp(t)) {
       final page = t.uri!.substring(ytdlpScheme.length);
       // One of its links that didn't play is yt-dlp's turn, from the start.

@@ -2,6 +2,8 @@
 
 ## New
 
+- **NetEase & Co.** searches NetEase and Kugou catalogs, with artist, album and playlist pages from NetEase. Matching recordings can play from your existing sources; this is catalog lookup, not a new audio provider.
+
 - A setting for how many of the next songs are loaded ahead, from 0 to 10 (Settings → Playback; 1 as before).
 - On computers, drag song files or folders onto a playlist or Liked Songs to add them.
 - The Yearly Recap shows your year month by month, your first song, the song you played most in one day, when you listen, how old your music is, where it came from, and how the year compares with the one before.

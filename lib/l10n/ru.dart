@@ -1024,6 +1024,7 @@ const Map<String, String> ru = {
   'archive.org audio — free & public-domain recordings': 'Аудио archive.org — свободные записи и общественное достояние',
   'Independent music on audius.co': 'Независимая музыка на audius.co',
   'Independent artists on bandcamp.com': 'Независимые исполнители на bandcamp.com',
+  'NetEase and related catalogs; play matches from your other sources': 'NetEase и связанные каталоги; воспроизведение совпадений из других источников',
   'TIDAL music via HiFi API servers': 'Музыка TIDAL через серверы HiFi API',
   'Game soundtracks (downloads.khinsider.com)': 'Саундтреки из игр (downloads.khinsider.com)',
   'JioSaavn via listenfree.in': 'JioSaavn через listenfree.in',

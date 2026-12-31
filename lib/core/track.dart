@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'names.dart';
 import 'remix.dart';
 
-enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site, zophar, hifi, remix }
+enum TrackOrigin { local, saavn, archive, musify, youtube, soundcloud, khinsider, radio, podcast, bandcamp, audius, mailru, listenfree, link, site, zophar, hifi, remix, netease }
 
 extension TrackOriginLabel on TrackOrigin {
   String get label => switch (this) {
@@ -25,6 +25,7 @@ extension TrackOriginLabel on TrackOrigin {
         TrackOrigin.khinsider => 'KHInsider',
         TrackOrigin.zophar => "Zophar's Domain",
         TrackOrigin.hifi => 'HiFi',
+        TrackOrigin.netease => 'NetEase & Co.',
         TrackOrigin.remix => 'Remix',
         TrackOrigin.radio => 'Radio',
         TrackOrigin.podcast => 'Podcast',
@@ -339,7 +340,7 @@ class Track {
       TrackOrigin.youtube || TrackOrigin.soundcloud || TrackOrigin.site => page == null ? null : 'ytdlp:$page',
       TrackOrigin.bandcamp => page == null ? null : 'bandcamp:$page',
       TrackOrigin.khinsider => page == null ? null : 'khinsider:$page',
-      TrackOrigin.musify || TrackOrigin.hifi => id,
+      TrackOrigin.musify || TrackOrigin.hifi || TrackOrigin.netease => id,
       TrackOrigin.link => page,
       _ => null,
     };
@@ -418,7 +419,7 @@ class Track {
   /// Musify's lists name no album, so the title stands in until the song's own
   /// page has been asked.
   bool get albumIsPlaceholder => origin == TrackOrigin.musify && albumId == null && album == rawTitle;
-  bool get isDownloadable => !isLocal && !isRadio && uri != null;
+  bool get isDownloadable => !isLocal && !isRadio && origin != TrackOrigin.netease && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,
   /// no lyrics; ♡ saves it to Your stations.

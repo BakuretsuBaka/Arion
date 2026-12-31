@@ -71,6 +71,7 @@ enum SearchFilter {
   mailru,
   listenfree,
   hifi,
+  netease,
   catalog,
   independent,
   games,
@@ -80,7 +81,7 @@ enum SearchFilter {
 /// The chips that stand for several sources (Settings → Search chips). The
 /// Internet Archive keeps its own chip.
 const searchGroups = {
-  SearchFilter.catalog: {'saavn', 'youtube', 'listenfree', 'hifi', 'musify', 'mailru'},
+  SearchFilter.catalog: {'saavn', 'youtube', 'listenfree', 'hifi', 'musify', 'mailru', 'netease'},
   SearchFilter.independent: {'soundcloud', 'bandcamp', 'audius'},
   SearchFilter.games: {'khinsider', 'zophar'},
 };
@@ -753,6 +754,7 @@ class _SearchTabState extends State<SearchTab>
           (SearchFilter.mailru, 'Mail.ru'),
           (SearchFilter.listenfree, 'ListenFree'),
           (SearchFilter.hifi, 'HiFi'),
+          (SearchFilter.netease, 'NetEase & Co.'),
         ], (chip) => chip.$1.name),
         (SearchFilter.podcasts, tr('Podcasts')),
       ])

@@ -16,6 +16,7 @@ import 'khinsider.dart';
 import 'listenfree.dart';
 import 'mailru.dart';
 import 'musify.dart';
+import 'netease.dart';
 import 'saavn.dart';
 import 'youtube_music.dart';
 import 'zophar.dart';
@@ -71,6 +72,10 @@ abstract class OnlineSource {
   /// Whether [search] finds single songs; false for a source that only has
   /// whole albums.
   bool get findsSongs => true;
+
+  /// Whether this source can supply audio itself, rather than catalog lookup.
+  /// Catalog-only results may be opened but never offered as playback fallbacks.
+  bool get suppliesAudio => true;
 
   /// The settings its results depend on: results kept from before a change
   /// are asked for again.
@@ -302,6 +307,9 @@ Future<List<Track>> Function()? fullAlbumLoader(
   final id = t.albumId;
   if (id == null) return null;
   return switch (t.origin) {
+    TrackOrigin.netease => sources.whereType<NetEaseSource>().firstOrNull.let(
+      (s) => () => s.album(id),
+    ),
     TrackOrigin.hifi => sources.whereType<HifiSource>().firstOrNull.let(
       (s) => () => s.album(id),
     ),
@@ -354,6 +362,7 @@ String? albumLink(List<Track> tracks) {
     TrackOrigin.saavn => RegExp(r'^\d+$').hasMatch(id) ? null : 'https://www.jiosaavn.com/album/album/$id',
     TrackOrigin.archive => 'https://archive.org/details/$id',
     TrackOrigin.hifi => HifiSource.trackId(id) ? HifiSource.page('album', id) : null,
+    TrackOrigin.netease => NetEaseSource.numericId(id) ? NetEaseSource.page('album', id) : null,
     TrackOrigin.bandcamp || TrackOrigin.khinsider || TrackOrigin.zophar => web(id),
     TrackOrigin.musify => web(id.startsWith('/') ? '${MusifySource.base}$id' : id),
     TrackOrigin.listenfree => 'https://listenfree.in/album/${Uri.encodeComponent(id)}',

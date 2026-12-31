@@ -1,0 +1,98 @@
+import 'dart:convert';
+
+import 'package:arion/core/external_track.dart';
+import 'package:arion/services/links.dart';
+import 'package:arion/services/song_match.dart';
+import 'package:arion/sources/netease.dart';
+import 'package:arion/sources/source.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> song(int id) => {
+  'id': id, 'name': 'Example $id', 'dt': 125000,
+  'ar': [{'name': 'Example artist'}],
+  'al': {'id': 42, 'name': 'Example album', 'picUrl': 'http://p1.music.126.net/image.jpg'},
+};
+
+void main() {
+  const mirrors = ['https://first.invalid/api', 'https://second.invalid'];
+  test('mirror fallback and detail enrichment retain stable catalog identity', () async {
+    final calls = <Uri>[];
+    final source = NetEaseSource(mirrors: mirrors, metingPlatforms: const [], fetch: (u) async {
+      calls.add(u);
+      if (u.host == 'first.invalid') throw StateError('unavailable');
+      if (u.path == '/search') {
+        expect(u.queryParameters['keywords'], 'example & more');
+        return jsonEncode({'code': 200, 'result': {'songs': [{'id': 11, 'name': 'Example 11'}]}});
+      }
+      expect(u.path, '/song/detail');
+      expect(u.queryParameters['ids'], '11');
+      return jsonEncode({'code': 200, 'songs': [song(11)]});
+    });
+    final t = (await source.search('example & more')).single.track!;
+    expect(calls.map((u) => u.path), ['/api/search', '/search', '/song/detail']);
+    expect(t.id, 'netease:11');
+    expect(t.uri, t.id);
+    expect(t.artist, 'Example artist');
+    expect(t.duration, const Duration(seconds: 125));
+    expect(t.artUrl, 'https://p1.music.126.net/image.jpg');
+    expect(albumLink([t]), 'https://music.163.com/album?id=42');
+    expect(t.isDownloadable, isFalse);
+    expect(source.suppliesAudio, isFalse);
+  });
+
+  test('metadata sharing retains identity and rejects substituted media URLs', () {
+    final t = NetEaseSource.nativeTrack(song(11))!;
+    final raw = t.toPortableJson();
+    expect(trackFromExternalJson(raw)?.id, t.id);
+    expect(trackFromExternalJson({...raw, 'uri': 'https://untrusted.invalid/audio'}), isNull);
+    expect(trackFromExternalJson({...raw, 'uri': 'netease:12'}), isNull);
+    expect(NetEaseSource.nativeTrack({...song(11), 'id': '../unsafe'}), isNull);
+    final meting = NetEaseSource.metingTrack({
+      'id': '11', 'name': 'Example', 'source': 'netease',
+      'url': 'https://untrusted.invalid/audio', 'pic': 'https://untrusted.invalid/image',
+    }, 'netease')!;
+    expect(meting.uri, 'netease:11');
+    expect(meting.artUrl, isNull);
+  });
+
+  test('NetEase canonical and hash links accept only supported numeric ids', () {
+    for (final url in ['https://music.163.com/song?id=11', 'https://music.163.com/#/song?id=11']) {
+      final link = MusicLink.parse(url)!;
+      expect(link.source, 'netease');
+      expect(link.id, '11');
+      expect(link.kind, LinkKind.song);
+    }
+    expect(MusicLink.parse('https://music.163.com/song?id=bad'), isNull);
+  });
+
+  test('playlist detail fills missing entries in catalog order including duplicates', () async {
+    final source = NetEaseSource(mirrors: [mirrors.last], fetch: (u) async {
+      if (u.path == '/playlist/detail') {
+        return jsonEncode({'code': 200, 'playlist': {
+          'name': 'Example playlist', 'trackCount': 3,
+          'tracks': [song(11)], 'trackIds': [{'id': 11}, {'id': 12}, {'id': 11}],
+        }});
+      }
+      expect(u.path, '/song/detail');
+      expect(u.queryParameters['ids'], '12');
+      return jsonEncode({'code': 200, 'songs': [song(12)]});
+    });
+    final (name, tracks) = await source.playlistPage('99');
+    expect(name, 'Example playlist');
+    expect(tracks.map((t) => t.id), ['netease:11', 'netease:12', 'netease:11']);
+  });
+
+  test('incomplete playlist is not silently imported', () async {
+    final source = NetEaseSource(mirrors: [mirrors.last], fetch: (_) async => jsonEncode({
+      'code': 200, 'playlist': {'trackCount': 2, 'tracks': [song(11)]},
+    }));
+    await expectLater(source.playlistPage('99'), throwsStateError);
+  });
+
+  test('automatic playback matching skips the catalog source', () async {
+    var calls = 0;
+    final source = NetEaseSource(fetch: (_) async { calls++; throw StateError('not expected'); });
+    expect(await findSong('Example artist Example song', [source]), isNull);
+    expect(calls, 0);
+  });
+}
