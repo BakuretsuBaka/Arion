@@ -28,7 +28,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: tool/test_new_year_release.sh
+      - run: tool/test_monthly_release.sh
 
   # media_kit's Android libmpv has no volume levelling; build it with. Cached,
   # so this only takes long when tool/build_android_audio.sh changes.

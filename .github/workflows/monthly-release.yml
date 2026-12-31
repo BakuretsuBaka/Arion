@@ -1,0 +1,45 @@
+name: Monthly release
+
+# On the first of every month, releases what is on main if there are commits
+# since the last release, with the notes in .github/next-release.md.
+on:
+  schedule:
+    # GitHub may start late or skip one, so there are several. The later ones
+    # finish what an earlier one couldn't, and start its build again if it
+    # failed.
+    - cron: '17 8 1 * *'
+    - cron: '47 10 1 * *'
+    - cron: '17 13 1 * *'
+    - cron: '17 8 2 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show the version and notes it would release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: scheduled-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag the release and start its build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # January 2027 had the New Year release.
+          if [[ "$GITHUB_EVENT_NAME" == schedule && $(date -u +%Y%m) == 202701 ]]; then
+            echo "The first monthly release is in February."
+            exit 0
+          fi
+          tool/monthly_release.sh
