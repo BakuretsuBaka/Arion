@@ -53,7 +53,7 @@ Future<MatchedAlbum?> findAlbumResult(ImportedList wanted, List<OnlineSource> so
     }
   }
 
-  final found = await Future.wait([for (final source in sources) if (source.suppliesAudio) ask(source)]);
+  final found = await Future.wait([for (final source in sources) ask(source)]);
   MatchedAlbum? best;
   // The edition with the most of the wanted songs, then the closest count.
   int shared(MatchedAlbum album) => songs.intersection({for (final t in album.tracks) song(t.title)}).length;

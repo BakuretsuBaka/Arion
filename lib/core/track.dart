@@ -419,7 +419,7 @@ class Track {
   /// Musify's lists name no album, so the title stands in until the song's own
   /// page has been asked.
   bool get albumIsPlaceholder => origin == TrackOrigin.musify && albumId == null && album == rawTitle;
-  bool get isDownloadable => !isLocal && !isRadio && origin != TrackOrigin.netease && uri != null;
+  bool get isDownloadable => !isLocal && !isRadio && uri != null;
 
   /// A live radio station (see RadioBrowser): no length, no download,
   /// no lyrics; ♡ saves it to Your stations.

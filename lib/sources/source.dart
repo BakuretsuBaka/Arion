@@ -73,10 +73,6 @@ abstract class OnlineSource {
   /// whole albums.
   bool get findsSongs => true;
 
-  /// Whether this source can supply audio itself, rather than catalog lookup.
-  /// Catalog-only results may be opened but never offered as playback fallbacks.
-  bool get suppliesAudio => true;
-
   /// The settings its results depend on: results kept from before a change
   /// are asked for again.
   Object? get configKey => null;

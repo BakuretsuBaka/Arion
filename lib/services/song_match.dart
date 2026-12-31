@@ -29,7 +29,7 @@ LibrarySongLookup librarySongLookup(
       (_recordingName(title), _recordingName(Track.primaryArtist(artist)));
   final index = <(String, String), List<Track>>{}, bare = <(String, String), List<Track>>{};
   for (final track in tracks) {
-    if (track.isRadio || track.isPodcast || track.remix != null || !track.isPlayable || (track.origin == TrackOrigin.netease && !hasFile(track))) continue;
+    if (track.isRadio || track.isPodcast || track.remix != null || !track.isPlayable) continue;
     (index[key(track.rawTitle, track.rawArtist)] ??= []).add(track);
     (bare[key(bareTitle(track.rawTitle), track.rawArtist)] ??= []).add(track);
   }
@@ -91,7 +91,7 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
   if (q.isEmpty) return null;
   final lists = await Future.wait([
     for (final s in sources)
-      if (s.suppliesAudio) s
+      s
           .search(q)
           .timeout(const Duration(seconds: 12))
           .then((r) => [for (final x in r) if (x.kind == ResultKind.track && x.track?.isPlayable == true) x.track!])
@@ -122,7 +122,6 @@ Future<Track?> findSong(String query, List<OnlineSource> sources,
   final seen = <Track>[];
   final watch = Stopwatch()..start();
   for (final s in sources) {
-    if (!s.suppliesAudio) continue;
     var wait = const Duration(seconds: 12);
     if (within != null) {
       final left = within - watch.elapsed;

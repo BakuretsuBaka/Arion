@@ -25,10 +25,11 @@ class ResolvedStream {
 /// Most uris are already playable; Musify's are resolved to fresh signed links
 /// that must be fetched with the same browser-like session headers.
 class StreamResolver {
-  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, this.hifi, this.direct, BandcampSource? bandcamp})
+  StreamResolver(this.musify, this.ytdlp, this.khinsider, {this.archive, this.hifi, this.netease, this.direct, BandcampSource? bandcamp})
     : bandcamp = bandcamp ?? BandcampSource();
   final BandcampSource bandcamp;
   final HifiSource? hifi;
+  final NetEaseSource? netease;
   final MusifySource musify;
 
   /// Signed-in archive.org session, for items only members can play.
@@ -52,13 +53,12 @@ class StreamResolver {
       (t.uri?.startsWith(KhinsiderSource.scheme) ?? false) ||
       (t.uri?.startsWith(BandcampSource.scheme) ?? false) ||
       (t.uri?.startsWith(HifiSource.scheme) ?? false) ||
+      (t.uri?.startsWith(NetEaseSource.scheme) ?? false) ||
       usesYtDlp(t);
 
   Future<ResolvedStream> resolve(Track t, {String? excludeFormat}) async {
-    // Catalog lookups are not stream URLs. The player can match the recording
-    // in the user's enabled playback sources instead.
     if (t.uri?.startsWith(NetEaseSource.scheme) ?? false) {
-      throw StateError('No direct audio from NetEase & Co.');
+      return (netease ?? (throw StateError('NetEase source is unavailable'))).stream(t);
     }
     if (usesYtDlp(t)) {
       final page = t.uri!.substring(ytdlpScheme.length);

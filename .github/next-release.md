@@ -2,7 +2,7 @@
 
 ## New
 
-- **NetEase & Co.** searches NetEase and Kugou catalogs, with artist, album and playlist pages from NetEase. Matching recordings can play from your existing sources; this is catalog lookup, not a new audio provider.
+- **NetEase & Co.** searches NetEase and Kugou catalogs, with artist, album and playlist pages from NetEase. Songs play through the NetEase and Kugou APIs.
 
 - A setting for how many of the next songs are loaded ahead, from 0 to 10 (Settings → Playback; 1 as before).
 - On computers, drag song files or folders onto a playlist or Liked Songs to add them.
