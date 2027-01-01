@@ -7,6 +7,7 @@ import '../../services/year_lookup.dart';
 import '../../core/track_query.dart';
 import '../../core/play_context.dart';
 import '../../services/library.dart';
+import '../../services/genre_lookup.dart';
 import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/user_library.dart';
@@ -34,7 +35,8 @@ class AlbumsTab extends StatelessWidget {
     bool matches(String a, String b) => q.isEmpty || a.toLowerCase().contains(q) || b.toLowerCase().contains(q);
     // What only a song can answer keeps those with a song that does.
     if (fields.years.isNotEmpty) YearLookup.shared?.want(lib.tracks);
-    bool hasSong(List<Track> songs) => !fields.songOnly && fields.consoles.isEmpty || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor));
+    if (fields.genres.isNotEmpty) GenreLookup.shared?.want(lib.tracks);
+    bool hasSong(List<Track> songs) => !fields.songOnly && fields.consoles.isEmpty || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor, genresOf: GenreLookup.genresOf));
     bool artistShown(String name, List<Track> songs) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name) && hasSong(songs);
     bool albumShown(String name, String artist, List<Track> songs) =>
         fields.isEmpty ? matches(name, artist) : fields.album(name) && fields.artist(artist) && hasSong(songs);

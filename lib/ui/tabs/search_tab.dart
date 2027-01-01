@@ -18,6 +18,7 @@ import '../../sources/site_link.dart';
 import '../../sources/musify.dart';
 import '../../core/task_slots.dart';
 import '../../services/library.dart';
+import '../../services/genre_lookup.dart';
 import '../../services/links.dart';
 import '../../services/sharing.dart';
 import '../../services/player.dart';
@@ -287,7 +288,7 @@ class _SearchTabState extends State<SearchTab>
           'albums' => !fields.songOnly && fields.album(r.title) && fields.artist(r.subtitle) && fields.console(r.console),
           'artists' => !fields.songOnly && fields.albums.isEmpty && fields.consoles.isEmpty && fields.artist(r.title),
           'playlists' => false,
-          _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor),
+          _ => r.track == null || fields.track(r.track!, yearOf: YearLookup.yearFor, genresOf: GenreLookup.genresOf),
         })
           r,
     ];
@@ -559,7 +560,7 @@ class _SearchTabState extends State<SearchTab>
 
     // What these keep can change with a download or a year learnt: filtered
     // afresh from the sources' kept answers.
-    final changing = FieldQuery(q).formats.isNotEmpty || FieldQuery(q).years.isNotEmpty;
+    final changing = FieldQuery(q).formats.isNotEmpty || FieldQuery(q).years.isNotEmpty || FieldQuery(q).genres.isNotEmpty;
     final cached = changing ? null : _cache[key];
     if (cached != null && DateTime.now().difference(cached.at) < _cacheTtl) {
       _outstanding.removeWhere((id, _) => !_extra.containsKey(id));
@@ -1142,6 +1143,7 @@ class _SearchTabState extends State<SearchTab>
   List<Track> _libraryMatches(BuildContext context) {
     context.select((LibraryService library) => library.contentRevision);
     if (FieldQuery(_query).years.isNotEmpty) context.select((LibraryService _) => YearLookup.shared?.revision);
+    if (FieldQuery(_query).genres.isNotEmpty) context.select((LibraryService _) => GenreLookup.shared?.revision);
     return context.read<LibraryService>().search(_query);
   }
 

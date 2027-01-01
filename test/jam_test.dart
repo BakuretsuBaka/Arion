@@ -146,6 +146,12 @@ class FakePlayer extends ChangeNotifier implements JamPlayer {
   @override
   Duration position = Duration.zero;
   @override
+  double clockRate = 1;
+  @override
+  Future<void> followJam(double? rate) async {}
+  @override
+  bool takeSleep() => false;
+  @override
   Future<void> seek(Duration to) async => position = to;
   @override
   Future<void> pause() async {

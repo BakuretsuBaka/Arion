@@ -22,7 +22,7 @@ Lyrics? currentLyrics(BuildContext context) {
   final playing = context.select<PlayerService, Track?>((p) => p.current);
   final t = playing == null ? null : songOfLyrics(context.read<PlayerService>(), playing);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
-  if (t == null || !enabled || t.isRadio) return null;
+  if (t == null || !enabled || t.isRadio || t.isPodcast) return null;
   final (l, missing, loading, failed) = context.select(
     (LyricsService s) => (s.cached(t), s.knownMissing(t), s.isLoading(t), s.justFailed(t)),
   );

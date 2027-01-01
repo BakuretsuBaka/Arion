@@ -27,6 +27,7 @@
 - ListenBrainz: up to 2000 listens are kept while offline, and the settings say when the token stops working.
 - Settings are sorted into menus instead of one long list. In a wide window the menus stay at the side. The search still finds every setting.
 - Upload links always work in a Jam: a file you add that can’t be sent goes as its upload link, if it has one. There is no switch for it any more.
+- Clearing the listening history and deleting a folder ask first.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.
@@ -66,3 +67,11 @@
 - Audio Lab: what you change while the preview loads is heard.
 - Sharing any page with music to Arion works as pasting its link does.
 - When neither GitHub nor GitLab answers, Arion no longer says it is up to date.
+- On Linux, the desktop’s media controls, media keys and “playerctl” can control Arion, show its name and bring its window to the front.
+- No song lyrics are looked up or shown for podcast episodes, and “Fade between songs” leaves them alone.
+- An album or playlist opened from “Recently played” has all its songs again, also when it has more than 300 or was started from a search inside it.
+- “Listen on this device” in a Jam stays in step when the host or you play at another speed or skip non-music parts, and the sleep timer’s “End of this song” works there.
+- Searching for a genre works with several words, as in `genre:"hip hop"`, and in Albums, Artists and Search too.
+- A Jam’s queue can be brought back after “Clear”, like your own.
+- “Clear cache” also deletes songs loaded ahead, and Storage counts them and all kept covers.
+- The settings search finds “Upload to archive.org”.

@@ -556,7 +556,7 @@ Future<void> main(List<String> args) async {
         ),
       );
     }
-    if (settings.lyricsEnabled) lyrics.get(t);
+    if (settings.lyricsEnabled && !t.isPodcast) lyrics.get(t);
   });
   // Musify's large covers are looked up elsewhere: have this one and the next
   // ready, and on the song itself.

@@ -1121,9 +1121,22 @@ class _SettingsPageState extends State<SettingsPage> {
           leading: const Icon(Icons.auto_delete_outlined),
           title: Text(tr('Clear listening history')),
           enabled: !context.watch<ListeningHistory>().isEmpty,
-          onTap: () {
-            context.read<ListeningHistory>().clear();
-            toast(context, tr('Listening history cleared'));
+          onTap: () async {
+            final history = context.read<ListeningHistory>();
+            final go = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(tr('Clear listening history?')),
+                content: Text(tr('On Repeat, Repeat Rewind and your Yearly Recap start over, on your synced devices too. This can’t be undone.')),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+                  FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Clear'))),
+                ],
+              ),
+            );
+            if (go != true) return;
+            history.clear();
+            if (context.mounted) toast(context, tr('Listening history cleared'));
           },
         ),
       ListTile(
@@ -1236,9 +1249,8 @@ class _SettingsPageState extends State<SettingsPage> {
         value: s.localLinks,
         onChanged: (v) => s.localLinks = v,
       ),
-      Builder(builder: (context) {
+      if (context.select((ArchiveAccount a) => a.signedIn)) SettingsWords([tr('Upload to archive.org')], Builder(builder: (context) {
         final a = context.watch<ArchiveAccount>();
-        if (!a.signedIn) return const SizedBox.shrink();
         return SwitchListTile(
           secondary: const Icon(Icons.account_balance_outlined),
           title: Text(tr('Upload to archive.org')),
@@ -1248,7 +1260,7 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.archiveUploads && a.uploadAuth != null,
           onChanged: a.uploadAuth == null ? null : (v) => s.archiveUploads = v,
         );
-      }),
+      })),
       if (s.ownLinks)
         SubSetting([tr('Links for your own files')], SwitchListTile(
           secondary: const Icon(Icons.travel_explore_rounded),

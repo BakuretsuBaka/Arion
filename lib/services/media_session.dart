@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_service_mpris/audio_service_mpris.dart' show AudioServiceMpris;
 import 'package:audio_session/audio_session.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -11,6 +12,8 @@ import 'package:smtc_windows/smtc_windows.dart';
 
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import 'app_shutdown.dart';
+import 'desktop_window.dart';
 import 'song_details.dart';
 import 'square_cover.dart';
 import 'player.dart';
@@ -23,6 +26,23 @@ Future<void> startMediaSession(PlayerService player) async {
     if (Platform.isWindows) {
       await _WindowsMedia.start(player);
     } else {
+      // Without this, desktops are told that nothing can be controlled.
+      if (Platform.isLinux) {
+        AudioServiceMpris.init(
+          dBusName: 'arion',
+          identity: 'Arion',
+          desktopEntry: 'arion',
+          canControl: true,
+          canPlay: true,
+          canPause: true,
+          canGoNext: true,
+          canGoPrevious: true,
+          minimumRate: .5,
+          maximumRate: 2,
+          onRaiseRequest: () => unawaited(DesktopWindow.show()),
+          onQuitRequest: () => unawaited(AppShutdown.quit()),
+        );
+      }
       await AudioService.init(
         builder: () => ArionAudioHandler(player),
         config: const AudioServiceConfig(

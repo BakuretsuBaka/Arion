@@ -59,7 +59,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Downloads** for offline listening, with an offline mode.
 - **Tag and cover editing**, and optional adding of missing album covers.
 - **On Repeat and Repeat Rewind**, made from your listening history.
-- **Genres.** Your songs grouped by genre in the library. The genre comes from the song's source or the file's tags; for the rest Arion asks Deezer and Apple in the background and remembers the answer. In your songs, type `genre:pop` (or `genre:hiphop`) to keep one genre, like `source:musify` keeps one source.
+- **Genres.** Your songs grouped by genre in the library. The genre comes from the song's source or the file's tags; for the rest Arion asks Deezer and Apple in the background and remembers the answer. In your library or Search, type `genre:pop` (or `genre:"hip hop"`) to keep one genre, like `source:musify` keeps one source.
 - **Smart shuffle** (turn it on in Settings). Press shuffle twice on a playlist or Liked Songs to mix in similar songs, and keep the ones you like. In a playlist, the plus beside the heart adds such a song to it, and the minus takes it out again.
 - **Yearly Recap.** Minutes listened, top genres, top artists, songs and albums, your year month by month, your first song, your habits, how old your music is, a comparison with the year before, and a "Your Top Songs" playlist of your 100 most played songs, made in December with its own cover. Arion tells you once when it is ready, and it has a box on Home until the month ends.
 
@@ -180,7 +180,7 @@ Type **artist:**, **album:** or **title:** in a search to look in that field onl
 When a search turns up a song you already have as a file, Arion uses your file, and remembers the song's online link for it.
 
 ### Offline
-- Use the download button on a song, album, playlist or Liked Songs.
+- Use the download button on an album, a playlist or Liked Songs.
 - The download button on **Liked Songs** downloads every song you like, and removes the download when you unlike it.
 - If a download fails for good, Arion takes the same song from another source.
 - A download a synced device already has is taken from it over Wi-Fi, and stays a download of the song from its own source. When one device can't get a song, the other fetches it for it.

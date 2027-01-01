@@ -202,6 +202,20 @@ class LikeButton extends StatelessWidget {
   }
 }
 
+/// Clears a part of the queue and offers to bring it back.
+void clearWithUndo(BuildContext context, PlayerService player, VoidCallback clear) {
+  clear();
+  if (!player.canUndoClear) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr('Queue cleared')),
+      behavior: SnackBarBehavior.floating,
+      persist: false,
+      action: SnackBarAction(label: tr('Undo'), onPressed: player.undoClear),
+    ));
+}
+
 /// Beside ♡ while a smart shuffle suggestion plays from a playlist of yours:
 /// a plus that adds it there, then a minus that takes it out again. Nothing
 /// for any other song.

@@ -64,6 +64,7 @@ class PlaylistTrackView {
   }) {
     if (canReorder) return tracks;
     if (query.toLowerCase().contains('year:')) YearLookup.shared?.want(tracks);
+    if (query.toLowerCase().contains('genre:')) GenreLookup.shared?.want(tracks);
     final found = trackMatcher(query, genresOf: GenreLookup.genresOf, yearOf: YearLookup.yearFor);
     bool matches(Track t) => (!downloadedOnly || onDevice(t)) && found(t);
 

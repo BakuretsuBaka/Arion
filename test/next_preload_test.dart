@@ -122,4 +122,16 @@ void main() {
     expect([for (final id in 'bdex'.split('')) preload.fileFor(id) != null], [false, false, false, true]);
     preload.dispose();
   });
+
+  test('clearing the cache deletes what is loaded ahead, except what is in use', () async {
+    final preload = NextPreload((track, folder, _) => File('${folder.path}/audio.mp3').writeAsString('12345'),
+        () async => Directory('${temp.path}/next'), delay: Duration.zero);
+    preload.wantAll([for (final id in ['b', 'c']) (id: id, track: _song(id))], current: 'a');
+    await settle();
+    expect(await preload.size(), 10);
+    preload.clear(inUse: {'b'});
+    await settle();
+    expect([preload.fileFor('b') != null, preload.fileFor('c'), await preload.size()], [true, null, 5]);
+    preload.dispose();
+  });
 }

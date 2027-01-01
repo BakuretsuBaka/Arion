@@ -46,6 +46,7 @@ import 'widgets/when_settled.dart';
 import 'podcast_pages.dart' show EpisodeTile;
 import '../l10n/tr.dart';
 import '../services/year_lookup.dart';
+import '../services/genre_lookup.dart';
 import '../services/library.dart';
 import '../services/artist_memory.dart';
 import 'artist_about.dart';
@@ -151,7 +152,7 @@ class _CollectionPageState extends State<CollectionPage> {
   List<Track> _sourceTracks = const [];
   List<Track> _downloadableTracks = const [];
   Duration _totalDuration = Duration.zero;
-  (List<Track>, PlaylistTrackView, bool, int, int, int?)? _filterKey;
+  (List<Track>, PlaylistTrackView, bool, int, int, int?, int?)? _filterKey;
   List<Track> _visible = const [];
   List<Track> _playable = const [];
   (List<Track>, int, int, int)? _downloadCountKey;
@@ -177,6 +178,7 @@ class _CollectionPageState extends State<CollectionPage> {
       checkFiles ? user.downloadsRevision : 0,
       checkFiles ? user.availabilityRevision : 0,
       YearLookup.shared?.revision,
+      GenreLookup.shared?.revision,
     );
     if (_filterKey == key) return;
     _filterKey = key;
@@ -528,6 +530,7 @@ class _CollectionPageState extends State<CollectionPage> {
     );
     _updateSummary(list);
     // Years looked up for a year: search arrive one by one.
+    if (_view.query.toLowerCase().contains('genre:')) context.select((LibraryService? _) => GenreLookup.shared?.revision);
     if (_view.query.toLowerCase().contains('year:')) context.select((LibraryService? _) => YearLookup.shared?.revision);
     _updateFilter(list, user, offline);
     final sourceTracks = _sourceTracks;
@@ -668,7 +671,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final playRow = PlayRow(
                   playFirst: table,
                   smart: widget.isLikedSongs,
-                  playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(playable),
+                  playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(sourceTracks),
                   shuffleOn: widget.isAlbum ? albumShuffle : null,
                   onToggleShuffle: widget.isAlbum
                       ? () {
@@ -685,7 +688,7 @@ class _CollectionPageState extends State<CollectionPage> {
                             // An album's play button plays it in order.
                             shuffled: widget.isAlbum ? albumShuffle : null,
                             from: title,
-                            context: _playContext(playable),
+                            context: _playContext(sourceTracks),
                           );
                         },
                 );
@@ -1003,7 +1006,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     start: i,
                     shuffled: widget.isAlbum ? albumShuffle : null,
                     from: title,
-                    context: _playContext(playable),
+                    context: _playContext(sourceTracks),
                   );
               // A podcast is listed as one: what's left, played, save.
               if (episodes) {

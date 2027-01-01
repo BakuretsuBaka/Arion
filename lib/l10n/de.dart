@@ -624,7 +624,6 @@ const Map<String, String> de = {
   'Point your camera at the host’s Jam QR code.': 'Richte deine Kamera auf den Jam-QR-Code des Gastgebers.',
   'Camera unavailable. You can still enter the Jam code.': 'Die Kamera ist nicht verfügbar. Du kannst den Jam-Code weiterhin eingeben.',
   'Join my Arion Jam with this code: {0}': 'Tritt meiner Arion-Jam bei, mit diesem Code: {0}',
-  'Joined streams made for playback': 'Für die Wiedergabe zusammengesetzte Streams',
   'Keeps loud and quiet songs at a similar level': 'Hält laute und leise Songs auf ähnlichem Pegel',
   'Kept so they work offline': 'Gespeichert, damit sie offline funktionieren',
   'Keyboard shortcuts': 'Tastenkürzel',
@@ -1243,4 +1242,7 @@ const Map<String, String> de = {
   'Your name and picture, links, uploads': 'Dein Name und Bild, Links, Uploads',
   'Export, import, automatic backups': 'Export, Import, automatische Backups',
   'Updates, version, source code, licences': 'Updates, Version, Quellcode, Lizenzen',
+  'Clear listening history?': 'Hörverlauf löschen?',
+  'On Repeat, Repeat Rewind and your Yearly Recap start over, on your synced devices too. This can’t be undone.': 'On Repeat, Repeat Rewind und dein Jahresrückblick fangen von vorn an, auch auf deinen synchronisierten Geräten. Das lässt sich nicht rückgängig machen.',
+  'Songs loaded ahead and joined streams': 'Vorab geladene Songs und zusammengesetzte Streams',
 };

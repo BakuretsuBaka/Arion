@@ -282,7 +282,7 @@ class _JamSheetState extends State<JamSheet> {
                 Expanded(
                   child: Text(count == 0 ? tr('The queue is empty') : tr('Up next'), style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 ),
-                if (player != null && count > 0) TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
+                if (player != null && count > 0) TextButton(onPressed: () => clearWithUndo(context, player, player.clearUpNext), child: Text(tr('Clear'))),
               ]),
             ),
           ),

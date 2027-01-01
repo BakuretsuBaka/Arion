@@ -118,4 +118,15 @@ void main() {
     expect(FieldQuery('console:n64').track(t), isFalse);
     expect(t.copyWith(title: 'Other').consoles, 'SNES, PlayStation');
   });
+
+  test('genre: takes words in quotes, and works for albums, artists and Search', () {
+    expect(genre('genre:"hip hop"'), ['Hippy']);
+    final fields = FieldQuery('poppy genre:"hip hop"');
+    // The sources are asked for the words alone.
+    expect(fields.plain, 'poppy');
+    expect(fields.isEmpty, isFalse);
+    expect(fields.track(genred[2]), isTrue);
+    expect(fields.track(genred[0]), isFalse);
+    expect(FieldQuery('genre:').isEmpty, isTrue);
+  });
 }

@@ -11,6 +11,7 @@ import '../../services/recap_season.dart';
 import '../recap_art.dart';
 import '../recap_page.dart';
 import '../../sources/source.dart';
+import '../../services/links.dart' show songsAt;
 import '../../services/player.dart';
 import '../../core/play_context.dart';
 import '../../core/track.dart';
@@ -647,6 +648,8 @@ void openPlayContext(BuildContext context, PlayContext c) {
       );
     default:
       final lib = context.read<LibraryService>();
+      final page = c.pageUrl ?? c.playlistKey;
+      final sources = context.read<List<OnlineSource>?>();
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -655,6 +658,7 @@ void openPlayContext(BuildContext context, PlayContext c) {
             subtitle: c.subtitle,
             artUrl: c.artUrl,
             tracks: [for (final id in c.trackIds) ?lib.byId(id)],
+            loader: c.trackIds.length < PlayContext.mostKept || page == null || sources == null ? null : () => songsAt(sources, page),
             isAlbum: c.kind == 'album',
             pageUrl: c.pageUrl,
             playlistKey: c.playlistKey,

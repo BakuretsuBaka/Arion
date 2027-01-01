@@ -190,7 +190,7 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset
   if (at != null || desktopMenus) {
     return showPointerMenu(context, at ?? pointerSpot(context), [
       (Icons.edit_outlined, tr('Rename folder'), rename),
-      (Icons.delete_outline_rounded, tr('Delete folder'), () => user.deleteFolder(folder)),
+      (Icons.delete_outline_rounded, tr('Delete folder'), () => confirmDeleteFolder(context, folder)),
     ]);
   }
   return showModalBottomSheet<void>(
@@ -213,7 +213,7 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset
           subtitle: Text(tr('Its playlists stay in your library')),
           onTap: () {
             Navigator.pop(sheet);
-            user.deleteFolder(folder);
+            confirmDeleteFolder(context, folder);
           },
         ),
       ]),
@@ -222,6 +222,22 @@ Future<void> showFolderMenu(BuildContext context, PlaylistFolder folder, {Offset
 }
 
 /// Asks, then deletes [pl]. Returns true if it was deleted.
+Future<void> confirmDeleteFolder(BuildContext context, PlaylistFolder folder) async {
+  final user = context.read<UserLibrary>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Delete “{0}”?', [folder.name])),
+      content: Text(tr('Its playlists stay in your library')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Delete'))),
+      ],
+    ),
+  );
+  if (ok == true) user.deleteFolder(folder);
+}
+
 Future<bool> confirmDeletePlaylist(BuildContext context, Playlist pl) async {
   final user = context.read<UserLibrary>();
   final ok = await showDialog<bool>(

@@ -643,6 +643,100 @@ Future<bool> _openPodcastLink(BuildContext context, PodcastLink link, _Request r
   return true;
 }
 
+/// What an online list holds; [others] reads the songs a long one has beyond
+/// those read at once.
+Future<({String? name, List<Track> tracks, Future<List<Track>> Function()? others})> _songsOf(
+  List<OnlineSource> sources,
+  MusicLink link,
+  String text, {
+  bool songList = false,
+}) async {
+  T? src<T>() => sources.whereType<T>().firstOrNull;
+  String? name;
+  // Reads the songs a long list has beyond those shown at once.
+  Future<List<Track>> Function()? others;
+  final List<Track> tracks = switch (link.source) {
+    'youtube' => await (link.kind == LinkKind.album
+            ? src<YouTubeMusicSource>()?.album(link.id)
+            : src<YouTubeMusicSource>()?.playlist(link.id)) ??
+        const [],
+    'saavn' => await (link.kind == LinkKind.album
+            ? src<SaavnSource>()?.album(link.id, pageUrl: text.trim())
+            : src<SaavnSource>()?.playlist(link.id, pageUrl: text.trim())) ??
+        const [],
+    HifiSource.sourceId => await (link.kind == LinkKind.album
+            ? src<HifiSource>()?.album(link.id)
+            : src<HifiSource>()?.playlist(link.id)) ?? const [],
+    NetEaseSource.sourceId => await (link.kind == LinkKind.album
+            ? src<NetEaseSource>()?.album(link.id)
+            : src<NetEaseSource>()?.playlistPage(link.id).then((found) {
+                name = found.$1;
+                return found.$2;
+              })) ?? const [],
+    'listenfree' => await (link.kind == LinkKind.album
+            ? src<ListenFreeSource>()?.album(link.id)
+            : src<ListenFreeSource>()?.playlist(link.id)) ??
+        const [],
+    'audius' => await src<AudiusSource>()?.collectionAt(link.id).then((found) {
+          name = found?.$1;
+          return found?.$2;
+        }) ??
+        const [],
+    'bandcamp' => await src<BandcampSource>()?.album(link.id) ?? const [],
+    'soundcloud' => await src<SoundCloudSource>()?.list(link.id, artist: songList).then((found) {
+          name = found.$1;
+          final soundcloud = src<SoundCloudSource>()!;
+          if (found.$3) {
+            others = () async {
+              final seen = {for (final t in found.$2) t.id};
+              return [...found.$2, for (final t in await soundcloud.rest(link.id)) if (seen.add(t.id)) t];
+            };
+          }
+          return found.$2;
+        }) ??
+        const [],
+    'mailru' => await src<MailRuSource>()?.list(link.kind == LinkKind.album ? 'albums' : 'playlists', link.id).then((found) {
+          name = found.$1;
+          return found.$2;
+        }) ??
+        const [],
+    'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
+              title: link.id,
+              subtitle: '',
+              kind: ResultKind.collection,
+              collectionId: link.id,
+            )) ??
+        const [],
+    'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
+    'zophar' => await src<ZopharSource>()?.album(link.id) ?? const [],
+    'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionType: link.kind == LinkKind.playlist ? 'playlist' : 'album', collectionId: link.id)) ?? const [],
+    _ => const [],
+  };
+  return (name: name, tracks: tracks, others: others);
+}
+
+/// Every song of an online album or playlist as it is now, by its page or the
+/// key it was saved under. Empty when no source here knows it.
+Future<List<Track>> songsAt(List<OnlineSource> sources, String key) async {
+  final link = MusicLink.parse(key);
+  if (link != null && const [LinkKind.album, LinkKind.playlist].contains(link.kind)) {
+    final found = await _songsOf(sources, link, key);
+    return found.others == null ? found.tracks : await found.others!();
+  }
+  // "Source:id", from a source whose lists have no page.
+  for (final source in sources) {
+    if (!key.startsWith('${source.name}:')) continue;
+    return source.expand(OnlineResult(
+      title: '',
+      subtitle: '',
+      kind: ResultKind.collection,
+      collectionType: 'playlist',
+      collectionId: key.substring(source.name.length + 1),
+    ));
+  }
+  return const [];
+}
+
 /// [otherwise]: the song to look for by name when a song's link fails.
 Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
   final wanted = request is _Request ? request : _Request(context);
@@ -744,66 +838,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       return true;
     }
 
-    String? name;
-    // Reads the songs a long list has beyond those shown at once.
-    Future<List<Track>> Function()? others;
-    final List<Track> tracks = switch (link.source) {
-      'youtube' => await (link.kind == LinkKind.album
-              ? src<YouTubeMusicSource>()?.album(link.id)
-              : src<YouTubeMusicSource>()?.playlist(link.id)) ??
-          const [],
-      'saavn' => await (link.kind == LinkKind.album
-              ? src<SaavnSource>()?.album(link.id, pageUrl: text.trim())
-              : src<SaavnSource>()?.playlist(link.id, pageUrl: text.trim())) ??
-          const [],
-      HifiSource.sourceId => await (link.kind == LinkKind.album
-              ? src<HifiSource>()?.album(link.id)
-              : src<HifiSource>()?.playlist(link.id)) ?? const [],
-      NetEaseSource.sourceId => await (link.kind == LinkKind.album
-              ? src<NetEaseSource>()?.album(link.id)
-              : src<NetEaseSource>()?.playlistPage(link.id).then((found) {
-                  name = found.$1;
-                  return found.$2;
-                })) ?? const [],
-      'listenfree' => await (link.kind == LinkKind.album
-              ? src<ListenFreeSource>()?.album(link.id)
-              : src<ListenFreeSource>()?.playlist(link.id)) ??
-          const [],
-      'audius' => await src<AudiusSource>()?.collectionAt(link.id).then((found) {
-            name = found?.$1;
-            return found?.$2;
-          }) ??
-          const [],
-      'bandcamp' => await src<BandcampSource>()?.album(link.id) ?? const [],
-      'soundcloud' => await src<SoundCloudSource>()?.list(link.id, artist: songList).then((found) {
-            name = found.$1;
-            final soundcloud = src<SoundCloudSource>()!;
-            if (found.$3) {
-              others = () async {
-                final seen = {for (final t in found.$2) t.id};
-                return [...found.$2, for (final t in await soundcloud.rest(link.id)) if (seen.add(t.id)) t];
-              };
-            }
-            return found.$2;
-          }) ??
-          const [],
-      'mailru' => await src<MailRuSource>()?.list(link.kind == LinkKind.album ? 'albums' : 'playlists', link.id).then((found) {
-            name = found.$1;
-            return found.$2;
-          }) ??
-          const [],
-      'archive' => await src<ArchiveSource>()?.expand(OnlineResult(
-                title: link.id,
-                subtitle: '',
-                kind: ResultKind.collection,
-                collectionId: link.id,
-              )) ??
-          const [],
-      'khinsider' => await src<KhinsiderSource>()?.album(link.id) ?? const [],
-      'zophar' => await src<ZopharSource>()?.album(link.id) ?? const [],
-      'musify' => await src<MusifySource>()?.expand(OnlineResult(title: link.id.split('/').last, subtitle: '', kind: ResultKind.collection, collectionType: link.kind == LinkKind.playlist ? 'playlist' : 'album', collectionId: link.id)) ?? const [],
-      _ => const [],
-    };
+    final (:name, :tracks, :others) = await _songsOf(sources, link, text, songList: songList);
     // A newer link has taken over while this one was being read.
     if (wanted.dropped) return true;
     if (tracks.isEmpty) throw Exception('Nothing playable there');

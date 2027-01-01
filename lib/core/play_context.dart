@@ -14,6 +14,10 @@ class PlayContext {
     this.playlistKey,
   });
 
+  /// How many songs are remembered; the rest of a longer list is read again
+  /// when it is opened.
+  static const mostKept = 300;
+
   /// One of your playlists (opened by id, so it's always up to date).
   factory PlayContext.playlist(String id, String name) => PlayContext(kind: 'playlist', title: name, playlistId: id);
 
@@ -34,7 +38,7 @@ class PlayContext {
         title: title,
         subtitle: subtitle,
         artUrl: artUrl ?? tracks.map((t) => t.artUrl).whereType<String>().firstOrNull,
-        trackIds: [for (final t in tracks.take(300)) t.id],
+        trackIds: [for (final t in tracks.take(mostKept)) t.id],
         pageUrl: pageUrl,
         playlistKey: playlistKey,
       );

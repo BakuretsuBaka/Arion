@@ -51,6 +51,7 @@ class JamFollower {
   JamTrack? _now;
   bool _hostPlaying = false;
   int _posMs = 0;
+  double _hostRate = 1;
   DateTime _at = DateTime.fromMillisecondsSinceEpoch(0);
   String? _rendered;
   String? _failed;
@@ -73,12 +74,13 @@ class JamFollower {
   /// The listener paused this device: it stays silent until they resume.
   bool pausedForSelf = false;
 
-  Duration get _expected => Duration(milliseconds: _posMs + (_hostPlaying ? _clock().difference(_at).inMilliseconds : 0));
+  Duration get _expected => Duration(milliseconds: _posMs + (_hostPlaying ? (_clock().difference(_at).inMilliseconds * _hostRate).round() : 0));
 
   void start() {
     if (_active) return;
     _active = true;
     player.addListener(_onOwn);
+    unawaited(player.followJam(_hostRate));
     unawaited(_apply());
   }
 
@@ -88,6 +90,7 @@ class JamFollower {
     _gen++;
     _lookup = null;
     player.removeListener(_onOwn);
+    unawaited(player.followJam(null));
     final wasRendering = _rendered != null;
     _rendered = null;
     _failed = null;
@@ -98,12 +101,18 @@ class JamFollower {
   }
 
   /// What the host says is playing, as often as it changes.
-  void onHost({JamTrack? now, required bool playing, required int positionMs}) {
+  void onHost({JamTrack? now, required bool playing, required int positionMs, double rate = 1}) {
     if (_now?.id != now?.id) {
       _gen++;
       _misses = 0;
+      // The sleep timer was set to this song's end: silent from here on.
+      if (_rendered != null && player.takeSleep()) {
+        pausedForSelf = true;
+        if (player.playing) unawaited(_run(player.pause));
+      }
     }
     _now = now;
+    _setRate(rate);
     _hostPlaying = playing;
     _posMs = positionMs;
     _at = _clock();
@@ -111,12 +120,19 @@ class JamFollower {
   }
 
   /// The host's place in the song, now and then.
-  void onPosition({required String id, required bool playing, required int positionMs}) {
+  void onPosition({required String id, required bool playing, required int positionMs, double rate = 1}) {
     if (_now?.id != id) return;
+    _setRate(rate);
     _hostPlaying = playing;
     _posMs = positionMs;
     _at = _clock();
     unawaited(_apply());
+  }
+
+  void _setRate(double rate) {
+    if (rate == _hostRate) return;
+    _hostRate = rate;
+    if (_active) unawaited(player.followJam(rate));
   }
 
   /// Told once, and left alone for a while.

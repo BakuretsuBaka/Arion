@@ -54,6 +54,15 @@ abstract interface class JamPlayer implements Listenable {
   Future<void> next({bool picked});
   Future<void> previous();
   Duration get position;
+  /// How fast [position] moves.
+  double get clockRate;
+
+  /// The speed of the host this device plays in step with; null when it no
+  /// longer follows one.
+  Future<void> followJam(double? rate);
+
+  /// Whether the sleep timer was to stop after the song; it is used up.
+  bool takeSleep();
   Future<void> seek(Duration to);
   Future<void> pause();
   Future<void> play();
@@ -642,11 +651,18 @@ class JamService extends ChangeNotifier {
   /// Whether the host takes songs of any source, podcasts and radio included.
   bool get takesAll => _hostVersion >= 2;
 
+  /// How fast the host's song runs; an older Arion doesn't say.
+  double _hostRate = 1;
+  static double _rateIn(Map m) => switch (m['rate']) {
+        final num r when r >= .25 && r <= 4 => r.toDouble(),
+        _ => 1,
+      };
+
   /// Where the host is in the song by now.
   Duration get position {
     final ms = _hostMs, at = _hostAt;
     if (ms == null || at == null) return Duration.zero;
-    final now = ms + (playing && !_reconnecting ? DateTime.now().difference(at).inMilliseconds : 0);
+    final now = ms + (playing && !_reconnecting ? (DateTime.now().difference(at).inMilliseconds * _hostRate).round() : 0);
     final length = nowPlaying?.durationMs;
     return Duration(milliseconds: length == null || length <= 0 ? now : min(now, length));
   }
@@ -724,7 +740,7 @@ class JamService extends ChangeNotifier {
   void _sendPosition() {
     final now = player.current;
     if (role != JamRole.host || now == null) return;
-    final m = {'t': 'pos', 'id': _publicId(now), 'ms': player.position.inMilliseconds, 'playing': player.playing};
+    final m = {'t': 'pos', 'id': _publicId(now), 'ms': player.position.inMilliseconds, 'playing': player.playing, 'rate': player.clockRate};
     for (final p in _peers.values.where((p) => p.joined)) {
       _send(p, m);
     }
@@ -964,6 +980,7 @@ class JamService extends ChangeNotifier {
       if (files != null) 'key': p.key,
       'playing': player.playing,
       'pos': player.position.inMilliseconds,
+      'rate': player.clockRate,
       if (now != null) 'now': {..._shown(now).toJson(), 'track': ?_asSent(now)},
       'up': [
         for (final (i, t) in shown.indexed)
@@ -993,7 +1010,7 @@ class JamService extends ChangeNotifier {
     if (_peers.isEmpty) return;
     // The order of what is coming up counts too: moving a song changes
     // nothing else.
-    final key = '${player.current?.id}|${player.playing}|${player.index}|${player.queueLength}|${Object.hashAll(_upcoming.map((e) => e.number))}|${Object.hashAll(player.upNext.map((t) => t.id))}';
+    final key = '${player.current?.id}|${player.playing}|${player.clockRate}|${player.index}|${player.queueLength}|${Object.hashAll(_upcoming.map((e) => e.number))}|${Object.hashAll(player.upNext.map((t) => t.id))}';
     if (key == _lastKey) return;
     _lastKey = key;
     _push?.cancel();
@@ -1456,8 +1473,8 @@ class JamService extends ChangeNotifier {
       final s = _hostMs, at = _hostAt;
       if (s != null && at != null) {
         // Where the host is by now, not where it was when last heard.
-        final late = playing ? DateTime.now().difference(at).inMilliseconds : 0;
-        _follower!.onHost(now: nowPlaying, playing: playing, positionMs: s + late);
+        final late = playing ? (DateTime.now().difference(at).inMilliseconds * _hostRate).round() : 0;
+        _follower!.onHost(now: nowPlaying, playing: playing, positionMs: s + late, rate: _hostRate);
       }
     } else {
       final f = _follower;
@@ -1551,10 +1568,11 @@ class JamService extends ChangeNotifier {
         hostAllowsControl = (m['control'] ?? m['skip']) != false;
         mine = {for (final x in (m['mine'] is List ? m['mine'] as List : const [])) '$x'};
         _hostMs = m['pos'] is int ? m['pos'] as int : 0;
+        _hostRate = _rateIn(m);
         _hostAt = DateTime.now();
         // A song that can play after all, or another one, ends the old notice.
         if (cantPlay != null && nowPlaying?.id != cantPlay!.id) cantPlay = null;
-        _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _hostMs!);
+        _follower?.onHost(now: nowPlaying, playing: playing, positionMs: _hostMs!, rate: _hostRate);
         if (role == JamRole.guest) notifyListeners();
         return true;
       case 'picture':
@@ -1571,11 +1589,12 @@ class JamService extends ChangeNotifier {
             final was = playing, at = _hostMs;
             playing = m['playing'] == true;
             _hostMs = ms;
+            _hostRate = _rateIn(m);
             _hostAt = DateTime.now();
             // Paused, nothing else redraws the place in the song.
             if (was != playing || !playing && at != ms) notifyListeners();
           }
-          _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms);
+          _follower?.onPosition(id: id, playing: m['playing'] == true, positionMs: ms, rate: _rateIn(m));
         }
       case 'results':
         final c = _pending.remove(m['id']);

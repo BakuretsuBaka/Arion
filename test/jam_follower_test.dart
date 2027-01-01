@@ -15,6 +15,16 @@ class _Own extends ChangeNotifier implements JamPlayer {
   Duration position = Duration.zero;
   @override
   Track? get current => song;
+  double? rate;
+  bool sleepAfterSong = false;
+  @override
+  Future<void> followJam(double? rate) async => this.rate = rate;
+  @override
+  bool takeSleep() {
+    final was = sleepAfterSong;
+    sleepAfterSong = false;
+    return was;
+  }
 
   /// Holds opening a song until released.
   Completer<void>? gate;
@@ -290,5 +300,41 @@ void main() {
     expect(player.playing, isFalse);
     expect(player.position, const Duration(seconds: 90));
     follower.stop();
+  });
+
+  test('a host at another speed is followed at that speed', () async {
+    var now = DateTime(2026, 12, 19, 12);
+    final player = _Own();
+    final follower = JamFollower(player: player, resolve: (t) async => own(t), clock: () => now);
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    follower.start();
+    expect(player.rate, 1);
+    follower.onHost(now: jt('a'), playing: true, positionMs: 10000, rate: 1.5);
+    await settle();
+    expect(player.rate, 1.5);
+    // Ten seconds later the host is fifteen further, and so is this device.
+    now = now.add(const Duration(seconds: 10));
+    player.position = const Duration(seconds: 25);
+    final before = player.log.length;
+    follower.onPosition(id: 'a', playing: true, positionMs: 25000, rate: 1.5);
+    await settle();
+    expect(player.log.length, before);
+    // Back to its own speed once it stops following.
+    await follower.stop();
+    expect(player.rate, isNull);
+  });
+
+  test('a sleep timer for the end of the song silences this device when the host moves on', () async {
+    final player = _Own();
+    final follower = JamFollower(player: player, resolve: (t) async => own(t), clock: () => DateTime(2026, 12, 19, 12));
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    follower.start();
+    follower.onHost(now: jt('a'), playing: true, positionMs: 0);
+    await settle();
+    player.sleepAfterSong = true;
+    follower.onHost(now: jt('b'), playing: true, positionMs: 0);
+    await settle();
+    expect([player.playing, player.song!.id, player.sleepAfterSong, follower.pausedForSelf], [false, 'mine:a', false, true]);
+    await follower.stop();
   });
 }

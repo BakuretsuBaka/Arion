@@ -31,6 +31,9 @@ class GenreLookup extends ChangeNotifier {
   /// Set once the app has started; null in tests, which then ask nothing.
   static GenreLookup? shared;
 
+  /// Moves on with every genre learnt.
+  int revision = 0;
+
   final File _file;
   final DeezerCatalog _deezer;
   final Future<String> Function(Uri) _get;
@@ -86,6 +89,7 @@ class GenreLookup extends ChangeNotifier {
           _answers[key] = (genres: cleanGenres(genres.whereType<String>()), at: at);
         }
       }
+      revision++;
       notifyListeners();
     } catch (_) {
       // Asked again when needed.
@@ -214,6 +218,7 @@ class GenreLookup extends ChangeNotifier {
     if (_disposed) return;
     _tell ??= Timer(const Duration(seconds: 1), () {
       _tell = null;
+      revision++;
       if (!_disposed) notifyListeners();
     });
   }

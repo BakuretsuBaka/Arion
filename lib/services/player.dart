@@ -397,6 +397,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _syncPreload();
   }
 
+  /// What the songs loaded ahead take up.
+  Future<int> loadedAheadSize() async => await _preload?.size() ?? 0;
+
+  /// Deletes them, but not what is playing or about to.
+  void clearLoadedAhead() =>
+      _preload?.clear(inUse: {?current?.id, ?_appended?.$1, ?_wantedNext});
+
   /// The longest song fetched ahead: hour-long mixes aren't worth the data.
   static const _preloadLimit = Duration(minutes: 20);
 
@@ -1012,6 +1019,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   void _onCompleted() {
     _ended = true;
+    // Following a Jam, its next song is what the timer keeps quiet.
+    if (sleepAfterSong && _jamRate != null) return;
     if (sleepAfterSong) {
       sleepAfterSong = false;
       notifyListeners();
@@ -1945,7 +1954,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (v == _pitchCorrection) return;
     _pitchCorrection = v;
     // The engine only takes it up as the speed changes.
-    final rate = _fx?.speed ?? speed;
+    final rate = _fx?.speed ?? _rate;
     await _player.setRate(rate + 0.000001);
     await _player.setRate(rate);
   }
@@ -1965,7 +1974,29 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// How fast [position] moves: a remix's own time passes one second a second,
   /// whatever its speed.
-  double get clockRate => _fx == null ? speed : 1;
+  @override
+  double get clockRate => _fx == null ? _rate : 1;
+
+  /// The speed of the host while this device follows a Jam: both stay in step
+  /// only at the same one.
+  double? _jamRate;
+  double get _rate => _jamRate ?? speed;
+
+  @override
+  Future<void> followJam(double? rate) async {
+    if (rate == _jamRate) return;
+    _jamRate = rate;
+    if (_fx == null) await _player.setRate(_rate);
+    notifyListeners();
+  }
+
+  @override
+  bool takeSleep() {
+    if (!sleepAfterSong) return false;
+    sleepAfterSong = false;
+    notifyListeners();
+    return true;
+  }
 
   /// A place in what you see, in the original song's time: for its lyrics.
   Duration sourcePosition(Duration at) => _toSource(at);
@@ -1980,7 +2011,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _fade = fx == null ? 1 : fx.fadeAt(Duration.zero, fx.lengthOf(t!.remix!.source.duration ?? Duration.zero));
     await _setPitchCorrection(fx?.preservePitch ?? preservePitch);
     // Read anew: they can be changed meanwhile.
-    await _player.setRate(_fx?.speed ?? speed);
+    await _player.setRate(_fx?.speed ?? _rate);
     await _setFilters();
     await _applyVolume();
   }
@@ -2029,7 +2060,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Playback speed (0.5 – 2).
   Future<void> setSpeed(double v) async {
     speed = v;
-    if (_fx == null) await _player.setRate(v);
+    if (_fx == null && _jamRate == null) await _player.setRate(v);
     notifyListeners();
   }
 
@@ -2058,6 +2089,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     } else if (fadeSeconds > 0 &&
         t != null &&
         !t.isRadio &&
+        !t.isPodcast &&
         duration.inSeconds > fadeSeconds * 3 &&
         playing) {
       final s = fadeSeconds * 1000;
@@ -2093,7 +2125,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Where [t] is to start: after a part at its very beginning that isn't the
   /// song, so that none of it is heard. Null without one, or not known yet.
   Duration? _introEnd(Track t) {
-    if (t.remix != null || _maybeAnotherRecording(t)) return null;
+    if (_jamRate != null || t.remix != null || _maybeAnotherRecording(t)) return null;
     final first = nonMusic?.known(t)?.firstOrNull;
     if (first == null || first.start > const Duration(seconds: 1)) return null;
     final length = t.duration;
@@ -2142,6 +2174,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Jumps over a part that isn't the song when the song reaches it.
   void _skipNonMusic(Duration at) {
+    // In a Jam the host decides what is skipped.
+    if (_jamRate != null) return;
     if (nonMusic == null || _skips.isEmpty || !playing || _loading || DateTime.now().isBefore(_noSkipUntil) || !_skipsFit) return;
     // Another upload playing in the video's place has other parts, however long it is.
     if (current case final song? when (_replacements[song.id]?.id ?? song.id) != song.id) return;

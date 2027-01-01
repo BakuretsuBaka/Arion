@@ -54,7 +54,8 @@ class _Engine extends PlatformPlayer {
   @override
   Future<void> playOrPause() async => playingController.add(!state.playing);
   @override
-  Future<void> setVolume(double volume) async {}
+  Future<void> setVolume(double volume) async => volumes.add(volume);
+  final volumes = <double>[];
   @override
   Future<void> seek(Duration duration) async => seeks.add(duration);
   @override
@@ -560,5 +561,35 @@ void main() {
     await pumpEventQueue();
     expect(player.lastError, 'Couldn’t play this song. Press Play to retry.');
     expect(user.downloadedPath(musify('a')), file.path);
+  });
+
+  test('following a Jam, the host’s speed counts and nothing is skipped here', () async {
+    player.nonMusic = _Skips({'a': [early]});
+    await player.setSpeed(2);
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    await player.followJam(1);
+    expect([engine.rate, player.clockRate], [1, 1]);
+    engine.moveTo(const Duration(seconds: 5));
+    await pumpEventQueue();
+    expect(engine.seeks, isEmpty);
+    // The own speed waits for the end of it.
+    await player.setSpeed(1.5);
+    expect(engine.rate, 1);
+    await player.followJam(null);
+    expect([engine.rate, player.clockRate], [1.5, 1.5]);
+  });
+
+  test('episodes aren’t faded into each other', () async {
+    player.fadeSeconds = 5;
+    for (final (origin, fades) in [(TrackOrigin.saavn, true), (TrackOrigin.podcast, false)]) {
+      Track one(String n) => Track(id: '$n$origin', title: n, origin: origin, uri: 'https://example.invalid/$n$origin.mp3', duration: const Duration(minutes: 3));
+      await player.playQueue([one('a'), one('b')], shuffled: false);
+      await pumpEventQueue();
+      engine.volumes.clear();
+      engine.moveTo(const Duration(minutes: 2, seconds: 58));
+      await pumpEventQueue();
+      expect(engine.volumes.any((v) => v < 100), fades, reason: '$origin');
+    }
   });
 }

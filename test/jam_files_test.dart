@@ -50,6 +50,13 @@ class _Player extends ChangeNotifier implements JamPlayer {
   @override
   Duration position = Duration.zero;
   @override
+  double clockRate = 1;
+  double? followed;
+  @override
+  Future<void> followJam(double? rate) async => followed = rate;
+  @override
+  bool takeSleep() => false;
+  @override
   Future<void> seek(Duration to) async => position = to;
   @override
   Future<void> pause() async => playing = false;

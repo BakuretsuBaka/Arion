@@ -12,9 +12,9 @@ const _aliases = {
 String _flat(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
 /// One word of a search, or artist:"two words" kept together.
-final _tokens = RegExp(r'(?:artist|album|title|console):"[^"]*"?|\S+', caseSensitive: false);
+final _tokens = RegExp(r'(?:artist|album|title|console|genre):"[^"]*"?|\S+', caseSensitive: false);
 
-final _label = RegExp(r'^(artist|album|title|year|length|explicit|format|console):', caseSensitive: false);
+final _label = RegExp(r'^(artist|album|title|year|length|explicit|format|console|genre):', caseSensitive: false);
 
 String _spaced(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
@@ -53,7 +53,7 @@ class FieldQuery {
     final plain = <String>[], artists = <String>[], albums = <String>[], titles = <String>[], formats = <String>[];
     final years = <(int, int)>[], lengths = <(int, int)>[];
     final explicit = <bool>{};
-    final consoles = <String>[];
+    final consoles = <String>[], genres = <String>[];
     for (final match in _tokens.allMatches(query.trim())) {
       final token = match[0]!;
       final label = _label.firstMatch(token);
@@ -70,6 +70,8 @@ class FieldQuery {
           (kind == 'artist' ? artists : kind == 'album' ? albums : titles).add(_spaced(value));
         case 'console':
           if (_spaced(value).isNotEmpty) consoles.add(_spaced(value));
+        case 'genre':
+          if (_flat(value).isNotEmpty) genres.add(_flat(value));
         case 'year':
           if (_range(value, _year) case final range?) years.add(range);
         case 'length':
@@ -82,21 +84,23 @@ class FieldQuery {
           if (v.isNotEmpty) formats.add(v);
       }
     }
-    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats, consoles);
+    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats, consoles, genres);
   }
-  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats, this.consoles);
+  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats, this.consoles, this.genres);
 
   /// The file [Track] is kept in, a download included: set at startup, since
   /// a downloaded song doesn't carry its file itself.
   static String? Function(Track)? fileOf;
 
   final String plain;
-  final List<String> artists, albums, titles, formats, consoles;
+
+  /// Flattened: "hip hop" and "Hip-Hop" are one.
+  final List<String> artists, albums, titles, formats, consoles, genres;
   final List<(int, int)> years, lengths;
   final Set<bool> explicit;
 
   /// Words only a song can answer, not an album or artist by its name.
-  bool get songOnly => titles.isNotEmpty || years.isNotEmpty || lengths.isNotEmpty || explicit.isNotEmpty || formats.isNotEmpty;
+  bool get songOnly => titles.isNotEmpty || years.isNotEmpty || lengths.isNotEmpty || explicit.isNotEmpty || formats.isNotEmpty || genres.isNotEmpty;
   bool get isEmpty => artists.isEmpty && albums.isEmpty && consoles.isEmpty && !songOnly;
 
   /// Whether the console [name] is one asked for, however either is written:
@@ -117,9 +121,13 @@ class FieldQuery {
   bool artist(String credit) => artists.isEmpty || artists.any((w) => _has(credit, w));
   bool album(String name) => albums.isEmpty || albums.any((w) => _has(name, w));
 
-  bool track(Track t, {int? Function(Track)? yearOf}) {
+  bool track(Track t, {int? Function(Track)? yearOf, List<String> Function(Track)? genresOf}) {
     if (!artist(t.credit) || !album(t.album) || !console(t.consoles ?? t.gameRipPlatform)) return false;
     if (titles.isNotEmpty && !titles.any((w) => _has(t.title, w))) return false;
+    if (genres.isNotEmpty) {
+      final own = [for (final g in genresOf?.call(t) ?? t.genres) _flat(g)];
+      if (!genres.any((wanted) => own.any((g) => g.contains(wanted)))) return false;
+    }
     if (years.isNotEmpty) {
       final year = yearOf == null ? t.year : yearOf(t);
       if (year == null || !years.any((r) => year >= r.$1 && year <= r.$2)) return false;
@@ -148,16 +156,12 @@ class FieldQuery {
 bool Function(Track) trackMatcher(String query, {List<String> Function(Track)? genresOf, int? Function(Track)? yearOf}) {
   final words = <String>[];
   final sources = <String>[];
-  final genres = <String>[];
   final fields = FieldQuery(query);
   for (final word in [for (final m in _tokens.allMatches(query.toLowerCase().trim())) m[0]!]) {
     if (_label.hasMatch(word)) continue;
     if (word.startsWith('source:')) {
       // Nothing after the colon yet: still typing.
       if (word.length > 7) sources.add(word.substring(7));
-    } else if (word.startsWith('genre:')) {
-      final genre = _flat(word.substring(6));
-      if (genre.isNotEmpty) genres.add(genre);
     } else if (word.isNotEmpty) {
       words.add(word);
     }
@@ -171,12 +175,8 @@ bool Function(Track) trackMatcher(String query, {List<String> Function(Track)? g
           origin,
   };
   return (t) {
-    if (!fields.track(t, yearOf: yearOf)) return false;
+    if (!fields.track(t, yearOf: yearOf, genresOf: genresOf)) return false;
     if (sources.isNotEmpty && !origins.contains(t.origin)) return false;
-    if (genres.isNotEmpty) {
-      final own = [for (final g in genresOf?.call(t) ?? t.genres) _flat(g)];
-      if (!genres.any((wanted) => own.any((g) => g.contains(wanted)))) return false;
-    }
     if (words.isEmpty) return true;
     final text = '${t.title} ${t.artist} ${t.album}'.toLowerCase();
     return words.every(text.contains);

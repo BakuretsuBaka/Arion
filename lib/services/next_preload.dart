@@ -132,6 +132,26 @@ class NextPreload {
     folder.delete(recursive: true).then<void>((_) {}, onError: (Object _) {});
   }
 
+  /// The size of the files here now.
+  Future<int> size() async {
+    var total = 0;
+    for (final e in [..._files.values]) {
+      try {
+        total += await e.file.length();
+      } on FileSystemException {
+        // Cleared away by the system.
+      }
+    }
+    return total;
+  }
+
+  /// Deletes what is loaded ahead, except the files of the [inUse] songs.
+  void clear({Set<String> inUse = const {}}) {
+    for (final id in [..._files.keys]) {
+      if (!inUse.contains(id)) _delete(_files.remove(id)!.folder);
+    }
+  }
+
   void dispose() {
     _timer?.cancel();
     _running?.cancellation.cancel();

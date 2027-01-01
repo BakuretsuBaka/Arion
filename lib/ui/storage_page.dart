@@ -15,6 +15,7 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import 'widgets/track_actions.dart' show toast;
 import '../l10n/tr.dart';
+import '../services/player.dart';
 import 'widgets/mini_player.dart';
 
 /// What Arion keeps on this device, and how big each part is.
@@ -95,19 +96,21 @@ class _StoragePageState extends State<StoragePage> {
   Future<List<_Part>> _measure() async {
     final settings = context.read<SettingsService>();
     final lyrics = context.read<LyricsService>();
+    final player = context.read<PlayerService>();
     final support = (await getApplicationSupportDirectory()).path;
     final tmp = await hlsCacheDirectory();
     return [
       _Part(tr('Downloads'), Icons.download_done_rounded, await _dirSize(Directory(settings.downloadFolder)), tr('Songs you saved for offline')),
       _Part(tr('Lyrics'), Icons.lyrics_outlined, await lyrics.cacheSize(), tr('Kept so they work offline'), clearable: true),
-      _Part(tr('Temporary audio'), Icons.audiotrack_rounded, await _dirSize(tmp), tr('Joined streams made for playback'), clearable: true),
+      _Part(tr('Temporary audio'), Icons.audiotrack_rounded, await _dirSize(tmp) + await player.loadedAheadSize(), tr('Songs loaded ahead and joined streams'), clearable: true),
       _Part(
           tr('Pictures'),
           Icons.image_outlined,
           await _dirSize(Directory(p.join(support, 'artist_images'))) +
               await _dirSize(Directory(p.join(support, 'playlist_covers'))) +
               await _dirSize(Directory(p.join(support, 'local_covers'))) +
-              await _dirSize(Directory(p.join(support, 'song_covers'))),
+              await _dirSize(Directory(p.join(support, 'song_covers'))) +
+              await _dirSize(Directory(p.join(support, 'download_covers'))),
           tr('Artist photos and playlist covers')),
       _Part(
           tr('Game song lists'),
@@ -118,7 +121,9 @@ class _StoragePageState extends State<StoragePage> {
   }
 
   Future<void> _clearCache() async {
+    final player = context.read<PlayerService>();
     await context.read<LyricsService>().clearCache();
+    player.clearLoadedAhead();
     final d = await hlsCacheDirectory();
     var failed = false;
     try {
