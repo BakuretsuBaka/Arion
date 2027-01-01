@@ -304,13 +304,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   PlayContext? playingContext;
 
   /// Whether the queue is from [context] and can simply go on.
-  bool isOn(PlayContext? context) =>
+  ///
+  /// A list that isn't remembered as one, such as an artist's songs, goes by
+  /// its [queueOwner] (see [PlayOwned]).
+  bool isOn(Object? context) =>
       context != null &&
       current != null &&
       !previewing &&
       !jamOn &&
       !(followingJam?.call() ?? false) &&
-      playingContext?.key == context.key &&
+      (context is PlayContext ? playingContext?.key == context.key : queueOwner == context) &&
       !(_ended && !playing && _nextPlayable() == null);
 
   /// Bumped on every song change so a slow link lookup can't start a song
@@ -2941,6 +2944,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     return false;
   }
 
+  /// 0 off, 1 on, 2 smart.
+  int get _shuffleState => !shuffle ? 0 : smartShuffle ? 2 : 1;
+
   @override
   Map<String, dynamic>? nowPlaying() {
     final track = current;
@@ -2956,6 +2962,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       'durationMs': length.inMilliseconds,
       // A phone's volume is the system's, not ours.
       if (!Platform.isAndroid && !Platform.isIOS) 'volume': volume,
+      // An older Arion sends none of these, and is shown no buttons for them.
+      if (!track.isRadio && !track.isPodcast) ...{
+        'shuffle': _shuffleState,
+        'repeat': repeat.index,
+        'liked': user.isLiked(track),
+      },
     };
   }
 
@@ -2976,6 +2988,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         await seek(Duration(milliseconds: value.round()));
       case 'volume' when value != null:
         await setVolume(value.toDouble());
+      // With how it was there: pressed twice, or changed here meanwhile, it
+      // doesn't go a step too far.
+      case 'shuffle' when value == _shuffleState:
+        toggleShuffle();
+      case 'repeat' when value == repeat.index:
+        cycleRepeat();
+      case 'like' when value != null:
+        if (current case final track? when !track.isRadio && !track.isPodcast && user.isLiked(track) != (value != 0)) user.toggleLike(track);
     }
     return true;
   }
@@ -3052,4 +3072,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
 class _CancelledPlaybackLookup implements Exception {
   const _CancelledPlaybackLookup();
+}
+
+/// Plays a list that Recently played doesn't keep, such as an artist's songs,
+/// so that its play button can tell it is on.
+extension PlayOwned on PlayerService {
+  void playOwned(Object owner, void Function() play) {
+    final before = queueSerial;
+    play();
+    if (queueSerial != before) queueOwner = owner;
+  }
 }

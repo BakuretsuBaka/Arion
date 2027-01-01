@@ -137,4 +137,26 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('shuffle, repeat and the heart are there when the other device tells of them', (tester) async {
+    final sync = _Slow();
+    await _open(tester, sync, _Player());
+    await answer(tester, sync.asked.single, playing: true);
+    expect(find.byTooltip('Shuffle'), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    sync.asked.last.complete(RemoteState('s', {'title': 'Song', 'playing': true, 'shuffle': 2, 'repeat': 1, 'liked': true}));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byTooltip('Shuffle'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Repeat'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Remove from Liked Songs'));
+    await tester.pumpAndSettle();
+    expect(sync.pressed, ['a shuffle', 'a repeat']);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(sync.pressed.last, 'a like');
+    await tester.pumpWidget(const SizedBox());
+  });
 }

@@ -413,6 +413,13 @@ void main() {
     expect(decodeJamCode('nope'), isNull);
     expect(decodeJamCode('UUUU-UUUU-UUUU-U'), isNull); // U isn't in the alphabet
     expect(decodeJamCode('ZZZZ-ZZZZ-ZZZZ-Z'), isNull); // more than 64 bits
+    // In the message it is shared with.
+    expect(jamCodeIn('Join my Arion Jam with this code: $code'), code);
+    expect(jamCodeIn('„${code.toLowerCase()}“.'), code);
+    expect(decodeJamCode('Join my Arion Jam with this code: $code')?.port, 51234);
+    for (final other in ['some words', 'x$code', '$code-1', 'https://a.invalid/$code-and-more', 'UUUU-UUUU-UUUU-U']) {
+      expect(jamCodeIn(other), isNull, reason: other);
+    }
   });
 
   test('guests only see titles and covers', () {

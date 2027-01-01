@@ -96,9 +96,19 @@ class JamAddress {
   Uri get uri => Uri(scheme: 'ws', host: host, port: port, path: '/jam', queryParameters: {'k': '$token'});
 }
 
+/// The Jam code in a message, such as a shared invite. Null when it has none.
+String? jamCodeIn(String text) {
+  for (final m in RegExp(r'(?<![\w-])\w{4}-\w{4}-\w{4}-\w(?![\w-])').allMatches(text)) {
+    if (_address(m[0]!) != null) return m[0]!.toUpperCase();
+  }
+  return null;
+}
+
 /// Reads a code typed by a guest (case, spaces, dashes and look-alike letters
-/// are forgiven). Null when it isn't a valid code.
-JamAddress? decodeJamCode(String text) {
+/// are forgiven), or the message it came in. Null when there is no valid one.
+JamAddress? decodeJamCode(String text) => _address(text) ?? switch (jamCodeIn(text)) { null => null, final code => _address(code) };
+
+JamAddress? _address(String text) {
   final c = text.toUpperCase().replaceAll(RegExp(r'[\s-]'), '').replaceAll('O', '0').replaceAll('I', '1').replaceAll('L', '1');
   if (c.length != 13) return null;
   var n = BigInt.zero;

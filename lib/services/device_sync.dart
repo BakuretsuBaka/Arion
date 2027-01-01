@@ -94,7 +94,10 @@ class RemoteState {
       playing = now?['playing'] == true,
       position = Duration(milliseconds: now?['positionMs'] as int? ?? 0),
       duration = Duration(milliseconds: now?['durationMs'] as int? ?? 0),
-      volume = (now?['volume'] as num?)?.toDouble();
+      volume = (now?['volume'] as num?)?.toDouble(),
+      shuffle = now?['shuffle'] as int?,
+      repeat = now?['repeat'] as int?,
+      liked = now?['liked'] as bool?;
 
   /// Sent back with a command, so a recording of it is useless later.
   final String stamp;
@@ -110,6 +113,11 @@ class RemoteState {
 
   /// Null where the system sets the volume (phones).
   final double? volume;
+
+  /// Shuffle (1, or 2 for smart), repeat (1 all, 2 one) and the heart. Null
+  /// where they don't apply, and from an older Arion.
+  final int? shuffle, repeat;
+  final bool? liked;
 }
 
 /// Where a paired device can have moved to: the others on the local networks
@@ -2101,7 +2109,7 @@ class DeviceSyncService extends ChangeNotifier {
                 'missing': session == null,
                 'jam': listener.jamOn,
               });
-            case 'play' || 'pause' || 'next' || 'previous' || 'seek' || 'volume':
+            case 'play' || 'pause' || 'next' || 'previous' || 'seek' || 'volume' || 'shuffle' || 'repeat' || 'like':
               final done = await listener.remote(action as String, j['value'] is num ? j['value'] as num : null,
                   only: j['only'] is String ? j['only'] as String : null);
               await json({'done': done});

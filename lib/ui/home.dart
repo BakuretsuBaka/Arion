@@ -40,6 +40,9 @@ import 'widgets/mini_player.dart';
 import 'widgets/pointer_popup.dart';
 import 'widgets/track_actions.dart' show addSongsTo, askName, shareAction, toast;
 import 'playlist_actions.dart' show newPlaylistFolder;
+import 'playlist_import_page.dart';
+import 'jam_page.dart';
+import '../services/jam.dart' show jamCodeIn;
 import '../l10n/tr.dart';
 import 'widgets/tab_shell.dart';
 
@@ -159,6 +162,10 @@ class _HomePageState extends State<HomePage> {
         // Closed to the tray: what a link opens should be seen.
         if (WindowState.supported) unawaited(DesktopWindow.show());
         () async {
+          if (uri.scheme == 'arion' && uri.host == 'open') {
+            final code = jamCodeIn(uri.queryParameters['jam'] ?? '');
+            if (code != null) return openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => JamPage(code: code)));
+          }
           final link = sharedLink(uri) ?? uri.toString();
           // Windows hands several files over one at a time.
           if (Platform.isWindows && audioFilePathFromLink(link) != null) return _arriving.add(link);
@@ -476,6 +483,13 @@ class _HomePageState extends State<HomePage> {
     final files = await droppedAudioFiles(paths);
     if (!mounted || player.playRequests != asked) return;
     if (files.isEmpty) {
+      // A playlist is read as one chosen on the import page.
+      final list = paths.where((path) => PlaylistImportPage.reads(path) && File(path).existsSync()).toList();
+      if (list.length > 1) return toast(context, tr('Drop one playlist file at a time'));
+      if (list.length == 1) {
+        openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => PlaylistImportPage(file: File(list.single))));
+        return;
+      }
       toast(context, tr('Arion can’t open this file'));
       return;
     }

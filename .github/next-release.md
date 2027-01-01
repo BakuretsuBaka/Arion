@@ -12,6 +12,11 @@
 - Podcasts on the lock screen and in the notification of a phone, in the bar on a computer and in the mini player have buttons to go back or forward 15 seconds.
 - An episode’s transcript, where the podcast has one, shows where lyrics do and follows along. Tap a line to go there.
 - Tap the description of an episode to read all of it.
+- “Check for new songs” in the menu of an online playlist you saved shows what was added to it since and lets you choose what to take.
+- A shared Jam invite opens in Arion: share the message to Arion on a phone, or paste it into Search.
+- Devices can be paired by scanning a QR code.
+- The Devices list can also shuffle, repeat and like what plays on another device.
+- On computers, a playlist file can be dropped onto the window to import it.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
@@ -37,6 +42,9 @@
 - Home no longer suggests artists you blocked.
 - With “Carry on with a radio” on, Next on the last song goes on with the radio, which is ready before the song ends.
 - In Offline mode, Home shows your downloaded episodes and Search finds them.
+- The play buttons of artists, On Repeat, genres and other lists pause too, and go on where you were.
+- Songs an import didn’t find can be tapped to search for them.
+- Android’s home screen widget shows the song a radio station is playing.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

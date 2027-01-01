@@ -18,7 +18,10 @@ import 'widgets/tab_shell.dart';
 
 /// Start a Jam on this device, or join someone else's.
 class JamPage extends StatelessWidget {
-  const JamPage({super.key});
+  const JamPage({super.key, this.code});
+
+  /// Of an invite: filled in, to be joined with its button.
+  final String? code;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +31,7 @@ class JamPage extends StatelessWidget {
       bottomNavigationBar: jam.role == JamRole.guest ? null : const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Jam'))),
       body: HideKeyboardOnScroll(child: switch (jam.role) {
-        JamRole.off => const _Start(),
+        JamRole.off => _Start(code: code),
         JamRole.host => const _Host(),
         JamRole.guest => const _Guest(),
       }),
@@ -37,14 +40,15 @@ class JamPage extends StatelessWidget {
 }
 
 class _Start extends StatefulWidget {
-  const _Start();
+  const _Start({this.code});
+  final String? code;
 
   @override
   State<_Start> createState() => _StartState();
 }
 
 class _StartState extends State<_Start> {
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: widget.code);
   final _name = TextEditingController();
   bool _busy = false;
   bool _listen = false;

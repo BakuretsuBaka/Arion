@@ -65,7 +65,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 
 **Together and across devices**
 - **Sync** your devices over Wi-Fi, without an account or a server. If you want them to sync from anywhere, you can [run a small server yourself](server/sync/README.md).
-- **Control the other one.** From the **Devices** button, play, pause, skip and set the volume on a synced device, or move the music to it and back.
+- **Control the other one.** From the **Devices** button, play, pause, skip, shuffle, repeat, like the song and set the volume on a synced device, or move the music to it and back.
 - **Jam.** People nearby join with a code and add songs to the queue.
 - **Sharing** of songs, albums, artists, playlists and podcasts as links, files or Arion codes (QR codes).
 - **Backups.** Export your library and settings to one file, or have Arion do it by itself.
@@ -191,7 +191,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - On a Mac, downloads can also be added to Apple's Music app.
 
 ### Sync and backup
-- **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, lyrics you chose, suggestions you turned down, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins.
+- **Keep my devices in sync:** show a code on one device and enter or scan it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, lyrics you chose, suggestions you turned down, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins.
 - **Sync through a server** (optional): your devices then also sync when they aren't on the same Wi-Fi or not on at the same time. It is a small PHP file for ordinary web space that [you or a friend runs](server/sync/README.md). One server can serve several people, each with their own invite code and library. It only holds encrypted copies it can't read. Music files and the remote control stay on Wi-Fi.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.

@@ -24,7 +24,7 @@ class _Player extends ChangeNotifier implements PlayerService {
   var toggles = 0;
   Duration? timer;
   @override
-  bool isOn(PlayContext? context) => on && context != null;
+  bool isOn(Object? context) => on && context != null;
   @override
   bool playingOrStarting = true;
   @override

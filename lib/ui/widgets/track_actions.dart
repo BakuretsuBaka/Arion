@@ -10,7 +10,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/music_video.dart';
 import '../../services/podcast_share.dart';
-import '../../core/play_context.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
 import 'add_to_playlist_sheet.dart';
@@ -123,24 +122,29 @@ void toggleEpisode(BuildContext context, Track track) {
   toast(context, user.isEpisodeSaved(track) ? tr('Saved to Your Episodes') : tr('Removed from Your Episodes'));
 }
 
-/// Asks before songs leave Liked Songs, then takes them out with an Undo.
-/// [message] is what the banner says. True when they were taken out.
-Future<bool> confirmUnlike(BuildContext context, List<Track> tracks, {String? message}) async {
-  final user = context.read<UserLibrary>();
-  final messenger = ScaffoldMessenger.of(context);
-  final said = message ?? likeMessage(context, tracks.first, nowLiked: false);
+/// Whether [what], by name or number, is to leave Liked Songs.
+Future<bool> askUnlike(BuildContext context, String what) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(tr('Remove from Liked Songs?')),
-      content: Text(tracks.length == 1 ? '“${tracks.single.title}”' : songCountText(tracks.length)),
+      content: Text(what),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
         FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'))),
       ],
     ),
   );
-  if (ok != true) return false;
+  return ok == true;
+}
+
+/// Asks before songs leave Liked Songs, then takes them out with an Undo.
+/// [message] is what the banner says. True when they were taken out.
+Future<bool> confirmUnlike(BuildContext context, List<Track> tracks, {String? message}) async {
+  final user = context.read<UserLibrary>();
+  final messenger = ScaffoldMessenger.of(context);
+  final said = message ?? likeMessage(context, tracks.first, nowLiked: false);
+  if (!await askUnlike(context, tracks.length == 1 ? '“${tracks.single.title}”' : songCountText(tracks.length))) return false;
   user.unlikeUndoably(tracks);
   // The row it was asked from may be gone by now.
   if (messenger.mounted) {
@@ -963,7 +967,7 @@ class PlayRow extends StatelessWidget {
 
   /// What [onPlay] plays: while that is on, the button pauses it and goes on
   /// with it instead of starting over.
-  final PlayContext? playing;
+  final Object? playing;
   final bool? shuffleOn;
   final VoidCallback? onToggleShuffle;
 

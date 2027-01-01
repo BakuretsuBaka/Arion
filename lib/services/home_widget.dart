@@ -20,12 +20,14 @@ class HomeWidget {
   void _update() {
     final Track? song = player.current;
     final art = song == null ? null : systemArtUri(player, song);
-    final state = (song?.id, song?.title, song?.artist, player.playing, art);
+    // A station's current song, as on the lock screen.
+    final artist = song != null && song.isRadio ? player.liveTitle ?? song.artist : song?.artist;
+    final state = (song?.id, song?.title, artist, player.playing, art);
     if (state == _shown) return;
     _shown = state;
     _channel.invokeMethod<void>('update', {
       'title': song?.title,
-      'artist': song?.artist,
+      'artist': artist,
       'playing': player.playing,
       'art': art == null ? null : (art.isScheme('file') ? art.toFilePath(windows: Platform.isWindows) : '$art'),
     }).catchError((Object _) {

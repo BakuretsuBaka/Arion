@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -121,19 +123,24 @@ class AlbumsTab extends StatelessWidget {
               if (tracks.isNotEmpty) Positioned(
                 left: 8,
                 bottom: 8,
-                child: IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                  // The same "Playing from" and Recently played as the page.
-                  onPressed: () => player.playQueue(
-                    tracks,
-                    shuffled: artists ? null : false,
-                    from: name,
-                    context: artists
-                        ? null
-                        : PlayContext.collection(title: name, subtitle: sub, isAlbum: true, tracks: tracks, artUrl: url),
-                  ),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                ),
+                child: Builder(builder: (context) {
+                  final list = artists
+                      ? null
+                      : PlayContext.collection(title: name, subtitle: sub, isAlbum: true, tracks: tracks, artUrl: url);
+                  final owner = pageOwner(name, artist: name);
+                  final (here, heard) = context.select<PlayerService, (bool, bool)>((p) => p.isOn(list ?? owner) ? (true, p.playingOrStarting) : (false, false));
+                  return IconButton.filled(
+                    tooltip: here && heard ? tr('Pause') : tr('Play'),
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                    // The same "Playing from" and Recently played as the page.
+                    onPressed: () {
+                      if (here) return unawaited(player.toggle());
+                      void play() => player.playQueue(tracks, shuffled: artists ? null : false, from: name, context: list);
+                      artists ? player.playOwned(owner, play) : play();
+                    },
+                    icon: Icon(here && heard ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  );
+                }),
               ),
             ]),
             const SizedBox(height: 8),

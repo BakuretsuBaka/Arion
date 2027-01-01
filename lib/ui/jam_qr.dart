@@ -12,7 +12,10 @@ import 'qr_camera.dart';
 
 /// Encodes the same invite shown to guests who type or paste their code.
 class JamQrCode extends StatelessWidget {
-  const JamQrCode({super.key, required this.code});
+  const JamQrCode({super.key, required this.code, this.label});
+
+  /// For screen readers, when it isn't a Jam's.
+  final String? label;
 
   final String code;
 
@@ -22,14 +25,17 @@ class JamQrCode extends StatelessWidget {
     size: 176,
     padding: const EdgeInsets.all(26),
     backgroundColor: Colors.white,
-    semanticsLabel: tr('Jam QR code'),
+    semanticsLabel: label ?? tr('Jam QR code'),
   );
 }
 
 /// Returns a code to the join form. The guest still chooses when to join.
 /// With [songs], reads Arion codes instead.
 class JamQrScanner extends StatefulWidget {
-  const JamQrScanner({super.key, this.songs = false});
+  const JamQrScanner({super.key, this.songs = false, this.pairing = false});
+
+  /// Reads the code that pairs two devices, which looks like a Jam's.
+  final bool pairing;
 
   final bool songs;
 
@@ -66,6 +72,8 @@ class _JamQrScannerState extends State<JamQrScanner> {
         child: Text(
           widget.songs
               ? tr('Camera unavailable. You can paste the code’s link into Search instead.')
+              : widget.pairing
+              ? tr('Camera unavailable. You can still enter the code.')
               : tr('Camera unavailable. You can still enter the Jam code.'),
           textAlign: TextAlign.center,
         ),
@@ -86,6 +94,8 @@ class _JamQrScannerState extends State<JamQrScanner> {
               padding: const EdgeInsets.all(16),
               child: Text(widget.songs
                   ? tr('Point your camera at an Arion code.')
+                  : widget.pairing
+                  ? tr('Point your camera at the code on your other device.')
                   : tr('Point your camera at the host’s Jam QR code.')),
             ),
           ),

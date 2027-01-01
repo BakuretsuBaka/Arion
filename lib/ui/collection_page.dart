@@ -66,6 +66,9 @@ int? albumYear(List<Track> tracks) {
   return years.first;
 }
 
+/// What a queue started from such a page is known by (see [PlayOwned]).
+Object pageOwner(String title, {String? artist}) => ('page', title, artist);
+
 /// Header + track list for albums, artists, Liked Songs and online collections.
 class CollectionPage extends StatefulWidget {
   const CollectionPage({
@@ -281,6 +284,13 @@ class _CollectionPageState extends State<CollectionPage> {
       playlistKey: widget.playlistKey,
     );
   }
+
+  /// The same songs under the same name are the same list: how the play button
+  /// of a page Recently played doesn't keep tells that it is on.
+  Object get _owner => pageOwner(widget.title, artist: widget.artistName);
+
+  void _start(PlayContext? kept, VoidCallback play) =>
+      kept == null ? context.read<PlayerService>().playOwned(_owner, play) : play();
 
   /// What the heart saves on this page: an online playlist (as one of your
   /// playlists) or an album. Null elsewhere (Liked Songs, artists, mixes).
@@ -671,7 +681,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final playRow = PlayRow(
                   playFirst: table,
                   smart: widget.isLikedSongs,
-                  playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(sourceTracks),
+                  playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(sourceTracks) ?? _owner,
                   shuffleOn: widget.isAlbum ? albumShuffle : null,
                   onToggleShuffle: widget.isAlbum
                       ? () {
@@ -683,13 +693,14 @@ class _CollectionPageState extends State<CollectionPage> {
                       ? null
                       : () {
                           _played = _view;
-                          player.playQueue(
+                          final from = _playContext(sourceTracks);
+                          _start(from, () => player.playQueue(
                             playable,
                             // An album's play button plays it in order.
                             shuffled: widget.isAlbum ? albumShuffle : null,
                             from: title,
-                            context: _playContext(sourceTracks),
-                          );
+                            context: from,
+                          ));
                         },
                 );
 
@@ -1001,13 +1012,17 @@ class _CollectionPageState extends State<CollectionPage> {
             itemCount: settled ? visible.length : 0,
             itemBuilder: (context, i) {
               final track = visible[i];
-              void play() => player.playQueue(
+              void play() {
+                final from = _playContext(sourceTracks);
+                _start(from, () => player.playQueue(
                     visible,
                     start: i,
                     shuffled: widget.isAlbum ? albumShuffle : null,
                     from: title,
-                    context: _playContext(sourceTracks),
-                  );
+                    context: from,
+                  ));
+              }
+
               // A podcast is listed as one: what's left, played, save.
               if (episodes) {
                 return EpisodeTile.saved(track: track, withShow: false, onPlay: !offline && !track.isPlayable ? null : play);

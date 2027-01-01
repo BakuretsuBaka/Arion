@@ -11,6 +11,8 @@ import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
+import 'package:arion/services/device_sync.dart' show RemoteState;
+import 'package:arion/ui/collection_page.dart' show pageOwner;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
 
@@ -130,5 +132,38 @@ void main() {
     expect(player.queueOwner, isNot(artistQueue(source, namesake)));
     await player.playQueue([song('z')]);
     expect(player.queueOwner, isNull);
+  });
+
+  test('a list Recently played doesn’t keep still knows it is on', () async {
+    final page = pageOwner('On Repeat');
+    player.playOwned(page, () => player.playQueue([song('a'), song('b')], shuffled: false));
+    await turn();
+    expect((player.isOn(page), player.isOn(pageOwner('Rock')), player.isOn(null)), (true, false, false));
+    expect(player.playingContext, isNull);
+    await player.playQueue([song('z')]);
+    expect(player.isOn(page), isFalse);
+    // Nothing that plays changes nothing.
+    player.playOwned(page, () => player.playQueue(const []));
+    expect(player.isOn(page), isFalse);
+  });
+
+  test('another device sees and sets shuffle, repeat and the heart', () async {
+    await player.playQueue([song('a'), song('b'), song('c')], start: 0, shuffled: false);
+    RemoteState there() => RemoteState('s', player.nowPlaying());
+    expect((there().shuffle, there().repeat, there().liked), (0, 0, false));
+    await player.remote('shuffle', 0);
+    await player.remote('repeat', 0);
+    // A second press with what was true before is not another step.
+    await player.remote('repeat', 0);
+    await player.remote('like', 1);
+    await player.remote('like', 1);
+    expect((there().shuffle! > 0, there().repeat, there().liked), (true, 1, true));
+    await player.remote('like', 0, only: 'another song');
+    expect(there().liked, isTrue);
+    await player.remote('like', 0, only: there().song);
+    expect(there().liked, isFalse);
+    // An older Arion says nothing of them.
+    final old = RemoteState('s', {'title': 'x'});
+    expect((old.shuffle, old.repeat, old.liked), (null, null, null));
   });
 }

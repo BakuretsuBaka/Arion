@@ -37,8 +37,14 @@ class ShareViewController: UIViewController {
     link.scheme = "arion"
     link.host = "open"
     // Everything but letters and digits escaped: the link has its own "&".
-    guard let found, let value = found.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return }
-    link.percentEncodedQuery = "link=" + value
+    if let found, let value = found.absoluteString.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+      link.percentEncodedQuery = "link=" + value
+    } else if let code = text.range(of: #"\b[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]\b"#, options: .regularExpression) {
+      // The code of a Jam invite.
+      link.percentEncodedQuery = "jam=" + text[code]
+    } else {
+      return
+    }
     guard let url = link.url else { return }
     // An extension has no call of its own for opening its app: the app's is
     // closed to extensions by name, so it is looked up.

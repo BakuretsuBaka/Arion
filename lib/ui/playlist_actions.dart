@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/track.dart';
+import '../core/fold.dart';
+import '../services/links.dart' show songsAt;
+import '../sources/source.dart';
 import '../services/library.dart';
 import '../services/player.dart';
 import '../services/downloads.dart';
@@ -110,6 +113,8 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
     (Icons.edit_outlined, tr('Edit details'), () => editPlaylistDetails(context, pl)),
     (pl.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, tr(pl.pinned ? 'Unpin playlist' : 'Pin playlist'), () => user.setPlaylistPinned(pl, !pl.pinned)),
     (Icons.drive_file_move_outlined, tr('Move to folder'), () => movePlaylistToFolder(context, pl)),
+    if (pl.savedFrom != null && !context.read<SettingsService>().offlineMode)
+      (Icons.sync_rounded, tr('Check for new songs'), () => checkForNewSongs(context, pl)),
     if (tracks.isNotEmpty)
       (Icons.queue_music_rounded, tr('Add to queue'), () {
         player.addAllToQueue(tracks);
@@ -146,6 +151,63 @@ Future<void> showPlaylistMenu(BuildContext context, Playlist pl, {VoidCallback? 
   );
 }
 
+/// Looks at the online playlist [pl] was saved from, and offers the songs it
+/// has now that [pl] hasn't. Nothing is taken out.
+Future<void> checkForNewSongs(BuildContext context, Playlist pl) async {
+  final user = context.read<UserLibrary>();
+  final sources = context.read<List<OnlineSource>>();
+  toast(context, tr('Looking for new songs…'));
+  final List<Track> online;
+  try {
+    online = await songsAt(sources, pl.savedFrom!);
+  } catch (e) {
+    if (context.mounted) toast(context, tr('Could not load: {0}', [friendlyError(e)]));
+    return;
+  }
+  if (!context.mounted) return;
+  if (online.isEmpty) return toast(context, tr('That playlist couldn’t be found any more'));
+  final fresh = newSongs([for (final id in pl.trackIds) ?user.stored(id)], online, {...pl.trackIds});
+  if (fresh.isEmpty) return toast(context, tr('No new songs'));
+  final chosen = {for (final t in fresh) t.id};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, redraw) => AlertDialog(
+        title: Text(tr('New songs')),
+        contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+        content: SizedBox(
+          width: 420,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: fresh.length,
+            itemBuilder: (_, i) => CheckboxListTile(
+              value: chosen.contains(fresh[i].id),
+              title: Text(fresh[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(fresh[i].artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onChanged: (v) => redraw(() => v ?? false ? chosen.add(fresh[i].id) : chosen.remove(fresh[i].id)),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: chosen.isEmpty ? null : () => Navigator.pop(ctx, true), child: Text(tr('Add'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !user.playlists.contains(pl)) return;
+  final added = await user.addSongsToPlaylist(pl, fresh.where((t) => chosen.contains(t.id)));
+  if (context.mounted) toast(context, tr('Added {0} to “{1}”', [songCountText(added), pl.name]));
+}
+
+/// The songs of [online] that [mine] hasn't: not one that is there as another
+/// source's copy either.
+List<Track> newSongs(List<Track> mine, List<Track> online, Set<String> ids) {
+  String name(Track t) => '${foldText(t.title)}|${foldText(t.artist)}';
+  final names = {for (final t in mine) name(t)};
+  final seen = {...ids};
+  return [for (final t in online) if (t.isPlayable && seen.add(t.id) && names.add(name(t))) t];
+}
 
 /// "New folder": asks for a name. Null if cancelled.
 Future<PlaylistFolder?> newPlaylistFolder(BuildContext context) async {

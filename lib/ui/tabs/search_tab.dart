@@ -54,6 +54,7 @@ import '../../core/track_query.dart';
 import '../../services/year_lookup.dart';
 import '../jam_qr.dart';
 import '../../services/song_code.dart';
+import '../../services/jam.dart' show jamCodeIn;
 import '../widgets/tab_shell.dart';
 export '../../services/search_ranking.dart';
 
@@ -819,7 +820,7 @@ class _SearchTabState extends State<SearchTab>
             ],
             onChanged: _onChanged,
             onSubmitted: (v) async {
-              if (offline && SongCode.decode(v) == null) {
+              if (offline && SongCode.decode(v) == null && jamCodeIn(v) == null) {
                 await _run(v, remember: true);
                 return;
               }
@@ -828,7 +829,7 @@ class _SearchTabState extends State<SearchTab>
                 await openPlaylistCode(context, v);
                 return;
               }
-              if (SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v) || PodcastLink.parse(v) != null || PlaylistUpload.isLink(v)) {
+              if (jamCodeIn(v) != null || SongCode.decode(v) != null || MusicLink.parse(v) != null || DirectLink.isAudio(v) || PlaylistImport.isSongLink(v) || PlaylistImport.isAlbumLink(v) || PlaylistImport.isArtistLink(v) || PlaylistImport.isShortLink(v) || SongLink.handles(v) || PodcastLink.parse(v) != null || PlaylistUpload.isLink(v)) {
                 await openMusicLink(context, v);
                 return;
               }

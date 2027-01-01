@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/tr.dart';
+import 'jam_qr.dart';
+import 'widgets/tab_shell.dart';
 import '../services/device_sync.dart';
 import '../services/settings.dart';
 import 'devices_sheet.dart';
@@ -72,6 +74,17 @@ class _DevicesState extends State<_Devices> {
     });
   }
 
+  Future<void> _scan() async {
+    final code = await wholeScreen(context).push<String>(MaterialPageRoute(builder: (_) => const JamQrScanner(pairing: true)));
+    if (code == null || !mounted) return;
+    _code.text = code;
+    setState(() {
+      _entering = true;
+      _error = null;
+    });
+    await _pair();
+  }
+
   String _status(DeviceSyncService sync, PairedDevice device) {
     if (device.outdated) return tr('Update Arion on that device to connect.');
     if (sync.copying case final c? when c.device == device.id) return tr('Copying music: {0} of {1}', ['${c.done}', '${c.total}']);
@@ -135,9 +148,11 @@ class _DevicesState extends State<_Devices> {
             ),
           const SizedBox(height: 8),
           if (code != null) ...[
-            Text(tr('On your other device, choose “Enter a code” and type:')),
+            Text(tr('On your other device, scan this with “Scan QR code”, or choose “Enter a code” and type it:')),
             const SizedBox(height: 8),
             SelectableText(code, style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 2)),
+            const SizedBox(height: 8),
+            JamQrCode(code: code, label: tr('QR code')),
             const SizedBox(height: 8),
             TextButton(onPressed: sync.hideCode, child: Text(tr('Cancel'))),
           ] else if (_entering) ...[
@@ -178,6 +193,12 @@ class _DevicesState extends State<_Devices> {
                   _error = null;
                 }),
               ),
+              if (JamQrScanner.supported)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  label: Text(tr('Scan QR code')),
+                  onPressed: _busy ? null : _scan,
+                ),
               if (sync.devices.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.sync_rounded),

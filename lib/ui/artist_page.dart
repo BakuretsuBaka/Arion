@@ -605,6 +605,7 @@ class _ArtistPageState extends State<ArtistPage> {
             if (addCover != null) CoverMenu(onEdit: addCover),
             if (songs.isNotEmpty || _releasesOnly(data))
               PlayRow(
+                playing: artistQueue(widget.source, widget.artist),
                 onPlay: () => _play(songs, data),
                 onToggleShuffle: () {
                   player.toggleShuffleSetting();

@@ -9,7 +9,8 @@ import '../l10n/tr.dart';
 import '../services/audio_output.dart';
 import '../services/device_sync.dart';
 import '../services/player.dart';
-import 'widgets/track_actions.dart' show toastAnywhere;
+import 'widgets/shuffle_icon.dart';
+import 'widgets/track_actions.dart' show askUnlike, toastAnywhere;
 import 'widgets/pointer_popup.dart';
 
 /// Your paired devices, like Spotify's device list: what each is playing,
@@ -181,6 +182,13 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     if (mounted) await _ask(device, pressed: true);
   }
 
+  /// The heart of the song that plays there. Taking it away asks, as here.
+  Future<void> _like(PairedDevice device, RemoteState state) async {
+    final liked = state.liked ?? false;
+    if (liked && !await askUnlike(context, '“${state.title}”')) return;
+    if (mounted) await _press(device, 'like', liked ? 0 : 1, state.song);
+  }
+
   Future<void> _move(PairedDevice device, Future<String?> Function() move) async {
     setState(() {
       _moving = device.id;
@@ -234,6 +242,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
 
   Widget _device(BuildContext context, DeviceSyncService sync, PairedDevice device, bool playingHere) {
     final state = _states[device.id];
+    final on = Theme.of(context).colorScheme.primary;
     final title = state?.title;
     final length = state?.duration.inMilliseconds.toDouble() ?? 0;
     // A hold is for the song it began on.
@@ -274,13 +283,31 @@ class _DevicesSheetState extends State<_DevicesSheet> {
             Text(formatDuration(state!.duration)),
           ]),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          if (state!.liked case final liked?)
+            IconButton(
+              tooltip: liked ? tr('Remove from Liked Songs') : tr('Add to Liked Songs'),
+              icon: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 22, color: liked ? on : null),
+              onPressed: () => _like(device, state),
+            ),
+          if (state.shuffle case final shuffle?)
+            IconButton(
+              tooltip: tr('Shuffle'),
+              icon: ShuffleIcon(smart: shuffle == 2, color: shuffle > 0 ? on : null),
+              onPressed: () => _press(device, 'shuffle', shuffle),
+            ),
           IconButton(tooltip: tr('Previous'), icon: const Icon(Icons.skip_previous_rounded), onPressed: () => _press(device, 'previous')),
           IconButton.filled(
-            tooltip: state!.playing ? tr('Pause') : tr('Play'),
+            tooltip: state.playing ? tr('Pause') : tr('Play'),
             icon: Icon(state.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             onPressed: () => _press(device, state.playing ? 'pause' : 'play'),
           ),
           IconButton(tooltip: tr('Next'), icon: const Icon(Icons.skip_next_rounded), onPressed: () => _press(device, 'next')),
+          if (state.repeat case final repeat?)
+            IconButton(
+              tooltip: tr('Repeat'),
+              icon: Icon(repeat == LoopMode.one.index ? Icons.repeat_one_rounded : Icons.repeat_rounded, size: 22, color: repeat > 0 ? on : null),
+              onPressed: () => _press(device, 'repeat', repeat),
+            ),
         ]),
         if (state.volume != null)
           Row(children: [

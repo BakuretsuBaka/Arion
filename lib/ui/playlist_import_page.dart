@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import '../core/track.dart';
@@ -13,14 +15,22 @@ import '../services/settings.dart';
 import '../services/user_library.dart';
 import '../sources/source.dart';
 import 'playlist_page.dart';
+import 'tabs/search_tab.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/swimming_dolphin.dart';
 
 /// Brings a playlist from Spotify, Deezer or Apple Music (a link) or from an
 /// exported file into Arion as a new playlist.
 class PlaylistImportPage extends StatefulWidget {
-  const PlaylistImportPage({super.key, this.link});
+  const PlaylistImportPage({super.key, this.link, this.file});
   final String? link;
+
+  /// A playlist file to read as the page opens.
+  final File? file;
+
+  /// Whether [path] is a file this page reads.
+  static bool reads(String path) => _types.contains(p.extension(path).toLowerCase().replaceFirst('.', ''));
+  static const _types = ['csv', 'json', 'txt', 'm3u', 'm3u8'];
 
   @override
   State<PlaylistImportPage> createState() => _PlaylistImportPageState();
@@ -49,6 +59,9 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   void initState() {
     super.initState();
     if (widget.link != null) WidgetsBinding.instance.addPostFrameCallback((_) => _fromLink());
+    if (widget.file case final file?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _read(p.basename(file.path), file.length, file.readAsBytes));
+    }
   }
 
   @override
@@ -69,15 +82,22 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
 
   Future<void> _fromFile() async {
     try {
-      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['csv', 'json', 'txt', 'm3u', 'm3u8']);
-      if (f == null) return;
+      final f = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: PlaylistImportPage._types);
+      if (f != null) await _read(f.name, f.length, f.readAsBytes);
+    } catch (e) {
+      if (mounted) setState(() => _error = tr('Couldn’t open that file'));
+    }
+  }
+
+  Future<void> _read(String file, Future<int?> Function() length, Future<List<int>> Function() read) async {
+    try {
       // Far more than any list of songs needs: don't read something else into memory.
-      if ((await f.length() ?? 0) > 2 * PlaylistFile.maxBytes) {
+      if ((await length() ?? 0) > 2 * PlaylistFile.maxBytes) {
         if (mounted) setState(() => _error = tr('Couldn’t open that file'));
         return;
       }
-      final bytes = await f.readAsBytes();
-      final m3u = RegExp(r'\.m3u8?$', caseSensitive: false).hasMatch(f.name);
+      final bytes = await read();
+      final m3u = RegExp(r'\.m3u8?$', caseSensitive: false).hasMatch(file);
       String text;
       try {
         text = utf8.decode(bytes);
@@ -91,7 +111,7 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
         await _addShared(shared);
         return;
       }
-      final name = f.name.replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('_', ' ');
+      final name = file.replaceFirst(RegExp(r'\.\w+$'), '').replaceAll('_', ' ');
       await _run(() async => m3u ? PlaylistImport.fromM3u(text, name: name) : PlaylistImport.fromFile(text, name: name));
     } catch (e) {
       if (mounted) setState(() => _error = e is ImportException ? tr(e.message) : tr('Couldn’t open that file'));
@@ -316,7 +336,21 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
             title: Text(tr('Not found ({0})', [_missing.length])),
             children: [
               for (final s in _missing)
-                ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(s.title), subtitle: Text(s.artist)),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.title),
+                  subtitle: Text(s.artist),
+                  trailing: const Icon(Icons.search_rounded),
+                  // Over this page, so that back leads to the rest of them.
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text(tr('Search'))),
+                      body: SearchTab(initialQuery: [s.artist, s.title].where((x) => x.isNotEmpty).join(' ')),
+                      bottomNavigationBar: const MiniPlayer(),
+                    ),
+                  )),
+                ),
             ],
           ),
         ],

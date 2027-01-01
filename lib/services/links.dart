@@ -20,6 +20,7 @@ import 'album_match.dart';
 import 'playlist_import.dart';
 import 'songlink.dart';
 import 'podcast_links.dart';
+import 'jam.dart' show jamCodeIn;
 import '../sources/podcasts.dart';
 import '../ui/podcast_pages.dart' show openPodcastShow;
 import 'song_code.dart';
@@ -48,6 +49,7 @@ import '../sources/youtube_music.dart';
 import '../sources/zophar.dart';
 import '../ui/artist_page.dart';
 import '../ui/collection_page.dart';
+import '../ui/jam_page.dart';
 import '../ui/widgets/open_once.dart';
 import '../ui/now_playing.dart';
 import '../ui/widgets/track_actions.dart' show openArtistOf, toast, openingToast;
@@ -739,6 +741,10 @@ Future<List<Track>> songsAt(List<OnlineSource> sources, String key) async {
 
 /// [otherwise]: the song to look for by name when a song's link fails.
 Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? otherwise, Object? request}) async {
+  if (jamCodeIn(text) case final code?) {
+    openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => JamPage(code: code)));
+    return true;
+  }
   final wanted = request is _Request ? request : _Request(context);
   if (ArionServer.shortLink(text) case final short?) {
     if (offlineLink(context)) return true;
