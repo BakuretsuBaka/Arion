@@ -31,7 +31,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **One search for everything.** Songs, albums, artists and playlists come from every source plus your own library, with a top result first. The chips narrow it to **Catalog**, **Independent**, **Game OSTs**, **Archive** or **Podcasts**, and then only those sources are asked. Settings can show a chip for every source instead.
 - **Albums, artists and playlists.** Open one, then play it, shuffle it, save it with ♡ or download it. Albums show their release year. Shuffling an artist also mixes in their other songs, not only the popular ones.
 - **Links.** Paste a link into Search to open or play it, including links from most video and audio sites.
-- **Song radio.** *Start song radio* on any song plays a mix that starts from it, and an artist page’s ⋯ menu starts an artist radio. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has no radio. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions.
+- **Song mix.** *Start song mix* on any song plays similar songs that start from it, and an artist page’s ⋯ menu starts an artist mix. SoundCloud songs get SoundCloud’s own station, which is also used where YouTube Music has nothing similar. Artist pages end with *Fans also like*, and their ⋯ menu has *About* (and *Band members* on Musify pages). Album pages show the release date, label and copyright, tags and other versions.
 - **Discover.** Home shows new releases, charts, playlists and trending songs from your sources. Moods and genres are on the Search page.
 - **Music videos.** *Watch music video* in a song’s menu opens it on YouTube.
 - **Don’t play this artist.** The same menu skips every song an artist is on, features included, until you allow them again.
@@ -40,7 +40,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 
 **Listening**
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
-- **A queue that behaves.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
+- **A queue that behaves.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, similar songs carry on after the last one.
 - **Lossless.** With **Prefer FLAC when available** on, Arion looks for songs as FLAC on HiFi and NetEase.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.

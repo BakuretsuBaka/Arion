@@ -1113,7 +1113,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _ahead = null;
     // The radio carrying on by itself isn't you picking something.
     final picked = playRequests;
-    final playing = playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
+    final playing = playQueue(fresh, start: 0, shuffled: false, from: tr('Mix • {0}', [last.title]));
     playRequests = picked;
     await playing;
     return true;

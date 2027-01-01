@@ -74,7 +74,7 @@ class ArtistMenu extends StatelessWidget {
     try {
       final from = [for (final t in await songs()) if (t.isPlayable) t];
       if (!context.mounted) return;
-      if (from.isEmpty) return toast(context, tr('No songs to start a radio from'));
+      if (from.isEmpty) return toast(context, tr('No songs to start a mix from'));
       // One of their first few, so it isn't the same radio each time.
       await startSongRadio(context, from[Random().nextInt(min(5, from.length))], label: name, station: station);
     } catch (e) {
@@ -108,7 +108,7 @@ class ArtistMenu extends StatelessWidget {
         context.read<PlayerService>().blocksChanged();
         toast(context, blocked ? tr('{0} can be played again', [name]) : tr('{0} won’t be played', [name]));
       }),
-      if (!blocked && !offline) (Icons.radio_rounded, tr('Start artist radio'), () => _radio(context)),
+      if (!blocked && !offline) (Icons.auto_awesome_motion_rounded, tr('Start artist mix'), () => _radio(context)),
       (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => copy(context)),
       (Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
           code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),

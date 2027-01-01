@@ -67,7 +67,7 @@ const _songMenu = <String, (IconData, String)>{
   'audioLab': (Icons.science_rounded, 'Remix in Audio Lab'),
   'speed': (Icons.speed_rounded, 'Playback speed'),
   'sleep': (Icons.bedtime_outlined, 'Sleep timer'),
-  'songRadio': (Icons.radio_rounded, 'Start song radio'),
+  'songRadio': (Icons.auto_awesome_motion_rounded, 'Start song mix'),
   'goToShow': (Icons.podcasts_rounded, 'Go to show'),
   'chapters': (Icons.segment_rounded, 'Chapters and details'),
   'markPlayed': (Icons.check_circle_outline_rounded, 'Mark as played'),
@@ -390,7 +390,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onChanged: (v) => s.playCounts = v,
       ),
 
-      SettingsHeader(tr('Player & playback'), id: 'playback', icon: Icons.play_circle_outline_rounded, about: tr('Fading, volume, equalizer, shuffle, radio, the large player')),
+      SettingsHeader(tr('Player & playback'), id: 'playback', icon: Icons.play_circle_outline_rounded, about: tr('Fading, volume, equalizer, shuffle, similar songs, the large player')),
       SwitchListTile(
         secondary: const Icon(Icons.restore_rounded),
         title: Text(tr('Resume where you left off')),
@@ -454,8 +454,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         )),
       SwitchListTile(
-        secondary: const Icon(Icons.radio_rounded),
-        title: Text(tr('Carry on with a radio')),
+        secondary: const Icon(Icons.auto_awesome_motion_rounded),
+        title: Text(tr('Carry on with similar songs')),
         subtitle: Text(tr('When the last song ends, similar songs follow.')),
         value: s.radioWhenDone,
         onChanged: (v) => s.radioWhenDone = v,

@@ -43,12 +43,13 @@
 - Clearing the listening history and deleting a folder ask first.
 - Artists you follow are always in your Artists list, even without a song of theirs.
 - Home no longer suggests artists you blocked.
-- With “Carry on with a radio” on, Next on the last song goes on with the radio, which is ready before the song ends.
+- With “Carry on with similar songs” on, Next on the last song goes on with them, and they are ready before the song ends.
 - In Offline mode, Home shows your downloaded episodes and Search finds them.
 - The play buttons of artists, On Repeat, genres and other lists pause too, and go on where you were.
 - Songs an import didn’t find can be tapped to search for them.
 - Android’s home screen widget shows the song a radio station is playing.
 - The playback speed is remembered: one for songs and one for podcasts. Radio always plays at normal speed.
+- Song and artist radios are now called mixes (“Start song mix”), so that “Radio” always means a real station. “Carry on with a radio” is now “Carry on with similar songs”.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

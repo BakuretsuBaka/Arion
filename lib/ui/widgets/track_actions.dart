@@ -684,7 +684,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context), id: 'speed'),
       ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
-        _TrackAction(Icons.radio_rounded, tr('Start song radio'), () => startSongRadio(context, track), id: 'songRadio'),
+        _TrackAction(Icons.auto_awesome_motion_rounded, tr('Start song mix'), () => startSongRadio(context, track), id: 'songRadio'),
       if (track.showFeed case final feed?)
         _TrackAction(Icons.podcasts_rounded, tr('Go to show'), () => openPodcastShow(context, PodcastShow(feedUrl: feed, title: track.album, artUrl: track.artUrl)), id: 'goToShow'),
       if (!offline && track.showFeed != null && track.origin == TrackOrigin.podcast && (context.read<SettingsService?>()?.podcastExtras ?? false))
@@ -770,13 +770,13 @@ Future<void> startSongRadio(BuildContext context, Track track, {String? label, F
       .where((s) => settings.sourceEnabled(s.id))
       .toList();
   final user = context.read<UserLibrary>();
-  toast(context, tr('Starting radio…'));
+  toast(context, tr('Starting mix…'));
   final asked = player.playRequests;
   final songs = await buildSongRadio(track, sources, artist: label, station: station);
   // You picked something else to play meanwhile: that stays.
   if (player.playRequests != asked) return;
   if (songs.length < 2 && context.mounted) toast(context, tr('No similar songs found, playing just this one'));
-  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Radio • {0}', [label ?? track.title]));
+  await player.playQueue(songs.map(user.resolve).toList(), start: 0, shuffled: false, from: tr('Mix • {0}', [label ?? track.title]));
 }
 
 String _speedLabel(double v) => v == 1 ? tr('Normal') : '${v}x';
