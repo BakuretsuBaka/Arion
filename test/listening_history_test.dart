@@ -40,6 +40,8 @@ void main() {
     addTearDown(() async {
       counter.dispose();
       player.dispose();
+      // Nothing is still being written when the folder goes.
+      await user.flush();
       user.dispose();
       await history.flush();
       await dir.delete(recursive: true);
