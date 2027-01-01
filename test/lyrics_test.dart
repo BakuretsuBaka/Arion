@@ -29,6 +29,23 @@ void main() {
     expect(service.cached(selected)?.synced?.single.time, const Duration(milliseconds: 1250));
   });
 
+  test('lyrics brought later show where none were found, and a stand-in’s choice moves to its file', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_brought_lyrics');
+    addTearDown(() => dir.delete(recursive: true));
+    final track = Track(id: 'saavn:made-up', title: 'Song', origin: TrackOrigin.saavn, uri: 'https://a.invalid/s');
+    final service = LyricsService(dir: () async => dir)..offline = true;
+    addTearDown(service.dispose);
+    expect(await service.get(track), isNull);
+    expect(service.knownMissing(track), isTrue);
+    await service.takeChoices({
+      track.id: {'lyrics': {'plain': 'made up'}, 'shift': 500},
+    });
+    expect(service.knownMissing(track), isFalse);
+    expect((await service.get(track))?.plain, 'made up');
+    await service.moveChoice(track.id, 'local:/made/up.mp3', alias: true);
+    expect(service.choices((id) => id).keys, ['local:/made/up.mp3']);
+  });
+
   test('parses LRC, including several timestamps on one line', () {
     final lines = Lyrics.parseLrc('[ar:Someone]\n[00:11.74] First\n[00:13.9]Second\n[01:02.345][00:20.00] Chorus\n[00:30.00]');
     expect(lines.map((l) => l.text), ['First', 'Second', 'Chorus', '', 'Chorus']);

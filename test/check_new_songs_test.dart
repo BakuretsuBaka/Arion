@@ -52,6 +52,12 @@ void main() {
     expect([for (final t in found) '${t.id} ${t.artist}'], ['saavn:C Band', 'y:B Else']);
   });
 
+  test('another recording of the same name is new', () {
+    Track song(String id, int seconds) => _song('A').copyWith(id: id, duration: Duration(seconds: seconds));
+    final found = newSongs([song('saavn:1', 200)], [song('x:copy', 203), song('saavn:long', 320), song('y:long', 322)], {'saavn:1'});
+    expect([for (final t in found) t.id], ['saavn:long']);
+  });
+
   testWidgets('a saved online playlist offers what it has now', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion_new_songs');
     addTearDown(() => dir.deleteSync(recursive: true));

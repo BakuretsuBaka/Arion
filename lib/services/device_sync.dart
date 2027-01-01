@@ -781,17 +781,17 @@ class DeviceSyncService extends ChangeNotifier {
   Future<void> _readLinks(Map<String, String> links) async {
     final read = songAtLink;
     if (read == null || _readingLinks || (settings?.offlineMode ?? false)) return;
-    links.removeWhere((file, _) => switch (_linkTried[file]) { final at? => _now().difference(at) < const Duration(hours: 1), _ => false });
+    links.removeWhere((_, link) => switch (_linkTried[link]) { final at? => _now().difference(at) < const Duration(hours: 1), _ => false });
     if (links.isEmpty) return;
     _readingLinks = true;
     var found = false;
     try {
       for (final MapEntry(key: file, value: link) in links.entries) {
         if (_disposed) return;
-        _linkTried[file] = _now();
+        _linkTried[link] = _now();
         try {
           if (await read(link).timeout(const Duration(seconds: 40)) case final song? when !song.isLocal) {
-            user.linkedSongs[file] = song;
+            user.linkedSongs[file] = (link: link, song: song);
             found = true;
           }
         } catch (e) {
@@ -919,6 +919,8 @@ class DeviceSyncService extends ChangeNotifier {
       local: _in,
       out: _out,
       find: library.byId,
+      // A stand-in with a new link: as when the file itself arrives.
+      renewed: (old, next) => onArrived?.call(old, next),
       picture: (sha) async {
         final bytes = fetched[sha] ?? await _picture(peer, sha);
         if (bytes == null) missed.add(sha);
@@ -1746,6 +1748,8 @@ class DeviceSyncService extends ChangeNotifier {
       'index': index,
       'original': [for (final id in (session['original'] as List? ?? const [])) ?_out('$id')],
       'queued': sentQueued,
+      for (final key in const ['suggested', 'kept'])
+        if (session[key] case final List<dynamic> ids) key: [for (final id in ids) ?_out('$id')],
       'context': _sessionContext(session['context'], _out),
     };
   }
@@ -1755,6 +1759,14 @@ class DeviceSyncService extends ChangeNotifier {
     if (raw is! Map || listener == null || listener.playing || listener.jamOn) return;
     final mine = listener.sessionSnapshot()?['at'] as int? ?? 0;
     if (raw['at'] is! int || raw['at'] as int <= mine) return;
+    // Songs of the queue that are only known by a page link are looked up,
+    // for the next round.
+    unawaited(_readLinks({
+      for (final sent in (raw['order'] is List ? raw['order'] as List : const []))
+        if (sent is String && sent.startsWith('file:') && _in(sent) == null)
+          for (final base in _bases.values)
+            if (base.state['links:$sent'] case {'own': final String link}) sent: link,
+    }));
     final session = _inSession(raw);
     if (session != null) await listener.adoptSession(session);
   }
@@ -1769,6 +1781,8 @@ class DeviceSyncService extends ChangeNotifier {
     final queued = {for (final k in (raw['queued'] as List? ?? const [])) k as int};
     final keptQueued = <int>[];
     var index = 0;
+    // What each sent id is here: the other lists name the same songs.
+    final became = <String, String>{};
     for (final (i, sent) in (raw['order'] as List).indexed) {
       Map<String, dynamic>? json;
       if (sent is String) {
@@ -1789,15 +1803,19 @@ class DeviceSyncService extends ChangeNotifier {
       if (i == raw['index']) index = order.length;
       if (queued.contains(i)) keptQueued.add(order.length);
       order.add(json);
+      became['${sent is Map ? sent['id'] : sent}'] = '${json['id']}';
     }
     if (order.isEmpty) return null;
+    String? mine(String sent) => became[sent] ?? _in(sent);
     return {
       ...raw.cast<String, dynamic>(),
       'order': order,
       'index': index,
-      'original': [for (final id in (raw['original'] as List? ?? const [])) ?_in('$id')],
+      'original': [for (final id in (raw['original'] as List? ?? const [])) ?mine('$id')],
       'queued': keptQueued,
-      'context': _sessionContext(raw['context'], _in),
+      for (final key in const ['suggested', 'kept'])
+        if (raw[key] case final List<dynamic> ids) key: [for (final id in ids) ?mine('$id')],
+      'context': _sessionContext(raw['context'], mine),
     };
   }
 

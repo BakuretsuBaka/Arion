@@ -10,6 +10,13 @@ void main() {
     expect(SettingsService(await SharedPreferences.getInstance()).lookupCovers, isFalse);
   });
 
+  test('a backup restores the playback speeds', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    settings.importPortable({'musicSpeed': 1.25, 'podcastSpeed': 2});
+    expect([settings.musicSpeed, settings.podcastSpeed], [1.25, 2.0]);
+  });
+
   test('every setting a backup holds is also restored from one', () {
     expect(SettingsService.unchecked, isEmpty);
   });

@@ -201,12 +201,26 @@ Future<void> checkForNewSongs(BuildContext context, Playlist pl) async {
 }
 
 /// The songs of [online] that [mine] hasn't: not one that is there as another
-/// source's copy either.
+/// source's copy either. One of the same name but another length is another
+/// recording.
 List<Track> newSongs(List<Track> mine, List<Track> online, Set<String> ids) {
   String name(Track t) => '${foldText(t.title)}|${foldText(t.artist)}';
-  final names = {for (final t in mine) name(t)};
+  final known = <String, List<Duration?>>{};
+  for (final t in mine) {
+    (known[name(t)] ??= []).add(t.duration);
+  }
+  bool there(Track t) => (known[name(t)] ?? const []).any((length) {
+        final own = t.duration;
+        return length == null || own == null || (length - own).abs() <= const Duration(seconds: 10);
+      });
   final seen = {...ids};
-  return [for (final t in online) if (t.isPlayable && seen.add(t.id) && names.add(name(t))) t];
+  final found = <Track>[];
+  for (final t in online) {
+    if (!t.isPlayable || !seen.add(t.id) || there(t)) continue;
+    (known[name(t)] ??= []).add(t.duration);
+    found.add(t);
+  }
+  return found;
 }
 
 /// "New folder": asks for a name. Null if cancelled.

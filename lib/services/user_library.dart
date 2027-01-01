@@ -468,7 +468,7 @@ class UserLibrary extends ChangeNotifier {
 
   /// What was found behind the page link of a file that isn't here, where
   /// only the link came.
-  final linkedSongs = <String, Track>{};
+  final linkedSongs = <String, ({String link, Track song})>{};
 
   /// The file [id] stood in for is here, as [file].
   void settleStandIn(String id, Track file) {

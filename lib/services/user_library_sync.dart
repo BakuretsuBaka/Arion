@@ -192,7 +192,8 @@ extension UserLibrarySync on UserLibrary {
       });
     }
     final temporary = uploaded != null && (data['up'] as List)[1] != 0;
-    final found = linkedSongs[sent];
+    // Only while the file still has the link it was found behind.
+    final found = switch (linkedSongs[sent]) { final read? when read.link == data['own'] => read.song, _ => null };
     for (final t in [trackFromExternalJson(data['copy']), if (!temporary) uploaded, found, uploaded]) {
       if (t == null || !t.isPlayable || t.isRadio || t.remix != null || _standIns.containsKey(t.id)) continue;
       if ((listed ?? _listedIn(state)).contains(t.id) || uses(t.id) || savedAlbums.any((a) => a.trackIds.contains(t.id))) continue;
@@ -206,8 +207,18 @@ extension UserLibrarySync on UserLibrary {
   /// still to be looked up.
   ({List<String> ready, Map<String, String> unread}) missingWithLinks(SyncState state, String? Function(String sent) local) {
     final listed = _listedIn(state);
+    // Recently played ones too: they are played from there.
+    final recent = [
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key.startsWith('recent:') && value is Map)
+          ...switch (value['item']) {
+            final String id => [id],
+            {'trackIds': final List<dynamic> ids} => ids.whereType<String>(),
+            _ => const <String>[],
+          },
+    ];
     final wanted = {
-      for (final id in listed) if (id.startsWith('file:')) id,
+      for (final id in [...listed, ...recent]) if (id.startsWith('file:')) id,
       for (final r in remixes) if (r.remix!.source.id.startsWith('file:')) r.remix!.source.id,
     };
     final ready = <String>[], unread = <String, String>{};
@@ -216,7 +227,7 @@ extension UserLibrarySync on UserLibrary {
       if (links is! Map || local(sent) != null) continue;
       if (standInFor(state, sent, listed: listed) != null) {
         ready.add(sent);
-      } else if (links['own'] case final String link when links['copy'] == null && !linkedSongs.containsKey(sent)) {
+      } else if (links['own'] case final String link when links['copy'] == null && linkedSongs[sent]?.link != link) {
         unread[sent] = link;
       }
     }
@@ -239,6 +250,7 @@ extension UserLibrarySync on UserLibrary {
     required String? Function(String id) out,
     required Track? Function(String id) find,
     required Future<Uint8List?> Function(String sha) picture,
+    void Function(String old, Track next)? renewed,
   }) async {
     final changed = <String>{
       for (final key in {...before.keys, ...after.keys})
@@ -279,6 +291,8 @@ extension UserLibrarySync on UserLibrary {
       }
       if (_appEdits.remove(old) case final edit?) _appEdits[next.id] = edit;
       replaceTrack(old, next);
+      // The queue, the history and the chosen lyrics follow too.
+      renewed?.call(old, next);
     }
 
     // Before the lists, which may name them.

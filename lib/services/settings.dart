@@ -788,6 +788,8 @@ class SettingsService extends ChangeNotifier {
         _prefs.setBool(key, b);
       case final int i:
         _prefs.setInt(key, i);
+      case final double d:
+        _prefs.setDouble(key, d);
       case final String s:
         _prefs.setString(key, s);
       case final List<String> l:

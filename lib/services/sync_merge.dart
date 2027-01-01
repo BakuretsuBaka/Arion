@@ -14,7 +14,15 @@ bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
 SyncState merge3(SyncState base, SyncState mine, SyncState theirs) {
   final out = SyncState();
   for (final key in {...base.keys, ...mine.keys, ...theirs.keys}) {
-    final was = base[key], a = mine[key], b = theirs[key];
+    final was = base[key];
+    var a = mine[key], b = theirs[key];
+    // Chosen lyrics and rejected suggestions are never removed (a choice taken
+    // back stays as an empty one): a side without one doesn't know of it, such
+    // as an older Arion.
+    if (key.startsWith('lyrics:') || key.startsWith('smartno:')) {
+      a ??= was ?? b;
+      b ??= was ?? a;
+    }
     final Object? result;
     if (_same(a, b)) {
       result = a;

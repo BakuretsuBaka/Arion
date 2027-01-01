@@ -365,11 +365,15 @@ void main() {
     expect([for (final play in mac.history.toSync((id) => id)['plays'] as List) (play as List).first], [kept.id]);
 
     // Uploaded again, the new link takes over.
+    final renewed = <String>[];
+    phone.sync.onArrived = (id, next) => renewed.add('$id > ${next.id}');
     mac.user.noteUpload(kept.id, 'https://archive.org/download/mine/again.mp3', expires: null, size: 17);
     await mac.look();
     await phone.look();
     expect(uri('kept'), 'https://archive.org/download/mine/again.mp3');
     expect(there.trackIds, hasLength(4));
+    // The player, the history and the chosen lyrics are told.
+    expect(renewed, ['link:https://archive.org/download/mine/kept.mp3 > link:https://archive.org/download/mine/again.mp3']);
 
     // The files come: they take the place of what stood in for them.
     final moved = <String>[];
@@ -556,6 +560,38 @@ void main() {
     await phone.look();
     expect(phone.player.session?['positionMs'], 9000);
   });
+
+  test('a queue taken over with an online song for a file keeps all its songs; recent plays are found by their link', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final [known, page] = await files(mac, ['known', 'page']);
+    mac.user.noteOwnCopy(known.id, online('known'));
+    mac.user.noteOwnLink(page.id, 'https://example.com/page');
+    mac.user.addRecent(page);
+    mac.player.session = {
+      'order': [online('a').toJson(), known.toJson(), online('c').toJson()],
+      'index': 0,
+      'original': [online('a').id, known.id, online('c').id],
+      'kept': [known.id],
+      'queued': <int>[],
+      'positionMs': 0,
+      'at': 1000,
+    };
+    await mac.join(at, at.invite());
+    final asked = <String>[];
+    phone.sync.songAtLink = (link) async {
+      asked.add(link);
+      return online('page');
+    };
+    await phone.joinLike(mac);
+    final session = phone.player.session!;
+    final ids = [for (final json in session['order'] as List) (json as Map)['id']];
+    expect(ids, ['saavn:a', 'saavn:known', 'saavn:c']);
+    expect(session['original'], ids);
+    expect(session['kept'], ['saavn:known']);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(asked, ['https://example.com/page']);
+  }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('history cleared on every device is gone from the server too', () async {
     final at = await _Server.open();

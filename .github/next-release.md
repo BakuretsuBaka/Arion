@@ -99,3 +99,9 @@
 - A Jam’s queue can be brought back after “Clear”, like your own.
 - “Clear cache” also deletes songs loaded ahead, and Storage counts them and all kept covers.
 - The settings search finds “Upload to archive.org”.
+- Syncing: when a song that stood in for a file gets a new link, or the file arrives, the queue, history and chosen lyrics follow it, and shuffling a queue taken over from another device keeps all its songs.
+- Syncing: files you only played recently or have in the queue are found by their page link too, and an older Arion no longer undoes shared lyrics.
+- Importing a backup restores the playback speeds.
+- Lyrics brought by sync or a backup show although none were found before.
+- In a Jam, “sleep after this song” also stops when the host repeats it.
+- “Check for new songs” also offers another recording with the same name.

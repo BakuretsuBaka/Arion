@@ -105,11 +105,9 @@ class JamFollower {
     if (_now?.id != now?.id) {
       _gen++;
       _misses = 0;
-      // The sleep timer was set to this song's end: silent from here on.
-      if (_rendered != null && player.takeSleep()) {
-        pausedForSelf = true;
-        if (player.playing) unawaited(_run(player.pause));
-      }
+      _sleepNow();
+    } else if (_startsOver(positionMs)) {
+      _sleepNow();
     }
     _now = now;
     _setRate(rate);
@@ -122,11 +120,27 @@ class JamFollower {
   /// The host's place in the song, now and then.
   void onPosition({required String id, required bool playing, required int positionMs, double rate = 1}) {
     if (_now?.id != id) return;
+    if (_startsOver(positionMs)) _sleepNow();
     _setRate(rate);
     _hostPlaying = playing;
     _posMs = positionMs;
     _at = _clock();
     unawaited(_apply());
+  }
+
+  /// The host went from the song's end to its start: it plays once more, as
+  /// with "Repeat one".
+  bool _startsOver(int positionMs) {
+    final length = _now?.durationMs;
+    return length != null && positionMs < 10000 && _expected.inMilliseconds > length - 10000 && positionMs < _expected.inMilliseconds - 5000;
+  }
+
+  /// The sleep timer was set to this song's end: silent from here on.
+  void _sleepNow() {
+    if (_rendered != null && player.takeSleep()) {
+      pausedForSelf = true;
+      if (player.playing) unawaited(_run(player.pause));
+    }
   }
 
   void _setRate(double rate) {

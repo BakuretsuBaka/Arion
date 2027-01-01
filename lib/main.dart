@@ -845,7 +845,7 @@ Future<void> main(List<String> args) async {
   deviceSync.onArrived = (id, file) {
     player.replaceTrack(id, file);
     history.replaceTrack(id, file);
-    unawaited(lyrics.moveChoice(id, file.id));
+    unawaited(lyrics.moveChoice(id, file.id, alias: true));
   };
   // Where you paused goes to the sync server before the app falls asleep.
   var wasPlaying = false;

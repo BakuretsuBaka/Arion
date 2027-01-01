@@ -339,4 +339,26 @@ void main() {
     expect([player.playing, player.song!.id, player.sleepAfterSong, follower.pausedForSelf], [false, 'mine:a', false, true]);
     await follower.stop();
   });
+
+  test('the sleep timer also stops at the end of a song the host repeats', () async {
+    var now = DateTime(2026, 12, 19, 12);
+    final player = _Own();
+    final follower = JamFollower(player: player, resolve: (t) async => own(t), clock: () => now);
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    follower.start();
+    follower.onHost(now: jt('a'), playing: true, positionMs: 150000);
+    await settle();
+    player.sleepAfterSong = true;
+    // Back within the song is no new turn of it.
+    follower.onPosition(id: 'a', playing: true, positionMs: 2000);
+    await settle();
+    expect(player.sleepAfterSong, isTrue);
+    follower.onPosition(id: 'a', playing: true, positionMs: 196000);
+    await settle();
+    now = now.add(const Duration(seconds: 6));
+    follower.onPosition(id: 'a', playing: true, positionMs: 2000);
+    await settle();
+    expect([player.sleepAfterSong, player.playing, follower.pausedForSelf], [false, false, true]);
+    await follower.stop();
+  });
 }

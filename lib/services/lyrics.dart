@@ -384,16 +384,25 @@ class LyricsService extends ChangeNotifier {
       changed.add(id);
     }
     if (changed.isEmpty) return;
-    _memory.removeWhere((key, _) => changed.contains(key.$1) || key.$1.startsWith('local:') && changed.contains(Remix.fingerprint(key.$1)));
+    bool of(_LyricsKey key) => changed.contains(key.$1) || key.$1.startsWith('local:') && changed.contains(Remix.fingerprint(key.$1));
+    _memory.removeWhere((key, _) => of(key));
+    // Nor does an earlier "none" hide what was just brought.
+    _missingSince.removeWhere((key, _) => of(key));
+    _offlineMissing.removeWhere(of);
+    _failed.removeWhere(of);
     await _choicesChanged();
   }
 
   /// The file [id] is another one now, such as its copy in Arion's folder.
-  Future<void> moveChoice(String id, String next) async {
+  /// With [alias], [id] only stood for [next], such as an online song for a
+  /// file that has come: its choice, also a taken back one, moves over.
+  Future<void> moveChoice(String id, String next, {bool alias = false}) async {
     await _readChoices();
     final choice = _choices![id];
-    if (choice == null || choice.isEmpty || _choices!.containsKey(next)) return;
+    if (choice == null || !alias && (choice.isEmpty || _choices!.containsKey(next))) return;
     _choices![next] = choice;
+    if (alias) _choices!.remove(id);
+    _memory.removeWhere((key, _) => key.$1 == next);
     await _choicesChanged();
   }
 
@@ -539,10 +548,17 @@ class LyricsService extends ChangeNotifier {
       _missingSince.remove(key);
     }
     if (_memory.containsKey(key)) return Future.value(_memory[key]);
+    final revision = choicesRevision;
     return _inFlight[key] ??= _load(t, key).whenComplete(() {
       _inFlight.remove(key);
       if (_disposed) return;
-      if (!_memory.containsKey(key) && !_offlineMissing.contains(key)) _rememberFailure(key);
+      if (choicesRevision != revision && _choiceOf(t)?['lyrics'] != null) {
+        // Chosen while it was looked for: what came back isn't it.
+        _memory.remove(key);
+        _offlineMissing.remove(key);
+      } else if (!_memory.containsKey(key) && !_offlineMissing.contains(key)) {
+        _rememberFailure(key);
+      }
       notifyListeners();
     });
   }
