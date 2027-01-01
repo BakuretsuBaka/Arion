@@ -60,9 +60,9 @@ abstract interface class SyncPlayer {
   Future<bool> remote(String action, num? value, {String? only});
 
   /// Stops what is on and plays [session] from another device instead. False
-  /// when this device is in no position to.
-  /// With [since], not if something was picked after [playRequests] said that.
-  Future<bool> takeSession(Map<String, dynamic> session, {int? since});
+  /// when this device is in no position to, null when you picked something else
+  /// meanwhile. With [since], also if that was after [playRequests] said that.
+  Future<bool?> takeSession(Map<String, dynamic> session, {int? since});
 
   int get playRequests;
 }
@@ -1661,8 +1661,14 @@ class DeviceSyncService extends ChangeNotifier {
     return false;
   }
 
-  Future<Map<String, dynamic>?> _remote(PairedDevice peer, Map<String, dynamic> body) =>
-      _post(peer, '/remote', {'port': _openPort, ...body}, wait: const Duration(seconds: 15));
+  Future<Map<String, dynamic>?> _remote(PairedDevice peer, Map<String, dynamic> body, {Duration wait = const Duration(seconds: 15)}) =>
+      _post(peer, '/remote', {'port': _openPort, ...body}, wait: wait);
+
+  void _playingThere(PairedDevice peer, bool playing) {
+    if (peer.playing == playing) return;
+    peer.playing = playing;
+    _notify();
+  }
 
   /// What [peer] is playing; null when it doesn't answer.
   Future<RemoteState?> remoteState(PairedDevice peer) async {
@@ -1670,23 +1676,20 @@ class DeviceSyncService extends ChangeNotifier {
     final answer = await _remote(peer, {'do': 'state'});
     peer.reachable = answer != null;
     final state = answer == null ? null : RemoteState(answer['stamp'] as String, (answer['now'] as Map?)?.cast());
-    final playing = state?.playing ?? false;
-    if (peer.playing != playing) {
-      peer.playing = playing;
-      _notify();
-    }
+    _playingThere(peer, state?.playing ?? false);
     return state;
   }
 
-  Future<Map<String, dynamic>?> _command(PairedDevice peer, String action, [Map<String, dynamic> extra = const {}]) async {
+  Future<Map<String, dynamic>?> _command(PairedDevice peer, String action,
+      {Map<String, dynamic> extra = const {}, Duration wait = const Duration(seconds: 15)}) async {
     final state = await remoteState(peer);
     if (state == null) return null;
-    return _remote(peer, {'do': action, 'stamp': state.stamp, ...extra});
+    return _remote(peer, {'do': action, 'stamp': state.stamp, ...extra}, wait: wait);
   }
 
   /// Presses a button on [peer]: play, pause, next, previous, seek or volume.
   Future<bool> control(PairedDevice peer, String action, [num? value, String? only]) async {
-    final answer = await _command(peer, action, {'value': value, 'only': ?only});
+    final answer = await _command(peer, action, extra: {'value': value, 'only': ?only});
     return answer != null && answer['done'] != false;
   }
 
@@ -1708,14 +1711,15 @@ class DeviceSyncService extends ChangeNotifier {
     final session = _inSession(raw);
     if (session == null) return _notHere;
     session['at'] = DateTime.now().millisecondsSinceEpoch;
-    if (!await listener.takeSession(session, since: asked)) {
-      // You picked something else meanwhile: that is no failure.
-      return listener.playRequests != asked ? null : tr('Couldn’t play it here right now.');
-    }
+    final taken = await listener.takeSession(session, since: asked);
+    // You picked something else meanwhile: that is no failure.
+    if (taken == null) return null;
+    if (!taken) return tr('Couldn’t play it here right now.');
     // Only once it plays here does the other one go quiet.
-    final paused = await _command(peer, 'pause', {'only': ?answer['current']});
+    final paused = await _command(peer, 'pause', extra: {'only': ?answer['current']});
     if (paused == null) return tr('Playing here, but the other device couldn’t be paused.');
     if (paused['done'] == false) return tr('Playing here. The other device had moved on, so it was left playing.');
+    _playingThere(peer, false);
     return null;
   }
 
@@ -1729,11 +1733,14 @@ class DeviceSyncService extends ChangeNotifier {
     if (snapshot == null) return tr('Nothing is playing here.');
     final session = _outSession(snapshot);
     if (session == null) return _notHere;
-    final answer = await _command(peer, 'take', {'session': session});
+    // Longer than a song may take to start there: given up on sooner, it would
+    // then play on both.
+    final answer = await _command(peer, 'take', extra: {'session': session}, wait: const Duration(seconds: 60));
     if (answer == null) return _noAnswer;
     if (answer['jam'] == true) return _inJam;
     if (answer['missing'] == true) return _notHere;
     if (answer['ok'] != true) return tr('Couldn’t play it there right now.');
+    _playingThere(peer, true);
     if (!await listener.remote('pause', null, only: songKey(snapshot))) {
       return tr('Playing there. This device had moved on, so it was left playing.');
     }
@@ -2005,7 +2012,7 @@ class DeviceSyncService extends ChangeNotifier {
               final session = j['session'] is Map ? _inSession(j['session'] as Map) : null;
               session?['at'] = DateTime.now().millisecondsSinceEpoch;
               await json({
-                'ok': session != null && await listener.takeSession(session),
+                'ok': session != null && (await listener.takeSession(session) ?? false),
                 'missing': session == null,
                 'jam': listener.jamOn,
               });

@@ -63,6 +63,8 @@ class _Player implements SyncPlayer {
   int playRequests = 0;
   @override
   Future<bool> takeSession(Map<String, dynamic> s, {int? since}) async {
+    // As the real one does, whether or not it works out.
+    playRequests++;
     if (takes) taken = s;
     return takes;
   }
@@ -1797,10 +1799,12 @@ void main() {
     expect(await phone.sync.playThere(remote), isNull);
     expect(mac.player.taken!['positionMs'], 7000);
     expect(phone.player.pressed.last, ('pause', null));
+    expect(phone.sync.playingElsewhere?.name, 'mac', reason: 'known without waiting for the next sync');
     mac.player.session = {'at': 1, 'order': [online('three').toJson()], 'index': 0, 'positionMs': 9000};
     expect(await phone.sync.playHere(remote), isNull);
     expect((phone.player.taken!['order'] as List).single['id'], 'saavn:three');
     expect(mac.player.pressed.last, ('pause', null));
+    expect(phone.sync.playingElsewhere, isNull);
 
     // A device that can't take it keeps playing where it was.
     phone.player.takes = false;

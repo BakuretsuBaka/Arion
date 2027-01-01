@@ -84,7 +84,7 @@ void main() {
     await player.playQueue([song(2)]);
     engine.broken = true;
     player.handoffTimeout = const Duration(seconds: 2);
-    expect(await player.takeSession(bad), isFalse);
+    expect(await player.takeSession(bad, since: player.playRequests), isFalse);
     expect(player.current?.id, 'saavn:2');
 
     // Offline without the song: not even touched.
@@ -107,7 +107,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     wait.complete();
     await pick;
-    expect(await take, isFalse);
+    expect(await take, isNull, reason: 'picked something else, which is no failure');
     expect(player.current?.id, 'saavn:3');
   });
 

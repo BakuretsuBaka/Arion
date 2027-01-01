@@ -2594,8 +2594,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     await _replaceSession(session);
   }
 
-  /// How long another device's song may take to start here.
-  Duration handoffTimeout = const Duration(seconds: 10);
+  /// How long another device's song may take to start here. Looking up
+  /// its link alone can take ten seconds or more.
+  Duration handoffTimeout = const Duration(seconds: 30);
 
   @override
   bool get jamOn => inJam?.call() ?? false;
@@ -2604,8 +2605,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool _takingOver = false;
 
   @override
-  Future<bool> takeSession(Map<String, dynamic> session, {int? since}) async {
-    if (since != null && playRequests != since) return false;
+  Future<bool?> takeSession(Map<String, dynamic> session, {int? since}) async {
+    if (since != null && playRequests != since) return null;
     if (previewing || jamOn || _takingOver) return false;
     // Nothing here is touched for a song this device can't play now.
     try {
@@ -2626,19 +2627,19 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     }
   }
 
-  Future<bool> _takeOver(Map<String, dynamic> session) async {
+  Future<bool?> _takeOver(Map<String, dynamic> session) async {
     final before = sessionSnapshot();
     final wasPlaying = playingOrStarting;
     final claimed = ++playRequests;
     // You picked something else meanwhile: that stays, whatever was under way.
     bool ours() => playRequests == claimed;
     await pause();
-    if (!ours()) return false;
+    if (!ours()) return null;
     // Whatever was on its way is dropped with its generation.
     _loading = false;
     buffering = false;
     await _replaceSession(session, still: ours);
-    if (!ours()) return false;
+    if (!ours()) return null;
     playing = false;
     lastError = null;
     var opened = false;
@@ -2649,7 +2650,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (opened && !_loading && !buffering && (playing || !_playWhenLoaded)) return true;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    if (!ours()) return false;
+    if (!ours()) return null;
     // It didn't start: back to what was here.
     ++_generation;
     _stopFallbacks();
@@ -2662,7 +2663,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       await _replaceSession(before, still: ours);
     } else {
       await _stopPlayer();
-      if (!ours()) return false;
+      if (!ours()) return null;
       _queue.replace([], []);
       _queue.index = -1;
       _needsOpen = true;
@@ -2672,7 +2673,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       playingFrom = null;
       playingContext = null;
     }
-    if (!ours()) return false;
+    if (!ours()) return null;
     notifyListeners();
     if (before != null && wasPlaying) unawaited(play());
     return false;

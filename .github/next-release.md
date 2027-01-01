@@ -22,3 +22,6 @@
 - “Edit details” of a playlist no longer gets stuck when its cover can’t be saved.
 - Covers no longer blink when a list is shown again.
 - On computers, leaving the mini player brings back a maximized window, and on Linux the window’s size and place are remembered.
+- Playing on another device: a song that takes long to load is no longer given up on after ten seconds.
+- When moving the music to or from another device fails, the device list says so; before, the message was hidden or missing.
+- The devices button shows right away where the music plays after you move it, and the buttons and sliders for another device no longer jump back for a moment.

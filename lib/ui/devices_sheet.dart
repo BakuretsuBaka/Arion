@@ -9,7 +9,7 @@ import '../l10n/tr.dart';
 import '../services/audio_output.dart';
 import '../services/device_sync.dart';
 import '../services/player.dart';
-import 'widgets/track_actions.dart' show toast, toastAnywhere;
+import 'widgets/track_actions.dart' show toastAnywhere;
 import 'widgets/pointer_popup.dart';
 
 /// Your paired devices, like Spotify's device list: what each is playing,
@@ -127,7 +127,16 @@ class _DevicesSheetState extends State<_DevicesSheet> {
   final _states = <String, RemoteState?>{};
   final _asking = <String>{};
   Timer? _timer;
-  bool _moving = false;
+
+  /// The device music is being moved to or from.
+  String? _moving;
+
+  /// What went wrong, by device ('' for the sound outputs). Said in here: a
+  /// message at the bottom of the page would be behind this sheet.
+  (String, String)? _problem;
+
+  /// How often a button of each device was pressed.
+  final _presses = <String, int>{};
 
   /// The device whose slider is held, and where.
   (String, double, String)? _seek;
@@ -152,32 +161,47 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     }
   }
 
-  Future<void> _ask(PairedDevice device) async {
-    if (!_asking.add(device.id)) return;
+  Future<void> _ask(PairedDevice device, {bool pressed = false}) async {
+    if (!_asking.add(device.id) && !pressed) return;
+    final presses = _presses[device.id];
     try {
       final state = await context.read<DeviceSyncService>().remoteState(device);
-      if (mounted) setState(() => _states[device.id] = state);
+      // Asked before a button was pressed: how it was then is old news.
+      if (mounted && presses == _presses[device.id]) setState(() => _states[device.id] = state);
     } finally {
       _asking.remove(device.id);
     }
   }
 
   Future<void> _press(PairedDevice device, String action, [num? value, String? only]) async {
+    void count() => _presses[device.id] = (_presses[device.id] ?? 0) + 1;
+    count();
     await context.read<DeviceSyncService>().control(device, action, value, only);
-    if (mounted) await _ask(device);
+    count();
+    if (mounted) await _ask(device, pressed: true);
   }
 
-  Future<void> _move(Future<String?> Function() move) async {
-    setState(() => _moving = true);
+  Future<void> _move(PairedDevice device, Future<String?> Function() move) async {
+    setState(() {
+      _moving = device.id;
+      _problem = null;
+    });
     final error = await move();
-    if (!mounted) return;
-    setState(() => _moving = false);
-    if (error != null) {
-      toast(context, error);
-    } else {
-      _askAll();
+    if (!mounted) {
+      if (error != null) toastAnywhere(error);
+      return;
     }
+    setState(() {
+      _moving = null;
+      _problem = error == null ? null : (device.id, error);
+    });
+    _askAll();
   }
+
+  Widget _problemText() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(_problem!.$2, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -188,7 +212,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('Devices'), style: Theme.of(context).textTheme.titleLarge),
         for (final device in sync.devices) _device(context, sync, device, playingHere),
-        if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)
+        if (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) ...[
           ValueListenableBuilder(
             valueListenable: AudioOutput.instance,
             builder: (context, output, _) => ListTile(
@@ -197,10 +221,13 @@ class _DevicesSheetState extends State<_DevicesSheet> {
               title: Text(tr('Speakers and headphones')),
               subtitle: switch (_outputName(output)) { null => null, final name => Text(name, maxLines: 1, overflow: TextOverflow.ellipsis) },
               onTap: () async {
-                if (!await showAudioOutputs()) toastAnywhere(tr('Couldn’t open the device list'));
+                final shown = await showAudioOutputs();
+                if (mounted) setState(() => _problem = shown ? null : ('', tr('Couldn’t open the device list')));
               },
             ),
           ),
+          if (_problem?.$1 == '') _problemText(),
+        ],
       ]),
     );
   }
@@ -226,6 +253,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
         leading: const Icon(Icons.devices_rounded),
         title: Text(device.name),
         subtitle: Text(status, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: _moving == device.id ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : null,
       ),
       if (title != null) ...[
         if (length > 0)
@@ -273,10 +301,11 @@ class _DevicesSheetState extends State<_DevicesSheet> {
       if (state != null && (title != null || playingHere))
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
           if (title != null)
-            OutlinedButton(onPressed: _moving ? null : () => _move(() => sync.playHere(device)), child: Text(tr('Play here'))),
+            OutlinedButton(onPressed: _moving != null ? null : () => _move(device, () => sync.playHere(device)), child: Text(tr('Play here'))),
           if (playingHere)
-            OutlinedButton(onPressed: _moving ? null : () => _move(() => sync.playThere(device)), child: Text(tr('Play there'))),
+            OutlinedButton(onPressed: _moving != null ? null : () => _move(device, () => sync.playThere(device)), child: Text(tr('Play there'))),
         ]),
+      if (_problem?.$1 == device.id) _problemText(),
       const Divider(height: 24),
     ]);
   }
