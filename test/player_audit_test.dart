@@ -142,7 +142,9 @@ void main() {
     setUp(() => player.reconnectWaits = const [Duration.zero, Duration.zero, Duration.zero]);
 
     Future<void> cutAt(int seconds) async {
-      engine.moveTo(Duration(seconds: seconds));
+      engine
+        ..moveTo(Duration(seconds: seconds - 1))
+        ..moveTo(Duration(seconds: seconds));
       await pumpEventQueue();
       engine.cut();
       await pumpEventQueue();
@@ -166,6 +168,17 @@ void main() {
       await player.playQueue([long('a'), long('b')], shuffled: false);
       await cutAt(178);
       expect(player.current!.title, 'b');
+    });
+
+    test('a server that is away for a moment doesn’t lose the place', () async {
+      await player.playQueue([long('a'), long('b')], shuffled: false);
+      await cutAt(60);
+      // It opens, and then nothing comes: the engine still says zero.
+      engine.moveTo(Duration.zero);
+      await pumpEventQueue();
+      engine.fail('Failed to open https://example.invalid/a.mp3');
+      await pumpEventQueue();
+      expect((player.current!.title, player.playing, engine.startedAt), ('a', true, const Duration(seconds: 60)));
     });
 
     test('a radio station is connected again', () async {

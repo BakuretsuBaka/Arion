@@ -77,8 +77,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         if (_needsOpen || (_loading && !_openingMedia)) return;
         position = fromSourcePosition(v);
         // Heard for real: only now it counts as a song that plays.
-        if (_failuresInARow > 0 && !_loading && playing && v > (_startedAt ?? v)) _failuresInARow = 0;
-        _startedAt ??= v;
+        if (!_moved && !_loading && playing && v > (_startedAt ?? v)) {
+          _moved = true;
+          _failuresInARow = 0;
+        }
+        if (!_loading) _startedAt ??= v;
         _skipNonMusic(v);
         if (podcasts case final library?) {
           final playing = current;
@@ -527,6 +530,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _retried = false;
     _failuresInARow = 0;
     _resumeAt = null;
+    _openedAt = _startedAt = null;
+    _moved = false;
     lastError = null;
     liveTitle = null;
     position = Duration.zero;
@@ -813,7 +818,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     lastError = null;
     liveTitle = null;
     unawaited(_loadSkips(_order[i], gen));
-    position = Duration.zero;
+    // The same song again where it was: no jump to its start meanwhile.
+    position = fresh ? resumeAt ?? Duration.zero : Duration.zero;
     duration = _order[i].duration ?? Duration.zero;
     _loading = true;
     buffering = true;
@@ -888,6 +894,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _openingMedia = false;
       _loading = false;
       _startedAt = null;
+      _moved = false;
+      _openedAt = resume;
       buffering = _player.state.buffering;
       _recordRecent(t);
       if (t.isRadio) {
@@ -1145,6 +1153,14 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// The first place the engine told of the song on, to see it move.
   Duration? _startedAt;
+  bool _moved = false;
+
+  /// Where it was told to start.
+  Duration? _openedAt;
+
+  /// Where you are in the song. A stream can open and then give nothing: its
+  /// position says zero, while you were further.
+  Duration get _place => _resumeAt ?? (_moved ? position : _openedAt ?? position);
 
   /// Where the network last cut a song off, and how many tries in a row that
   /// has had since.
@@ -1163,7 +1179,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (song.isRadio) return true;
     final media = _player.state.playlist.medias;
     if (media.isNotEmpty && !media.first.uri.startsWith('http')) return false;
-    final at = position;
+    final at = _place;
     if (at < const Duration(seconds: 5) || duration - at < const Duration(seconds: 10)) return false;
     if (song.duration case final listed? when listed - at < const Duration(seconds: 10)) return false;
     return switch (_cut) {
@@ -1183,7 +1199,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// False when the song has had its tries.
   Future<bool> _tryAgain(Track song, {required bool play}) async {
-    final at = _resumeAt ?? position;
+    final at = _place;
     final tries = switch (_cut) {
       // It played on for a while in between: that one is made up for.
       (final id, final before, final n) when id == song.id && (song.isRadio ? at < const Duration(seconds: 30) : (at - before).abs() < const Duration(seconds: 20)) => n,
@@ -1273,7 +1289,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final gen = ++_generation;
     _borrowFor = gen;
     final patience = !track.isRadio && borrowFromPaired != null ? const Duration(minutes: 4) : const Duration(seconds: 25);
-    final at = track.isRadio ? null : _resumeAt ?? position;
+    final at = track.isRadio ? null : _place;
     _openingMedia = false;
     _playWhenLoaded = play;
     _loading = true;
@@ -1331,7 +1347,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (await _tryAgain(track, play: play)) return;
     }
     if (_retryUnreadableDownload(track, error)) {
-      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      await _playAt(index, fresh: true, play: play, resumeAt: _place);
       return;
     }
     // It can't be had online either (blocked where you are, say): your own
@@ -1339,7 +1355,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final song = track.remix == null ? track : user.sourceOf(track);
     if (!_playingFile && track.openedFile == null && !song.isLocal && _trustedAgain.add(song.id) && user.trustDownload(song)) {
       _retried = false;
-      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      await _playAt(index, fresh: true, play: play, resumeAt: _place);
       return;
     }
     // The FLAC didn't play: another source's, or the song as it is.
@@ -1348,7 +1364,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _links.remove(track.id);
       if (copy != null) flac?.failed(copy.origin);
       _retried = false;
-      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      await _playAt(index, fresh: true, play: play, resumeAt: _place);
       return;
     }
     // Nor did the explicit copy.
@@ -1357,7 +1373,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _links.remove(track.id);
       explicit?.failed(track.id);
       _retried = false;
-      await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
+      await _playAt(index, fresh: true, play: play, resumeAt: _place);
       return;
     }
     if (await _playElsewhere(track, play: play)) return;
@@ -1365,7 +1381,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _openingMedia = false;
     _loading = false;
     _needsOpen = true;
-    position = _resumeAt ??= position;
+    position = _resumeAt ??= _place;
     _links.remove(track.id);
     lastError = _explain(track);
     playing = false;
@@ -1419,7 +1435,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       if (generation != _generation || !playing || position > at + const Duration(seconds: 1)) return;
     }
     // Give native reconnect a short window if playback had already started.
-    final positionAtError = position;
+    final positionAtError = _place;
     final hiccup =
         !_offlineMode &&
         !_playingFile &&
@@ -2146,7 +2162,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     await _player.seek(_toSource(d));
     if (generation != _generation) return;
     _seekRevision++;
-    position = duration > Duration.zero && d > duration ? duration : d;
+    _openedAt = position = duration > Duration.zero && d > duration ? duration : d;
     if (!playing) _changedByYou();
     _saveSession();
     notifyListeners();
