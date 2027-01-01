@@ -12,6 +12,7 @@ import 'package:smtc_windows/smtc_windows.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import 'song_details.dart';
+import 'square_cover.dart';
 import 'player.dart';
 
 /// Tells the system what's playing and listens to its controls: the Android
@@ -71,8 +72,78 @@ Uri? _artUri(PlayerService player, Track t) {
   }
 }
 
-/// The picture the system can show for [t]: a file or a web address.
-Uri? systemArtUri(PlayerService player, Track t) => _artUri(player, t);
+/// The picture the system can show for [t]: a file or a web address. Square,
+/// as in the app: the lock screen shows a video's frame in its full width.
+/// Null while one is being cut; the player says when it is there.
+Uri? systemArtUri(PlayerService player, Track t) {
+  final art = _artUri(player, t);
+  // A station's logo would lose its ends.
+  if (art == null || t.isRadio) return art;
+  return _squares.of(
+    art,
+    frame: hasVideoFrame(t) || SongDetails.videoFrame('$art'),
+    fetch: player.fetchArtwork,
+    changed: player.refreshArtwork,
+  );
+}
+
+final _squares = SquareCovers(Directory.systemTemp);
+
+/// Cuts covers square for the system, each once.
+class SquareCovers {
+  SquareCovers(this.directory);
+  final Directory directory;
+
+  /// What stands for each picture looked at: itself when it is square. Null
+  /// while it is being cut.
+  final _known = <String, Uri?>{};
+
+  /// [art], or the square cut from it. A video's [frame] that is still online
+  /// is saved with [fetch] first: nothing else does while the phone is locked.
+  Uri? of(Uri art, {required bool frame, required Future<void> Function(String url)? fetch, required void Function() changed}) {
+    final key = '$art';
+    if (_known.containsKey(key)) return _known[key];
+    if (_known.length > 1000) _known.clear();
+    if (!art.isScheme('file')) {
+      // Other covers are square, and are looked at once they are saved.
+      if (!frame || fetch == null) return art;
+      _known[key] = null;
+      unawaited(() async {
+        try {
+          await fetch(key);
+        } catch (_) {
+          // The system tries by itself then.
+        }
+        _known[key] = art;
+        changed();
+      }());
+      return null;
+    }
+    try {
+      final bytes = File.fromUri(art).readAsBytesSync();
+      if (!notSquare(bytes)) return _known[key] = art;
+      _known[key] = null;
+      unawaited(() async {
+        try {
+          final cut = await compute(squareCover, bytes);
+          if (cut == null) {
+            _known[key] = art;
+          } else {
+            final file = File(p.join(directory.path, 'arion_square_${sha256.convert(bytes)}.jpg'));
+            await file.writeAsBytes(cut);
+            _known[key] = file.uri;
+          }
+        } catch (_) {
+          _known[key] = art;
+        }
+        changed();
+      }());
+      return null;
+    } on FileSystemException {
+      return art;
+    }
+  }
+}
 
 class _MediaArtwork {
   Track? _track;
@@ -89,7 +160,7 @@ class _MediaArtwork {
       _found = found;
       _wasOffline = player.offlineMode;
       _coverVersion = player.coverVersion;
-      _uri = track == null ? null : _artUri(player, track);
+      _uri = track == null ? null : systemArtUri(player, track);
     }
     return _uri;
   }

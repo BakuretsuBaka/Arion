@@ -168,6 +168,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Supplies a durable album cover for system media controls.
   String? Function(Track)? cachedArtwork;
+
+  /// Saves the cover at a web address, for [cachedArtwork] to find.
+  Future<void> Function(String url)? fetchArtwork;
   int coverVersion = 0;
   void refreshArtwork() {
     coverVersion++;

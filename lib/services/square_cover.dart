@@ -45,6 +45,18 @@ Uint8List? squareCover(Uint8List bytes) {
   return cutSquare((picture: picture, x: (picture.width - side) ~/ 2, y: (picture.height - side) ~/ 2, side: side));
 }
 
+/// Whether [bytes] is a picture that is clearly not square. Only its first
+/// lines are read.
+bool notSquare(Uint8List bytes) {
+  try {
+    final info = img.findDecoderForData(bytes)?.startDecode(bytes);
+    if (info == null || info.width <= 0 || info.height <= 0) return false;
+    return max(info.width, info.height) > min(info.width, info.height) * 1.05;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Whether [t]'s picture is a video's frame: from YouTube, another video
 /// site, or a video file on archive.org.
 bool hasVideoFrame(Track t) =>

@@ -284,6 +284,7 @@ Future<void> main(List<String> args) async {
         (track.artBytes == null
             ? artwork.pathFor(track.artUrl, verify: false)
             : null))
+    ..fetchArtwork = ((url) => artwork.cache(url, forDisplay: true))
     ..autoSkip = settings.skipUnplayable
     ..gapless = settings.gapless
     ..onStationStarted = radio.countClick
