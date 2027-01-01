@@ -12,7 +12,7 @@
 
 </div>
 
-A free, open-source music player for **Android, iPhone, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It also has podcasts and internet radio. It works like Spotify, but there are no accounts, ads or subscriptions.
+A free, open-source music player for **Android, iPhone, macOS, Linux and Windows**. It plays your own music files and searches YouTube Music, JioSaavn, SoundCloud, the Internet Archive and more, all in one place. It also has podcasts and internet radio. You can take your playlists with you, keep your devices in sync and listen together with friends. There are no accounts, ads or subscriptions.
 
 <p align="center">
   <img src="docs/screenshots/player.png" alt="Now playing" width="900">
@@ -40,10 +40,11 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 
 **Listening**
 - **If a song can't be played**, Arion looks for the same recording on your other sources and plays that. The song stays the same in your likes and playlists.
-- **A Spotify-style queue.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
+- **A queue that behaves.** Songs you add play next, in the order you added them. Shuffle and repeat are modes, and the player shows what you're playing from. If you turn it on, a radio carries on after the last song.
+- **Lossless.** With **Prefer FLAC when available** on, Arion looks for songs as FLAC on HiFi and NetEase.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. If the lyrics are wrong or off, choose others or move their timing. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Playback speed**, with or without the pitch changing along.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
@@ -53,6 +54,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 
 **Your library**
 - **Your own files.** Arion scans your music folders. Online songs you save land in the same Albums and Artists, next to your local files.
+- **Bring your playlists.** Import them from Spotify, Deezer or Apple Music links, or from CSV, JSON and M3U files.
 - **Liked Songs and playlists**, with your own cover, name and description.
 - **Downloads** for offline listening, with an offline mode.
 - **Tag and cover editing**, and optional adding of missing album covers.
@@ -66,12 +68,15 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Control the other one.** From the **Devices** button, play, pause, skip and set the volume on a synced device, or move the music to it and back.
 - **Jam.** People nearby join with a code and add songs to the queue.
 - **Sharing** of songs, albums, artists, playlists and podcasts as links, files or Arion codes (QR codes).
+- **Backups.** Export your library and settings to one file, or have Arion do it by itself.
+- **ListenBrainz.** Arion can send it what you play, if you connect it.
 - **Discord.** Shows the song you are playing on your profile (desktop, on by default; turn it off in Settings).
 
 **The app**
 - Light, dark and pure black themes, plus any accent colour. On Android and iPhone the app icon comes in twelve colours.
 - English, German, French, Spanish and Russian.
 - On Android, a home screen widget with the current song, previous, play and next.
+- On Android and iPhone, Arion is in the share menu of other apps: share a music link to open it in Arion.
 - A built-in updater on Android, macOS, Linux and Windows.
 
 ## Sources
@@ -80,7 +85,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 | --- | --- |
 | **JioSaavn** (via [jiosaavn-api](https://github.com/ODSkyler/jiosaavn-api)) | Songs, albums, playlists and artists, up to 320 kbps |
 | **ListenFree** (via the servers behind [listenfree.in](https://listenfree.in)) | The JioSaavn catalog, reached another way |
-| **NetEase/Kugou** | NetEase and Kugou songs, NetEase albums, artists and playlists |
+| **NetEase/Kugou** | NetEase and Kugou songs, some of them lossless, NetEase albums, artists and playlists |
 | **HiFi** | TIDAL music through third-party servers, also lossless. Arion looks for new public servers once a day |
 | **YouTube Music** (with [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a fallback) | Songs, albums and playlists |
 | **SoundCloud** (with yt-dlp for search and as a fallback) | Tracks, sets and artists. Some are only offered as 30-second previews |
