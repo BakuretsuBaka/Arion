@@ -218,6 +218,10 @@ class _FoundCoverState extends State<_FoundCover> {
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
     future: _url,
+    // One found before is there from the first frame.
+    initialData: widget.track.origin == TrackOrigin.musify
+        ? MusifySource.knownCover(widget.track.rawArtist, widget.track.rawTitle)
+        : SongDetails.shared.knownCover(widget.track),
     builder: (context, artwork) => widget.builder(context, artwork.data),
   );
 }

@@ -112,6 +112,16 @@ class _RecapPageState extends State<RecapPage> {
   late final WaveformService? _waveforms = context.read<WaveformService?>();
   late final PlayerService _player = context.read<PlayerService>();
 
+  /// The recap of a year. It takes a look at every play, so it is made again
+  /// when something in it may have changed, not with each slide.
+  (int, YearRecap?)? _made;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _made = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -208,7 +218,8 @@ class _RecapPageState extends State<RecapPage> {
     final years = history.years;
     final now = DateTime.now();
     final year = years.contains(_year) ? _year! : (years.contains(now.year) ? now.year : (years.isEmpty ? now.year : years.first));
-    final recap = history.recap(year);
+    if (_made?.$1 != year) _made = (year, history.recap(year));
+    final recap = _made!.$2;
     final shown = recap != null && recap.isWorthShowing ? recap : null;
     if (shown != null) GenreLookup.shared?.want(shown.needGenres);
     if (shown != null) YearLookup.shared?.want(shown.needYears);

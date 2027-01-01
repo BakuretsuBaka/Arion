@@ -122,6 +122,41 @@ void toggleEpisode(BuildContext context, Track track) {
   toast(context, user.isEpisodeSaved(track) ? tr('Saved to Your Episodes') : tr('Removed from Your Episodes'));
 }
 
+/// Asks before songs leave Liked Songs, then takes them out with an Undo.
+/// [message] is what the banner says. True when they were taken out.
+Future<bool> confirmUnlike(BuildContext context, List<Track> tracks, {String? message}) async {
+  final user = context.read<UserLibrary>();
+  final messenger = ScaffoldMessenger.of(context);
+  final said = message ?? likeMessage(context, tracks.first, nowLiked: false);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('Remove from Liked Songs?')),
+      content: Text(tracks.length == 1 ? '“${tracks.single.title}”' : songCountText(tracks.length)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+        FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'))),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  user.unlikeUndoably(tracks);
+  // The row it was asked from may be gone by now.
+  if (messenger.mounted) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(said),
+        behavior: SnackBarBehavior.floating,
+        persist: false,
+        // At the right of the text, also where the word is long.
+        actionOverflowThreshold: 1,
+        action: SnackBarAction(label: tr('Undo'), onPressed: user.undoRemoval),
+      ));
+  }
+  return true;
+}
+
 class LikeButton extends StatelessWidget {
   const LikeButton({super.key, required this.track, this.size});
   final Track track;
@@ -155,8 +190,12 @@ class LikeButton extends StatelessWidget {
           toast(context, liked ? tr('Removed from Your stations') : tr('Saved to Your stations'));
           return;
         }
-        user.toggleLike(track);
-        toast(context, likeMessage(context, track, nowLiked: !liked));
+        if (liked) {
+          confirmUnlike(context, [track]);
+          return;
+        }
+        user.like(track);
+        toast(context, likeMessage(context, track, nowLiked: true));
       },
     );
   }
@@ -506,8 +545,12 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (track.isPlayable && !track.isPodcast)
         _TrackAction(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             liked ? tr('Remove from Liked Songs') : tr('Save to Liked Songs'), () {
-          user.toggleLike(track);
-          toast(context, likeMessage(context, track, nowLiked: !liked));
+          if (liked) {
+            confirmUnlike(context, [track]);
+            return;
+          }
+          user.like(track);
+          toast(context, likeMessage(context, track, nowLiked: true));
         }, id: 'like'),
       if (track.isPodcast)
         _TrackAction(
@@ -900,19 +943,19 @@ class PlayRow extends StatelessWidget {
 /// while downloading, a filled check when everything is on the device.
 class DownloadButton extends StatelessWidget {
   const DownloadButton({super.key, required this.on, required this.done, required this.total, required this.onPressed,
-      this.offTooltip = 'Download'});
+      this.offTooltip});
   final bool on;
   final int done;
   final int total;
   final VoidCallback? onPressed;
-  final String offTooltip;
+  final String? offTooltip;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final busy = on && done < total;
     return IconButton(
-      tooltip: on ? (busy ? '${tr('Downloaded')} $done/$total' : tr('Downloaded')) : offTooltip,
+      tooltip: on ? (busy ? '${tr('Downloaded')} $done/$total' : tr('Downloaded')) : offTooltip ?? tr('Download'),
       icon: Icon(
           on ? (busy ? Icons.downloading_rounded : Icons.download_done_rounded) : Icons.download_for_offline_outlined,
           color: on ? scheme.primary : null),

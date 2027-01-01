@@ -61,6 +61,8 @@ class _NoLyrics extends ChangeNotifier implements LyricsService {
   @override
   bool isLoading(Track t) => false;
   @override
+  bool justFailed(Track t) => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

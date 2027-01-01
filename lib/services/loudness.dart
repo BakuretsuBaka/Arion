@@ -71,15 +71,16 @@ class LoudnessService {
   /// [decibels] as a factor on the player's volume, which is cubic.
   static double volumeFactor(Loudness? l) => pow(10, decibels(l) / 60).toDouble();
 
-  /// Measures a song, one at a time; null if it can't be.
-  Future<Loudness?> measure(String id, Media media) {
+  /// Measures a song, one at a time; null if it can't be, or isn't [wanted]
+  /// any more once it is its turn.
+  Future<Loudness?> measure(String id, Media media, {bool Function()? wanted}) {
     if (_known[id] case final known?) return Future.value(known);
     return _asked[id] ??= () {
       final done = Completer<Loudness?>();
       _queue = _queue.then((_) async {
         Loudness? result;
         try {
-          result = await _meter(media);
+          if (wanted?.call() ?? true) result = await _meter(media);
         } catch (e) {
           debugPrint('Could not measure a song: ${e.runtimeType}');
         }

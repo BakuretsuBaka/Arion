@@ -346,8 +346,15 @@ class NetEaseSource extends OnlineSource {
     final collections = <OnlineResult>[];
     final seen = <String>{};
     for (var offset = 0; offset < 1000; offset += 50) {
-      final list = await _native('artist/album', {'id': id, 'limit': '50', 'offset': '$offset'},
-        (j) => _rows(j['hotAlbums']).isNotEmpty);
+      final Map<String, dynamic> list;
+      try {
+        list = await _native('artist/album', {'id': id, 'limit': '50', 'offset': '$offset'},
+          (j) => _rows(j['hotAlbums']).isNotEmpty);
+      } catch (_) {
+        // The page shows what there is.
+        if (collections.isEmpty && _rows(j['hotSongs']).isEmpty) rethrow;
+        break;
+      }
       final rows = _rows(list['hotAlbums']);
       for (final r in rows.map((r) => _result(r, 'album')).nonNulls) {
         if (seen.add(r.collectionId!)) collections.add(r);

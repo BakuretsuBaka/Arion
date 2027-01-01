@@ -369,6 +369,16 @@ class DownloadService extends ChangeNotifier {
     await part.rename(file.path);
   }
 
+  /// What was fetched so far of a song that isn't wanted any more.
+  static Future<void> _dropParts(String folder, Track track) async {
+    try {
+      final parts = Directory(p.join(folder, stagingFolder, _key(track.id)));
+      if (await parts.exists()) await parts.delete(recursive: true);
+    } on FileSystemException {
+      // In use or gone already.
+    }
+  }
+
   /// Reopen unfinished jobs once callbacks and the user's library are ready.
   Future<void> restore() async {
     if (_disposed) return;
@@ -397,10 +407,12 @@ class DownloadService extends ChangeNotifier {
         if (shouldRestore?.call(track) == false &&
             data['completedPath'] == null) {
           await entry.delete();
+          await _dropParts(folder, track);
           continue;
         }
         if (downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
           await entry.delete();
+          if (data['completedPath'] == null) await _dropParts(folder, track);
           continue;
         }
         final path = data['completedPath'] as String?;
@@ -709,6 +721,7 @@ class DownloadService extends ChangeNotifier {
     // Nor when another copy has served it since it was asked for.
     if (shouldRestore?.call(track) == false || downloadedPath?.call(track) != null || shareCopy?.call(track) == true) {
       if (record != null && await record.exists()) await record.delete();
+      await _dropParts(folder, track);
       return false;
     }
     StreamSubscription<List<ConnectivityResult>>? network;

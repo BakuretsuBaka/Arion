@@ -12,7 +12,13 @@ import 'tab_shell.dart';
 /// The songs of a list picked with ⌘/Ctrl-click and Shift-click, like Spotify
 /// on a computer. Right-click or drag them together.
 class Selection extends ChangeNotifier {
-  List<Track> tracks = const [];
+  List<Track> _tracks = const [];
+  List<Track> get tracks => _tracks;
+  set tracks(List<Track> value) {
+    _tracks = value;
+    _chosen = null;
+  }
+
   Playlist? playlist;
   final _ids = <String>{};
   String? _anchor;
@@ -24,9 +30,18 @@ class Selection extends ChangeNotifier {
   bool contains(Track t) => _ids.contains(t.id);
 
   /// The picked songs, in the list's order.
-  List<Track> get chosen {
+  List<Track> get chosen => _chosen ??= () {
     final seen = <String>{};
-    return [for (final t in tracks) if (_ids.contains(t.id) && seen.add(t.id)) t];
+    return List<Track>.unmodifiable([for (final t in tracks) if (_ids.contains(t.id) && seen.add(t.id)) t]);
+  }();
+
+  /// Kept until the list or what is picked changes: every picked row asks.
+  List<Track>? _chosen;
+
+  @override
+  void notifyListeners() {
+    _chosen = null;
+    super.notifyListeners();
   }
 
   /// False for a plain click, which plays the song as usual.

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../core/errors.dart';
 import '../core/request_cancellation.dart';
 import '../services/ytdlp.dart';
+import 'api_host_pool.dart';
 import 'soundcloud_web.dart';
 import 'source.dart';
 
@@ -73,7 +74,8 @@ class DirectStreams {
       // You went on to another song: nothing is wrong with the site.
       if (cancellation?.isCancelled ?? false) rethrow;
       logError('${site.name} gave no sound directly, asking yt-dlp', error);
-      // Nor when you have no connection.
+      // Nor when this one song is gone, or you have no connection.
+      if (error is SourceHttpException && error.status == 404) return null;
       if (error is! SocketException && error is! http.ClientException) _failed(health);
       return null;
     }

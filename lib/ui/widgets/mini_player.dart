@@ -119,7 +119,8 @@ class MiniPlayer extends StatelessWidget {
       if (current == null) return null;
       return (
         identityHashCode(current), p.playing, p.buffering, p.liveTitle,
-        wide ? (p.volume, p.shuffle, p.smartShuffle, p.canSmartShuffle, p.repeat) : null,
+        // On a phone, the songs a swipe brings in.
+        wide ? (p.volume, p.shuffle, p.smartShuffle, p.canSmartShuffle, p.repeat) : (p.index, identityHashCode(p.songBefore), identityHashCode(p.songAfter)),
       );
     });
     final t = player.current;

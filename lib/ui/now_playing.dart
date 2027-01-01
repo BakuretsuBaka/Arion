@@ -358,7 +358,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return Reloadable(onReload: () {
       final player = context.read<PlayerService>();
       final song = player.current;
-      if (song != null) context.read<LyricsService>().retry(song).ignore();
+      if (song != null) context.read<LyricsService>().retry(songOfLyrics(player, song)).ignore();
       player.refreshArtwork();
       player.reload();
       // White buttons like Spotify's, not Material's grey.

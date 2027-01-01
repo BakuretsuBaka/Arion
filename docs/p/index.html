@@ -44,6 +44,8 @@
 <script>
 (async () => {
   const app = document.getElementById('app');
+  // Another link opened in this tab only changes what follows the #.
+  addEventListener('hashchange', () => location.reload());
   const code = location.hash.slice(1);
   const el = (tag, props = {}, ...kids) => {
     const e = Object.assign(document.createElement(tag), props);

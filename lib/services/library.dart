@@ -850,6 +850,11 @@ Map<String, (_FileStamp, _RawTrack?)> _scanFolders(
         };
       }
     }
+    // Songs on a drive that isn't there now are not read anew when it is back.
+    final away = [for (final folder in folders) if (!Directory(folder).existsSync()) folder];
+    for (final MapEntry(key: path, :value) in previous.entries) {
+      if (!next.containsKey(path) && away.any((folder) => p.isWithin(folder, path))) next[path] = value;
+    }
     try {
       final temporary = File('${indexFile.path}.part');
       temporary.writeAsStringSync(jsonEncode(next));

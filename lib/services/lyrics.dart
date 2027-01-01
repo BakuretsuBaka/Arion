@@ -187,6 +187,7 @@ class LyricsService extends ChangeNotifier {
     _wordByWord = value;
     _memory.clear();
     _missingSince.clear();
+    _failed.clear();
     notifyListeners();
   }
 
@@ -202,10 +203,36 @@ class LyricsService extends ChangeNotifier {
     if (_offline == value) return;
     _offline = value;
     if (!value) _offlineMissing.clear();
+    _failed.clear();
     notifyListeners();
   }
 
   bool get offline => _offline;
+
+  /// Songs whose lyrics couldn't be asked for just now. What is on screen
+  /// asks again after a while, not at once and forever.
+  final _failed = <_LyricsKey>{};
+  Timer? _failedTimer;
+  static const _askAgainAfter = Duration(seconds: 30);
+  bool justFailed(Track t) => _failed.contains(_key(t));
+
+  void _rememberFailure(_LyricsKey key) {
+    _failed.add(key);
+    _failedTimer ??= Timer(_askAgainAfter, () {
+      _failedTimer = null;
+      _failed.clear();
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _failedTimer?.cancel();
+    _disposed = true;
+    super.dispose();
+  }
+
+  bool _disposed = false;
 
   _LyricsKey _key(Track t) =>
       (t.id, fileFor == null ? t.openedFile ?? t.path ?? (t.isLocal ? t.uri : null) : fileFor!(t));
@@ -249,6 +276,7 @@ class LyricsService extends ChangeNotifier {
     if (_memory[key] != null) return;
     _memory.remove(key);
     _offlineMissing.remove(key);
+    _failed.remove(key);
     final folder = await _folder();
     for (final name in [_fileName(t.id), _legacyFileName(t.id)]) {
       final file = File(p.join(folder.path, name));
@@ -288,6 +316,8 @@ class LyricsService extends ChangeNotifier {
     if (_memory.containsKey(key)) return Future.value(_memory[key]);
     return _inFlight[key] ??= _load(t, key).whenComplete(() {
       _inFlight.remove(key);
+      if (_disposed) return;
+      if (!_memory.containsKey(key) && !_offlineMissing.contains(key)) _rememberFailure(key);
       notifyListeners();
     });
   }

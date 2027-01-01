@@ -722,6 +722,7 @@ const Map<String, String> es = {
   'Remove downloads?': '¿Quitar descargas?',
   'Remove folder': 'Quitar carpeta',
   'Remove from Liked Songs': 'Quitar de Canciones que me gustan',
+  'Remove from Liked Songs?': '¿Quitar de Canciones que me gustan?',
   'Remove from Your stations': 'Quitar de Tus emisoras',
   'Remove from queue': 'Quitar de la cola',
   'Remove from your library': 'Quitar de tu biblioteca',

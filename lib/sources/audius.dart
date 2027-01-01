@@ -172,12 +172,18 @@ class AudiusSource extends OnlineSource {
   Future<ArtistPageData> artist(OnlineResult artist) async {
     final id = artist.collectionId ?? '';
     if (!_safeId.hasMatch(id)) return ArtistPageData(const [], const []);
-    final songs = await _get('/users/$id/tracks', {'sort': 'plays', 'limit': '20'});
-    final albums = await _get('/users/$id/albums');
+    // All at once. The page does without the albums and links if they can't
+    // be had.
+    final top = _get('/users/$id/tracks', {'sort': 'plays', 'limit': '20'});
+    final rest = (
+      _get('/users/$id/albums').then<(List<Map<String, dynamic>>, Object?)>((v) => (v, null), onError: (Object e) => (const <Map<String, dynamic>>[], e)),
+      _data('/users/$id', const {}).catchError((Object _) => null),
+      _get('/users/$id/related', {'limit': '12'}).catchError((Object _) => <Map<String, dynamic>>[]),
+    ).wait;
+    final songs = await top;
+    final (albums, profile, related) = await rest;
+    if (songs.isEmpty && albums.$2 != null) throw albums.$2!;
     await _check(songs);
-    // The page does without the links if they can't be had.
-    final profile = await _data('/users/$id', const {}).catchError((Object _) => null);
-    final related = await _get('/users/$id/related', {'limit': '12'}).catchError((Object _) => <Map<String, dynamic>>[]);
     final bio = profile is Map ? [profile['location'], profile['bio']].map((v) => v is String ? v.trim() : '').where((v) => v.isNotEmpty).join('\n\n') : '';
     return ArtistPageData(
       fans: related.map(_person).nonNulls.toList(),
@@ -185,7 +191,7 @@ class AudiusSource extends OnlineSource {
       followers: profile is Map && profile['follower_count'] is int ? profile['follower_count'] as int : null,
       links: profile is Map ? linksOf(profile.cast<String, dynamic>()) : const [],
       songs.map(track).nonNulls.toList(),
-      [for (final j in albums) _collection({...j, 'is_album': true})],
+      [for (final j in albums.$1) _collection({...j, 'is_album': true})],
       image: artist.artUrl,
     );
   }

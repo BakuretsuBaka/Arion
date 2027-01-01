@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'api_host_pool.dart';
 import 'source.dart';
 
 /// SoundCloud's web API, which the site itself (and yt-dlp) uses: for what
@@ -25,16 +26,20 @@ class SoundCloudWeb {
   }
 
   Future<Object?> get(String path, [Map<String, String> query = const {}]) async {
+    Future<String>? used;
     Future<Object?> ask() async {
-      final key = await (_key ??= _readKey());
+      final key = await (used = _key ??= _readKey());
       return jsonDecode(await _get(Uri.https('api-v2.soundcloud.com', path, {...query, 'client_id': key})));
     }
 
     try {
       return await ask();
-    } catch (_) {
-      // Perhaps the key changed: once more with a fresh one.
-      _key = null;
+    } catch (error) {
+      // Gone, or asked too often: another key changes nothing.
+      if (error is SourceHttpException && error.status != 401 && error.status != 403) rethrow;
+      // Perhaps the key changed: once more with a fresh one, unless another
+      // request has just read it.
+      if (identical(_key, used)) _key = null;
       return ask();
     }
   }

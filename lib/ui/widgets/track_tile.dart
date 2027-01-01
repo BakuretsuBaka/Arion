@@ -153,7 +153,7 @@ class TrackTile extends StatelessWidget {
     return FutureBuilder<Track>(
       future: musify.withRelease(track),
       // Read from [track] as it is now; the wait only says when to look again.
-      builder: (context, _) => _row(context, musify.named(track)),
+      builder: (context, _) => dimmed(_row(context, musify.named(track))),
     );
   }
 

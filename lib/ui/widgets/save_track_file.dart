@@ -15,7 +15,6 @@ import '../../services/mp4_defragment.dart';
 import '../../services/recording_length.dart';
 import '../../services/remix_render.dart';
 import '../../services/user_library.dart';
-import 'track_actions.dart' show toast;
 
 /// "Save file as…": hands the song's audio file over to a place the user picks
 /// in the system's save dialog (the file picker on Android). A song that isn't on this device is
@@ -24,11 +23,7 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
   final user = context.read<UserLibrary>();
   final downloads = context.read<DownloadService>();
   final messenger = ScaffoldMessenger.of(context);
-  void say(String text) {
-    if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    toast(context, text);
-  }
+  void say(String text) => _say(messenger, text);
 
   // A remix is rendered from its original.
   if (track.remix case final remix?) {
@@ -63,6 +58,14 @@ Future<void> saveTrackFileAs(BuildContext context, Track track) async {
   }
 }
 
+/// The row or page it was asked from may be gone by then.
+void _say(ScaffoldMessengerState messenger, String text) {
+  if (!messenger.mounted) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
+}
+
 /// Whether a remix made from [source] can be written into a file here.
 bool canSaveRemix(UserLibrary user, Track source, {required bool offline}) {
   if (!RemixRender.available) return false;
@@ -74,11 +77,7 @@ Future<void> _saveRemix(BuildContext context, Track track, Track original, Remix
   final user = context.read<UserLibrary>();
   final downloads = context.read<DownloadService>();
   final messenger = ScaffoldMessenger.of(context);
-  void say(String text) {
-    if (!context.mounted) return;
-    messenger.hideCurrentSnackBar();
-    toast(context, text);
-  }
+  void say(String text) => _say(messenger, text);
 
   Directory? staging;
   try {

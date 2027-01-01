@@ -289,15 +289,18 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
     final id = int.tryParse(artist.collectionId ?? '');
     if (id == null) return ArtistPageData(const [], const []);
     Future<List<Map<String, dynamic>>> extra(String path) => _collectionOf(path, 50).catchError((Object _) => <Map<String, dynamic>>[]);
-    final top = await _collectionOf('/users/$id/toptracks');
-    final albums = await extra('/users/$id/albums');
-    final sets = await extra('/users/$id/playlists_without_albums');
-    // The page does without the profiles if they can't be had.
-    final profiles = await web.get('/users/soundcloud:users:$id/web-profiles').catchError((Object _) => null);
+    // All at once. Only the songs have to be there.
+    final songs = _collectionOf('/users/$id/toptracks');
+    final rest = (
+      extra('/users/$id/albums'),
+      extra('/users/$id/playlists_without_albums'),
+      web.get('/users/soundcloud:users:$id/web-profiles').catchError((Object _) => null),
+      relatedTo(id).catchError((Object _) => <OnlineResult>[]),
+      web.get('/users/$id').catchError((Object _) => null),
+    ).wait;
+    final top = await songs;
+    final (albums, sets, profiles, fans, account) = await rest;
     final (merch, links) = profilesOf(_maps(profiles));
-    final fans = await relatedTo(id).catchError((Object _) => <OnlineResult>[]);
-    // Their own words and count; the page does without if it can't be had.
-    final account = await web.get('/users/$id').catchError((Object _) => null);
     final bio = account is Map
         ? [
             [account['city'], account['country_code']].map((v) => v is String ? v.trim() : '').where((v) => v.isNotEmpty).join(', '),

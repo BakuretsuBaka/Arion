@@ -74,7 +74,7 @@ class KhinsiderSource extends OnlineSource {
   static Future<String> _fetchFromMirror(Uri uri) async {
     const busy = {502, 503, 504, 520, 522, 524};
     for (var attempt = 0;; attempt++) {
-      final res = await httpClient.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 60));
+      final res = await httpClient.bufferedRequest('GET', uri, headers: {'User-Agent': userAgent}, timeout: const Duration(seconds: 60));
       if (res.statusCode == 200) return res.body;
       if (!busy.contains(res.statusCode)) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
       if (attempt >= 2) {

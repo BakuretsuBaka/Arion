@@ -60,11 +60,18 @@ class UploadTitle {
   /// upload's split doesn't count.
   static bool _confirmed(String artist) {
     bool known(String name) =>
-        _found.contains(name.toLowerCase()) || (_count()[name.toLowerCase()]?.values.any((w) => w >= 1 << 20) ?? false);
+        _found.contains(name.toLowerCase()) || (_counted[name.toLowerCase()]?.values.any((w) => w >= 1 << 20) ?? false);
     return known(artist) || known(_first(artist));
   }
 
   static Map<String, Map<String, int>>? _counts;
+
+  /// [_count], once for all titles looked at in one go.
+  static Map<String, Map<String, int>> get _counted {
+    if (_counts case final counts?) return counts;
+    scheduleMicrotask(() => _counts = null);
+    return _counts = _count();
+  }
 
   /// Every spelling the library has, by lowercase name, with its weight.
   static Map<String, Map<String, int>> _count() {
@@ -117,13 +124,9 @@ class UploadTitle {
   /// name of "A x B" on its own. Names spelled otherwise are left alone.
   static String spelled(String artist) {
     if (!enabled) return artist;
-    var counts = _counts;
-    if (counts == null) {
-      counts = _counts = _count();
-      scheduleMicrotask(() => _counts = null);
-    }
+    final counts = _counted;
     String? known(String name) {
-      final spellings = counts![name.toLowerCase()]?.entries;
+      final spellings = counts[name.toLowerCase()]?.entries;
       if (spellings == null) return null;
       // The most used one; between equals, not the all-lowercase one.
       int capitals(String s) => s == s.toLowerCase() ? 0 : 1;

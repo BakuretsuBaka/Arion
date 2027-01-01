@@ -327,6 +327,9 @@ class ArtworkCache extends ChangeNotifier {
   Future<void> backfill(Iterable<Track> tracks) async {
     for (final url in tracks.map((track) => track.artUrl).toSet()) {
       if (offline) return;
+      // One that is there is found when it is shown. Announcing them all
+      // would push the covers on screen out of memory.
+      if (url == null || await _file(url).exists().onError<FileSystemException>((_, _) => false)) continue;
       await cache(url);
     }
   }

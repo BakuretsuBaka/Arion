@@ -15,7 +15,18 @@ class SongIdentity {
 
   /// What copies of one recording share, or null for a song that can't be
   /// told apart safely (radio, podcasts, no known artist or length).
+  /// Remembered for each song: the whole history is looked through at once.
   static String? keyOf(Track t) {
+    final names = Track.namesKnown;
+    if (_keys[t] case (final known, final key) when known == names) return key;
+    final key = _keyOf(t);
+    _keys[t] = (names, key);
+    return key;
+  }
+
+  static final _keys = Expando<(int, String?)>();
+
+  static String? _keyOf(Track t) {
     // A remix is meant to be its own song.
     if (t.isRadio || t.isPodcast || t.remix != null) return null;
     final length = t.duration;

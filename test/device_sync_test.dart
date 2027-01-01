@@ -1277,6 +1277,49 @@ void main() {
     expect(Directory(phone.music.path).listSync(recursive: true).where((e) => e.path.endsWith('.mp3')), hasLength(1));
   }, timeout: const Timeout(Duration(seconds: 50)));
 
+  for (final copy in ['a', 'b']) {
+    test('unliking a file holds where it is there twice, $copy liked', () async {
+      final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+      addTearDown(() => stopAll([mac, phone]));
+      for (final name in ['a', 'b']) {
+        File(p.join(mac.music.path, '$name.mp3')).writeAsStringSync('the very same bytes');
+      }
+      await mac.library.scan([mac.music.path]);
+      await join(phone, mac);
+      await _sync(mac, phone);
+      mac.user.like(mac.local(copy));
+      await _sync(mac, phone);
+      expect(phone.library.liked, hasLength(1));
+      phone.user.unlike(phone.library.liked.single);
+      await _sync(mac, phone);
+      await _sync(mac, phone);
+      expect(mac.library.liked, isEmpty);
+      expect(phone.library.liked, isEmpty);
+    }, timeout: const Timeout(Duration(seconds: 50)));
+  }
+
+  test('files added while another device copies don’t mix up what it gets', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() => stopAll([mac, phone]));
+    await join(phone, mac);
+    for (var i = 10; i < 70; i++) {
+      File(p.join(mac.music.path, '$i.mp3')).writeAsStringSync('song number $i ' * 200);
+    }
+    await mac.library.scan([mac.music.path]);
+    Iterable<File> there() => phone.music.listSync(recursive: true).whereType<File>().where((e) => e.path.endsWith('.mp3'));
+    final copying = phone.sync.syncNow(force: true);
+    while (there().isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    for (var i = 0; i < 10; i++) {
+      File(p.join(mac.music.path, '0$i.mp3')).writeAsStringSync('new $i');
+    }
+    await mac.library.scan([mac.music.path]);
+    unawaited(mac.sync.syncNow(force: true));
+    await copying;
+    expect(there().where((f) => !p.basename(f.path).startsWith('0')), hasLength(60));
+  }, timeout: const Timeout(Duration(seconds: 50)));
+
   test('a bare copy of a download, from the old music transfer, does not come back', () async {
     final mac = await _Device.open('mac'), phone = await _Device.open('phone');
     addTearDown(() => stopAll([mac, phone]));

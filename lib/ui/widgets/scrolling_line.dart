@@ -86,6 +86,8 @@ class _ScrollingLineState extends State<ScrollingLine> with SingleTickerProvider
       if (!overflows) {
         _roller.value = 0;
         _controller.jumpTo(0);
+        // That ended a roll under way.
+        if (!_hovered) _wait();
       }
     }
     return false;

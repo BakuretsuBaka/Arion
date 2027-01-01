@@ -642,9 +642,12 @@ class _CollectionPageState extends State<CollectionPage> {
       // Your own version of the album only, not the one its source lists.
       if (widget.isAlbum && _future == null && widget.pageUrl == null && list.isNotEmpty)
         (Icons.edit_outlined, tr('Edit album'), () async {
+          final before = _albumName;
           final name = await editAlbum(context, _albumName ?? widget.title, [
             for (final t in list) (user.resolveForDisplay(t), user.resolveForDisplay(t).path ?? ''),
-          ]);
+          ], onUndo: () {
+            if (mounted) setState(() => _albumName = before);
+          });
           if (mounted) setState(() => _albumName = name ?? _albumName);
         }),
       if (inMenu && addCover != null) (Icons.add_photo_alternate_outlined, tr('Apply cover image'), addCover),
@@ -824,8 +827,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           ),
                           onPressed: () {
                             if (allSaved) {
-                              user.unlikeAll(sourceTracks);
-                              toast(context, tr('Removed from your library'));
+                              confirmUnlike(context, sourceTracks, message: tr('Removed from your library'));
                             } else {
                               user.likeAll(sourceTracks);
                               toast(

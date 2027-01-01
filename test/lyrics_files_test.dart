@@ -73,12 +73,12 @@ void main() {
     final moved = p.join(dir.path, 'b.mp3');
     moveLrc(song.path, moved);
     expect((lrc.existsSync(), File(p.join(dir.path, 'b.lrc')).existsSync()), (false, true));
-    deleteLrc(moved);
+    await deleteLrc(moved);
     expect(File(p.join(dir.path, 'b.lrc')).existsSync(), isFalse);
 
     lrc.writeAsStringSync('[00:01.00]mine');
     await writeLrc(song.path, const [LyricLine(Duration.zero, 'x')]);
-    deleteLrc(song.path);
+    await deleteLrc(song.path);
     expect(lrc.readAsStringSync(), '[00:01.00]mine');
   });
 
@@ -105,7 +105,7 @@ void main() {
     expect(lrc.existsSync(), isTrue);
     final flac = File(p.join(dir.path, 'same.flac'))..writeAsBytesSync(const [0]);
     mp3.deleteSync();
-    deleteLrc(mp3.path);
+    await deleteLrc(mp3.path);
     expect(lrc.existsSync(), isTrue);
     lrc.deleteSync();
     mp3.writeAsBytesSync(_audio);

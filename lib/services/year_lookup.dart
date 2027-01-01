@@ -40,7 +40,16 @@ class YearLookup extends ChangeNotifier {
   /// An album nobody knew the year of is asked about again after this.
   static const retryAfter = Duration(days: 3);
 
-  static String key(Track t) => '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.album)}';
+  /// Remembered for each song, as in [GenreLookup.key].
+  static String key(Track t) {
+    final names = Track.namesKnown;
+    if (_keys[t] case (final known, final key) when known == names) return key;
+    final key = '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.album)}';
+    _keys[t] = (names, key);
+    return key;
+  }
+
+  static final _keys = Expando<(int, String)>();
 
   Future<void> load() async {
     try {
@@ -110,15 +119,35 @@ class YearLookup extends ChangeNotifier {
       }
     } finally {
       _running = false;
+      _save();
     }
   }
 
   void _remember(Track t, int? year) {
     _asked.remove(key(t));
     _answers[key(t)] = (year ?? 0, _now().millisecondsSinceEpoch);
+    _unsaved = true;
+    // As in [GenreLookup]: now and then, and once all are done.
+    if (!_running || _sinceSave.elapsed >= _saveEvery) _save();
+  }
+
+  bool _unsaved = false;
+  final _sinceSave = Stopwatch()..start();
+  static const _saveEvery = Duration(seconds: 10);
+
+  void _save() {
+    if (!_unsaved) return;
+    _unsaved = false;
+    _sinceSave.reset();
     unawaited(_writer.saveLatestJson(_file, {
       for (final e in _answers.entries) e.key: [e.value.$1, e.value.$2],
-    }));
+    }, background: _answers.length > 500));
+  }
+
+  /// Saves what was found since the last time, before quitting.
+  Future<void> flush() {
+    _save();
+    return _writer.idle;
   }
 
   /// Not too often: the lists made from this are made again each time.

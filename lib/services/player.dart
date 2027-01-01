@@ -475,7 +475,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (generation != _generation || _gaplessNext?.id != track.id) return;
     _appended = (track.id, media, formatId);
     await _player.add(media);
-    if (_normalize && _worthMeasuring(track, media)) loudness?.measure(track.id, media).ignore();
+    if (_normalize && _worthMeasuring(track, media)) loudness?.measure(track.id, media, wanted: () => _levelWanted(track.id, media)).ignore();
   }
 
   /// The engine moved on to the queued song: catch our state up with it.
@@ -1734,7 +1734,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (!_normalize || l == null) return;
     if (!_worthMeasuring(t, media)) return _measureNext();
     final known = l.of(t.id) != null;
-    l.measure(t.id, media).then((result) {
+    l.measure(t.id, media, wanted: () => _levelWanted(t.id, media)).then((result) {
       // A level that changed well into a song would be heard.
       if (!known && result != null && current?.id == t.id && position < const Duration(seconds: 8)) {
         _level = _levelFor(t);
@@ -1742,6 +1742,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }
       _measureNext();
     });
+  }
+
+  /// Whether a song waiting to be measured is still on, next, or of the album
+  /// being played: songs skipped past aren't all read to their end.
+  bool _levelWanted(String id, Media media) {
+    if (!_normalize || _offlineMode && media.uri.startsWith('http')) return false;
+    final song = current;
+    if (song == null) return false;
+    final next = _nextPlayable();
+    return song.id == id || next != null && _order[next].id == id || _albumRun(song).any((t) => t.id == id);
   }
 
   /// Gets the following song's level ready before it starts.
@@ -1752,7 +1762,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final song = current;
     for (final s in song == null ? const <Track>[] : _albumRun(song)) {
       final file = l.of(s.id) == null ? user.playableFile(s) : null;
-      if (file != null) l.measure(s.id, Media(file)).ignore();
+      if (file != null) l.measure(s.id, Media(file), wanted: () => _levelWanted(s.id, Media(file))).ignore();
     }
     final i = _nextPlayable();
     if (i == null) return;
@@ -1760,7 +1770,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (next.isRadio || next.isPodcast || l.of(next.id) != null) return;
     final file = user.playableFile(next);
     final media = file != null ? Media(file) : _links[_source(next).id]?.$1;
-    if (media != null && _worthMeasuring(next, media)) l.measure(next.id, media);
+    if (media != null && _worthMeasuring(next, media)) l.measure(next.id, media, wanted: () => _levelWanted(next.id, media)).ignore();
   }
 
   /// Off, a faster song sounds higher and a slower one deeper, like a record.

@@ -40,7 +40,7 @@ void main() {
         ChangeNotifierProvider.value(value: settings),
         Provider<List<OnlineSource>>.value(value: [_Source()]),
       ],
-      child: MaterialApp(home: Scaffold(key: ValueKey(key), body: Column(children: [
+      child: MaterialApp(theme: ThemeData(splashFactory: NoSplash.splashFactory), home: Scaffold(key: ValueKey(key), body: Column(children: [
         for (var i = 0; i < count; i++) const LiveStatus(title: 'Some Band - A Song'),
       ]))),
     );
@@ -57,6 +57,8 @@ void main() {
     await tester.pumpWidget(players(1, 1));
     expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
     await tester.tap(find.byIcon(Icons.favorite_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

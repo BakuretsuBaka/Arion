@@ -329,10 +329,25 @@ class PodcastSource {
     );
     if (res.statusCode != 200) throw Exception('${uri.host} returned HTTP ${res.statusCode}');
     if (res.bodyBytes.length > _maxFeedBytes) throw const FormatException('This feed is too large');
-    final body = utf8.decode(res.bodyBytes, allowMalformed: true);
+    final body = decodeFeed(res.bodyBytes, res.headers['content-type']);
     final feed = await Isolate.run(() => parseFeed(body, feedUrl));
     if (feed == null) throw const FormatException('This isn’t a podcast feed');
     return feed;
+  }
+
+  /// The text of a feed: UTF-8, or an old one in the Latin alphabet of
+  /// Windows when it says so.
+  static String decodeFeed(List<int> bytes, [String? contentType]) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      final start = latin1.decode(bytes.take(200).toList());
+      if (!RegExp('iso-8859-1\\b|windows-1252|latin1', caseSensitive: false).hasMatch('$contentType $start')) {
+        return utf8.decode(bytes, allowMalformed: true);
+      }
+      const high = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+      return String.fromCharCodes([for (final b in bytes) b >= 0x80 && b < 0xa0 ? high.codeUnitAt(b - 0x80) : b]);
+    }
   }
 
   static List<PodcastShow> parseSearch(String body) {

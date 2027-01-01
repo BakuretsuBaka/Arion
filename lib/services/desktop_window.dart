@@ -17,6 +17,7 @@ class DesktopWindow {
   static final mini = ValueNotifier<bool>(false);
 
   static Rect? _before;
+  static bool _wasMaximized = false;
   static TrayIcon? tray; // kept alive
 
   static Future<void> enterMini() async {
@@ -24,7 +25,8 @@ class DesktopWindow {
     try {
       _before = await windowManager.getBounds();
       WindowState.suspended = true;
-      if (await windowManager.isMaximized()) await windowManager.unmaximize();
+      _wasMaximized = await windowManager.isMaximized();
+      if (_wasMaximized) await windowManager.unmaximize();
       await windowManager.setMinimumSize(const Size(300, 130));
       await windowManager.setSize(const Size(360, 150));
       await windowManager.setAlwaysOnTop(true);
@@ -43,6 +45,7 @@ class DesktopWindow {
       await _resizable(true);
       await windowManager.setMinimumSize(const Size(380, 520));
       if (_before != null) await windowManager.setBounds(_before!);
+      if (_wasMaximized) await windowManager.maximize();
     } catch (e) {
       debugPrint('Could not restore the window: $e');
     }

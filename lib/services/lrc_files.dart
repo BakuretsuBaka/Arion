@@ -25,15 +25,28 @@ File _beside(String audio) => File(p.setExtension(audio, '.lrc'));
 /// one `.lrc` can't be told apart for.
 bool _shared(String audio) {
   try {
-    final stem = p.basenameWithoutExtension(audio).toLowerCase();
-    return File(audio).parent.listSync().any((e) =>
-        e is File &&
-        !p.equals(e.path, audio) &&
-        audioExtensions.contains(p.extension(e.path).toLowerCase()) &&
-        p.basenameWithoutExtension(e.path).toLowerCase() == stem);
+    return File(audio).parent.listSync().any(_twinOf(audio));
   } on FileSystemException {
     return false;
   }
+}
+
+/// [_shared] without holding up the screen: a folder can hold thousands.
+Future<bool> _sharedNow(String audio) async {
+  try {
+    return await File(audio).parent.list().any(_twinOf(audio));
+  } on FileSystemException {
+    return false;
+  }
+}
+
+bool Function(FileSystemEntity) _twinOf(String audio) {
+  final stem = p.basenameWithoutExtension(audio).toLowerCase();
+  return (e) =>
+      e is File &&
+      audioExtensions.contains(p.extension(e.path).toLowerCase()) &&
+      p.basenameWithoutExtension(e.path).toLowerCase() == stem &&
+      !p.equals(e.path, audio);
 }
 
 bool _isMine(File file) {
@@ -54,7 +67,7 @@ bool _isMine(File file) {
 Future<void> writeLrc(String audio, List<LyricLine> lines) async {
   final file = _beside(audio);
   try {
-    if (await file.exists() || !await File(audio).exists() || _shared(audio)) return;
+    if (await file.exists() || !await File(audio).exists() || await _sharedNow(audio)) return;
     await file.writeAsString('$_mine\n${lrcText(lines)}\n');
   } on FileSystemException catch (e) {
     debugPrint('Could not write lyrics beside a song: ${e.osError?.errorCode}');
@@ -72,10 +85,10 @@ void moveLrc(String from, String to) {
 }
 
 /// Removes Arion's own `.lrc` when its song is deleted.
-void deleteLrc(String audio) {
+Future<void> deleteLrc(String audio) async {
   final file = _beside(audio);
   try {
-    if (_isMine(file) && !_shared(audio)) file.deleteSync();
+    if (_isMine(file) && !await _sharedNow(audio)) await file.delete();
   } on FileSystemException catch (e) {
     debugPrint('Could not delete lyrics beside a song: ${e.osError?.errorCode}');
   }

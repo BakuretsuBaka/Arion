@@ -724,6 +724,7 @@ const Map<String, String> ru = {
   'Remove downloads?': 'Удалить загрузки?',
   'Remove folder': 'Убрать папку',
   'Remove from Liked Songs': 'Убрать из «Любимых песен»',
+  'Remove from Liked Songs?': 'Убрать из «Любимых песен»?',
   'Remove from Your stations': 'Убрать из «Ваших станций»',
   'Remove from queue': 'Убрать из очереди',
   'Remove from your library': 'Убрать из медиатеки',

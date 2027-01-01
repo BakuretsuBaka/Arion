@@ -135,6 +135,15 @@ class TrackMetadata {
     }
   }
 
+  /// Those of [paths] with no lyrics in their [tags], or no `.lrc` beside them.
+  static Future<Set<String>> withoutLyrics(List<String> paths, {required bool tags, required bool lrc}) async {
+    if (paths.isEmpty || !tags && !lrc) return const {};
+    return Isolate.run(() => {
+      for (final path in paths)
+        if (lrc && !File(p.setExtension(path, '.lrc')).existsSync() || tags && supports(path) && lyricsIn(File(path)) == null) path,
+    });
+  }
+
   /// Writes [text] into a file that has no lyrics; false when it has some or
   /// can't take them. The file's own are never replaced.
   static Future<bool> addLyrics(String path, String text) async {

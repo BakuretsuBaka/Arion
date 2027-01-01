@@ -66,7 +66,16 @@ class GenreLookup extends ChangeNotifier {
   /// ones are done before anyone would read it.
   static const worthTelling = 20;
 
-  static String key(Track t) => '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.rawTitle)}';
+  /// Remembered for each song: lists ask it of every song they show.
+  static String key(Track t) {
+    final names = Track.namesKnown;
+    if (_keys[t] case (final known, final key) when known == names) return key;
+    final key = '${DeezerCatalog.artistOf(t.rawArtist)}|${DeezerCatalog.plain(t.rawTitle)}';
+    _keys[t] = (names, key);
+    return key;
+  }
+
+  static final _keys = Expando<(int, String)>();
 
   Future<void> load() async {
     try {
@@ -151,15 +160,36 @@ class GenreLookup extends ChangeNotifier {
     } finally {
       _running = false;
       _runningNew = false;
+      _save();
       _tellSoon();
     }
   }
 
   void _remember(Track t, List<String>? found) {
     _answers[key(t)] = (genres: found ?? const [], at: _now().millisecondsSinceEpoch);
+    _unsaved = true;
+    // The file holds every answer: with many songs to ask about, it is
+    // written now and then, and once they are done.
+    if (!_running || _sinceSave.elapsed >= _saveEvery) _save();
+  }
+
+  bool _unsaved = false;
+  final _sinceSave = Stopwatch()..start();
+  static const _saveEvery = Duration(seconds: 10);
+
+  void _save() {
+    if (!_unsaved) return;
+    _unsaved = false;
+    _sinceSave.reset();
     unawaited(_writer.saveLatestJson(_file, {
       for (final e in _answers.entries) e.key: {'g': e.value.genres, 'at': e.value.at},
-    }));
+    }, background: _answers.length > 500));
+  }
+
+  /// Saves what was found since the last time, before quitting.
+  Future<void> flush() {
+    _save();
+    return _writer.idle;
   }
 
   /// The genres of [t] now: its own, else the answer kept for it, else the
@@ -192,7 +222,7 @@ class GenreLookup extends ChangeNotifier {
     // Musify's own page says it, and no other service knows its songs as well.
     final page = t.origin == TrackOrigin.musify ? t.pageUrl : null;
     if (page != null && page.startsWith('${MusifySource.base}/')) {
-      final genres = cleanGenres(MusifySource.parseGenres(await _get(Uri.parse(page))));
+      final genres = cleanGenres(await MusifySource.genresIn(await _get(Uri.parse(page))));
       if (genres.isNotEmpty) return genres;
     }
     final album = await _deezer.albumOf(t);

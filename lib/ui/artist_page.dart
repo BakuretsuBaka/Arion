@@ -389,8 +389,16 @@ class _ArtistPageState extends State<ArtistPage> {
       );
 
   /// Your liked songs by this artist, like Spotify's "You liked" row.
-  List<Track> _likedBy(LibraryService library) =>
-      [for (final t in library.likedForView) if (!t.isPodcast && credits(t.artist, widget.artist.title)) t];
+  /// The same list until your likes change.
+  List<Track> _likedBy(LibraryService library) {
+    final liked = library.likedForView, names = Track.namesKnown;
+    if (_likedHere case (final from, final known, final songs) when identical(from, liked) && known == names) return songs;
+    final songs = [for (final t in liked) if (!t.isPodcast && credits(t.artist, widget.artist.title)) t];
+    _likedHere = (liked, names, songs);
+    return songs;
+  }
+
+  (List<Track>, int, List<Track>)? _likedHere;
 
   Widget _youLiked(BuildContext context, String? image, {List<Track> tracks = const [], String? albumCoverUrl}) {
     final name = widget.artist.title;

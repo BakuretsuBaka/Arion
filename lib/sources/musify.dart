@@ -37,7 +37,8 @@ class MusifySource extends OnlineSource {
         DateTime.now().difference(_cookiesAt) < const Duration(minutes: 20)) {
       return;
     }
-    final res = await httpClient.get(
+    final res = await httpClient.bufferedRequest(
+      'GET',
       Uri.parse(referer),
       headers: {'User-Agent': userAgent},
     );
@@ -75,7 +76,8 @@ class MusifySource extends OnlineSource {
         : '$base/track/$songId';
     for (var attempt = 0; attempt < 2; attempt++) {
       await _session(referer);
-      final res = await httpClient.get(
+      final res = await httpClient.bufferedRequest(
+        'GET',
         Uri.parse('$base/api/track/$songId/stream-url'),
         headers: {
           'User-Agent': userAgent,
@@ -262,7 +264,7 @@ class MusifySource extends OnlineSource {
     final base = _abs(artist.collectionId ?? artist.pageUrl!);
     // Fifty to a page.
     for (var n = 1; n <= 4; n++) {
-      final found = parseTracks(html.parse(await getText(Uri.parse('$base/tracks${n == 1 ? '' : '/page$n'}'))));
+      final found = await _parseSearchTracks(await getText(Uri.parse('$base/tracks${n == 1 ? '' : '/page$n'}')));
       if (found.isEmpty) return;
       yield found;
       if (found.length < 50) return;
@@ -271,9 +273,11 @@ class MusifySource extends OnlineSource {
 
   @override
   Future<ArtistPageData> artist(OnlineResult artist) async {
-    final doc = html.parse(
-      await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))),
-    );
+    return _artistPageIn(await getText(Uri.parse(_abs(artist.collectionId ?? artist.pageUrl!))), artist.artUrl);
+  }
+
+  static Future<ArtistPageData> _artistPageIn(String body, String? artUrl) => Isolate.run(() {
+    final doc = html.parse(body);
     return ArtistPageData(
       parseTracks(doc).take(20).toList(),
       parseReleases(doc),
@@ -286,9 +290,9 @@ class MusifySource extends OnlineSource {
                 .querySelector('meta[property="og:image"]')
                 ?.attributes['content'],
           ) ??
-          artist.artUrl,
+          artUrl,
     );
-  }
+  });
 
   /// The section under the heading [title]: what follows it on the page.
   static dom.Element? _after(dom.Document doc, bool Function(String) title) =>
@@ -466,7 +470,7 @@ class MusifySource extends OnlineSource {
     final release = await (_releases[t.id] ??= () async {
       try {
         final body = await _releaseSlots.run(() => getText(Uri.parse(page)).timeout(const Duration(seconds: 15)));
-        final found = releaseOn(html.parse(body));
+        final found = await _releaseIn(body);
         found == null ? _none[t.id] = DateTime.now() : _named[t.id] = found;
         return found;
       } catch (_) {
@@ -482,7 +486,7 @@ class MusifySource extends OnlineSource {
   Future<List<Track>> albumOf(Track t) async {
     final page = t.pageUrl;
     if (page == null) return const [];
-    final r = releaseOn(html.parse(await getText(Uri.parse(page))));
+    final r = await _releaseIn(await getText(Uri.parse(page)));
     if (r == null) return const [];
     return expand(
       OnlineResult(
@@ -569,10 +573,8 @@ class MusifySource extends OnlineSource {
 
   @override
   Future<List<Track>> expand(OnlineResult result) async {
-    final doc = html.parse(
-      await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!))),
-    );
-    return parseReleaseTracks(doc, result);
+    final body = await getText(Uri.parse(_abs(result.collectionId ?? result.pageUrl!)));
+    return _releaseTracksIn(body, result);
   }
 
   static List<Track> parseReleaseTracks(dom.Document doc, OnlineResult result) {
@@ -606,8 +608,25 @@ class MusifySource extends OnlineSource {
     ];
   }
 
+  // Reading a page takes longer than a frame, so it is done beside the
+  // interface. Static, so that nothing but the page is sent along.
   static Future<List<Track>> _parseSearchTracks(String body) =>
       Isolate.run(() => parseTracks(html.parse(body)));
+
+  static Future<({String href, String title})?> _releaseIn(String body) => Isolate.run(() => releaseOn(html.parse(body)));
+
+  /// [parseGenres], beside the interface.
+  static Future<List<String>> genresIn(String body) => Isolate.run(() => parseGenres(body));
+
+  static Future<String?> _coverIn(String body) => Isolate.run(() => coverOn(html.parse(body)));
+
+  static Future<List<Track>> _releaseTracksIn(String body, OnlineResult result) {
+    final OnlineResult(:title, :collectionId, :collectionType, :artUrl) = result;
+    return Isolate.run(() => parseReleaseTracks(
+      html.parse(body),
+      OnlineResult(title: title, subtitle: '', kind: ResultKind.collection, collectionId: collectionId, collectionType: collectionType, artUrl: artUrl),
+    ));
+  }
 
   @override
   Future<List<OnlineResult>> search(
@@ -741,9 +760,9 @@ class MusifySource extends OnlineSource {
     if (_pageCovers.containsKey(page)) return _pageCovers[page];
     if (httpClient.offline) return null;
     try {
-      final doc = html.parse(await getText(Uri.parse(page)));
+      final cover = await _coverIn(await getText(Uri.parse(page)));
       if (_pageCovers.length >= 150) _pageCovers.remove(_pageCovers.keys.first);
-      return _pageCovers[page] = coverOn(doc);
+      return _pageCovers[page] = cover;
     } catch (_) {
       return null;
     }
@@ -805,6 +824,9 @@ class MusifySource extends OnlineSource {
   static final _covers = <String, String?>{};
   static final _coverSlots = TaskSlots(8);
   static final _pendingCovers = <String, Future<String?>>{};
+
+  /// What [coverFor] found already, without asking.
+  static String? knownCover(String artist, String title) => _covers['${artist.toLowerCase()}|${title.toLowerCase()}'];
 
   /// Album art from the public iTunes Search API, cached per song.
   static Future<String?> coverFor(String artist, String title) {

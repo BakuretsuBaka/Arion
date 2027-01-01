@@ -249,6 +249,22 @@ void main() {
     expect(asked, 2);
   });
 
+  test('iOS says when nothing should start again after an interruption', () async {
+    var asked = 0;
+    final focus = AudioFocus(player, request: () => asked++, unknownIsForGood: false);
+    player.addListener(focus.sync);
+    await player.playQueue([song('a')], shuffled: false);
+    await pumpEventQueue();
+    focus.interrupted(AudioInterruptionEvent(true, AudioInterruptionType.unknown));
+    await pumpEventQueue();
+    focus.interrupted(AudioInterruptionEvent(false, AudioInterruptionType.unknown));
+    await pumpEventQueue();
+    expect(player.playing, isFalse);
+    await player.play();
+    await pumpEventQueue();
+    expect(asked, 2);
+  });
+
   group('a video saved as audio', () {
     List<int> words(List<int> values) {
       final data = ByteData(values.length * 4);

@@ -387,10 +387,18 @@ class _EditDetailsDialogState extends State<_EditDetailsDialog> {
     final user = context.read<UserLibrary>();
     final pl = widget.playlist;
     setState(() => _saving = true);
-    if (_newPhoto != null) {
-      await user.setPlaylistCover(pl, _newPhoto, ext: _newExt);
-    } else if (_removePhoto) {
-      await user.setPlaylistCover(pl, null);
+    try {
+      if (_newPhoto != null) {
+        await user.setPlaylistCover(pl, _newPhoto, ext: _newExt);
+      } else if (_removePhoto) {
+        await user.setPlaylistCover(pl, null);
+      }
+    } catch (error) {
+      logError('Could not save the cover', error);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      toast(context, tr('Couldn’t save the cover'));
+      return;
     }
     user.setPlaylistDetails(pl, name: _name.text, description: _desc.text);
     if (mounted) closeOwn(context);

@@ -203,7 +203,7 @@ class Track {
   /// grows while the app runs: it is made again when that changes, so every
   /// song of an album gets the same key whenever it was first looked at.
   String get albumKey {
-    final known = wholeArtistNames.length + namesRevision * 1000000;
+    final known = namesKnown;
     if (_albumKey == null || _albumKeyNames != known) {
       _albumKeyNames = known;
       _albumKey = '${normalizeName(origin != TrackOrigin.local && album == 'Unknown album' ? rawTitle : album)}|'
@@ -243,6 +243,10 @@ class Track {
   /// overrule.
   static final yoursTogether = <String>{}, yoursApart = <String>{};
   static int namesRevision = 0;
+
+  /// Changes when names may be told apart differently, so what was worked out
+  /// from an artist line is worked out anew.
+  static int get namesKnown => wholeArtistNames.length + namesRevision * 1000000;
 
   static void setYourNames(Iterable<String> together, Iterable<String> apart) {
     // What you took back no longer counts.

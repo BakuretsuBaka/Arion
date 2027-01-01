@@ -287,11 +287,12 @@ extension UserLibrarySync on UserLibrary {
           if (key.startsWith(prefix)) key.substring(prefix.length): value as int,
       };
       final order = [for (final id in (after['plsongorder:$listId'] as List? ?? const [])) id as String];
+      final placed = order.toSet();
       final sent = [
         for (final id in order)
           if (wanted.containsKey(id)) id,
         for (final id in wanted.keys)
-          if (!order.contains(id)) id,
+          if (!placed.contains(id)) id,
       ];
       final old = pl.trackIds.toSet();
       final ids = <String>[];
@@ -342,8 +343,13 @@ extension UserLibrarySync on UserLibrary {
         if (id == null) continue;
         if (!_liked.containsKey(id)) newlyLiked.add(_tracks[id]!);
         _liked[id] = DateTime.fromMillisecondsSinceEpoch(at);
-      } else if (local(sent) case final id? when _liked.remove(id) != null) {
-        if (_tracks[id] case final track?) unliked.add(track);
+      } else {
+        // Two copies of one file are one song to the other device.
+        final gone = sent.startsWith('file:') ? [for (final id in _liked.keys) if (out(id) == sent) id] : [?local(sent)];
+        for (final id in gone) {
+          if (_liked.remove(id) == null) continue;
+          if (_tracks[id] case final track?) unliked.add(track);
+        }
       }
     }
 

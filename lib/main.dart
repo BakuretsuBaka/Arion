@@ -140,7 +140,7 @@ Future<void> main(List<String> args) async {
   );
   offlineMode.bind((v) => artwork.offline = v);
   offlineMode.bind((v) => httpClient.offline = v);
-  final user = await UserLibrary.load(directory: support);
+  final user = await UserLibrary.load(directory: support, downloadFolder: settings.downloadFolder);
   FieldQuery.fileOf = user.playableFileForDisplay;
   final library = LibraryService(
     user,
@@ -332,12 +332,13 @@ Future<void> main(List<String> args) async {
 
   /// Keeps a download's lyrics where the settings say: in Arion, in the
   /// file's tags, beside it.
-  Future<void> keepLyrics(Track t, String? path) async {
+  /// [written]: the file has them already.
+  Future<void> keepLyrics(Track t, String? path, {bool written = false}) async {
     if (!lyrics.enabled || t.isRadio || t.isPodcast) return;
     try {
       if (settings.lyricsWithDownloads) await lyrics.save(t);
       final mode = settings.lyricsInTags;
-      if (path == null || (mode == 'off' && !settings.lyricsLrcFiles)) return;
+      if (written || path == null || (mode == 'off' && !settings.lyricsLrcFiles)) return;
       // Only files Arion downloaded itself are ever written to.
       if (!p.isWithin(settings.downloadFolder, path)) return;
       final found = await lyrics.get(t);
@@ -375,9 +376,17 @@ Future<void> main(List<String> args) async {
       return;
     }
     savingLyrics = true;
-    for (final t in user.downloadedTracksForDisplay.toList()) {
+    final tracks = user.downloadedTracksForDisplay.toList();
+    // Looked up in one go: most files have theirs from an earlier start.
+    final without = await TrackMetadata.withoutLyrics(
+      [for (final t in tracks) ?user.downloadedPath(t)],
+      tags: settings.lyricsInTags != 'off',
+      lrc: settings.lyricsLrcFiles,
+    );
+    for (final t in tracks) {
       if (!lyrics.enabled || offlineMode.value) break;
-      await keepLyrics(t, user.downloadedPath(t));
+      final path = user.downloadedPath(t);
+      await keepLyrics(t, path, written: !without.contains(path));
     }
     savingLyrics = false;
     if (lyricsAgain) {
@@ -665,8 +674,8 @@ Future<void> main(List<String> args) async {
   settings.addListener(recapSeason.refresh);
   // Downloaded Arion playlists follow what is in them now.
   void followMixes() {
-    user.updateMix('onRepeat', history.onRepeat());
-    user.updateMix('repeatRewind', history.repeatRewind());
+    if (user.mix('onRepeat') != null) user.updateMix('onRepeat', history.onRepeat());
+    if (user.mix('repeatRewind') != null) user.updateMix('repeatRewind', history.repeatRewind());
   }
 
   history.addListener(followMixes);
@@ -834,6 +843,8 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(artistImages.flush);
   AppShutdown.register(coverBackfill.flush);
   AppShutdown.register(podcasts.flush);
+  AppShutdown.register(genreLookup.flush);
+  AppShutdown.register(yearLookup.flush);
   AppShutdown.register(artists.flush);
   AppShutdown.register(deviceSync.stop);
   runApp(
@@ -897,7 +908,7 @@ Future<void> main(List<String> args) async {
     await prefs.setBool('standInCovers', true);
   }
 
-  user.addListener(albumFolders.schedule);
+  user.addListener(albumFolders.libraryChanged);
   player.addListener(() {
     if (albumFolders.pending) albumFolders.schedule();
   });

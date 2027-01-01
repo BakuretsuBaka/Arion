@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
@@ -226,6 +227,9 @@ class YtDlp extends ChangeNotifier {
     return (jsonDecode(res.body) as Map<String, dynamic>)['tag_name'] as String;
   }
 
+  /// Beside the interface, which would stand still meanwhile.
+  static Future<void> _unpack(String zip, String to) => Isolate.run(() => extractFileToDisk(zip, to));
+
   Future<void> _download(String tag) async {
     _set(busy: true, status: 'Downloading yt-dlp $tag…');
     final dir = await _dir();
@@ -253,7 +257,7 @@ class YtDlp extends ChangeNotifier {
         throw YtDlpException('$e');
       }
       if (tmp.existsSync()) await tmp.delete(recursive: true);
-      await extractFileToDisk(zip.path, tmp.path);
+      await _unpack(zip.path, tmp.path);
       final exe = File(p.join(tmp.path, _exe));
       if (!exe.existsSync()) throw YtDlpException('$_exe missing from $_asset');
       if (!Platform.isWindows) {

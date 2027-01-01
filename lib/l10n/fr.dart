@@ -711,6 +711,7 @@ const Map<String, String> fr = {
   'Remove downloads?': 'Supprimer les téléchargements ?',
   'Remove folder': 'Retirer le dossier',
   'Remove from Liked Songs': 'Retirer des titres likés',
+  'Remove from Liked Songs?': 'Retirer des titres likés ?',
   'Remove from Your stations': 'Retirer de Vos stations',
   'Remove from queue': 'Retirer de la file d’attente',
   'Remove from your library': 'Retirer de votre bibliothèque',

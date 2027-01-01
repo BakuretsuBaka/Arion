@@ -49,6 +49,17 @@ class AlbumFolders {
   Future<void>? _running;
   bool _again = false;
 
+  Object? _sorted;
+
+  /// The library says something changed: sorts only if that was its songs or
+  /// downloads, not what was played last.
+  void libraryChanged() {
+    final now = (user.tracksRevision, user.downloadsRevision, root());
+    if (now == _sorted && !pending) return;
+    _sorted = now;
+    schedule();
+  }
+
   /// Sorts soon; many changes in a row make one pass.
   void schedule() {
     _timer?.cancel();

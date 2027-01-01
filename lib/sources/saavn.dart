@@ -86,8 +86,18 @@ class SaavnSource extends OnlineSource {
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>');
 
+  // The servers write an empty list where there is no map, and the other way
+  // round. One odd row must not cost the others.
+  static List<Map<String, dynamic>> _rows(Object? list) => [
+    if (list is List)
+      for (final r in list)
+        if (r is Map) r.cast<String, dynamic>(),
+  ];
+  static Map<String, dynamic> _map(Object? value) => value is Map ? value.cast<String, dynamic>() : const {};
+  static String? _text(Object? value) => value is String ? value : null;
+
   static String? _art(Object? url) {
-    final u = url as String?;
+    final u = url is String ? url : null;
     // Saavn's "no photo" placeholders (a grey camera / note) look broken; show ours instead.
     // An artist's own page sends the site's share picture, its logo, instead.
     if (u == null || u.isEmpty || u.contains('default') || u.contains('share-image')) return null;
@@ -96,8 +106,8 @@ class SaavnSource extends OnlineSource {
 
   static String _artists(Object? artists) {
     // Usually {primary: [...]}, but the home feed sends a plain list.
-    final primary = (artists is List ? artists : (artists as Map?)?['primary'] as List?) ?? const [];
-    final names = [for (final a in primary) _unescape('${(a as Map)['name']}')];
+    final primary = artists is Map ? artists['primary'] : artists;
+    final names = [for (final a in _rows(primary)) _unescape('${a['name']}')];
     Track.learnArtists(names);
     return names.join(', ');
   }
@@ -105,9 +115,9 @@ class SaavnSource extends OnlineSource {
   Track? _song(Map<String, dynamic> r, {String? albumTitle, String? albumToken, int? trackNumber, int? albumYear}) {
     final id = r['id']?.toString();
     if (id == null || id.isEmpty) return null;
-    final info = (r['more_info'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final enc = (r['encrypted_media_url'] ?? info['encrypted_media_url']) as String?;
-    if (enc == null || enc.isEmpty) return null;
+    final info = _map(r['more_info']);
+    final enc = r['encrypted_media_url'] ?? info['encrypted_media_url'];
+    if (enc is! String || enc.isEmpty) return null;
     String uri;
     try {
       uri = decryptMediaUrl(enc).replaceFirst(RegExp(r'_96(?=\.mp4)'), '_$quality');
@@ -131,7 +141,7 @@ class SaavnSource extends OnlineSource {
       artUrl: _art(r['image']),
       duration: secs == null ? null : Duration(seconds: secs),
       uri: uri,
-      pageUrl: (r['perma_url'] ?? r['track_url']) as String?,
+      pageUrl: _text(r['perma_url'] ?? r['track_url']),
       // On an album's page, the album's year.
       year: albumYear ?? int.tryParse('${r['year'] ?? ''}'),
       trackNumber: trackNumber,
@@ -149,9 +159,8 @@ class SaavnSource extends OnlineSource {
 
   Future<List<OnlineResult>> _searchSongs(String base, String query) async {
     final j = await _get(base, 'songs?q=${Uri.encodeQueryComponent(query)}');
-    final results = (j['results'] as List?) ?? const [];
     return [
-      for (final r in results.cast<Map<String, dynamic>>())
+      for (final r in _rows(j['results']))
         if (_song(r) case final t?)
           OnlineResult(
             title: t.title,
@@ -259,7 +268,7 @@ class SaavnSource extends OnlineSource {
   );
 
   OnlineResult _collection(Map<String, dynamic> r, String type) {
-    final info = (r['more_info'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final info = _map(r['more_info']);
     final artists = _artists(info['artists'] ?? r['artists']);
     final count = '${info['song_count'] ?? r['song_count'] ?? ''}';
     return OnlineResult(
@@ -274,7 +283,7 @@ class SaavnSource extends OnlineSource {
       artUrl: _art(r['image']),
       collectionId: '${r['token'] ?? r['id']}',
       catalogId: r['id']?.toString(),
-      pageUrl: (r['perma_url'] ?? r['url'] ?? r['album_url']) as String?,
+      pageUrl: _text(r['perma_url'] ?? r['url'] ?? r['album_url']),
     );
   }
 
@@ -286,7 +295,7 @@ class SaavnSource extends OnlineSource {
 
   Future<List<OnlineResult>> _searchCollections(String base, String query, String type) async {
     final j = await _get(base, '${type}s?q=${Uri.encodeQueryComponent(query)}');
-    return [for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>()) _collection(r, type)];
+    return [for (final r in _rows(j['results'])) _collection(r, type)];
   }
 
   @override
@@ -298,7 +307,7 @@ class SaavnSource extends OnlineSource {
   Future<List<OnlineResult>> _searchArtists(String base, String query) async {
     final j = await _get(base, 'artists?q=${Uri.encodeQueryComponent(query)}');
     return [
-      for (final r in ((j['results'] as List?) ?? const []).cast<Map<String, dynamic>>())
+      for (final r in _rows(j['results']))
         OnlineResult(
           title: _unescape('${r['name'] ?? ''}'),
           subtitle: 'Artist',
@@ -306,7 +315,7 @@ class SaavnSource extends OnlineSource {
           artUrl: _art(r['image']),
           collectionId: '${r['token']}',
           catalogId: r['id']?.toString(),
-          pageUrl: r['perma_url'] as String?,
+          pageUrl: _text(r['perma_url']),
         ),
     ];
   }
@@ -326,7 +335,7 @@ class SaavnSource extends OnlineSource {
     yield await _recover(
       (base) async {
         final j = await _get(base, 'artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}&n_song=100');
-        return [for (final s in (j['topSongs'] as List? ?? const []).cast<Map<String, dynamic>>()) ?_song(s)];
+        return [for (final s in _rows(j['topSongs'])) ?_song(s)];
       },
       // ListenFree's page already lists what it has.
       (_) async => const <Track>[],
@@ -361,7 +370,7 @@ class SaavnSource extends OnlineSource {
 
   Future<ArtistPageData> _artist(String base, OnlineResult artist) async {
     final j = await _get(base, 'artist?token=${Uri.encodeQueryComponent(artist.collectionId!)}');
-    List<Map<String, dynamic>> list(String k) => ((j[k] as List?) ?? const []).cast<Map<String, dynamic>>();
+    List<Map<String, dynamic>> list(String k) => _rows(j[k]);
     return ArtistPageData(
       [for (final s in list('topSongs')) ?_song(s)],
       [
@@ -416,9 +425,9 @@ class SaavnSource extends OnlineSource {
     final shelves = <DiscoverShelf>[];
     // Songs the feed doesn't name an artist for; their own page does.
     final unnamed = <String, String>{};
-    for (final m in ((j['modules'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+    for (final m in _rows(j['modules'])) {
       final items = <OnlineResult>[];
-      for (final r in ((m['items'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+      for (final r in _rows(m['items'])) {
         switch (r['type']) {
           case 'song':
             if (_song(r) case final t?) {
@@ -497,7 +506,7 @@ class SaavnSource extends OnlineSource {
 
   Future<List<Track>> _playlist(String base, String token) async {
     final j = await _get(base, 'playlist?token=${Uri.encodeQueryComponent(token)}');
-    final songs = ((j['list'] ?? j['songs']) as List? ?? const []).cast<Map<String, dynamic>>();
+    final songs = _rows(j['list'] ?? j['songs']);
     return [for (final s in songs) ?_song(s)];
   }
 
@@ -514,7 +523,7 @@ class SaavnSource extends OnlineSource {
 
   Future<List<Track>> _album(String base, String token) async {
     final j = await _get(base, 'album?token=${Uri.encodeQueryComponent(token)}');
-    final songs = ((j['songs'] ?? j['list']) as List? ?? const []).cast<Map<String, dynamic>>();
+    final songs = _rows(j['songs'] ?? j['list']);
     final title = _unescape('${j['title'] ?? ''}');
     return [
       for (var i = 0; i < songs.length; i++)

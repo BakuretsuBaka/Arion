@@ -9,7 +9,7 @@ import '../../services/user_library.dart';
 import '../../sources/source.dart';
 import '../search_request.dart';
 import 'text_link.dart';
-import 'track_actions.dart' show likeMessage;
+import 'track_actions.dart' show confirmUnlike;
 import '../../l10n/tr.dart';
 
 /// The red "LIVE" pill shown for radio stations instead of a seek bar.
@@ -88,11 +88,8 @@ class _SaveOnAirState extends State<_SaveOnAir> {
     final messenger = ScaffoldMessenger.of(context);
     final saved = kept.saved[title];
     if (saved != null && user.isLiked(saved)) {
-      kept.saved.remove(title);
-      user.toggleLike(saved);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(likeMessage(context, saved, nowLiked: false)), behavior: SnackBarBehavior.floating));
+      // Undo makes the heart red again: it goes by what is liked.
+      await confirmUnlike(context, [saved]);
       return;
     }
     final settings = context.read<SettingsService>();

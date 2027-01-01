@@ -141,6 +141,10 @@ class ArtistImageService extends ChangeNotifier {
   /// Artists whose saved photo was already weighed against that, this run.
   final Set<String> _weighed = {};
   final Set<String> _pending = {};
+
+  /// When a lookup failed: it isn't repeated each time the artist is shown.
+  final Map<String, DateTime> _failedAt = {};
+  static const _askAgainAfter = Duration(minutes: 10);
   final _queue = Queue<String>();
   int _running = 0;
   Timer? _saveTimer;
@@ -161,8 +165,10 @@ class ArtistImageService extends ChangeNotifier {
     } catch (_) {
       return;
     }
+    Object? weeded;
     try {
       final j = await readJsonMap(_index);
+      weeded = j['weeded'];
       (j['files'] as Map).forEach((k, v) => _files['$k'] = '$v');
       (j['checked'] as Map).forEach((k, v) => _checked['$k'] = DateTime.fromMillisecondsSinceEpoch(v as int));
       (j['via'] as Map?)?.forEach((k, v) => _via['$k'] = '$v');
@@ -170,7 +176,7 @@ class ArtistImageService extends ChangeNotifier {
     } catch (_) {
       // First run.
     }
-    await _dropStockAvatars();
+    await _dropStockAvatars(weeded: weeded == _stockAvatars.length);
     if (_disposed) return;
     _ready = true;
     notifyListeners();
@@ -199,8 +205,9 @@ class ArtistImageService extends ChangeNotifier {
 
   /// Photos saved before that was refused: forgotten, so the artist is
   /// looked up again (and shows a cover of theirs meanwhile).
-  Future<void> _dropStockAvatars() async {
-    var dropped = false;
+  /// [weeded]: all were read for it at an earlier start.
+  Future<void> _dropStockAvatars({required bool weeded}) async {
+    var dropped = !weeded && _files.values.any((file) => file.isNotEmpty);
     for (final key in [for (final e in _files.entries) if (e.value.isNotEmpty) e.key]) {
       try {
         final file = File(p.join(_dir!.path, _files[key]!));
@@ -211,7 +218,7 @@ class ArtistImageService extends ChangeNotifier {
           dropped = true;
           continue;
         }
-        if (await file.length() > 100 * 1024) continue;
+        if (weeded || await file.length() > 100 * 1024) continue;
         if (!isStockAvatar(await file.readAsBytes())) continue;
         await file.delete();
         _files.remove(key);
@@ -232,7 +239,10 @@ class ArtistImageService extends ChangeNotifier {
   set offline(bool value) {
     if (_offline == value) return;
     _offline = value;
-    if (!value) _pump();
+    if (!value) {
+      _failedAt.clear();
+      _pump();
+    }
   }
 
   /// The cached photo for [name], or null (a lookup starts if there is none yet).
@@ -252,6 +262,8 @@ class ArtistImageService extends ChangeNotifier {
     }
     final checked = _checked[key];
     final fresh = checked != null && DateTime.now().difference(checked) < const Duration(days: 7);
+    final failed = _failedAt[key];
+    if (failed != null && DateTime.now().difference(failed) < _askAgainAfter) return null;
     if (lookupsEnabled && !offline && !fresh && _pending.add(key)) {
       _queue.add(name);
       _pump();
@@ -324,7 +336,8 @@ class ArtistImageService extends ChangeNotifier {
       _saveTimer ??= Timer(const Duration(milliseconds: 350), _save);
       if (file != old) notifyListeners();
     } catch (_) {
-      // offline or blocked: try again on a later launch
+      // Offline or blocked: tried again later.
+      if (!offline) _failedAt[key] = DateTime.now();
     } finally {
       _pending.remove(key);
     }
@@ -333,6 +346,7 @@ class ArtistImageService extends ChangeNotifier {
   void _save() {
     _saveTimer = null;
     _writer.saveJson(_index, {
+      'weeded': _stockAvatars.length,
       'files': Map.of(_files),
       'via': Map.of(_via),
       'later': {for (final e in _later.entries) e.key: e.value.millisecondsSinceEpoch},

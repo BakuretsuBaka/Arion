@@ -30,6 +30,9 @@ Future<void> startMediaSession(PlayerService player) async {
           androidNotificationIcon: 'mipmap/ic_launcher',
           // Swiping the notification away while paused removes it.
           androidStopForegroundOnPause: true,
+          // Android shows it no larger; a huge cover would fill the memory.
+          artDownscaleWidth: 1280,
+          artDownscaleHeight: 1280,
         ),
       );
     }
@@ -267,8 +270,10 @@ class AudioFocus {
   void interrupted(AudioInterruptionEvent e) {
     if (!e.begin) {
       player.setDucked(false);
-      if (_resumeAfter && e.type != AudioInterruptionType.duck && player.pauses == _pausesThen) player.play();
+      // iOS reports an end after which nothing should start again as unknown.
+      final resume = _resumeAfter && e.type == AudioInterruptionType.pause && player.pauses == _pausesThen;
       _resumeAfter = false;
+      resume ? player.play() : sync();
     } else if (e.type == AudioInterruptionType.duck) {
       player.setDucked(true);
     } else if (unknownIsForGood && e.type == AudioInterruptionType.unknown) {

@@ -368,6 +368,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// Tells the network where this device is, so a paired one finds it again
   /// after its address changed.
   Future<void> _shout() async {
+    if (devices.isEmpty) return;
     final targets = {'255.255.255.255'};
     for (final a in await _findAddresses()) {
       targets.add('${a.ip[0]}.${a.ip[1]}.${a.ip[2]}.255');
@@ -489,6 +490,7 @@ class DeviceSyncService extends ChangeNotifier {
   Future<void> remove(PairedDevice device) async {
     devices.remove(device);
     _bases.remove(device.id);
+    _handedOut.remove(device.id);
     await _deleteBase(device.id);
     await _save();
     _notify();
@@ -529,6 +531,10 @@ class DeviceSyncService extends ChangeNotifier {
 
   // ---- files ----
   List<HostFile> _files = const [];
+
+  /// The list each device asks from: what it was given, also when files were
+  /// added here since and the places in the list moved.
+  final _handedOut = <String, List<HostFile>>{};
 
   /// The digests of what Arion downloaded here.
   Set<String> _downloaded = const {};
@@ -621,6 +627,8 @@ class DeviceSyncService extends ChangeNotifier {
     return replaced;
   }
 
+  Map<String, (int, DateTime, DateTime, String)> _readPictures = const {};
+
   Future<void> _listNow() async {
     if (library.contentRevision != _listedRevision || DateTime.now().difference(_listedAt) > const Duration(minutes: 2)) {
       final cache = File(p.join(directory.path, 'device-sync-digests.json'));
@@ -670,13 +678,23 @@ class DeviceSyncService extends ChangeNotifier {
       if (added) await _saveIds();
     }
     final pictures = <String, String>{};
-    for (final path in user.syncPictures) {
+    final read = <String, (int, DateTime, DateTime, String)>{};
+    for (final path in user.syncPictures.toSet()) {
       try {
-        pictures[path] = _sha(await File(path).readAsBytes());
+        final stat = await File(path).stat();
+        if (stat.type == FileSystemEntityType.notFound) continue;
+        // Read again only when it changed.
+        final known = _readPictures[path];
+        final sha = known != null && known.$1 == stat.size && known.$2 == stat.modified && known.$3 == stat.changed
+            ? known.$4
+            : _sha(await File(path).readAsBytes());
+        read[path] = (stat.size, stat.modified, stat.changed, sha);
+        pictures[path] = sha;
       } on FileSystemException {
         // Gone.
       }
     }
+    _readPictures = read;
     _pictures
       ..clear()
       ..addAll(pictures);
@@ -707,7 +725,9 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// This device now: as [peer] should see it, what both had last time, and
   /// what is really here.
-  Future<(SyncState, SyncState, SyncState)> _snapshot(String peer) async {
+  ///
+  /// Without [copies], only good for its [_stamp].
+  Future<(SyncState, SyncState, SyncState)> _snapshot(String peer, {bool copies = true}) async {
     await _list();
     user.resolveRemixFiles(_in, _paths.keys);
     final base = await _base(peer);
@@ -721,7 +741,7 @@ class DeviceSyncService extends ChangeNotifier {
       base.state = {};
     }
     // Through JSON, as the other side's arrives.
-    SyncState sent(SyncState s) => (jsonDecode(jsonEncode(s)) as Map).cast<String, Object?>();
+    SyncState sent(SyncState s) => !copies ? s : (jsonDecode(jsonEncode(s)) as Map).cast<String, Object?>();
     final out = sent(keepMissing(own, base.state, _have, base.had));
     // A picture still to come wasn't removed here: it is spoken of as had,
     // until it arrives or you choose another.
@@ -1268,8 +1288,15 @@ class DeviceSyncService extends ChangeNotifier {
       if (path == null) continue;
       try {
         final file = File(path);
+        final stat = await file.stat();
         final size = await file.length();
-        final sha = (await sha256.bind(file.openRead()).first).toString();
+        // The list of files has most of them already.
+        final sha = switch (_digests[path]) {
+          [final int s, final int modified, final int changed, final String digest]
+              when s == size && modified == stat.modified.millisecondsSinceEpoch && changed == stat.changed.millisecondsSinceEpoch =>
+            digest,
+          _ => (await sha256.bind(file.openRead()).first).toString(),
+        };
         songs.add({'id': id, 'i': _offerBase + _offered.add(path), 's': size, 'sha': sha, 'ext': p.extension(path)});
       } on FileSystemException {
         // Gone.
@@ -1431,7 +1458,7 @@ class DeviceSyncService extends ChangeNotifier {
     if (ping == null && !peer.outdated) unawaited(_search(peer, force));
     if (ping == null || !_ready) return;
     final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
-    var (state, _, _) = await _snapshot(peer.id);
+    var (state, _, _) = await _snapshot(peer.id, copies: false);
     final retryAt = _incomplete[peer.id];
     final again = _unsent[peer.id];
     final retry = retryAt != null && !DateTime.now().isBefore(retryAt) || again != null && !DateTime.now().isBefore(again);
@@ -1898,20 +1925,22 @@ class DeviceSyncService extends ChangeNotifier {
 
       switch (path) {
         case 'ping':
-          final (state, _, _) = await _snapshot(peer.id);
+          final (state, _, _) = await _snapshot(peer.id, copies: false);
           await json({'stamp': await _stamp(state), 'name': name});
         case 'files':
           await _list();
+          final files = _handedOut[peer.id] = _files;
           await json([
-            for (final (i, f) in _files.indexed)
+            for (final (i, f) in files.indexed)
               {'i': i, 'p': f.rel, 's': f.size, 'm': f.modifiedMs, 'sha': f.digest, 'id': _ids![f.abs]},
           ]);
         case 'file':
           final i = int.tryParse(request.uri.pathSegments.last);
+          final files = _handedOut[peer.id] ?? _files;
           final source = i != null && i >= _offerBase
               ? _offered.pathOf(i - _offerBase)
-              : i != null && i >= 0 && i < _files.length
-                  ? _files[i].abs
+              : i != null && i >= 0 && i < files.length
+                  ? files[i].abs
                   : null;
           if (source == null) {
             response.statusCode = HttpStatus.notFound;

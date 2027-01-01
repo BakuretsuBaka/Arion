@@ -63,7 +63,7 @@ class WindowState with WindowListener {
     if (suspended) return;
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 400), () async {
-      if (await windowManager.isMaximized() || await windowManager.isFullScreen() || await windowManager.isMinimized()) {
+      if (suspended || await windowManager.isMaximized() || await windowManager.isFullScreen() || await windowManager.isMinimized()) {
         return;
       }
       final b = await windowManager.getBounds();
@@ -77,9 +77,22 @@ class WindowState with WindowListener {
   @override
   void onWindowMoved() => _scheduleSave();
 
+  // Linux only tells of each step.
+  @override
+  void onWindowResize() {
+    if (Platform.isLinux) _scheduleSave();
+  }
+
+  @override
+  void onWindowMove() {
+    if (Platform.isLinux) _scheduleSave();
+  }
+
   @override
   void onWindowMaximize() => _prefs.setBool(_maximizedKey, true);
 
   @override
-  void onWindowUnmaximize() => _prefs.setBool(_maximizedKey, false);
+  void onWindowUnmaximize() {
+    if (!suspended) _prefs.setBool(_maximizedKey, false);
+  }
 }

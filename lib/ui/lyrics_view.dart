@@ -12,18 +12,20 @@ import '../l10n/tr.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/tab_shell.dart';
 
+/// A remix is sung to its original's words.
+Track songOfLyrics(PlayerService player, Track t) => t.remix == null ? t : player.user.sourceOf(t);
+
 /// The lyrics of the song that's playing, or null while unknown / missing /
 /// switched off. Starts the fetch if needed.
 Lyrics? currentLyrics(BuildContext context) {
   final playing = context.select<PlayerService, Track?>((p) => p.current);
-  // A remix is sung to its original's words.
-  final t = playing?.remix == null ? playing : context.read<PlayerService>().user.sourceOf(playing!);
+  final t = playing == null ? null : songOfLyrics(context.read<PlayerService>(), playing);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
   if (t == null || !enabled || t.isRadio) return null;
-  final (l, missing, loading) = context.select(
-    (LyricsService s) => (s.cached(t), s.knownMissing(t), s.isLoading(t)),
+  final (l, missing, loading, failed) = context.select(
+    (LyricsService s) => (s.cached(t), s.knownMissing(t), s.isLoading(t), s.justFailed(t)),
   );
-  if (l == null && !missing && !loading) context.read<LyricsService>().get(t);
+  if (l == null && !missing && !loading && !failed) context.read<LyricsService>().get(t);
   return l;
 }
 
@@ -239,7 +241,7 @@ class _LyricsPageState extends State<LyricsPage> {
     final t = player.current;
     final lyrics = currentLyrics(context);
     final loading =
-        t != null && context.select((LyricsService s) => s.isLoading(t));
+        t != null && context.select((LyricsService s) => s.isLoading(songOfLyrics(player, t)));
     final scheme = Theme.of(context).colorScheme;
     final bg = scheme.surface;
     final fg = scheme.onSurface;
@@ -352,7 +354,7 @@ class _LyricsPageState extends State<LyricsPage> {
     return Reloadable(onReload: () {
       final player = context.read<PlayerService>();
       final song = player.current;
-      if (song != null) context.read<LyricsService>().retry(song).ignore();
+      if (song != null) context.read<LyricsService>().retry(songOfLyrics(player, song)).ignore();
       player.refreshArtwork();
       player.reload();
     }, child: Scaffold(

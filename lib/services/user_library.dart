@@ -858,7 +858,7 @@ class UserLibrary extends ChangeNotifier {
     }
   }
 
-  static Future<UserLibrary> load({Directory? directory}) async {
+  static Future<UserLibrary> load({Directory? directory, String? downloadFolder}) async {
     final dir = directory ?? await getApplicationSupportDirectory();
     final lib = UserLibrary._(File(p.join(dir.path, 'library.json')));
     // Each song, playlist and setting is read on its own: one damaged entry
@@ -1087,10 +1087,14 @@ class UserLibrary extends ChangeNotifier {
             downloads.values.toSet().toList(),
           );
           final now = DateTime.now();
+          // A drive that isn't connected: its downloads are still there when
+          // it is back.
+          final away = downloadFolder != null && !Directory(downloadFolder).existsSync();
           for (final entry in downloads.entries) {
-            if (!existing.contains(entry.value)) continue;
+            final there = existing.contains(entry.value);
+            if (!there && !(away && p.isWithin(downloadFolder, entry.value))) continue;
             lib._downloads[entry.key] = entry.value;
-            lib._displayFiles[entry.value] = (true, now);
+            lib._displayFiles[entry.value] = (there, now);
           }
           final managed = lib._downloads.values.toSet();
           each(j['unreadableDownloads'], (path) {
@@ -1322,17 +1326,16 @@ class UserLibrary extends ChangeNotifier {
   /// A playlist's songs and the dates they were added, without local files:
   /// their paths must not leave this device, not even as a date's key.
   Map<String, dynamic> _portable(Playlist list) {
-    final ids = <String>[];
+    final ids = <String>{};
     final dates = <String, int>{};
     for (final id in list.trackIds) {
       final out = _portableId(id);
-      if (out == null || ids.contains(out)) continue;
-      ids.add(out);
+      if (out == null || !ids.add(out)) continue;
       if (list.added[id] case final at?) dates[out] = at;
     }
     return {
       ...list.toJson(),
-      'tracks': ids,
+      'tracks': ids.toList(),
       'added': ?(dates.isEmpty ? null : dates),
     }..removeWhere((key, _) => key == 'added' && dates.isEmpty);
   }
@@ -2008,9 +2011,10 @@ class UserLibrary extends ChangeNotifier {
         songs[id] ??= _tracks[id] ?? t;
       }
     }
+    // All at once: what is still wanted is found out anew after each change.
+    songs.keys.forEach(_liked.remove);
+    _forgetDemand();
     for (final MapEntry(key: id, value: song) in songs.entries) {
-      _liked.remove(id);
-      _forgetDemand();
       if (!_wanted(id)) _deleteDownload(id);
       onUnliked?.call(song);
       _releaseSource(song);
@@ -2265,11 +2269,18 @@ class UserLibrary extends ChangeNotifier {
 
   final _largeCovers = <String, String>{};
 
+  /// These aren't saved with the library, only shown.
+  void _coversFound() {
+    _tracksRevision++;
+    _trackSnapshot = null;
+    notifyListeners();
+  }
+
   /// The "Musify covers" setting changed: what was found may no longer fit.
   void forgetLargeCovers() {
     if (_largeCovers.isEmpty) return;
     _largeCovers.clear();
-    _changed();
+    _coversFound();
   }
 
   /// A better picture was found for a song: on every saved copy of it.
@@ -2280,7 +2291,7 @@ class UserLibrary extends ChangeNotifier {
     // Songs you haven't saved, in search results and on pages, show it too.
     final found = _largeCovers[id] != url;
     _largeCovers[id] = url;
-    if (changed || found) _changed();
+    changed ? _changed() : found ? _coversFound() : null;
     var recent = false;
     if (_historyTracks[id] case final old? when old.artUrl != url) {
       _historyTracks[id] = old.copyWith(artUrl: url);
@@ -2725,15 +2736,18 @@ class UserLibrary extends ChangeNotifier {
   }
 
   /// The saved album for [key] (see [albumSaveKey]), if any.
-  Playlist? savedAlbum(String key) =>
-      savedAlbums.where((a) => a.savedFrom == key).firstOrNull ??
+  Playlist? savedAlbum(String key) {
+    final name = key.split('|').first;
+    return savedAlbums.where((a) => a.savedFrom == key).firstOrNull ??
       // Saved before Arion learned that "A & B" is one artist, say: the key
       // has changed since, the album and its songs haven't.
       savedAlbums.where((a) {
-        if (a.savedFrom?.split('|').first != key.split('|').first || a.trackIds.isEmpty) return false;
+        final from = a.savedFrom;
+        if (from == null || !from.startsWith(name) || from.length > name.length && from[name.length] != '|' || a.trackIds.isEmpty) return false;
         final first = _tracks[a.trackIds.first];
         return first != null && albumSaveKey(first) == key;
       }).firstOrNull;
+  }
 
   static String albumSaveKey(Track t) => 'album:${t.albumKey}';
 
@@ -2871,6 +2885,27 @@ class UserLibrary extends ChangeNotifier {
     };
   }
 
+  /// Unlikes songs, all copies of each, and remembers how to like them again
+  /// with the date they had (see [undoRemoval]).
+  void unlikeUndoably(Iterable<Track> tracks) {
+    final before = {..._liked};
+    final songs = {for (final id in before.keys) id: ?_tracks[id]};
+    unlikeAll(tracks);
+    final gone = [for (final id in before.keys) if (!_liked.containsKey(id)) id];
+    if (gone.isEmpty) return;
+    _undoRemoval = () {
+      final again = [for (final id in gone) if (!_liked.containsKey(id)) ?songs[id]];
+      if (again.isEmpty) return;
+      for (final t in again) {
+        _remember(t);
+        _liked[t.id] = before[t.id]!;
+      }
+      _changed();
+      // Its download is fetched again.
+      onLiked?.call(again);
+    };
+  }
+
   /// Puts back what was removed last. False when there's nothing to.
   bool undoRemoval() {
     final undo = _undoRemoval;
@@ -2890,7 +2925,7 @@ class UserLibrary extends ChangeNotifier {
 /// Deletes a file in the background; a file that is already gone is fine.
 void _deleteQuietly(String path, {String? thenEmpty}) {
   unawaited(File(path).delete().then<void>((_) async {
-    deleteLrc(path);
+    await deleteLrc(path);
     if (thenEmpty != null) await AlbumFolders.removeIfEmpty(thenEmpty);
   }, onError: (Object e) {
     if (e is! PathNotFoundException) debugPrint('Could not delete $path: $e');

@@ -231,14 +231,16 @@ Future<void> editManyMetadata(BuildContext context, List<(Track, String)> songs,
 );
 
 /// An album's name and cover, changed for all of [songs] at once; each comes
-/// with its file, or '' without one. Returns the new name when it changed.
-Future<String?> editAlbum(BuildContext context, String name, List<(Track, String)> songs) => showDialog<String>(
+/// with its file, or '' without one. Returns the new name when it changed;
+/// [onUndo] is told when that is taken back.
+Future<String?> editAlbum(BuildContext context, String name, List<(Track, String)> songs, {VoidCallback? onUndo}) => showDialog<String>(
       context: context,
-      builder: (_) => _EditAlbumDialog(name: name, songs: songs, messenger: ScaffoldMessenger.of(context)),
+      builder: (_) => _EditAlbumDialog(name: name, songs: songs, messenger: ScaffoldMessenger.of(context), onUndo: onUndo),
     );
 
 class _EditAlbumDialog extends StatefulWidget {
-  const _EditAlbumDialog({required this.name, required this.songs, required this.messenger});
+  const _EditAlbumDialog({required this.name, required this.songs, required this.messenger, this.onUndo});
+  final VoidCallback? onUndo;
   final String name;
   final List<(Track, String)> songs;
   final ScaffoldMessengerState messenger;
@@ -268,6 +270,7 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
     final library = context.read<LibraryService>();
     final name = _name.text.trim();
     final renamed = name.isNotEmpty && name != widget.name;
+    final onUndo = widget.onUndo;
     setState(() => _saving = true);
     if (_picked case final bytes?) {
       try {
@@ -308,6 +311,7 @@ class _EditAlbumDialogState extends State<_EditAlbumDialog> {
                   label: tr('Undo'),
                   onPressed: () {
                     if (saved != null) user.renameSavedAlbum(saved.id, first, saved.name);
+                    onUndo?.call();
                     save.write([for (final old in before) if (done.contains(old.track.id)) old]);
                   }),
         ));
