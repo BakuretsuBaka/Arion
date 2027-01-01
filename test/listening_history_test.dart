@@ -74,7 +74,8 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final file = File(p.join(dir.path, 'history.json'));
     final history = await ListeningHistory.load(file);
-    final now = DateTime(2026, 6, 1);
+    // This year: plays from before last year are dropped.
+    final now = DateTime(DateTime.now().year, 6, 1);
     void play(Track t, int daysAgo, int times) {
       for (var i = 0; i < times; i++) {
         history.record(t, now.subtract(Duration(days: daysAgo, minutes: -i)));
