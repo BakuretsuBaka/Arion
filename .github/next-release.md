@@ -54,3 +54,4 @@
 - “Song - Remastered 2011” counts as the same song when looking for a FLAC or a replacement.
 - Imported playlists keep the dates their songs were added.
 - Discord shows the song also when it was started after it.
+- Lyrics of downloaded songs are shown again.
