@@ -17,7 +17,8 @@ import 'snapshot_writer.dart';
 import 'year_recap.dart';
 
 /// What you played and when, kept only while you have it switched on. It
-/// leaves this device only in your backups and to the devices you sync with.
+/// leaves this device only in your backups and to the devices you sync with
+/// (encrypted, if they do so through a server).
 /// Smart playlists are made from it.
 class ListeningHistory extends ChangeNotifier {
   ListeningHistory._(this._file);
@@ -67,6 +68,7 @@ class ListeningHistory extends ChangeNotifier {
   /// When the history was last cleared here: syncing brings nothing back
   /// from before that.
   int _clearedAt = 0;
+  int get clearedAt => _clearedAt;
 
   /// Changes when what is saved does, a play's listening time included, for
   /// sync to notice.

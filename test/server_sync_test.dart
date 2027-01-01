@@ -1,0 +1,644 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:arion/core/track.dart';
+import 'package:arion/services/archive_account.dart';
+import 'package:arion/services/device_sync.dart';
+import 'package:arion/services/library.dart';
+import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/login_sync.dart';
+import 'package:arion/services/podcast_library.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/user_library.dart';
+import 'package:arion/services/jam.dart' show LocalAddress;
+import 'package:arion/sources/podcasts.dart' show PodcastShow;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// PHP's own web server with the files from server/sync.
+class _Server {
+  late final Directory dir;
+  late Process _process;
+  late final int port;
+  String get address => 'http://127.0.0.1:$port/';
+  Directory get boxes => Directory('${dir.path}/data/boxes');
+  static const password = 'a long password';
+
+  static Future<_Server> open({int room = 100}) async {
+    final s = _Server()..dir = Directory.systemTemp.createTempSync('arion_php');
+    File('server/sync/index.php').copySync('${s.dir.path}/index.php');
+    File('${s.dir.path}/config.php').writeAsStringSync("<?php return ['password' => '$password', 'room' => $room];");
+    final free = await ServerSocket.bind('127.0.0.1', 0);
+    s.port = free.port;
+    await free.close();
+    await s.start();
+    addTearDown(() async {
+      await s.stop();
+      s.dir.deleteSync(recursive: true);
+    });
+    return s;
+  }
+
+  Future<void> start() async {
+    _process = await Process.start('php', ['-S', '127.0.0.1:$port', '-t', dir.path]);
+    _process.stdout.drain<void>();
+    _process.stderr.drain<void>();
+    for (var i = 0; i < 100; i++) {
+      try {
+        (await Socket.connect('127.0.0.1', port)).destroy();
+        return;
+      } on SocketException {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  }
+
+  Future<void> stop() async {
+    _process.kill(ProcessSignal.sigint);
+    await _process.exitCode;
+  }
+
+  String invite([String label = 'Ann']) {
+    const code = 'ABCDEFGH23456789';
+    final n = (_made++).toString().padLeft(2, '2').replaceAll(RegExp('[01]'), 'Z');
+    final full = code.substring(2) + n;
+    Directory('${dir.path}/data').createSync();
+    final file = File('${dir.path}/data/invites.json');
+    final all = file.existsSync() ? jsonDecode(file.readAsStringSync()) as Map : {};
+    all['${sha256.convert(utf8.encode(full))}'] = {'label': label, 'made': 1};
+    file.writeAsStringSync(jsonEncode(all));
+    return full.toLowerCase();
+  }
+
+  int _made = 20;
+}
+
+class _Player implements SyncPlayer {
+  Map<String, dynamic>? session;
+  @override
+  bool playing = false, jamOn = false;
+  @override
+  int playRequests = 0;
+  @override
+  Map<String, dynamic>? sessionSnapshot() => session;
+  @override
+  Future<void> adoptSession(Map<String, dynamic> s) async => session = s;
+  @override
+  Map<String, dynamic>? nowPlaying() => null;
+  @override
+  Future<bool> remote(String action, num? value, {String? only}) async => false;
+  @override
+  Future<bool?> takeSession(Map<String, dynamic> session, {int? since}) async => false;
+}
+
+/// Counts what goes to the server, and can lose it.
+class _Client extends http.BaseClient {
+  final _inner = http.Client();
+  final asked = <String>[];
+  bool down = false;
+
+  /// What is done there without the answer arriving.
+  String? lost;
+  Future<void> Function(String action)? before;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final action = request.url.queryParameters['do']!;
+    asked.add(action);
+    if (down) throw http.ClientException('down');
+    await before?.call(action);
+    final answer = await _inner.send(request);
+    if (action == lost) {
+      lost = null;
+      throw http.ClientException('lost');
+    }
+    return answer;
+  }
+}
+
+class _Device {
+  late final Directory root, music, data;
+  late final UserLibrary user;
+  late final LibraryService library;
+  late final SettingsService settings;
+  late final ListeningHistory history;
+  late DeviceSyncService sync;
+  final player = _Player();
+  final client = _Client();
+  late final String name;
+  late final PodcastLibrary podcasts;
+  late final LoginSync logins;
+  ServerSync get server => sync.server;
+
+  static Future<_Device> open(String name) async {
+    final d = _Device()..name = name;
+    d.root = Directory.systemTemp.createTempSync('arion_server_$name');
+    d.music = Directory(p.join(d.root.path, 'Music'))..createSync();
+    d.data = Directory(p.join(d.root.path, 'data'))..createSync();
+    d.user = await UserLibrary.load(directory: d.data);
+    d.library = LibraryService(d.user, artworkDirectory: Directory(p.join(d.data.path, 'covers')));
+    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.resetStatic();
+    final prefs = await SharedPreferences.getInstance();
+    d.settings = SettingsService(prefs);
+    d.logins = LoginSync(d.settings, ArchiveAccount(prefs));
+    d.podcasts = await PodcastLibrary.load(d.data);
+    d.history = await ListeningHistory.load(File(p.join(d.data.path, 'history.json')));
+    await d.library.scan([d.music.path]);
+    await d.start();
+    addTearDown(() async {
+      await d.sync.stop();
+      await d.user.flushed();
+      await d.history.flush();
+      d.root.deleteSync(recursive: true);
+    });
+    return d;
+  }
+
+  Future<void> start() async {
+    sync = DeviceSyncService(
+      directory: data,
+      user: user,
+      library: library,
+      podcasts: podcasts,
+      settings: settings,
+      logins: logins,
+      player: player,
+      history: history,
+      folders: () => [music.path],
+      incoming: () => p.join(music.path, 'Synced'),
+      deviceName: name,
+      bindAddress: InternetAddress.loopbackIPv4,
+      discovery: false,
+      findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])],
+      candidates: () async => [],
+      serverClient: client,
+    );
+    await sync.start();
+  }
+
+  /// One look at the server, begun after what was changed until now.
+  Future<void> look() async {
+    while (server.busy) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await server.sync(force: true);
+  }
+
+  Future<void> join(_Server at, String invite) async {
+    expect(await server.connect(at.address, invite), isNull);
+    await look();
+    expect(server.problem, isNull);
+  }
+
+  Future<void> joinLike(_Device other) async {
+    expect(await server.recover('${other.server.box!.address}', other.server.box!.recoveryCode), isNull);
+    await look();
+    expect(server.problem, isNull);
+  }
+
+  List<String> get liked => [for (final t in library.liked) t.title]..sort();
+  void like(String id) => user.like(online(id));
+  void unlike(String id) => user.unlike(online(id));
+}
+
+Track online(String id) => Track(id: 'saavn:$id', title: id, artist: 'x', origin: TrackOrigin.saavn, uri: 'https://example.com/$id');
+
+void main() {
+  final bool hasPhp = () {
+    try {
+      return Process.runSync('php', ['-v']).exitCode == 0;
+    } on ProcessException {
+      return false;
+    }
+  }();
+  // On GitHub it has to be there.
+  final Object skip = hasPhp || Platform.environment.containsKey('CI') ? false : 'needs PHP';
+
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // The binding would answer every request itself.
+  HttpOverrides.global = null;
+  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(paths, (_) async => Directory.systemTemp.createTempSync('arion_server_covers').path);
+
+  test('addresses and recovery codes', () {
+    String? read(String s) => ServerBox.readAddress(s)?.toString();
+    expect(read('music.example.com/arion'), 'https://music.example.com/arion/');
+    expect(read(' https://example.com/sync/index.php?x=1#y '), 'https://example.com/sync/index.php');
+    expect(read('192.168.1.5:8080'), 'http://192.168.1.5:8080/');
+    expect(read('http://nas.local/arion'), 'http://nas.local/arion/');
+    expect(read('http://example.com'), isNull, reason: 'would send the key in the clear');
+    expect(read('http://172.32.0.1'), isNull);
+    expect(read('two words'), isNull);
+    expect(read('ftp://example.com'), isNull);
+    for (final secret in ['00000000000000000000000000000000', 'ffffffffffffffffffffffffffffffff', '0123456789abcdef0123456789abcdef']) {
+      final code = ServerBox(Uri.parse('https://example.com/'), secret).recoveryCode;
+      expect(ServerBox.readRecoveryCode(code.toLowerCase().replaceAll('0', 'o').replaceAll('-', ' ')), secret);
+      expect(ServerBox.readRecoveryCode(code.replaceRange(5, 6, code[5] == '7' ? '8' : '7')), isNull);
+    }
+  });
+
+  group('with the server', skip: skip, () {
+  test('two devices that never meet have the same library', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    for (final id in ['a', 'b', 'c']) {
+      mac.like(id);
+    }
+    phone.like('d');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    expect(phone.liked, ['a', 'b', 'c', 'd']);
+    await mac.look();
+    expect(mac.liked, ['a', 'b', 'c', 'd']);
+    // Each changes something while the other is off.
+    mac
+      ..unlike('a')
+      ..like('e');
+    phone.unlike('b');
+    final list = phone.user.createPlaylist('Evenings');
+    phone.user.addToPlaylist(list, online('c'));
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect(mac.liked, ['c', 'd', 'e']);
+    expect(phone.liked, mac.liked);
+    expect(mac.user.playlists.single.name, 'Evenings');
+    // Nothing is sent when nothing changed, by either.
+    for (final d in [mac, phone, mac, phone]) {
+      d.client.asked.clear();
+      await d.look();
+      expect(d.client.asked, ['list'], reason: d.name);
+    }
+    // After a start it isn't all fetched again either.
+    await phone.sync.stop();
+    await phone.start();
+    await phone.look();
+    phone.client.asked.clear();
+    await phone.look();
+    expect(phone.client.asked, ['list']);
+    expect({for (final d in phone.server.devices) d.name}, {'Mac', 'Phone'});
+  });
+
+  test('the server can read nothing', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac');
+    mac.like('Secretsong');
+    mac.history.record(online('Secretsong'));
+    await mac.join(at, at.invite());
+    final files = at.dir.listSync(recursive: true).whereType<File>().where((f) => !f.path.endsWith('.php')).toList();
+    expect(files.length, greaterThan(4));
+    for (final f in files) {
+      final text = latin1.decode(f.readAsBytesSync());
+      for (final word in ['Secretsong', 'saavn', 'Mac', mac.server.box!.secret, mac.server.box!.key, mac.server.box!.id]) {
+        expect(text.contains(word), isFalse, reason: '$word in ${f.path}');
+      }
+      expect(f.path.contains(mac.server.box!.id), isFalse);
+    }
+  });
+
+  test('both save at once and neither is lost', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    for (var i = 0; i < 4; i++) {
+      mac.like('mac$i');
+      phone.like('phone$i');
+      await Future.wait([mac.look(), phone.look()]);
+    }
+    await mac.look();
+    await phone.look();
+    expect(mac.liked, hasLength(8));
+    expect(phone.liked, mac.liked);
+  });
+
+  test('one person’s library stays apart from another’s, and an invite works once', () async {
+    final at = await _Server.open();
+    final ann = await _Device.open('Ann'), ben = await _Device.open('Ben');
+    ann.like('hers');
+    ben.like('his');
+    final invite = at.invite();
+    await ann.join(at, invite);
+    expect(await ben.server.connect(at.address, invite), contains('invite code'));
+    expect(ben.server.box, isNull);
+    await ben.join(at, at.invite('Ben'));
+    await ann.look();
+    expect(ann.liked, ['hers']);
+    expect(ben.liked, ['his']);
+    // Knowing where a box is doesn't open it.
+    final box = ann.server.box!;
+    Future<http.Response> ask(String action, String id, String key) =>
+        http.post(box.address.replace(queryParameters: {'do': action}), headers: {'x-arion-box': id, 'x-arion-key': key});
+    expect((await ask('list', box.id, ben.server.box!.key)).statusCode, 404);
+    expect((await ask('erase', box.id, ben.server.box!.key)).statusCode, 404);
+    expect((await ask('list', '../../config.php', box.key)).statusCode, 400);
+  });
+
+  test('covers, where you left off, history and logins come along', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final cover = File(p.join(mac.root.path, 'cover.jpg'))..writeAsBytesSync(img.encodeJpg(img.Image(width: 20, height: 20)));
+    final list = mac.user.createPlaylist('Evenings');
+    await mac.user.setPlaylistCover(list, await cover.readAsBytes());
+    final when = DateTime.now().subtract(const Duration(days: 40));
+    mac.history
+      ..record(online('old'), when)
+      ..record(online('new'));
+    mac.settings.connectListenBrainz('abc-123', 'me');
+    mac.player.session = {
+      'order': [online('new').toJson()], 'index': 0, 'original': ['saavn:new'], 'queued': <int>[], 'positionMs': 5000, 'at': 1000,
+    };
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    expect(phone.user.playlists.single.cover, isNotNull);
+    expect(File(phone.user.playlists.single.cover!).readAsBytesSync(), cover.readAsBytesSync());
+    expect(phone.history.length, 2);
+    expect(phone.settings.listenBrainzToken, 'abc-123');
+    expect(phone.player.session?['positionMs'], 5000);
+    // A play sends its own month only, and none is counted twice.
+    phone.history.record(online('new'));
+    phone.client.asked.clear();
+    await phone.look();
+    expect(phone.client.asked.where((a) => a == 'put'), hasLength(1));
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect((mac.history.length, phone.history.length), (3, 3));
+    // While a song plays, its seconds passing are no reason to send.
+    mac.player
+      ..playing = true
+      ..session = {...mac.player.session!, 'at': 2000};
+    await mac.look();
+    mac.player.session = {...mac.player.session!, 'positionMs': 9000, 'at': 3000};
+    mac.client.asked.clear();
+    await mac.look();
+    expect(mac.client.asked, ['list']);
+    mac.player.playing = false;
+    await mac.look();
+    await phone.look();
+    expect(phone.player.session?['positionMs'], 9000);
+  });
+
+  test('history cleared on every device is gone from the server too', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac');
+    mac.history.record(online('a'), DateTime.now().subtract(const Duration(minutes: 1)));
+    await mac.join(at, at.invite());
+    mac.history.clear();
+    await mac.look();
+    final phone = await _Device.open('Phone');
+    await phone.joinLike(mac);
+    expect(phone.history.length, 0);
+  });
+
+  test('on Wi-Fi as well: nothing twice, and nothing that was removed comes back', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    mac.like('a');
+    await mac.join(at, at.invite());
+    await mac.sync.showCode();
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    Future<void> wifi() async {
+      while (phone.sync.busy || mac.sync.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await phone.sync.syncNow(force: true);
+    }
+
+    await wifi();
+    // The code was enough: the phone was told of the server.
+    await wifi();
+    expect(phone.server.box?.secret, mac.server.box!.secret);
+    await phone.look();
+    await mac.look();
+    await phone.look();
+    expect(phone.liked, ['a']);
+    // A like goes one way, and is taken back before the other way.
+    mac.like('b');
+    mac.history.record(online('b'));
+    await mac.look();
+    await wifi();
+    await phone.look();
+    expect(phone.liked, ['a', 'b']);
+    mac.unlike('b');
+    await mac.look();
+    await wifi();
+    await phone.look();
+    await wifi();
+    await mac.look();
+    expect([mac.liked, phone.liked], [['a'], ['a']]);
+    expect((mac.history.length, phone.history.length), (1, 1));
+    // Files still go over Wi-Fi.
+    File(p.join(mac.music.path, 'own.mp3')).writeAsStringSync('audio');
+    await mac.library.scan([mac.music.path]);
+    await wifi();
+    expect(phone.music.listSync(recursive: true).whereType<File>().map((f) => p.basename(f.path)), contains('own.mp3'));
+    // The server fails: Wi-Fi does it all again, then the server catches up.
+    mac.client.down = phone.client.down = true;
+    await mac.look();
+    await phone.look();
+    expect(mac.server.problem, ServerProblem.unreachable);
+    mac
+      ..like('c')
+      ..unlike('a');
+    await wifi();
+    await wifi();
+    expect(phone.liked, ['c']);
+    mac.client.down = phone.client.down = false;
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect([mac.liked, phone.liked], [['c'], ['c']]);
+  });
+
+  test('a removed device is out, and the others go on by themselves', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone'), lost = await _Device.open('Lost');
+    mac.like('a');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    await lost.joinLike(mac);
+    await mac.look();
+    expect(mac.server.devices, hasLength(3));
+    final before = mac.server.box!;
+    // The phone has something to send, and the lost one saves during it all.
+    phone.like('b');
+    var once = true;
+    mac.client.before = (action) async {
+      if (action != 'close' || !once) return;
+      once = false;
+      lost.like('late');
+      await lost.look();
+    };
+    expect(await mac.server.removeDevice(lost.sync.id), isNull);
+    mac.client.before = null;
+    expect(mac.server.box!.secret, isNot(before.secret));
+    mac.unlike('a');
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect(phone.server.box!.secret, mac.server.box!.secret);
+    expect(phone.liked, ['b', 'late']);
+    expect(mac.liked, ['b', 'late']);
+    await lost.look();
+    expect(lost.server.problem, ServerProblem.removed);
+    expect(lost.server.box, isNull);
+    expect(lost.liked, ['a', 'late'], reason: 'what it has stays there');
+    expect(await lost.server.recover(at.address, before.recoveryCode), contains('out of date'));
+    expect({for (final d in mac.server.devices) d.name}, {'Mac', 'Phone'});
+  });
+
+  test('the last answer of a removal gets lost', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone'), lost = await _Device.open('Lost');
+    mac.like('a');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    await lost.joinLike(mac);
+    await mac.look();
+    final before = mac.server.box!.secret;
+    mac.client.lost = 'close';
+    expect(await mac.server.removeDevice(lost.sync.id), isNotNull);
+    for (final d in [mac, phone, lost]) {
+      await d.look();
+    }
+    expect(mac.server.problem, isNull);
+    expect(mac.server.box!.secret, isNot(before));
+    expect(phone.server.box!.secret, mac.server.box!.secret);
+    expect(lost.server.problem, ServerProblem.removed);
+    // Any other answer that is lost costs nothing either.
+    for (final action in ['list', 'put', 'get']) {
+      mac.like('after $action');
+      mac.client.lost = action;
+      await mac.look();
+      await mac.look();
+      await phone.look();
+      expect(phone.liked, mac.liked, reason: action);
+    }
+    expect(phone.liked, hasLength(4));
+  });
+
+  test('a podcast followed after a quiet while is sent right away', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    for (final d in [mac, phone, mac, mac]) {
+      await d.look();
+    }
+    mac.podcasts.follow(PodcastShow(feedUrl: 'https://example.com/tides.xml', title: 'Tides'));
+    await mac.look();
+    await phone.look();
+    expect(phone.podcasts.shows.single.title, 'Tides');
+  });
+
+  test('a server that lost everything, or went back in time, removes nothing', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    mac.like('a');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    final copy = Directory('${at.dir.path}/copy');
+    Process.runSync('cp', ['-r', '${at.dir.path}/data', copy.path]);
+    mac.like('b');
+    phone.like('c');
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    Directory('${at.dir.path}/data').deleteSync(recursive: true);
+    copy.renameSync('${at.dir.path}/data');
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect([mac.liked, phone.liked], [['a', 'b', 'c'], ['a', 'b', 'c']]);
+    Directory('${at.dir.path}/data').deleteSync(recursive: true);
+    await mac.look();
+    expect(mac.server.problem, ServerProblem.gone);
+    expect(mac.liked, ['a', 'b', 'c']);
+  });
+
+  test('disconnecting, erasing and a full server', () async {
+    final at = await _Server.open(room: 1);
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    mac.like('a');
+    // A cover that doesn't fit doesn't hold up the rest.
+    final random = Random(1);
+    final large = Uint8List.fromList([for (var i = 0; i < 1100000; i++) random.nextInt(256)]);
+    final list = mac.user.createPlaylist('Evenings');
+    await mac.user.setPlaylistCover(list, large);
+    expect(await mac.server.connect(at.address, at.invite()), isNull);
+    await mac.look();
+    expect(mac.server.problem, ServerProblem.full);
+    expect(await phone.server.recover(at.address, mac.server.box!.recoveryCode), isNull);
+    await phone.look();
+    expect(phone.liked, ['a']);
+    expect(await phone.server.disconnect(), isNull);
+    expect(phone.server.box, isNull);
+    expect(phone.liked, ['a']);
+    expect(await mac.server.disconnect(erase: true), isNull);
+    expect(at.boxes.listSync(), isEmpty);
+    expect(mac.liked, ['a']);
+  });
+
+  test('Offline mode asks nothing', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac');
+    await mac.join(at, at.invite());
+    mac.settings.offlineMode = true;
+    mac.client.asked.clear();
+    await mac.look();
+    expect(mac.client.asked, isEmpty);
+  });
+
+  test('the host’s page makes invites and removes people, with the password only', () async {
+    final at = await _Server.open();
+    final browser = HttpClient();
+    addTearDown(browser.close);
+    var cookie = '';
+    Future<(int, String)> open([Map<String, String>? form]) async {
+      final request = await browser.openUrl(form == null ? 'GET' : 'POST', Uri.parse(at.address));
+      request.followRedirects = false;
+      if (cookie.isNotEmpty) request.headers.set('cookie', cookie);
+      if (form != null) {
+        request.headers.set('content-type', 'application/x-www-form-urlencoded');
+        request.write(Uri(queryParameters: form).query);
+      }
+      final answer = await request.close();
+      final set = answer.headers['set-cookie']?.last;
+      if (set != null) cookie = set.split(';').first;
+      return (answer.statusCode, await utf8.decoder.bind(answer).join());
+    }
+
+    expect((await open()).$2, contains('Password'));
+    expect((await open({'password': 'wrong'})).$2, contains('Wrong password'));
+    expect((await open({'do': 'invite', 'label': 'x'})).$2, isNot(contains('invite code')));
+    expect((await open({'password': _Server.password})).$1, 303);
+    final form = RegExp('name="form" value="([0-9a-f]+)"').firstMatch((await open()).$2)![1]!;
+    await open({'do': 'invite', 'label': 'x', 'form': 'forged'});
+    expect(File('${at.dir.path}/data/invites.json').existsSync(), isFalse);
+    await open({'do': 'invite', 'label': '<b>Ann</b>', 'form': form});
+    final page = (await open()).$2;
+    expect(page, isNot(contains('<b>Ann</b>')));
+    final code = RegExp('<code>([^<]+)</code>').firstMatch(page)![1]!;
+    expect((await open()).$2, isNot(contains(code)));
+    final mac = await _Device.open('Mac');
+    await mac.join(at, code);
+    final person = RegExp('name="do" value="remove"><input type="hidden" name="id" value="([0-9a-f]+)"').firstMatch((await open()).$2)![1]!;
+    await open({'do': 'remove', 'id': person, 'form': form});
+    await mac.look();
+    expect(mac.server.problem, ServerProblem.gone);
+    cookie = '';
+    for (var i = 0; i < 10; i++) {
+      await open({'password': 'wrong$i'});
+    }
+    expect((await open({'password': _Server.password})).$2, contains('Too many'));
+  });
+  });
+}

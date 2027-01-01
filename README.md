@@ -62,7 +62,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Yearly Recap.** Minutes listened, top genres, top artists, songs and albums, your year month by month, your first song, your habits, how old your music is, a comparison with the year before, and a "Your Top Songs" playlist of your 100 most played songs, made in December with its own cover. Arion tells you once when it is ready, and it has a box on Home until the month ends.
 
 **Together and across devices**
-- **Sync** two of your devices over Wi-Fi, without an account or a server.
+- **Sync** your devices over Wi-Fi, without an account or a server. If you want them to sync from anywhere, you can [run a small server yourself](server/sync/README.md).
 - **Control the other one.** From the **Devices** button, play, pause, skip and set the volume on a synced device, or move the music to it and back.
 - **Jam.** People nearby join with a code and add songs to the queue.
 - **Sharing** of songs, albums, artists, playlists and podcasts as links, files or Arion codes (QR codes).
@@ -187,6 +187,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 
 ### Sync and backup
 - **Keep my devices in sync:** show a code on one device and enter it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins.
+- **Sync through a server** (optional): your devices then also sync when they aren't on the same Wi-Fi or not on at the same time. It is a small PHP file for ordinary web space that [you or a friend runs](server/sync/README.md). One server can serve several people, each with their own invite code and library. It only holds encrypted copies it can't read. Music files and the remote control stay on Wi-Fi.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 
@@ -200,7 +201,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 - **Upload your playlists for links** (off by default, Settings → Sharing): **Copy playlist link** then uploads the playlist file to [catbox.moe](https://catbox.moe), after asking, and gives that short link, however long the playlist is. It also gives the playlist an Arion code. The file holds the songs, description, cover and your sharing name; anyone with the link can get it and you can’t delete it yourself.
 
 ### History and statistics
-With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. Synced devices share their history. It goes nowhere but to them and into your backups, and you can clear it at any time.
+With **Listening history** on, you get On Repeat, Repeat Rewind and the Yearly Recap. A song counts as played after 30 seconds, or half of a short one. The same recording from different sources counts as one song. Synced devices share their history. It goes nowhere but to them (encrypted, if you sync through a server) and into your backups, and you can clear it at any time.
 
 You can also scrobble to **ListenBrainz** by pasting your user token in Settings. It is off until you do.
 

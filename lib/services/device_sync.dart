@@ -6,7 +6,9 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' show KeyPairType, SimpleKeyPair, SimplePublicKey, X25519;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../core/external_track.dart';
@@ -14,6 +16,7 @@ import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../sources/source.dart' show httpClient;
 import 'audio_digest.dart';
 import 'downloads.dart';
 import 'file_sync.dart';
@@ -31,12 +34,15 @@ import 'track_metadata.dart';
 import 'user_library.dart';
 import 'wrong_code_guard.dart';
 
+part 'device_sync_server.dart';
+
 /// Keeps your own devices the same while they are on one Wi-Fi: liked songs,
 /// playlists, albums, podcasts, recently played, where you left off, and your
 /// music files. Devices are paired once with a code; every later request is
 /// signed and encrypted with the key they agreed on then, so nothing else on
 /// the network can join in or read along. A paired device can also be used as
-/// a remote for another. No server and no account.
+/// a remote for another. No account, and a server ([ServerSync]) only if you
+/// want one.
 
 /// What sync needs from the player (the real one is [PlayerService]).
 abstract interface class SyncPlayer {
@@ -207,7 +213,9 @@ class DeviceSyncService extends ChangeNotifier {
     this.candidates,
     DateTime Function()? now,
     this.mostAsked = 2000,
-  }) : _findAddresses = findAddresses ?? localAddresses,
+    http.Client? serverClient,
+  }) : _serverClient = serverClient ?? httpClient,
+       _findAddresses = findAddresses ?? localAddresses,
        _now = now ?? DateTime.now;
 
   final Directory directory;
@@ -241,6 +249,9 @@ class DeviceSyncService extends ChangeNotifier {
   final Future<List<String>> Function()? candidates;
 
   final DateTime Function() _now;
+
+  final http.Client _serverClient;
+  late final server = ServerSync._(this, _serverClient);
 
   static const _port = 47831, _discoveryPort = 47832;
 
@@ -295,13 +306,14 @@ class DeviceSyncService extends ChangeNotifier {
     // Earlier versions could pair a device with itself.
     devices.removeWhere((d) => d.id == id);
     await _clearFetched(Duration.zero);
+    await server._load();
     if (devices.isNotEmpty) await _listen();
     user.addListener(_changedHere);
     _settingsSent = '${settings?.forSync} ${logins?.mark}';
     settings?.addListener(_settingsChanged);
     logins?.archive.addListener(_settingsChanged);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
-    if (devices.isNotEmpty) unawaited(syncNow());
+    if (devices.isNotEmpty || server.box != null) unawaited(syncNow());
   }
 
   String? _settingsSent;
@@ -313,7 +325,8 @@ class DeviceSyncService extends ChangeNotifier {
   }
 
   void _changedHere() {
-    if (devices.isEmpty) return;
+    if (devices.isEmpty && server.box == null) return;
+    server.soon();
     _soon?.cancel();
     _soon = Timer(const Duration(seconds: 3), () => unawaited(syncNow()));
   }
@@ -475,6 +488,7 @@ class DeviceSyncService extends ChangeNotifier {
   Future<void> _add(PairedDevice device) async {
     devices.removeWhere((d) => d.id == device.id);
     devices.add(device);
+    server._welcome.add(device.id);
     // A new pairing starts from nothing: the two libraries are added together.
     _bases.remove(device.id);
     await _deleteBase(device.id);
@@ -908,6 +922,7 @@ class DeviceSyncService extends ChangeNotifier {
     for (final MapEntry(key: path, value: digest) in _pictures.entries) {
       if (digest == sha) return File(path).readAsBytes();
     }
+    if (peer.id == ServerSync._id) return server._picture(sha);
     final bytes = await _get(peer, '/picture/$sha');
     return bytes != null && _sha(bytes) == sha ? bytes : null;
   }
@@ -1350,6 +1365,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// Brings this device and every paired one that answers up to date.
   Future<void> syncNow({bool force = false}) async {
+    unawaited(server.sync(force: force));
     if (busy || _disposed) return;
     _syncing = true;
     try {
@@ -1457,7 +1473,9 @@ class DeviceSyncService extends ChangeNotifier {
     peer.reachable = ping != null;
     if (ping == null && !peer.outdated) unawaited(_search(peer, force));
     if (ping == null || !_ready) return;
-    final theirs = (jsonDecode(utf8.decode(ping)) as Map)['stamp'] as String;
+    final pong = jsonDecode(utf8.decode(ping)) as Map;
+    final theirs = pong['stamp'] as String;
+    final through = await _throughServer(peer, pong['server']);
     var (state, _, _) = await _snapshot(peer.id, copies: false);
     final retryAt = _incomplete[peer.id];
     final again = _unsent[peer.id];
@@ -1476,6 +1494,14 @@ class DeviceSyncService extends ChangeNotifier {
         _away.add(peer.id);
         peer.reachable = false;
       }
+      return;
+    }
+    if (through) {
+      peer.syncedAt = DateTime.now();
+      _unsent.remove(peer.id);
+      await _save();
+      (state, _, _) = await _snapshot(peer.id, copies: false);
+      _last[peer.id] = (await _stamp(state), theirs);
       return;
     }
     (state, _, _) = await _snapshot(peer.id);
@@ -1534,6 +1560,36 @@ class DeviceSyncService extends ChangeNotifier {
     } else {
       _last[peer.id] = (await _stamp(after), done['stamp'] as String);
     }
+  }
+
+  /// For each device, the server's library that both were known to have.
+  final _agreed = <String, int>{};
+
+  /// Tells [peer] of the server, or is told. Then whether both leave the
+  /// library to it, so that only files go over Wi-Fi.
+  Future<bool> _throughServer(PairedDevice peer, Object? theirs) async {
+    // An older Arion says nothing.
+    if (theirs is! Map) return false;
+    final mine = server.box?.mark;
+    final box = theirs['box'];
+    if (mine != box && (box == null ? theirs['left'] != mine && server._for(peer) != null : mine == null && box != server.left)) {
+      final answer = await _post(peer, '/server', {'port': _openPort, 'server': server._for(peer)});
+      await server._offered(answer?['server']);
+      return false;
+    }
+    if (mine == null || mine != box || theirs['works'] != true || !server._works) return false;
+    // Should the server fail later, they go on from what both have now.
+    final v = server._libraryVersion;
+    if (v != 0 && theirs['v'] == v && _agreed[peer.id] != v) {
+      final there = await _base(ServerSync._id), base = await _base(peer.id);
+      base
+        ..state = there.state
+        ..had = there.had
+        ..seen.addAll(there.seen);
+      await _saveBase(peer.id);
+      _agreed[peer.id] = v;
+    }
+    return true;
   }
 
   /// Waits for what was just changed to be on disk.
@@ -1933,7 +1989,15 @@ class DeviceSyncService extends ChangeNotifier {
       switch (path) {
         case 'ping':
           final (state, _, _) = await _snapshot(peer.id, copies: false);
-          await json({'stamp': await _stamp(state), 'name': name});
+          await json({
+            'stamp': await _stamp(state),
+            'name': name,
+            'server': {'box': server.box?.mark, 'left': server.left, 'v': server._libraryVersion, 'works': server._works},
+          });
+        case 'server':
+          final ours = server._for(peer);
+          await server._offered(j['server']);
+          await json({'server': ours});
         case 'files':
           await _list();
           final files = _handedOut[peer.id] = _files;

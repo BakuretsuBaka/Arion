@@ -5,6 +5,7 @@
 - On Android, Arion is in the share menu of other apps: share a link from YouTube or Spotify to open it in Arion.
 - Wrong lyrics can be replaced by others you choose, and the timing of lyrics moved for each song.
 - Importing a backup shows what is in it and lets you leave out the listening history, podcasts and settings.
+- Sync through a server, if you like: your devices stay in sync without being on the same Wi-Fi or on at the same time. You can run the server yourself on ordinary web space and invite others; it only gets encrypted copies. Syncing over Wi-Fi works as before.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.

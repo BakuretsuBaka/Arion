@@ -378,7 +378,7 @@ class _Playlists extends StatelessWidget {
                 child: const Icon(Icons.sync_alt_rounded),
               ),
               title: Text(tr('Sync')),
-              subtitle: Text(tr('Keep your devices up to date over Wi-Fi')),
+              subtitle: Text(tr('Keep your devices up to date')),
               onTap: () => Navigator.of(
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SyncPage())),

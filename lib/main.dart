@@ -832,6 +832,17 @@ Future<void> main(List<String> args) async {
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );
   deviceSync.onRetagged = player.refreshTrack;
+  // Where you paused goes to the sync server before the app falls asleep.
+  var wasPlaying = false;
+  void watchPlaying() {
+    if (player.playing == wasPlaying) return;
+    wasPlaying = player.playing;
+    if (wasPlaying) return;
+    deviceSync.server.soon(library: false);
+    unawaited(deviceSync.server.sync());
+  }
+
+  player.addListener(watchPlaying);
   // Songs borrowed from a paired device last only until the next start.
   final borrowed = Directory(p.join(support.path, 'borrowed'));
   try {
@@ -1031,6 +1042,7 @@ class _ArionAppState extends State<ArionApp> {
         final jam = context.read<JamService?>();
         if (state == AppLifecycleState.paused) {
           _slept = true;
+          unawaited(context.read<DeviceSyncService?>()?.server.sync(force: true));
           jam?.setForeground(false);
         }
         if (state == AppLifecycleState.resumed) {
