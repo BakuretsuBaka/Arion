@@ -15,6 +15,7 @@ import '../../services/settings.dart';
 import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../widgets/artwork.dart';
+import '../widgets/card_menu.dart';
 import '../widgets/open_once.dart';
 import '../widgets/track_actions.dart' show openArtistNamed;
 import 'empty_library.dart';
@@ -104,8 +105,15 @@ class AlbumsTab extends StatelessWidget {
         final art = artist?.artBytes ?? album?.artBytes;
         final url = artist?.artUrl ?? album?.artUrl;
         final file = artist?.artPath ?? album?.artPath;
+        void menu([Offset? at]) => artists
+            ? showArtistCardMenu(context, name, at: at, tracks: tracks,
+                leading: SizedBox(width: 48, child: ArtistArtwork(name: name, file: file, bytes: art, url: url, tracks: tracks, size: 48)))
+            : CardCollection(title: name, subtitle: sub, isAlbum: true, tracks: tracks,
+                leading: Artwork(file: file, bytes: art, url: url, size: 48, radius: 6, icon: Icons.album_rounded)).showMenu(context, at: at);
         return InkWell(
           borderRadius: BorderRadius.circular(20),
+          onLongPress: menu,
+          onSecondaryTapUp: (d) => menu(d.globalPosition),
           onTap: () => tracks.isEmpty ? openArtistNamed(context, name) : openOnce(
                 Navigator.of(context),
                 artists ? artistPageKey(name) : albumPageKey(tracks.first.albumKey),

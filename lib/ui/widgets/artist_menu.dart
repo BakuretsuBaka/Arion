@@ -93,46 +93,49 @@ class ArtistMenu extends StatelessWidget {
     await sharePage(context, CodeKind.artist, title: name, subtitle: tr('Artist'), link: page);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final following = context.select((UserLibrary u) => u.isFollowing(name));
-    final blocked = context.select((UserLibrary u) => u.isBlocked(name));
-    PopupMenuItem<VoidCallback> item(IconData icon, String label, VoidCallback run) => PopupMenuItem(
-        value: run, child: Row(children: [Icon(icon), const SizedBox(width: 12), Flexible(child: Text(label))]));
-    return PopupMenuButton<VoidCallback>(
-      useRootNavigator: true,
-      icon: const Icon(Icons.more_horiz_rounded),
-      onSelected: (run) => run(),
-      itemBuilder: (_) => [
-        item(following ? Icons.favorite_rounded : Icons.favorite_border_rounded, following ? tr('Unfollow') : tr('Follow'), () {
-          final user = context.read<UserLibrary>();
-          following ? user.unfollow(name) : user.follow(name);
-          toast(context, following ? tr('Unfollowed {0}', [name]) : tr('Following {0}', [name]));
-        }),
-        item(blocked ? Icons.check_circle_outline_rounded : Icons.block_rounded,
-            blocked ? tr('Allow this artist to play') : tr('Don’t play this artist'), () {
-          context.read<UserLibrary>().setBlocked(name, !blocked);
-          context.read<PlayerService>().blocksChanged();
-          toast(context, blocked ? tr('{0} can be played again', [name]) : tr('{0} won’t be played', [name]));
-        }),
-        if (!blocked && !offline) item(Icons.radio_rounded, tr('Start artist radio'), () => _radio(context)),
-        item(isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => copy(context)),
-        item(Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
-            code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
-        if (about case final open?) item(Icons.info_outline_rounded, tr('About'), open),
-        if (members?.call() case final band? when band.isNotEmpty)
-          item(Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band, onOpen: openMember ?? (_) {})),
-        for (final band in memberOf?.call() ?? const <({String source, OnlineResult page})>[])
-          item(Icons.group_outlined, tr('Member of {0}', [band.page.title]), () => openBand?.call(band.source, band.page)),
-        if (support?.call() case final url?)
-          item(Icons.favorite_border_rounded, tr('Buy or support'), () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
-        if (merch?.call() case final find?) item(Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
-        for (final l in links?.call() ?? const <({String label, String url})>[])
-          item(l.label == 'Website' ? Icons.language_rounded : Icons.open_in_new_rounded, l.label == 'Website' ? tr('Website') : l.label,
-              () => launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication)),
-      ],
-    );
+  /// What the menu offers, also where it is opened from a card.
+  List<(IconData, String, VoidCallback)> actions(BuildContext context) {
+    final user = context.read<UserLibrary>();
+    final following = user.isFollowing(name), blocked = user.isBlocked(name);
+    return [
+      (following ? Icons.favorite_rounded : Icons.favorite_border_rounded, following ? tr('Unfollow') : tr('Follow'), () {
+        following ? user.unfollow(name) : user.follow(name);
+        toast(context, following ? tr('Unfollowed {0}', [name]) : tr('Following {0}', [name]));
+      }),
+      (blocked ? Icons.check_circle_outline_rounded : Icons.block_rounded,
+          blocked ? tr('Allow this artist to play') : tr('Don’t play this artist'), () {
+        user.setBlocked(name, !blocked);
+        context.read<PlayerService>().blocksChanged();
+        toast(context, blocked ? tr('{0} can be played again', [name]) : tr('{0} won’t be played', [name]));
+      }),
+      if (!blocked && !offline) (Icons.radio_rounded, tr('Start artist radio'), () => _radio(context)),
+      (isPhone ? Icons.share_rounded : Icons.link_rounded, isPhone ? tr('Share') : tr('Copy link'), () => copy(context)),
+      (Icons.qr_code_rounded, tr('Show Arion code'), () => showPageCode(context, title: name, subtitle: tr('Artist'),
+          code: pageCode(CodeKind.artist, title: name, subtitle: tr('Artist'), link: link))),
+      if (about case final open?) (Icons.info_outline_rounded, tr('About'), open),
+      if (members?.call() case final band? when band.isNotEmpty)
+        (Icons.groups_outlined, tr('Band members'), () => showBandMembers(context, name, band, onOpen: openMember ?? (_) {})),
+      for (final band in memberOf?.call() ?? const <({String source, OnlineResult page})>[])
+        (Icons.group_outlined, tr('Member of {0}', [band.page.title]), () => openBand?.call(band.source, band.page)),
+      if (support?.call() case final url?)
+        (Icons.favorite_border_rounded, tr('Buy or support'), () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+      if (merch?.call() case final find?) (Icons.shopping_bag_outlined, tr('Merch'), () => _shop(context, find)),
+      for (final l in links?.call() ?? const <({String label, String url})>[])
+        (l.label == 'Website' ? Icons.language_rounded : Icons.open_in_new_rounded, l.label == 'Website' ? tr('Website') : l.label,
+            () => launchUrl(Uri.parse(l.url), mode: LaunchMode.externalApplication)),
+    ];
   }
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+    useRootNavigator: true,
+    icon: const Icon(Icons.more_horiz_rounded),
+    onSelected: (run) => run(),
+    itemBuilder: (_) => [
+      for (final (icon, label, run) in actions(context))
+        PopupMenuItem(value: run, child: Row(children: [Icon(icon), const SizedBox(width: 12), Flexible(child: Text(label))])),
+    ],
+  );
 }
 
 /// The artist's page on the first of your sources that has one.

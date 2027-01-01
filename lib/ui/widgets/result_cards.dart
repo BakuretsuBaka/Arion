@@ -6,6 +6,7 @@ import '../collection_page.dart';
 import '../podcast_pages.dart' show openPodcastShow;
 import '../../sources/podcasts.dart' show PodcastShow;
 import 'artwork.dart';
+import 'card_menu.dart';
 import 'open_once.dart';
 import 'play_overlay.dart';
 import 'track_actions.dart' show toast;
@@ -93,6 +94,8 @@ class CollectionCard extends StatelessWidget {
         onOpen?.call();
         openCollection(context, r, source);
       },
+      onLongPress: r.podcast ? null : () => CardCollection.online(r, source).showMenu(context),
+      onSecondaryTapUp: r.podcast ? null : (d) => CardCollection.online(r, source).showMenu(context, at: d.globalPosition),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         PlayOverlay(
           onPlay: () => _play(context),
@@ -126,8 +129,18 @@ class ArtistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    void menu([Offset? at]) => showArtistCardMenu(
+      context,
+      result.title,
+      at: at,
+      leading: ClipOval(child: Artwork(url: result.artUrl, size: 48, radius: 0, icon: Icons.person_rounded)),
+      result: onTap == null ? result : null,
+      source: source,
+    );
     return InkWell(
       borderRadius: BorderRadius.circular(80),
+      onLongPress: menu,
+      onSecondaryTapUp: (d) => menu(d.globalPosition),
       onTap: () {
         onOpen?.call();
         if (onTap case final tap?) return tap();

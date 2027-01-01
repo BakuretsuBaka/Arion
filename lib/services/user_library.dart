@@ -182,6 +182,8 @@ class UserLibrary extends ChangeNotifier {
   Track sourceOf(Track remix) {
     final saved = (_tracks[remix.id]?.remix ?? remix.remix!).source;
     if (saved.id.startsWith('local#')) return findByFingerprint?.call(saved.id) ?? saved;
+    // A file of another device: what stands in for it here.
+    if (saved.id.startsWith('file:')) return switch (_tracks[standInOf(saved.id)]) { final t? => resolve(t), _ => saved };
     // A file's id names its place.
     if (saved.isLocal && saved.path == null && saved.id.startsWith('local:')) return saved.copyWith(path: saved.id.substring(6), uri: saved.id.substring(6));
     final now = _tracks[saved.id] ?? saved;
@@ -444,6 +446,41 @@ class UserLibrary extends ChangeNotifier {
     }
     final stat = FileStat.statSync(id.substring(6));
     if (stat.type == FileSystemEntityType.file) _linkStamps[id] = (stat.size, stat.modified.millisecondsSinceEpoch);
+  }
+
+  /// Online songs that stand in for files of your other devices: the song's id
+  /// → the file as sync names it, and the links known for it. The file takes
+  /// its place once it is here.
+  final _standIns = <String, (String, Map<String, dynamic>)>{};
+  Set<String> get standIns => {..._standIns.keys};
+
+  /// The file [id] stands in for, or null.
+  String? standsInFor(String id) => _standIns[id]?.$1;
+
+  /// The song that stands in for the file [sent], or null.
+  String? standInOf(String sent) => _standInIds[sent];
+  final _standInIds = <String, String>{};
+
+  void _standIn(String id, String file, Map<String, dynamic> links) {
+    _standIns[id] = (file, links);
+    _standInIds[file] = id;
+  }
+
+  /// What was found behind the page link of a file that isn't here, where
+  /// only the link came.
+  final linkedSongs = <String, Track>{};
+
+  /// The file [id] stood in for is here, as [file].
+  void settleStandIn(String id, Track file) {
+    final was = _standIns.remove(id);
+    if (was == null) return;
+    _standInIds.remove(was.$1);
+    for (final map in [_covers, _albumCovers]) {
+      if (map.remove(id) case final value?) map.putIfAbsent(file.id, () => value);
+    }
+    if (_appEdits.remove(id) case final edit?) _appEdits.putIfAbsent(file.id, () => _withoutWas(edit));
+    replaceTrack(id, file);
+    _prune();
   }
 
   void noteOwnCopy(String id, Track online) {
@@ -754,7 +791,7 @@ class UserLibrary extends ChangeNotifier {
       return next;
     });
     if (_liked.remove(id) case final at?) _liked[next.id] = at;
-    for (final pl in playlists) {
+    for (final pl in [...playlists, ...savedAlbums]) {
       final i = pl.trackIds.indexOf(id);
       if (i < 0) continue;
       final at = pl.added.remove(id);
@@ -1031,6 +1068,12 @@ class UserLibrary extends ChangeNotifier {
             if (k is String && v is String) lib._ownLinks[k] = v;
           }),
         );
+        part(
+          () => ((j!['standIns'] as Map?) ?? {}).forEach((k, v) {
+            if (k is! String) return;
+            if (v case [final String file, final Map links]) lib._standIn(k, file, links.cast());
+          }),
+        );
         part(() {
           for (final MapEntry(:key, :value) in ((j!['linkStamps'] as Map?) ?? const {}).entries) {
             if (key case final String id) {
@@ -1246,6 +1289,7 @@ class UserLibrary extends ChangeNotifier {
           if (_savedEdits.isNotEmpty) 'savedEdits': {..._savedEdits},
           if (_covers.isNotEmpty) 'songCovers': {..._covers},
           if (_ownLinks.isNotEmpty) 'ownLinks': {..._ownLinks},
+          if (_standIns.isNotEmpty) 'standIns': {for (final MapEntry(:key, value: (file, links)) in _standIns.entries) key: [file, links]},
           if (_linkStamps.isNotEmpty) 'linkStamps': {for (final MapEntry(:key, :value) in _linkStamps.entries) key: [value.$1, value.$2]},
           if (_keptCopies.isNotEmpty) 'keptCopies': {for (final MapEntry(:key, value: (copy, digest)) in _keptCopies.entries) key: [copy, ?digest]},
           if (_uploadStamps.isNotEmpty) 'uploadStamps': {..._uploadStamps},

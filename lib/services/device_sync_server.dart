@@ -513,7 +513,7 @@ class ServerSync {
   DateTime _settledAt = DateTime(0);
 
   /// Podcasts and files don't say when they change.
-  String get _mark => '$_changes|${_s.lyrics?.choicesRevision}|${_s.library.contentRevision}|${_s._have.length}|${jsonEncode(_s.podcasts?.syncState())}';
+  String get _mark => '$_changes|${_s.lyrics?.choicesRevision}|${_s.library.contentRevision}|${_s._have.length}|${_s.user.linkedSongs.length}|${jsonEncode(_s.podcasts?.syncState())}';
 
   /// Looks at the server when it is time to, or something changed here.
   Future<void> sync({bool force = false}) async {
@@ -620,7 +620,7 @@ class ServerSync {
       final (mine, _, _) = await _s._snapshot(_id);
       // What is known about a file that has only arrived is still to be taken
       // over, though it is spoken of as had.
-      if (!_newFiles(base) && _canon(mine) == _canon(hub)) {
+      if (!_newFiles(base) && !_s._canStandIn(hub) && _canon(mine) == _canon(hub)) {
         _settled = mark;
         _settledAt = _s._now();
         return _noRoom ? await _sendPictures(box, there, hub) : null;

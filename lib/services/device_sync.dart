@@ -741,11 +741,71 @@ class DeviceSyncService extends ChangeNotifier {
   Set<String> get _have => {
     for (final MapEntry(key: file, value: path) in _paths.entries)
       if (library.byId('local:$path') != null) file,
+    for (final id in user.standIns) ...['link:${user.standsInFor(id)!.substring(5)}', 'behind:$id'],
   };
+
+  /// A file that has come takes the place of the online song that stood in
+  /// for it.
+  void _settleStandIns() {
+    for (final id in user.standIns) {
+      final path = _paths[user.standsInFor(id)!.substring(5)];
+      final file = path == null ? null : library.byId('local:$path');
+      if (file == null || !file.isLocal) continue;
+      user.settleStandIn(id, file);
+      onArrived?.call(id, file);
+    }
+  }
+
+  /// Told of an online song whose place [file] took.
+  void Function(String id, Track file)? onArrived;
+
+  /// The song behind a page link, for a file of which only that is known.
+  Future<Track?> Function(String link)? songAtLink;
+  final _linkTried = <String, DateTime>{};
+  final _standTried = <String>{};
+  bool _readingLinks = false;
+
+  /// Whether an online song could stand in for a file [state] lists and this
+  /// device doesn't have. Links still to be read are, meanwhile.
+  bool _canStandIn(SyncState state) {
+    final (:ready, :unread) = user.missingWithLinks(state, _in);
+    unawaited(_readLinks(unread));
+    // Once each: one in a list that is gone stays as it is.
+    return ready.where(_standTried.add).toList().isNotEmpty;
+  }
+
+  Future<void> _readLinks(Map<String, String> links) async {
+    final read = songAtLink;
+    if (read == null || _readingLinks || (settings?.offlineMode ?? false)) return;
+    links.removeWhere((file, _) => switch (_linkTried[file]) { final at? => _now().difference(at) < const Duration(hours: 1), _ => false });
+    if (links.isEmpty) return;
+    _readingLinks = true;
+    var found = false;
+    try {
+      for (final MapEntry(key: file, value: link) in links.entries) {
+        if (_disposed) return;
+        _linkTried[file] = _now();
+        try {
+          if (await read(link).timeout(const Duration(seconds: 40)) case final song? when !song.isLocal) {
+            user.linkedSongs[file] = song;
+            found = true;
+          }
+        } catch (e) {
+          debugPrint('Could not read a file’s link: ${e.runtimeType}');
+        }
+      }
+    } finally {
+      _readingLinks = false;
+    }
+    if (!found || _disposed) return;
+    // Taken up by the next round.
+    _last.clear();
+    server.soon();
+  }
 
   String? _out(String trackId) {
     if (trackId.startsWith(Track.jamHostPrefix)) return null;
-    if (!trackId.startsWith('local:')) return trackId;
+    if (!trackId.startsWith('local:')) return user.standsInFor(trackId) ?? trackId;
     // Also for a file that has since gone: deleting it doesn't unlike it.
     final file = _ids?[trackId.substring(6)];
     return file == null ? null : 'file:$file';
@@ -753,7 +813,9 @@ class DeviceSyncService extends ChangeNotifier {
 
   String? _in(String sent) {
     if (sent.startsWith(Track.jamHostPrefix)) return null;
-    if (!sent.startsWith('file:')) return sent.startsWith('local:') ? null : sent;
+    // One that stands in for a file here is that file, not itself.
+    if (!sent.startsWith('file:')) return sent.startsWith('local:') || user.standsInFor(sent) != null ? null : sent;
+    if (user.standInOf(sent) case final id?) return id;
     final path = _paths[sent.substring(5)];
     return path == null ? null : 'local:$path';
   }
@@ -765,10 +827,11 @@ class DeviceSyncService extends ChangeNotifier {
   Future<(SyncState, SyncState, SyncState)> _snapshot(String peer, {bool copies = true}) async {
     await _list();
     await lyrics?.loadChoices();
-    user.resolveRemixFiles(_in, _paths.keys);
+    _settleStandIns();
+    user.resolveRemixFiles((sent) => switch (_in(sent)) { final id? when id.startsWith('local:') => id, _ => null }, _paths.keys);
     final base = await _base(peer);
     final own = {
-      ...user.syncState(_out, _pictures, last: base.state),
+      ...user.syncState(_out, _pictures, last: base.state, find: library.byId),
       ...?podcasts?.syncState(),
       ...?settings?.forSync,
       for (final MapEntry(:key, :value) in (lyrics?.choices(_out) ?? const <String, Map<String, dynamic>>{}).entries) 'lyrics:$key': value,
@@ -858,6 +921,7 @@ class DeviceSyncService extends ChangeNotifier {
         return bytes;
       },
     );
+    unawaited(_readLinks(user.missingWithLinks(after, _in).unread));
     podcasts?.applySync(before, after);
     settings?.applySync(before, after);
     final chosen = <String, Object?>{
@@ -1653,7 +1717,7 @@ class DeviceSyncService extends ChangeNotifier {
     Object? song(Map json) {
       final id = json['id'] as String;
       if (id.startsWith(Track.jamHostPrefix)) return null;
-      if (id.startsWith('local:')) return _out(id);
+      if (id.startsWith('local:') || user.standsInFor(id) != null) return _out(id);
       // The online song itself, not this device's downloaded copy.
       return (user.stored(id) ?? Track.fromJson(json.cast<String, dynamic>())).toPortableJson();
     }
@@ -1705,7 +1769,11 @@ class DeviceSyncService extends ChangeNotifier {
       Map<String, dynamic>? json;
       if (sent is String) {
         final id = _in(sent);
-        json = id == null ? null : library.byId(id)?.toJson();
+        json = switch (id) {
+          final id? => library.byId(id),
+          // Not here and in no list: its links are still known.
+          _ => [for (final base in _bases.values) ?user.standInFor(base.state, sent)].firstOrNull,
+        }?.toJson();
       } else if (sent is Map && sent['origin'] != TrackOrigin.local.name &&
           sent['id'] is String && !(sent['id'] as String).startsWith(Track.jamHostPrefix)) {
         json = sent.cast();

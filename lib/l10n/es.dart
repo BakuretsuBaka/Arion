@@ -1262,4 +1262,7 @@ const Map<String, String> es = {
   'Camera unavailable. You can still enter the code.': 'Cámara no disponible. Aún puedes introducir el código.',
   'Point your camera at the code on your other device.': 'Apunta la cámara al código de tu otro dispositivo.',
   'On your other device, scan this with “Scan QR code”, or choose “Enter a code” and type it:': 'En tu otro dispositivo, escanéalo con «Escanear código QR», o elige «Introducir un código» y escríbelo:',
+  'For all podcasts': 'Para todos los podcasts',
+  'For all songs': 'Para todas las canciones',
+  'Already in your library': 'Ya está en tu biblioteca',
 };

@@ -42,6 +42,7 @@ import 'services/explicit_first.dart';
 import 'services/flac_first.dart';
 import 'services/large_cover.dart';
 import 'services/library.dart';
+import 'services/links.dart' show songAtLink;
 import 'services/liked_copies.dart';
 import 'services/listening_history.dart';
 import 'services/login_sync.dart';
@@ -680,6 +681,10 @@ Future<void> main(List<String> args) async {
   watch(() => settings.skipNonMusic, (v) => player.nonMusic = v ? nonMusic : null);
   watch(() => settings.skipNonMusicUnrated, (v) => nonMusic.unrated = v);
   final history = await ListeningHistory.load(File(p.join(support.path, 'history.json')));
+  player
+    ..musicSpeed = settings.musicSpeed
+    ..podcastSpeed = settings.podcastSpeed;
+  watch(() => (settings.musicSpeed, settings.podcastSpeed), (_) => player.useSpeeds(settings.musicSpeed, settings.podcastSpeed));
   if (!settings.preservePitch) player.setPreservePitch(false).ignore();
   if (Platform.isAndroid) HomeWidget(player);
   final listenBrainz = ListenBrainz(settings);
@@ -836,6 +841,12 @@ Future<void> main(List<String> args) async {
     incoming: () => p.join(settings.downloadFolder, 'Synced'),
   );
   deviceSync.onRetagged = player.refreshTrack;
+  deviceSync.songAtLink = (link) => songAtLink(link, onlineSources, ytdlp);
+  deviceSync.onArrived = (id, file) {
+    player.replaceTrack(id, file);
+    history.replaceTrack(id, file);
+    unawaited(lyrics.moveChoice(id, file.id));
+  };
   // Where you paused goes to the sync server before the app falls asleep.
   var wasPlaying = false;
   void watchPlaying() {

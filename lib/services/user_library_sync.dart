@@ -4,12 +4,12 @@ part of 'user_library.dart';
 /// song's id as the other device knows it (null: can't be sent), [local] turns
 /// it back into this device's (null: not here).
 extension UserLibrarySync on UserLibrary {
-  SyncState syncState(String? Function(String id) out, Map<String, String> coverShas, {SyncState last = const {}}) {
+  SyncState syncState(String? Function(String id) out, Map<String, String> coverShas, {SyncState last = const {}, Track? Function(String id)? find}) {
     final state = SyncState();
     // A remix has its own record, the only one that says what it is made from.
     void song(String id) {
       final track = _tracks[id] ?? _historyTracks[id];
-      if (track != null && !track.isLocal && track.remix == null) state['track:$id'] = track.toPortableJson();
+      if (track != null && !track.isLocal && track.remix == null && !_standIns.containsKey(id)) state['track:$id'] = track.toPortableJson();
     }
 
     // One made from your file names the file as the other device knows it,
@@ -116,20 +116,31 @@ extension UserLibrarySync on UserLibrary {
       if (sent == null || !sent.startsWith('file:')) continue;
       var upload = _uploads[id];
       if (upload != null && _replaced(id, upload.$3)) upload = null;
+      final copy = _ownCopy(id);
       final data = {
         'own': ?ownLink(id),
-        'copy': ?_ownCopy(id)?.toPortableJson(),
+        'copy': ?copy?.toPortableJson(),
         if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'up': [upload.$1, upload.$2, upload.$3],
         if (upload != null && upload.$2 > now) 'hours': ?_uploadHours[upload.$1],
         if (upload != null && (upload.$2 == 0 || upload.$2 > now)) 'at': ?_uploadTimes[upload.$1],
       };
-      if (data.isNotEmpty) state['links:$sent'] = data;
+      if (data.isEmpty) continue;
+      // What the song is called, for a device without the file. As agreed
+      // before, or two devices that read its tags differently never would.
+      if (copy == null) {
+        final song = (last['links:$sent'] as Map?)?['song'] ?? _named(stored(id) ?? find?.call(id));
+        if (song != null) data['song'] = song;
+      }
+      state['links:$sent'] = data;
+    }
+    for (final (file, links) in _standIns.values) {
+      state['links:$file'] = links;
     }
     for (final item in _recent) {
       final context = item.context;
       Object? sent;
       if (item.track case final t?) {
-        sent = t.isLocal ? out(t.id) : portable(t);
+        sent = t.isLocal || _standIns.containsKey(t.id) ? out(t.id) : portable(t);
       } else if (context != null) {
         final ids = [
           for (final id in context.trackIds)
@@ -141,10 +152,75 @@ extension UserLibrarySync on UserLibrary {
           ..['trackIds'] = ids;
         context.trackIds.forEach(song);
       }
-      final key = item.track != null && item.track!.isLocal ? 'song:${out(item.track!.id)}' : item.key;
+      final key = item.track != null && sent is String ? 'song:${out(item.track!.id)}' : item.key;
       if (sent != null) state['recent:$key'] = {'at': item.at, 'item': sent};
     }
     return state;
+  }
+
+  static Map<String, Object>? _named(Track? t) => t == null
+      ? null
+      : {'title': t.rawTitle, 'artist': t.rawArtist, 'album': t.album, 'durationMs': ?t.duration?.inMilliseconds, 'year': ?t.year, 'trackNumber': ?t.trackNumber};
+
+  /// The songs [state] lists, by the ids it was sent with.
+  static Set<String> _listedIn(SyncState state) => {
+    for (final MapEntry(:key, :value) in state.entries)
+      if (key.startsWith('like:')) key.substring(5)
+      else if (key.startsWith('plsong:')) key.substring(key.indexOf('|') + 1)
+      else if (key.startsWith('alorder:') && value is List) ...value.whereType<String>(),
+  };
+
+  /// The online song that can stand in for the file [sent], which isn't here:
+  /// the same song online, else your upload of it while its link works, else
+  /// what was found behind its link. Null where there is none, or where that
+  /// song is in your library or in [listed] as itself.
+  Track? standInFor(SyncState state, String sent, {Set<String>? listed}) {
+    final data = state['links:$sent'];
+    if (data is! Map) return null;
+    final named = state['filetags:$sent'] ?? data['song'];
+    Track? uploaded;
+    if (data['up'] case [final String link, final int expires, ...]
+        when (LocalUpload.isLink(link) || ArchiveUpload.isLink(link)) &&
+            (expires == 0 || expires > DateTime.now().millisecondsSinceEpoch)) {
+      uploaded = trackFromExternalJson({
+        'durationMs': ?(data['song'] as Map?)?['durationMs'],
+        'year': ?(data['song'] as Map?)?['year'],
+        'trackNumber': ?(data['song'] as Map?)?['trackNumber'],
+        'title': p.basenameWithoutExtension(Uri.parse(link).path),
+        ...?named as Map?,
+        'id': 'link:$link', 'origin': TrackOrigin.link.name, 'uri': link, 'pageUrl': link,
+      });
+    }
+    final temporary = uploaded != null && (data['up'] as List)[1] != 0;
+    final found = linkedSongs[sent];
+    for (final t in [trackFromExternalJson(data['copy']), if (!temporary) uploaded, found, uploaded]) {
+      if (t == null || !t.isPlayable || t.isRadio || t.remix != null || _standIns.containsKey(t.id)) continue;
+      if ((listed ?? _listedIn(state)).contains(t.id) || uses(t.id) || savedAlbums.any((a) => a.trackIds.contains(t.id))) continue;
+      return t;
+    }
+    return null;
+  }
+
+  /// The files [state] lists that aren't here but have links: those an online
+  /// song can stand in for, and those with only a page link, whose song is
+  /// still to be looked up.
+  ({List<String> ready, Map<String, String> unread}) missingWithLinks(SyncState state, String? Function(String sent) local) {
+    final listed = _listedIn(state);
+    final wanted = {
+      for (final id in listed) if (id.startsWith('file:')) id,
+      for (final r in remixes) if (r.remix!.source.id.startsWith('file:')) r.remix!.source.id,
+    };
+    final ready = <String>[], unread = <String, String>{};
+    for (final sent in wanted) {
+      final links = state['links:$sent'];
+      if (links is! Map || local(sent) != null) continue;
+      if (standInFor(state, sent, listed: listed) != null) {
+        ready.add(sent);
+      } else if (links['own'] case final String link when links['copy'] == null && !linkedSongs.containsKey(sent)) {
+        unread[sent] = link;
+      }
+    }
+    return (ready: ready, unread: unread);
   }
 
   /// The picture files [syncState] refers to by their digest.
@@ -174,6 +250,37 @@ extension UserLibrarySync on UserLibrary {
         if (key.startsWith('$prefix:')) (key.substring(prefix.length + 1), after[key]),
     ];
 
+    final listed = UserLibrarySync._listedIn(after);
+    /// This device's song for a sent id. For a file that isn't here that is
+    /// an online song, where its links lead to one.
+    String? here(String sent) {
+      if (local(sent) case final id?) return id;
+      if (!sent.startsWith('file:')) return null;
+      final stand = standInFor(after, sent, listed: listed);
+      if (stand == null) return null;
+      _standIn(stand.id, sent, (after['links:$sent'] as Map).cast());
+      _remember(stand);
+      return stand.id;
+    }
+
+    // Links change: an upload runs out and the file is uploaded again.
+    for (final (sent, data) in entries('links')) {
+      final old = standInOf(sent);
+      if (old == null || data is! Map) continue;
+      _standIn(old, sent, data.cast());
+      final up = data['up'];
+      if (_tracks[old]?.origin != TrackOrigin.link || up is List && old == 'link:${up.firstOrNull}') continue;
+      final next = standInFor(after, sent, listed: listed);
+      if (next == null) continue;
+      _standIns.remove(old);
+      _standIn(next.id, sent, data.cast());
+      for (final map in [_covers, _albumCovers]) {
+        if (map.remove(old) case final value?) map[next.id] = value;
+      }
+      if (_appEdits.remove(old) case final edit?) _appEdits[next.id] = edit;
+      replaceTrack(old, next);
+    }
+
     // Before the lists, which may name them.
     for (final (id, data) in entries('remix')) {
       if (data is! Map) {
@@ -195,9 +302,13 @@ extension UserLibrarySync on UserLibrary {
       _remixIds.add(id);
     }
 
-    /// This device's song for a sent id, remembered so lists can show it.
+    for (final t in remixes) {
+      if (t.remix!.source.id.startsWith('file:')) here(t.remix!.source.id);
+    }
+
+    /// The same, remembered so lists can show it.
     String? take(String sent) {
-      final id = local(sent);
+      final id = here(sent);
       if (id == null) return null;
       if (_tracks[id] == null) {
         final data = after['track:$id'];
@@ -395,20 +506,24 @@ extension UserLibrarySync on UserLibrary {
     // leaves them out, which mustn't delete them here.
     for (final (sent, data) in entries('links')) {
       final id = local(sent);
-      if (id == null || data is! Map) continue;
-      if (data['own'] case final String link) noteOwnLink(id, link);
-      if (!hasOwnCopy(id)) {
-        if (trackFromExternalJson(data['copy']) case final copy?) noteOwnCopy(id, copy);
+      if (id == null || !id.startsWith('local:') || data is! Map) continue;
+      // Also where this device knew another one: both must say the same, or
+      // each would go on sending its own.
+      if (data['own'] case final String link when link != ownLink(id)) {
+        _stampLink(id);
+        _ownLinks[id] = link;
+        _changed(tracksChanged: false);
       }
+      if (trackFromExternalJson(data['copy']) case final copy?) noteOwnCopy(id, copy);
       if (data['up'] case [final String link, final int expires, final int size] when LocalUpload.isLink(link) || ArchiveUpload.isLink(link)) {
         final mine = _uploads[id];
         final now = DateTime.now().millisecondsSinceEpoch;
         final hours = data['hours'], at = data['at'];
         final made = at is int ? at : 0;
-        // A newer upload is the one to hand out, but one that runs out doesn't
-        // take the place of one that stays.
-        final newer = mine != null && link != mine.$1 && made > (_uploadTimes[mine.$1] ?? 0) && (expires == 0 || mine.$2 != 0);
-        if (mine == null || (mine.$2 != 0 && mine.$2 < now) || newer || _replaced(id, mine.$3)) {
+        // The one agreed on is the one to hand out, but one that runs out
+        // doesn't take the place of one that stays.
+        final better = mine != null && link != mine.$1 && (expires == 0 || mine.$2 != 0 && expires > now);
+        if (mine == null || (mine.$2 != 0 && mine.$2 < now) || better || _replaced(id, mine.$3)) {
           noteUpload(id, link, expires: expires == 0 ? null : DateTime.fromMillisecondsSinceEpoch(expires), size: size, hours: hours is int ? hours : null, at: DateTime.fromMillisecondsSinceEpoch(made));
           if (made == 0) _uploadTimes.remove(link);
         }
@@ -465,13 +580,13 @@ extension UserLibrarySync on UserLibrary {
         final data = play['item'];
         RecentItem? item;
         if (data is String) {
-          final id = local(data);
+          final id = here(data);
           final track = id == null ? null : find(id);
           if (track != null) item = RecentItem.song(track);
         } else if (data is Map && data['trackIds'] is List) {
           final ids = [
             for (final one in data['trackIds'] as List)
-              ?local(one as String),
+              ?here(one as String),
           ];
           for (final id in ids) {
             final json = after['track:$id'];

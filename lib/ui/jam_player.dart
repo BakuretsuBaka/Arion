@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/jam.dart';
+import '../services/settings.dart';
+import 'lyrics_view.dart';
 import 'jam_sheet.dart';
 import 'widgets/artwork.dart';
 import 'widgets/jam_parts.dart';
@@ -70,7 +71,6 @@ class JamPlayerPage extends StatefulWidget {
 }
 
 class _JamPlayerPageState extends State<JamPlayerPage> {
-  double? _drag;
   bool _closing = false;
 
   void _close() {
@@ -79,35 +79,6 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final route = mounted ? ModalRoute.of(context) : null;
       if (route != null && route.isActive && !route.isFirst) Navigator.of(context).removeRoute(route);
-    });
-  }
-
-  Widget _seekBar(JamService jam, JamTrack song) {
-    final length = song.durationMs ?? 0;
-    if (length <= 0) return const SizedBox(height: 24);
-    final small = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]);
-    return JamPosition(builder: (context, position) {
-      final at = (_drag ?? position.inMilliseconds.toDouble()).clamp(0.0, length.toDouble());
-      return Column(children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(trackHeight: 4, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6)),
-          child: Slider(
-            value: at,
-            max: length.toDouble(),
-            onChanged: jam.canControl ? (v) => setState(() => _drag = v) : null,
-            onChangeEnd: (v) {
-              // The song may have changed under the finger.
-              if (jam.nowPlaying?.id == song.id) jam.seek(Duration(milliseconds: v.round()));
-              setState(() => _drag = null);
-            },
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(formatDuration(Duration(milliseconds: at.round())), style: small),
-          Text(formatDuration(Duration(milliseconds: length)), style: small),
-        ]),
-      ]);
     });
   }
 
@@ -124,7 +95,9 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
     final sheet = SheetRoute.of(context);
     final radio = now?.track?.isRadio ?? false;
 
-    final controls = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final lyrics = now != null && jamSongOfLyrics(now) != null && context.select<SettingsService, bool>((s) => s.lyricsEnabled);
+
+    Widget controls({required bool wide}) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -139,7 +112,7 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
         if (now != null) JamHeart(now, size: 28),
       ]),
       const SizedBox(height: 20),
-      if (radio) const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: LiveStatus()) else if (now != null) _seekBar(jam, now),
+      if (radio) const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: LiveStatus()) else if (now != null) JamSeekBar(key: ValueKey(now.id)),
       const SizedBox(height: 16),
       if (now != null)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -168,6 +141,8 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
             label: Text(tr('Listen on this device'), maxLines: 1, overflow: TextOverflow.ellipsis),
           )),
         ),
+        // In a wide window they are beside the cover instead.
+        if (!wide && lyrics) IconButton(tooltip: tr('Lyrics'), icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context, jam: true)),
         Transform.translate(offset: const Offset(12, 0), child: const QueueButton()),
       ]),
     ]);
@@ -212,12 +187,15 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
                     ? Row(children: [
                         Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: cover))),
                         const SizedBox(width: 48),
-                        Expanded(child: Center(child: SingleChildScrollView(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: controls)))),
+                        Expanded(child: Center(child: SingleChildScrollView(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          controls(wide: true),
+                          if (lyrics) const Padding(padding: EdgeInsets.only(top: 20), child: LyricsCard(maxLines: 4, jam: true)),
+                        ]))))),
                       ])
                     : Column(children: [
                         Expanded(child: Center(child: cover)),
                         const SizedBox(height: 28),
-                        controls,
+                        controls(wide: false),
                       ]),
               );
             }),

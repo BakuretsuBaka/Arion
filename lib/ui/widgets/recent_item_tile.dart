@@ -10,6 +10,7 @@ import '../../services/recent_item.dart';
 import '../../services/settings.dart';
 import '../../services/user_library.dart';
 import '../../sources/source.dart';
+import 'card_menu.dart';
 import '../artist_page.dart';
 import 'artwork.dart';
 import 'explicit_badge.dart';
@@ -81,8 +82,13 @@ class RecentItemTile extends StatelessWidget {
             radius: artist ? 0 : 4,
             icon: artist ? Icons.person_rounded : result.podcast ? Icons.podcasts_rounded : Icons.album_rounded,
           );
+    // An album, playlist or artist has the menu its card has.
+    void menu([Offset? at]) => artist
+        ? showArtistCardMenu(context, result!.title, at: at, leading: ClipOval(child: art), result: result, source: source)
+        : CardCollection.online(result!, source!).showMenu(context, at: at);
+    final hasMenu = result != null && !result.podcast && source != null;
     final row = GestureDetector(
-      onSecondaryTapUp: track == null ? null : (d) => showTrackMenuAt(context, track, d.globalPosition),
+      onSecondaryTapUp: track != null ? (d) => showTrackMenuAt(context, track, d.globalPosition) : hasMenu ? (d) => menu(d.globalPosition) : null,
       child: ListTile(
         leading: artist ? ClipOval(child: art) : art,
         title: Text(title,
@@ -99,7 +105,7 @@ class RecentItemTile extends StatelessWidget {
           IconButton(tooltip: tr('Remove'), icon: const Icon(Icons.close_rounded), onPressed: () => settings.removeRecentItem(item)),
         ]),
         onTap: open,
-        onLongPress: track == null ? null : () => showTrackActions(context, track),
+        onLongPress: track != null ? () => showTrackActions(context, track) : hasMenu ? menu : null,
       ),
     );
     // Swiped into the queue like a song in any other list, on touch screens.

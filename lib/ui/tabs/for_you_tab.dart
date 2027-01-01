@@ -1,3 +1,4 @@
+import '../widgets/card_menu.dart';
 import '../widgets/file_drop.dart';
 import '../widgets/reload.dart';
 import 'dart:math';
@@ -208,6 +209,8 @@ class _ForYouTabState extends State<ForYouTab> {
                 itemCount: albums.length,
                 itemBuilder: (context, i) => InkWell(
                   borderRadius: BorderRadius.circular(16),
+                  onLongPress: () => _albumCard(albums[i]).showMenu(context),
+                  onSecondaryTapUp: (d) => _albumCard(albums[i]).showMenu(context, at: d.globalPosition),
                   onTap: () {
                     // Online, the whole album where its source has it, not
                     // only your songs of it.
@@ -250,6 +253,8 @@ class _ForYouTabState extends State<ForYouTab> {
               itemCount: artists.length,
               itemBuilder: (context, i) => InkWell(
                 borderRadius: BorderRadius.circular(48),
+                onLongPress: () => _artistMenu(context, artists[i]),
+                onSecondaryTapUp: (d) => _artistMenu(context, artists[i], d.globalPosition),
                 onTap: () => openOnce(
                   Navigator.of(context),
                   artistPageKey(artists[i].name),
@@ -296,6 +301,22 @@ class _ForYouTabState extends State<ForYouTab> {
     );
   }
 }
+
+CardCollection _albumCard(Album a) => CardCollection(
+  title: a.name,
+  subtitle: a.artist,
+  isAlbum: true,
+  tracks: a.tracks,
+  leading: Artwork(file: a.artPath, bytes: a.artBytes, url: a.artUrl, size: 48, radius: 6, icon: Icons.album_rounded),
+);
+
+Future<void> _artistMenu(BuildContext context, Artist a, [Offset? at]) => showArtistCardMenu(
+  context,
+  a.name,
+  at: at,
+  tracks: a.tracks,
+  leading: ArtistArtwork(name: a.name, file: a.artPath, bytes: a.artBytes, url: a.artUrl, tracks: a.tracks, size: 48),
+);
 
 /// A square cover with the title and artist under it.
 class _SongCard extends StatelessWidget {
@@ -569,7 +590,21 @@ void showPlayContextMenu(BuildContext context, PlayContext c, Offset? position) 
     toast(context, tr('No songs found'));
     return;
   }
-  showSelectionMenu(context, tracks, position ?? pointerSpot(context));
+  final page = c.pageUrl ?? c.playlistKey;
+  final sources = context.read<List<OnlineSource>?>();
+  // A long list is only kept in part here: its page has all of it.
+  final whole = (c.trackIds.length < PlayContext.mostKept && tracks.length >= c.trackIds.length) || page == null || sources == null;
+  showSelectionMenu(context, tracks, position ?? pointerSpot(context), also: c.kind != 'album' && page == null
+      ? const []
+      : CardCollection(
+          title: c.title,
+          subtitle: c.subtitle,
+          isAlbum: c.kind == 'album',
+          tracks: whole ? tracks : null,
+          load: whole ? null : () => songsAt(sources, page),
+          pageUrl: c.pageUrl,
+          playlistKey: c.kind == 'album' ? null : c.playlistKey,
+        ).actions(context, songs: false));
 }
 
 /// "Playlist", "Album • Artist", like Spotify's Recently played.

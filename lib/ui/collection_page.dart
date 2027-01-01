@@ -39,6 +39,7 @@ import 'widgets/mini_player.dart';
 import 'widgets/playlist_track_tools.dart';
 import 'widgets/track_table.dart';
 import 'widgets/artist_menu.dart';
+import 'widgets/card_menu.dart';
 import 'widgets/track_actions.dart';
 import 'widgets/song_selection.dart';
 import 'widgets/track_tile.dart';
@@ -308,15 +309,7 @@ class _CollectionPageState extends State<CollectionPage> {
     if (widget.playlistKey == null) {
       return user.saveAlbum(_title(tracks), tracks);
     }
-    final pl = user.createPlaylist(
-      widget.title,
-      tracks: tracks,
-      savedFrom: widget.playlistKey,
-    );
-    if (widget.subtitle.isNotEmpty) {
-      user.setPlaylistDetails(pl, name: pl.name, description: widget.subtitle);
-    }
-    return pl;
+    return saveOnlinePlaylist(user, widget.playlistKey!, widget.title, widget.subtitle, tracks);
   }
 
   /// The heart, like Spotify: saves the album / playlist to your library
@@ -338,32 +331,7 @@ class _CollectionPageState extends State<CollectionPage> {
       await confirmDeletePlaylist(context, saved);
       return;
     }
-    if (user.isOffline(saved)) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(tr('Remove from your library?')),
-          content: Text(
-            tr(
-              'Its downloaded songs that aren’t liked or in an offline playlist will be deleted from this device.',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(tr('Cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(tr('Remove')),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-    }
-    user.removeSavedAlbum(saved);
-    if (mounted) toast(context, tr('Removed from your library'));
+    await removeSavedAlbum(context, saved);
   }
 
   /// The download button: downloading also saves, like Spotify.

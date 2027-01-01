@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/archive_account.dart';
 import 'package:arion/services/device_sync.dart';
@@ -286,6 +287,175 @@ void main() {
     expect(phone.client.asked, ['list']);
     expect({for (final d in phone.server.devices) d.name}, {'Mac', 'Phone'});
   });
+
+  /// Files of [d]'s own, with what they sound like in place of music.
+  Future<List<Track>> files(_Device d, List<String> names) async {
+    for (final name in names) {
+      File(p.join(d.music.path, '$name.mp3')).writeAsStringSync('the sound of $name');
+    }
+    await d.library.scan([d.music.path]);
+    return [for (final name in names) d.library.tracks.firstWhere((t) => t.title == name)];
+  }
+
+  test('a file that stays on the other device plays from any link it has', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final [copy, kept, soon, gone, page, both, bare] = await files(mac, ['copy', 'kept', 'soon', 'gone', 'page', 'both', 'bare']);
+    final user = mac.user;
+    // The song it is online, an upload that stays, one that runs out, one that
+    // has, and a page link alone, as Arion used to keep it.
+    user.noteOwnCopy(copy.id, online('copy'));
+    user.noteUpload(kept.id, 'https://archive.org/download/mine/kept.mp3', expires: null, size: 17);
+    user.noteUpload(soon.id, 'https://litterbox.catbox.moe/soon.mp3'.replaceFirst('litterbox', 'litter'), expires: DateTime.now().add(const Duration(hours: 1)), size: 17, hours: 1);
+    user.noteUpload(gone.id, 'https://litter.catbox.moe/gone.mp3', expires: DateTime.now().subtract(const Duration(hours: 1)), size: 17, hours: 1);
+    user.noteOwnLink(page.id, 'https://example.com/page');
+    user.noteUpload(both.id, 'https://files.catbox.moe/both.mp3', expires: null, size: 17);
+    user.noteOwnLink(both.id, 'https://example.com/both');
+    user.noteOwnCopy(both.id, online('both'));
+    for (final t in [copy, kept, soon, gone, page, both, bare]) {
+      user.like(t);
+    }
+    final list = user.createPlaylist('Evenings');
+    user.addToPlaylist(list, online('first'));
+    user.addToPlaylist(list, kept);
+    user.addToPlaylist(list, online('last'));
+    user.setCover(kept.id, Uint8List.fromList(img.encodePng(img.Image(width: 4, height: 4)))).ignore();
+    await mac.join(at, at.invite());
+
+    final asked = <String>[];
+    phone.sync.songAtLink = (link) async {
+      asked.add(link);
+      return online('page');
+    };
+    await phone.joinLike(mac);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await phone.look();
+    expect(asked, ['https://example.com/page']);
+    expect(phone.liked, ['both', 'copy', 'kept', 'page', 'soon']);
+    String uri(String title) => phone.library.liked.firstWhere((t) => t.title == title).uri!;
+    expect(uri('copy'), 'https://example.com/copy');
+    expect(uri('both'), 'https://example.com/both');
+    expect(uri('kept'), 'https://archive.org/download/mine/kept.mp3');
+    expect(uri('soon'), 'https://litter.catbox.moe/soon.mp3');
+    final there = phone.user.playlists.single;
+    expect([for (final id in there.trackIds) phone.user.stored(id)!.title], ['first', 'kept', 'last']);
+    // The other device sees nothing of it, and neither keeps sending.
+    await mac.look();
+    expect(mac.liked, ['bare', 'both', 'copy', 'gone', 'kept', 'page', 'soon']);
+    expect([for (final t in mac.library.liked) t.isLocal], everyElement(isTrue));
+    expect(mac.user.playlists.single.trackIds, [online('first').id, kept.id, online('last').id]);
+    await phone.look();
+    for (final d in [mac, phone, mac, phone]) {
+      d.client.asked.clear();
+      await d.look();
+      expect(d.client.asked, ['list'], reason: d.name);
+    }
+
+    // Unliked and listed on the phone, also after a start.
+    await phone.user.flushed();
+    phone.user.unlike(online('copy'));
+    phone.user.addToPlaylist(there, online('both'));
+    await phone.sync.stop();
+    await phone.start();
+    phone.history.record(phone.library.liked.firstWhere((t) => t.title == 'kept'));
+    await phone.look();
+    await mac.look();
+    expect(mac.liked, ['bare', 'both', 'gone', 'kept', 'page', 'soon']);
+    expect(mac.user.playlists.single.trackIds, [online('first').id, kept.id, online('last').id, both.id]);
+    expect([for (final play in mac.history.toSync((id) => id)['plays'] as List) (play as List).first], [kept.id]);
+
+    // Uploaded again, the new link takes over.
+    mac.user.noteUpload(kept.id, 'https://archive.org/download/mine/again.mp3', expires: null, size: 17);
+    await mac.look();
+    await phone.look();
+    expect(uri('kept'), 'https://archive.org/download/mine/again.mp3');
+    expect(there.trackIds, hasLength(4));
+
+    // The files come: they take the place of what stood in for them.
+    final moved = <String>[];
+    phone.sync.onArrived = (id, file) => moved.add(id);
+    await files(phone, ['kept', 'both', 'bare']);
+    await phone.look();
+    expect(moved, unorderedEquals(['link:https://archive.org/download/mine/again.mp3', 'saavn:both']));
+    expect(phone.liked, ['bare', 'both', 'kept', 'page', 'soon']);
+    expect([for (final t in phone.library.liked) if (t.isLocal) t.title], unorderedEquals(['bare', 'both', 'kept']));
+    expect([for (final id in there.trackIds) phone.user.stored(id)!.isLocal], [false, true, false, true]);
+    await mac.look();
+    expect(mac.liked, ['bare', 'both', 'gone', 'kept', 'page', 'soon']);
+    expect(mac.user.playlists.single.trackIds, [online('first').id, kept.id, online('last').id, both.id]);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('a song that is in your library itself is not taken for a file', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final [one, two] = await files(mac, ['one', 'two']);
+    mac.user.noteOwnCopy(one.id, online('one'));
+    mac.user.noteOwnCopy(two.id, online('two'));
+    mac.user.like(one);
+    mac.user.like(two);
+    await mac.join(at, at.invite());
+    phone.like('one');
+    await phone.joinLike(mac);
+    expect(phone.liked, ['one', 'two']);
+    expect(phone.user.standIns, {'saavn:two'});
+    await mac.look();
+    expect(mac.liked, ['one', 'one', 'two']);
+    // The song itself is liked on the other device too, later on.
+    mac.like('two');
+    await mac.look();
+    await phone.look();
+    await mac.look();
+    expect(mac.liked, ['one', 'one', 'two', 'two']);
+    expect(phone.liked, ['one', 'two']);
+    // Unliked there, only the file is.
+    phone.unlike('two');
+    await phone.look();
+    await mac.look();
+    expect([for (final t in mac.library.liked) t.id], unorderedEquals(['saavn:one', one.id, 'saavn:two']));
+    for (final d in [phone, mac, phone, mac]) {
+      await d.look();
+    }
+    d(_Device x) => [for (final t in x.library.liked) t.id];
+    expect(d(mac), unorderedEquals(['saavn:one', one.id, 'saavn:two']));
+    for (final x in [mac, phone]) {
+      x.client.asked.clear();
+      await x.look();
+      expect(x.client.asked, ['list'], reason: x.name);
+    }
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('a remix of a file plays from its link, and two devices agree on links', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone'), pad = await _Device.open('Pad');
+    final [one] = await files(mac, ['one']);
+    mac.user.noteOwnCopy(one.id, online('mac'));
+    mac.user.noteOwnLink(one.id, 'https://example.com/mac');
+    final remix = Track(id: 'remix:abcdef', title: 'one fast', artist: 'x', origin: TrackOrigin.remix, remix: Remix(one, const RemixFx(speed: 1.2)));
+    mac.user.saveRemix(remix);
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    final there = phone.user.remixes.single;
+    expect(phone.user.sourceOf(there).uri, 'https://example.com/mac');
+    await phone.look();
+    await mac.look();
+    expect(mac.user.remixes.single.remix!.source.id, one.id);
+
+    // A third one knew the same file by other links before.
+    final [same] = await files(pad, ['one']);
+    pad.user.noteOwnCopy(same.id, online('pad'));
+    pad.user.noteOwnLink(same.id, 'https://example.com/pad');
+    await pad.joinLike(mac);
+    for (final x in [mac, pad, mac, pad]) {
+      await x.look();
+    }
+    expect(pad.user.ownLink(same.id), mac.user.ownLink(one.id));
+    expect(pad.user.onlineCopy(same)!.id, mac.user.onlineCopy(one)!.id);
+    for (final x in [mac, pad]) {
+      x.client.asked.clear();
+      await x.look();
+      expect(x.client.asked, ['list'], reason: x.name);
+    }
+  }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('the server can read nothing', () async {
     final at = await _Server.open();

@@ -8,6 +8,7 @@ import '../../l10n/tr.dart';
 import '../../services/jam.dart';
 import '../../services/user_library.dart';
 import '../jam_sheet.dart';
+import '../../core/track.dart';
 import 'track_actions.dart';
 
 /// What the Jam is called here: by its host's name, where they gave one.
@@ -162,6 +163,50 @@ class _JamPositionState extends State<JamPosition> {
       _timer = moves ? Timer.periodic(const Duration(milliseconds: 500), (_) => setState(() {})) : null;
     }
     return RepaintBoundary(child: widget.builder(context, jam.position));
+  }
+}
+
+/// Where the Jam's song is, and for a guest who may, a way to another place.
+class JamSeekBar extends StatefulWidget {
+  const JamSeekBar({super.key});
+
+  @override
+  State<JamSeekBar> createState() => _JamSeekBarState();
+}
+
+class _JamSeekBarState extends State<JamSeekBar> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final jam = context.watch<JamService>();
+    final song = jam.nowPlaying;
+    final length = song?.durationMs ?? 0;
+    if (length <= 0) return const SizedBox(height: 24);
+    final small = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()]);
+    return JamPosition(builder: (context, position) {
+      final at = (_drag ?? position.inMilliseconds.toDouble()).clamp(0.0, length.toDouble());
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(trackHeight: 4, overlayShape: SliderComponentShape.noOverlay, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6)),
+          child: Slider(
+            value: at,
+            max: length.toDouble(),
+            onChanged: jam.canControl ? (v) => setState(() => _drag = v) : null,
+            onChangeEnd: (v) {
+              // The song may have changed under the finger.
+              if (jam.nowPlaying?.id == song?.id) jam.seek(Duration(milliseconds: v.round()));
+              setState(() => _drag = null);
+            },
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(formatDuration(Duration(milliseconds: at.round())), style: small),
+          Text(formatDuration(Duration(milliseconds: length)), style: small),
+        ]),
+      ]);
+    });
   }
 }
 

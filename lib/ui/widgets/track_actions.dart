@@ -316,7 +316,7 @@ Future<String> addSongsTo(UserLibrary user, Playlist pl, List<Track> tracks) asy
 }
 
 /// The menu for several picked songs.
-Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset position, {Playlist? playlist}) {
+Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset position, {Playlist? playlist, List<(IconData, String, VoidCallback)> also = const []}) {
   final player = context.read<PlayerService>();
   final user = context.read<UserLibrary>();
   final playable = [for (final t in tracks) if (player.canPlay(t)) user.resolve(t)];
@@ -352,6 +352,7 @@ Future<void> showSelectionMenu(BuildContext context, List<Track> tracks, Offset 
       if (files.isNotEmpty)
         _TrackAction(Icons.edit_outlined, tr('Edit metadata'), () => editManyMetadata(context, files, without: tracks.length - files.length)),
     ],
+    [for (final (icon, label, run) in also) _TrackAction(icon, label, run)],
   ].where((g) => g.isNotEmpty).toList());
 }
 
@@ -679,7 +680,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       if (user.hasRemix(track.id))
         _TrackAction(Icons.delete_outline_rounded, tr('Delete remix'), () => confirmDeleteRemix(context, track)),
       // A remix has its own speed.
-      if (nowPlaying && track.remix == null)
+      if (nowPlaying && track.remix == null && !track.isRadio)
         _TrackAction(Icons.speed_rounded, tr('Playback speed ({0})', [_speedLabel(player.speed)]), () => showPlaybackSpeed(context), id: 'speed'),
       ?sleep,
       if (!offline && track.isPlayable && !track.isPodcast)
@@ -784,11 +785,18 @@ Future<void> showPlaybackSpeed(BuildContext context) {
   final player = context.read<PlayerService>();
   final settings = context.read<SettingsService>();
   var keepPitch = settings.preservePitch;
+  // Podcasts and songs have one each, kept for the next time.
+  final podcast = player.current?.isPodcast ?? false;
+  void choose(double v) {
+    podcast ? settings.podcastSpeed = v : settings.musicSpeed = v;
+    player.useSpeeds(settings.musicSpeed, settings.podcastSpeed);
+  }
+
   if (desktopMenus) {
     return _popUp(context, pointerSpot(context), [
       [
         for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
-          _TrackAction(player.speed == v ? Icons.check_rounded : null, _speedLabel(v), () => player.setSpeed(v)),
+          _TrackAction(player.speed == v ? Icons.check_rounded : null, _speedLabel(v), () => choose(v)),
       ],
       [
         _TrackAction(keepPitch ? Icons.check_rounded : null, tr('Preserve pitch'), () {
@@ -810,12 +818,16 @@ Future<void> showPlaybackSpeed(BuildContext context) {
             padding: EdgeInsets.only(bottom: 8),
             child: Text(tr('Playback speed'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(tr(podcast ? 'For all podcasts' : 'For all songs'), style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+          ),
           for (final v in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
             ListTile(
               title: Text(_speedLabel(v)),
               trailing: player.speed == v ? const Icon(Icons.check_rounded) : null,
               onTap: () {
-                player.setSpeed(v);
+                choose(v);
                 Navigator.pop(ctx);
               },
             ),

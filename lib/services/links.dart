@@ -795,7 +795,6 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
   }
   if (link.kind == LinkKind.artist && !songList) return _openSourceArtist(context, link, wanted);
   final sources = context.read<List<OnlineSource>>();
-  T? src<T>() => sources.whereType<T>().firstOrNull;
   final player = context.read<PlayerService>();
   final navigator = Navigator.of(context);
   openingToast(context);
@@ -819,22 +818,7 @@ Future<bool> openMusicLink(BuildContext context, String text, {ImportedSong? oth
       };
       final ytdlp = context.read<YtDlp?>();
       final settings = context.read<SettingsService?>();
-      Future<Track?> fromSource() async => switch (link.source) {
-        'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
-        HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
-        NetEaseSource.sourceId => await src<NetEaseSource>()?.song(link.id),
-        'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
-        'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
-        'musify' => await src<MusifySource>()?.song(link.id),
-        'listenfree' => await src<ListenFreeSource>()?.songById(link.id),
-        'zophar' => await src<ZopharSource>()?.song(link.id),
-        'khinsider' => await src<KhinsiderSource>()?.song(link.id),
-        'audius' => await src<AudiusSource>()?.songAt(link.id),
-        'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
-        'mailru' => await src<MailRuSource>()?.song(link.id),
-        'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
-        _ => null,
-      };
+      Future<Track?> fromSource() => _songFrom(sources, link, text);
       final found = known?.isPlayable == true ? known! : await _withCover(await songOrFallback(fromSource, ytdlp, text), settings);
       final t = await _keepCover(found, library?.user);
       if (wanted.dropped) return true;
@@ -911,6 +895,35 @@ Future<Track> _keepCover(Track t, UserLibrary? user) async {
 /// A pasted upload's real cover in place of its video frame, if wanted.
 Future<Track> _withCover(Track t, SettingsService? settings) async =>
     settings?.uploadCovers ?? false ? await SongDetails.shared.withUploadCover(t) : t;
+
+/// The song at [link] on the site it belongs to, or behind an audio file's
+/// address. Null or an error when there is none.
+Future<Track?> songAtLink(String link, List<OnlineSource> sources, YtDlp? ytdlp) async {
+  final at = MusicLink.parse(link);
+  if (at != null) return at.kind == LinkKind.song ? songOrFallback(() => _songFrom(sources, at, link), ytdlp, link) : null;
+  if (DirectLink.isAudio(link)) return (await DirectLink.load(link, known: (_) => false)).track;
+  return ytdlp == null ? null : SiteLink.load(ytdlp, link);
+}
+
+Future<Track?> _songFrom(List<OnlineSource> sources, MusicLink link, String text) async {
+  T? src<T>() => sources.whereType<T>().firstOrNull;
+  return switch (link.source) {
+    'youtube' => await src<YouTubeMusicSource>()?.song(link.id),
+    HifiSource.sourceId => await src<HifiSource>()?.song(link.id),
+    NetEaseSource.sourceId => await src<NetEaseSource>()?.song(link.id),
+    'saavn' => await src<SaavnSource>()?.song(link.id, pageUrl: text.trim()),
+    'soundcloud' => await src<SoundCloudSource>()?.fromLink(link.id),
+    'musify' => await src<MusifySource>()?.song(link.id),
+    'listenfree' => await src<ListenFreeSource>()?.songById(link.id),
+    'zophar' => await src<ZopharSource>()?.song(link.id),
+    'khinsider' => await src<KhinsiderSource>()?.song(link.id),
+    'audius' => await src<AudiusSource>()?.songAt(link.id),
+    'bandcamp' => (await src<BandcampSource>()?.album(link.id))?.firstOrNull,
+    'mailru' => await src<MailRuSource>()?.song(link.id),
+    'archive' => await src<ArchiveSource>()?.song(link.id.split('/').first, link.id.substring(link.id.indexOf('/') + 1)),
+    _ => null,
+  };
+}
 
 /// The song a source finds for its link; when it can't, what yt-dlp makes of
 /// the same address. The source's own reason is the one reported.

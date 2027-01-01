@@ -580,6 +580,26 @@ void main() {
     expect([engine.rate, player.clockRate], [1.5, 1.5]);
   });
 
+  test('songs and podcasts each keep their speed, radio has none', () async {
+    Track one(String n, TrackOrigin origin) => Track(id: '$n$origin', title: n, origin: origin, uri: 'https://example.invalid/$n.mp3');
+    final queue = [one('a', TrackOrigin.saavn), one('b', TrackOrigin.podcast), one('c', TrackOrigin.radio), one('d', TrackOrigin.saavn)];
+    player.useSpeeds(1.25, 2);
+    await player.playQueue(queue, shuffled: false);
+    await pumpEventQueue();
+    final heard = <double>[];
+    for (var i = 0; i < queue.length; i++) {
+      heard.add(engine.rate);
+      expect(player.clockRate, engine.rate);
+      await player.next();
+      await pumpEventQueue();
+    }
+    expect(heard, [1.25, 2, 1, 1.25]);
+    await player.playQueue([queue[1]], shuffled: false);
+    await pumpEventQueue();
+    await player.setSpeed(1.5);
+    expect([engine.rate, player.musicSpeed, player.podcastSpeed], [1.5, 1.25, 1.5]);
+  });
+
   test('episodes aren’t faded into each other', () async {
     player.fadeSeconds = 5;
     for (final (origin, fades) in [(TrackOrigin.saavn, true), (TrackOrigin.podcast, false)]) {

@@ -46,7 +46,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.
 - **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. If the lyrics are wrong or off, choose others or move their timing. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
-- **Playback speed**, with or without the pitch changing along.
+- **Playback speed**, with or without the pitch changing along, kept separately for songs and podcasts.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
 - **Picks up where you left off.** Your queue and position come back when you reopen the app.
 - **The next song is ready early.** Arion fetches the next song in the queue while the current one plays, so it starts without loading; the host of a Jam gets the next five. With **Download on Wi-Fi only** on, this waits for Wi-Fi too; **Load ahead on Wi-Fi only** limits just this.
@@ -192,7 +192,7 @@ When a search turns up a song you already have as a file, Arion uses your file, 
 
 ### Sync and backup
 - **Keep my devices in sync:** show a code on one device and enter or scan it on the other. While Arion is open on both and they're on the same Wi-Fi, they update each other: liked songs, playlists, albums, podcasts, recently played, listening history, where you left off, artist names you corrected, song details you edited, lyrics you chose, suggestions you turned down, your music files and the links known for them. **Sync settings too** adds your sources, listening preferences, how song details are shown, your Jam name and picture, and your ListenBrainz and archive.org logins.
-- **Sync through a server** (optional): your devices then also sync when they aren't on the same Wi-Fi or not on at the same time. It is a small PHP file for ordinary web space that [you or a friend runs](server/sync/README.md). One server can serve several people, each with their own invite code and library. It only holds encrypted copies it can't read. Music files and the remote control stay on Wi-Fi.
+- **Sync through a server** (optional): your devices then also sync when they aren't on the same Wi-Fi or not on at the same time. It is a small PHP file for ordinary web space that [you or a friend runs](server/sync/README.md). One server can serve several people, each with their own invite code and library. It only holds encrypted copies it can't read. Music files and the remote control stay on Wi-Fi; a song of yours whose file isn't on a device plays there from its link, if it has one.
 - **Export library and settings** puts them in one file that you can import elsewhere. Importing adds and never removes.
 - **Automatic backups** write that file to a folder you pick.
 

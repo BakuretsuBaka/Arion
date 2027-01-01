@@ -17,6 +17,9 @@
 - Devices can be paired by scanning a QR code.
 - The Devices list can also shuffle, repeat and like what plays on another device.
 - On computers, a playlist file can be dropped onto the window to import it.
+- Press and hold the cover of an album, online playlist or artist, or right-click it, for a menu: add it to the queue, save or share it, follow the artist and more, without opening the page.
+- Guests in a Jam see the lyrics of its song, also without listening on their own device.
+- Songs from your own files that haven’t reached a synced device yet play there from their link, if they have one. The file takes over once it arrives.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
@@ -45,6 +48,7 @@
 - The play buttons of artists, On Repeat, genres and other lists pause too, and go on where you were.
 - Songs an import didn’t find can be tapped to search for them.
 - Android’s home screen widget shows the song a radio station is playing.
+- The playback speed is remembered: one for songs and one for podcasts. Radio always plays at normal speed.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

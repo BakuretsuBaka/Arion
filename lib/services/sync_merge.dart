@@ -49,10 +49,23 @@ Map<String, Object?> _fields(Map? was, Map a, Map b) {
 
 /// Entries about songs this device doesn't have the file for (or didn't at the
 /// last sync) stay as they were: not having them is not removing them.
+///
+/// A file that an online song stands in for here is in the sets as
+/// “link:” and the file: it can be liked and listed, but its tags and links aren't
+/// this device's to change. That song's own id is there as “behind:” and the id, as
+/// what is said of the song itself is missing here meanwhile.
 SyncState keepMissing(SyncState state, SyncState base, Set<String> has, Set<String> had) {
+  final anyBehind = has.followedBy(had).any((x) => x.startsWith('behind:'));
+  bool behind(String id) => has.contains('behind:$id') || had.contains('behind:$id');
   bool missing(String id) {
     final match = _fileId.firstMatch(id);
-    return match != null && (!has.contains(match[1]) || !had.contains(match[1]));
+    if (match == null) {
+      return anyBehind && (behind(id) || behind(id.substring(id.indexOf(':') + 1)) || behind(id.substring(id.indexOf('|') + 1)));
+    }
+    final file = match[1]!;
+    final whole = id.startsWith('links:') || id.startsWith('filetags:');
+    bool known(Set<String> files) => files.contains(file) || !whole && files.contains('link:$file');
+    return !known(has) || !known(had);
   }
 
   final out = SyncState.of(state);

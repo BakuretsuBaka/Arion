@@ -164,9 +164,11 @@ class ListeningHistory extends ChangeNotifier {
     for (final (id, at) in _plays) {
       final track = _tracks[id];
       if (track == null) continue;
-      final sent = track.isLocal ? out(id) : id;
+      // An online song can stand in for a file of another device.
+      final file = track.isLocal || (out(id)?.startsWith('file:') ?? false);
+      final sent = file ? out(id) : id;
       if (sent == null) continue;
-      if (!track.isLocal) tracks[sent] ??= track.toPortableJson();
+      if (!file) tracks[sent] ??= track.toPortableJson();
       plays.add([sent, at, ?_heardMs[(id, at)]]);
     }
     return {'tracks': tracks, 'plays': plays};

@@ -1845,7 +1845,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   int fadeSeconds = 0;
-  double speed = 1;
+
+  /// Songs and podcasts each have a speed of their own. A radio station is
+  /// live and has none.
+  double musicSpeed = 1, podcastSpeed = 1;
+  double speedOf(Track? t) => t == null ? musicSpeed : t.isRadio ? 1 : t.isPodcast ? podcastSpeed : musicSpeed;
+  double get speed => speedOf(current);
+
+  /// The speed for what is loaded, which [current] can be ahead of.
+  double _ownSpeed = 1;
 
   Future<void> _applyVolume() =>
       _player.setVolume(volume * (_ducked ? 0.3 : 1) * _fade * _level);
@@ -2026,7 +2034,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// The speed of the host while this device follows a Jam: both stay in step
   /// only at the same one.
   double? _jamRate;
-  double get _rate => _jamRate ?? speed;
+  double get _rate => _jamRate ?? _ownSpeed;
 
   @override
   Future<void> followJam(double? rate) async {
@@ -2052,7 +2060,12 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> _applyEffects(Track? t) async {
     // Queued before a change was saved: what's saved now is what plays.
     final fx = t == null ? null : (previewing ? null : user.stored(t.id)?.remix?.fx) ?? t.remix?.fx;
-    if (fx == null && _fx == null) return;
+    final before = _rate;
+    _ownSpeed = speedOf(t);
+    if (fx == null && _fx == null) {
+      if (_rate != before) await _player.setRate(_rate);
+      return;
+    }
     _fx = fx;
     _fade = fx == null ? 1 : fx.fadeAt(Duration.zero, fx.lengthOf(t!.remix!.source.duration ?? Duration.zero));
     await _setPitchCorrection(fx?.preservePitch ?? preservePitch);
@@ -2103,10 +2116,21 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     notifyListeners();
   }
 
-  /// Playback speed (0.5 – 2).
+  /// Playback speed (0.5 – 2), for podcasts while one is on, else for songs.
   Future<void> setSpeed(double v) async {
-    speed = v;
+    if (current?.isRadio ?? false) return;
+    current?.isPodcast ?? false ? podcastSpeed = v : musicSpeed = v;
+    _ownSpeed = v;
     if (_fx == null && _jamRate == null) await _player.setRate(v);
+    notifyListeners();
+  }
+
+  /// The speeds as the settings have them, also after a backup was imported.
+  void useSpeeds(double music, double podcast) {
+    if (music == musicSpeed && podcast == podcastSpeed) return;
+    musicSpeed = music;
+    podcastSpeed = podcast;
+    if (speed != _ownSpeed) setSpeed(speed).ignore();
     notifyListeners();
   }
 
