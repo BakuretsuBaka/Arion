@@ -7,6 +7,7 @@ import 'package:arion/sources/source.dart';
 import 'package:arion/sources/youtube_music.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
 import 'package:arion/ui/widgets/browse_categories.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -52,6 +53,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Jazz'), findsNothing);
   });
+
+  testWidgets('leaving the clicked search bar for another tab never shows the moods and genres', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-search-leave');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    SharedPreferences.setMockInitialValues({'podcasts': false, 'smartPlaylists': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    settings.addRecentSearch('sunshine');
+    var tab = 0;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        Provider<List<OnlineSource>>.value(value: [_Source()]),
+      ],
+      child: MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Scaffold(
+            body: IndexedStack(index: tab, children: const [SearchTab(), Text('At home')]),
+            bottomNavigationBar: Row(children: [
+              TextButton(onPressed: () => setState(() => tab = 0), child: const Text('Search tab')),
+              TextButton(onPressed: () => setState(() => tab = 1), child: const Text('Home tab')),
+            ]),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<TestGesture> press(Finder on) async {
+      final mouse = await tester.startGesture(tester.getCenter(on), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      return mouse;
+    }
+
+    await (await press(find.byType(TextField))).up();
+    await tester.pumpAndSettle();
+    expect(find.text('sunshine'), findsOneWidget);
+    final mouse = await press(find.text('Home tab'));
+    expect(find.text('sunshine'), findsOneWidget);
+    expect(find.text('Jazz'), findsNothing);
+    await mouse.up();
+    await tester.pump();
+    expect(find.text('At home'), findsOneWidget);
+    await tester.pumpAndSettle();
+    // Back again, the bar is no longer clicked.
+    await (await press(find.text('Search tab'))).up();
+    await tester.pumpAndSettle();
+    expect(find.text('Jazz'), findsOneWidget);
+    // Selecting its text and letting go outside keeps it clicked.
+    final drag = await press(find.byType(TextField));
+    await drag.moveTo(tester.getCenter(find.text('Home tab')));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.text('sunshine'), findsOneWidget);
+    // A click next to it leaves it.
+    await (await press(find.text('Search tab'))).up();
+    await tester.pumpAndSettle();
+    expect(find.text('Jazz'), findsOneWidget);
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('moods and genres show as chips; without them, what was there before', (tester) async {
     final source = _Source();

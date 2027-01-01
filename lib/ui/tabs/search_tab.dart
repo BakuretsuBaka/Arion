@@ -127,6 +127,15 @@ class _SearchTabState extends State<SearchTab>
     if (phone && _focus.hasFocus && !_browsingRecent) setState(() => _browsingRecent = true);
   }
 
+  /// On a computer, a click elsewhere leaves the bar once the mouse button is
+  /// let go. Leaving it on the way down swapped the recent searches for the
+  /// moods for a moment when that click opens another tab.
+  static bool get _mouse => switch (defaultTargetPlatform) {
+    TargetPlatform.linux || TargetPlatform.macOS || TargetPlatform.windows => true,
+    _ => false,
+  };
+  bool _clickedAway = false;
+
   void _cancelSearch() {
     _controller.clear();
     _run('');
@@ -766,9 +775,16 @@ class _SearchTabState extends State<SearchTab>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
-          child: Row(children: [Expanded(child: SearchBar(
+          child: Row(children: [Expanded(child: TextFieldTapRegion(
+            onTapInside: (_) => _clickedAway = false,
+            onTapUpOutside: (_) {
+              if (_clickedAway) _focus.unfocus();
+              _clickedAway = false;
+            },
+            child: SearchBar(
             controller: _controller,
             focusNode: _focus,
+            onTapOutside: _mouse ? (_) => _clickedAway = true : null,
             hintText: tr(
               offline
                   ? 'Search your library'
@@ -831,7 +847,7 @@ class _SearchTabState extends State<SearchTab>
             backgroundColor: WidgetStatePropertyAll(
               scheme.surfaceContainerHigh,
             ),
-          )),
+          ))),
           if (_browsingRecent) TextButton(onPressed: _cancelSearch, child: Text(tr('Cancel'))),
           ]),
         ),
