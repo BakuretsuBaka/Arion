@@ -41,6 +41,12 @@ class PlayQueue {
 
   bool isSuggested(int i) => i >= 0 && i < _order.length && !_queued[i] && _suggested.contains(_order[i].id);
 
+  /// Suggestions you added to the list while it plays: its songs, but they can
+  /// still be told from those it had.
+  final Set<String> _kept = {};
+
+  bool isKept(int i) => i >= 0 && i < _order.length && !_queued[i] && _kept.contains(_order[i].id);
+
   int get suggestionsAhead => [for (var i = index + 1; i < _order.length; i++) if (isSuggested(i)) i].length;
 
   static String nameKey(Track t) => '${bareTitle(t.rawTitle).trim().toLowerCase()}|${Track.primaryArtist(t.rawArtist).trim().toLowerCase()}';
@@ -110,7 +116,18 @@ class PlayQueue {
 
   /// A suggestion you added to the list is one of its songs from here on.
   void keepSuggestion(Track t) {
-    if (_suggested.remove(t.id)) _original = [..._original, t];
+    if (!_suggested.remove(t.id)) return;
+    _kept.add(t.id);
+    _original = [..._original, t];
+  }
+
+  /// Taken out of the list again: a suggestion as before.
+  void unkeepSuggestion(Track t) {
+    if (!_kept.remove(t.id)) return;
+    _suggested.add(t.id);
+    _original = [for (final o in _original) if (o.id != t.id) o];
+    // Without smart shuffle none is left ahead.
+    if (_retiring) removeSuggestions();
   }
 
   void _another() {
@@ -182,6 +199,7 @@ class PlayQueue {
     _original = original;
     _order = order;
     _suggested.clear();
+    _kept.clear();
     _retiring = false;
     _queued = List.filled(order.length, false, growable: true);
     // The old place means nothing in the new queue.
@@ -354,6 +372,8 @@ class PlayQueue {
     if (cur == null) return false;
     if (!shuffle) _retiring = true;
     final curQueued = _queued[index];
+    // The list as it is now: they are like its other songs from here on.
+    _kept.clear();
     // The playing song isn't one of the list's: queued by you, or suggested.
     final aside = curQueued || isSuggested(index);
     // Not only those right after the current song: going back to an earlier
@@ -425,6 +445,7 @@ class PlayQueue {
         if (_queued[i]) i,
     ],
     if (_suggested.isNotEmpty) 'suggested': _suggested.toList(),
+    if (_kept.isNotEmpty) 'kept': _kept.toList(),
   };
 
   /// A saved queue ([toJson], with its 'index') without the files of a Jam's
@@ -457,6 +478,7 @@ class PlayQueue {
   /// Puts [next] wherever the song [id] is queued.
   void swap(String id, Track next) {
     if (_suggested.remove(id)) _suggested.add(next.id);
+    if (_kept.remove(id)) _kept.add(next.id);
     for (final list in [_order, _original]) {
       for (var i = 0; i < list.length; i++) {
         if (list[i].id == id) list[i] = next;
@@ -467,12 +489,15 @@ class PlayQueue {
   /// Restores a saved queue ([toJson]) at [index]. Songs in [originalIds]
   /// that aren't in [order] are dropped; without any, every song not added
   /// to the queue counts as the original.
-  void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index, Iterable<Object?> suggested = const []}) {
+  void restore(List<Track> order, {required List<Object?> originalIds, required Set<int> queued, required int index, Iterable<Object?> suggested = const [], Iterable<Object?> kept = const []}) {
     _another();
     _retiring = false;
     _suggested
       ..clear()
       ..addAll([for (final id in suggested) '$id']);
+    _kept
+      ..clear()
+      ..addAll([for (final id in kept) '$id']);
     final byId = {for (final t in order) t.id: t};
     _order = order;
     _original = [for (final id in originalIds) ?byId['$id']];

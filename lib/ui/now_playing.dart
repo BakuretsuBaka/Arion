@@ -204,7 +204,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             ),
             // On a phone the heart ends where the seek bar's time does.
-            Transform.translate(offset: Offset(phone ? 12 : 0, 0), child: LikeButton(track: t, size: 28)),
+            Transform.translate(
+              offset: Offset(phone ? 12 : 0, 0),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [const SuggestionButton(size: 28), LikeButton(track: t, size: 28)]),
+            ),
             if (!phone)
               IconButton(tooltip: tr('More'), icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
           ],

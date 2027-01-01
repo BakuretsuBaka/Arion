@@ -337,6 +337,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                     ),
                   ),
                   if (OutputButton.available) const OutputButton(iconSize: 22),
+                  const SuggestionButton(),
                   if (t.isPlayable) LikeButton(track: t),
                   IconButton(
                     tooltip: player.playing ? tr('Pause') : tr('Play'),
@@ -405,6 +406,7 @@ class _PlayerBar extends StatelessWidget {
             ),
         ]),
       ),
+      const SuggestionButton(size: 20),
       if (t.isPlayable) LikeButton(track: t, size: 20),
     ]),
     );

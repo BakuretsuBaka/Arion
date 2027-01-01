@@ -4,14 +4,23 @@ import 'dart:io';
 import 'package:arion/core/play_context.dart';
 import 'package:arion/core/play_queue.dart';
 import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
+import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/resolver.dart';
+import 'package:arion/ui/queue_page.dart';
+import 'package:arion/ui/widgets/mini_player.dart';
+import 'package:arion/ui/widgets/track_actions.dart' show LikeButton;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' hide Track;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Quiet extends PlatformPlayer {
   _Quiet() : super(configuration: const PlayerConfiguration());
@@ -84,6 +93,117 @@ void main() {
     expect(back.isSuggested(4), isFalse);
     expect(ids(back.original), ['0', '1', '2', '3', 'a']);
   });
+
+  test('one added to the list can be taken out again while it is there', () {
+    final q = queue(4)..suggest([song('a')]);
+    final a = q.order[4];
+    q.keepSuggestion(a);
+    expect((q.isSuggested(4), q.isKept(4)), (false, true));
+    // Also after a restart.
+    final saved = q.toJson();
+    final back = PlayQueue()
+      ..restore([...q.order], originalIds: saved['original'] as List, queued: const {}, index: 0,
+          suggested: saved['suggested'] as List? ?? const [], kept: saved['kept'] as List);
+    expect(back.isKept(4), isTrue);
+    q.unkeepSuggestion(a);
+    expect((q.isSuggested(4), q.isKept(4)), (true, false));
+    expect(ids(q.original), ['0', '1', '2', '3']);
+    // Added, it stays when smart shuffle goes, and goes when taken out then.
+    q.keepSuggestion(a);
+    q.removeSuggestions();
+    expect(q.order, contains(a));
+    q.unkeepSuggestion(a);
+    expect(q.order, isNot(contains(a)));
+    // Played again with the list, it is a song like any other.
+    back.replace([...back.order], [...back.original]);
+    back.index = 0;
+    expect([for (var i = 0; i < back.length; i++) if (back.isKept(i) || back.isSuggested(i)) i], isEmpty);
+    q.replace([for (var i = 0; i < 4; i++) song(i)], [for (var i = 0; i < 4; i++) song(i)]);
+    q.index = 0;
+    q.suggest([a]);
+    q.keepSuggestion(a);
+    q.reorder(shuffle: true);
+    expect([for (var i = 0; i < q.length; i++) if (q.isKept(i)) i], isEmpty);
+  });
+
+  for (final liked in [false, true]) {
+    testWidgets(liked ? 'in Liked Songs the heart is enough' : 'a plus beside the heart adds the song, then a minus takes it out', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('arion-smart-plus');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsService(await SharedPreferences.getInstance());
+      final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+      final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+      final list = user.createPlaylist('Evenings');
+      final songs = [for (var i = 0; i < 4; i++) song(i)];
+      for (final s in songs) {
+        user.addToPlaylist(list, s);
+      }
+      player
+        ..similarTo = ((_) async => [song('new')])
+        ..smartShuffleEnabled = true
+        ..toggleShuffleSetting(smart: true)
+        ..toggleShuffleSetting(smart: true);
+      Future<void> playList() => tester.runAsync(() async {
+        await player.playQueue(songs, start: 0, context: liked ? PlayContext.liked : PlayContext.playlist(list.id, list.name));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await playList();
+      final shown = ValueNotifier<Widget>(const MiniPlayer());
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider(create: (_) => LibraryService(user)),
+          ChangeNotifierProvider(create: (_) => DownloadService(player.resolver)),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(splashFactory: NoSplash.splashFactory),
+          home: ValueListenableBuilder(valueListenable: shown, builder: (_, child, _) => Scaffold(body: child is MiniPlayer ? null : child, bottomNavigationBar: child is MiniPlayer ? child : null)),
+        ),
+      ));
+      await tester.pump();
+      final plus = find.byTooltip('Add to this playlist'), minus = find.byTooltip('Remove from “Evenings”');
+      expect([plus, minus], everyElement(findsNothing));
+      final at = player.queue.indexWhere((t) => t.id == 'saavn:new');
+      await tester.runAsync(() => player.jumpTo(at));
+      await tester.pumpAndSettle();
+      expect(player.current!.id, 'saavn:new');
+      if (liked) {
+        expect([plus, minus], everyElement(findsNothing));
+      } else {
+        expect(tester.getCenter(plus).dx, lessThan(tester.getCenter(find.byType(LikeButton)).dx));
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        expect(list.trackIds, hasLength(5));
+        expect([plus, minus], [findsNothing, findsOneWidget]);
+        await tester.tap(minus);
+        await tester.pumpAndSettle();
+        expect(list.trackIds, hasLength(4));
+        expect(player.isSuggested(player.index), isTrue);
+        // The queue says the same, with one minus once it is added.
+        shown.value = const QueuePage();
+        await tester.pumpAndSettle();
+        expect([plus, find.byTooltip('Don’t suggest this')], everyElement(findsOneWidget));
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        expect([plus, minus, find.byTooltip('Don’t suggest this')], [findsNothing, findsOneWidget, findsNothing]);
+        // Played with the list later: no sign of it.
+        shown.value = const MiniPlayer();
+        songs.add(song('new'));
+        player.similarTo = (_) async => [];
+        await playList();
+        await tester.runAsync(() => player.jumpTo(player.queue.indexWhere((t) => t.id == 'saavn:new')));
+        await tester.pumpAndSettle();
+        expect(player.current!.id, 'saavn:new');
+        expect([plus, minus], everyElement(findsNothing));
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      player.dispose();
+    });
+  }
 
   test('the button has a third state only where and when it can', () async {
     final dir = Directory.systemTemp.createTempSync('arion_smart');

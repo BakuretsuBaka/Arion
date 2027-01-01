@@ -202,6 +202,58 @@ class LikeButton extends StatelessWidget {
   }
 }
 
+/// Beside ♡ while a smart shuffle suggestion plays from a playlist of yours:
+/// a plus that adds it there, then a minus that takes it out again. Nothing
+/// for any other song.
+class SuggestionButton extends StatelessWidget {
+  const SuggestionButton({super.key, this.at, this.size});
+
+  /// Its place in the queue; the current song without.
+  final int? at;
+  final double? size;
+
+  /// The playlist a suggestion at [at] can go into.
+  static Playlist? listFor(PlayerService player, UserLibrary user, int at) =>
+      player.playingContext?.kind != 'playlist' || !player.isSuggested(at) && !player.isKeptSuggestion(at)
+          ? null
+          : user.playlists.where((p) => p.id == player.playingContext?.playlistId).firstOrNull;
+
+  @override
+  Widget build(BuildContext context) {
+    final player = context.watch<PlayerService>();
+    final user = context.watch<UserLibrary?>();
+    final at = this.at ?? player.index;
+    final list = user == null ? null : listFor(player, user, at);
+    if (user == null || list == null) return const SizedBox.shrink();
+    final song = player.trackAt(at);
+    final added = list.trackIds.contains(song.id);
+    return IconButton(
+      tooltip: added ? tr('Remove from “{0}”', [list.name]) : tr('Add to this playlist'),
+      iconSize: size,
+      icon: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+        child: Icon(
+          added ? Icons.remove_circle_outline_rounded : Icons.add_circle_outline_rounded,
+          key: ValueKey(added),
+          color: added ? Theme.of(context).colorScheme.primary : null,
+        ),
+      ),
+      onPressed: () {
+        if (added) {
+          user.removeFromPlaylist(list, song.id);
+          player.unkeepSuggestion(song);
+          toast(context, tr('Removed from “{0}”', [list.name]));
+        } else {
+          user.addToPlaylist(list, song);
+          player.keepSuggestion(song);
+          toast(context, tr('Added to “{0}”', [list.name]));
+        }
+      },
+    );
+  }
+}
+
 Future<String?> askName(BuildContext context, {String title = 'New playlist', String initial = '', String hint = 'Playlist name'}) {
   final c = TextEditingController(text: initial);
   return showDialog<String>(

@@ -7,6 +7,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/user_library.dart';
 import 'widgets/playback_position.dart';
+import 'widgets/track_actions.dart' show SuggestionButton;
 import 'widgets/track_tile.dart';
 import '../l10n/tr.dart';
 
@@ -17,31 +18,36 @@ class QueuePage extends StatelessWidget {
   /// The mark of a smart shuffle suggestion, and the choice to keep it.
   List<Widget> _suggestion(BuildContext context, PlayerService player, int at) {
     final song = player.trackAt(at);
+    final user = context.read<UserLibrary>();
     final color = Theme.of(context).colorScheme.primary;
+    final list = SuggestionButton.listFor(player, user, at);
     return [
       Tooltip(message: tr('Suggested by smart shuffle'), child: Icon(Icons.auto_awesome_rounded, size: 18, color: color)),
-      IconButton(
-        tooltip: player.playingContext?.kind == 'liked' ? tr('Add to Liked Songs') : tr('Add to this playlist'),
-        icon: const Icon(Icons.add_circle_outline_rounded),
-        onPressed: () {
-          final user = context.read<UserLibrary>();
-          if (player.playingContext?.kind == 'liked') {
+      if (player.playingContext?.kind == 'liked')
+        IconButton(
+          tooltip: tr('Add to Liked Songs'),
+          icon: const Icon(Icons.add_circle_outline_rounded),
+          onPressed: () {
             if (!user.isLiked(song)) user.toggleLike(song);
-          } else {
-            final list = user.playlists.where((p) => p.id == player.playingContext?.playlistId).firstOrNull;
-            if (list == null) return;
-            user.addToPlaylist(list, song);
-          }
-          player.keepSuggestion(song);
-        },
-      ),
-      IconButton(
-        tooltip: tr('Don’t suggest this'),
-        icon: const Icon(Icons.remove_circle_outline_rounded),
-        onPressed: () => player.turnDown(at),
-      ),
+            player.keepSuggestion(song);
+          },
+        )
+      else
+        SuggestionButton(at: at),
+      // Once added, the one minus is there to take it out again.
+      if (player.isSuggested(at) && !(list?.trackIds.contains(song.id) ?? false))
+        IconButton(
+          tooltip: tr('Don’t suggest this'),
+          icon: const Icon(Icons.remove_circle_outline_rounded),
+          onPressed: () => player.turnDown(at),
+        ),
     ];
   }
+
+  /// Whether the song at [at] came from smart shuffle, and can be told so. One
+  /// added to a playlist stays so; in Liked Songs the heart does that.
+  bool _fromSmartShuffle(PlayerService player, int at) =>
+      player.isSuggested(at) || player.isKeptSuggestion(at) && player.playingContext?.kind == 'playlist';
 
   void _clear(BuildContext context, PlayerService player, VoidCallback clear) {
     clear();
@@ -83,7 +89,7 @@ class QueuePage extends StatelessWidget {
                   swipeToQueue: false,
                   onTap: () => player.jumpTo(first + i),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (player.isSuggested(first + i))
+                    if (_fromSmartShuffle(player, first + i))
                       ..._suggestion(context, player, first + i)
                     else
                       IconButton(
@@ -164,7 +170,7 @@ class QueuePage extends StatelessWidget {
             child: heading(
               tr('Now playing'),
               beside: timeLeft(),
-              trailing: player.isSuggested(player.index)
+              trailing: _fromSmartShuffle(player, player.index)
                   ? Row(mainAxisSize: MainAxisSize.min, children: _suggestion(context, player, player.index))
                   : null,
             ),

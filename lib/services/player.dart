@@ -2315,6 +2315,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   bool isSuggested(int queueIndex) => _queue.isSuggested(queueIndex);
 
+  /// Whether it came as a suggestion and was added to the list since.
+  bool isKeptSuggestion(int queueIndex) => _queue.isKept(queueIndex);
+
   /// A Jam's queue is everyone's: nothing is mixed into it.
   void jamChanged() {
     _syncPreload();
@@ -2382,6 +2385,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   void keepSuggestion(Track t) {
     _queue.keepSuggestion(t);
     _savedQueue = null;
+    _saveSession();
+    notifyListeners();
+  }
+
+  /// It was taken out of the list again.
+  void unkeepSuggestion(Track t) {
+    _queue.unkeepSuggestion(t);
+    _savedQueue = null;
+    _prefetch();
     _saveSession();
     notifyListeners();
   }
@@ -2577,6 +2589,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       queued: {for (final k in (j['queued'] as List? ?? const [])) k as int},
       index: i,
       suggested: j['suggested'] as List? ?? const [],
+      kept: j['kept'] as List? ?? const [],
     );
     _savedQueue = null;
     playingFrom = j['from'] as String?;
