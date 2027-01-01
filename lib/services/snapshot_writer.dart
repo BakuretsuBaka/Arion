@@ -113,6 +113,18 @@ String savedText(String contents) => movedPaths?.call(contents) ?? contents;
 Future<Map<String, dynamic>> readJsonMap(File file) async =>
     decodeJsonMap(savedText(await file.readAsString()));
 
+/// Moves a saved file that can't be read out of the way, as
+/// `name-time.damaged.json`, so that saving anew doesn't replace it.
+Future<void> setAsideDamaged(File file) async {
+  try {
+    if (!await file.exists()) return;
+    final name = file.path.replaceFirst(RegExp(r'\.json$'), '');
+    await file.rename('$name-${DateTime.now().millisecondsSinceEpoch}.damaged.json');
+  } on FileSystemException catch (error) {
+    debugPrint('Could not set a damaged file aside: ${error.osError?.errorCode}');
+  }
+}
+
 /// Decodes a JSON object, off the UI thread when it's large.
 Future<Map<String, dynamic>> decodeJsonMap(String contents) async {
   Map<String, dynamic> parse() => jsonDecode(contents) as Map<String, dynamic>;

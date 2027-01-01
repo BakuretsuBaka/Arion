@@ -31,4 +31,25 @@ void main() {
     settings.connectListenBrainz('', '');
     expect(settings.listenBrainzToken, isEmpty);
   });
+
+  test('a long time offline is sent in parts, and a token taken back is told', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance())..connectListenBrainz('abc-123', 'me');
+    var status = 401;
+    final parts = <int>[];
+    final scrobbler = ListenBrainz(settings, client: MockClient((request) async {
+      if (status == 200) parts.add(((jsonDecode(request.body) as Map)['payload'] as List).length);
+      return http.Response('{}', status);
+    }));
+    settings.listenBrainzPending = [for (var i = 0; i < 1200; i++) jsonEncode({'listened_at': i})];
+    await scrobbler.flush();
+    expect(settings.listenBrainzRejected, isTrue);
+    expect(settings.listenBrainzPending, hasLength(1200));
+    settings.connectListenBrainz('def-456', 'me');
+    expect(settings.listenBrainzRejected, isFalse);
+    status = 200;
+    await scrobbler.flush();
+    expect(parts, [500, 500, 200]);
+    expect(settings.listenBrainzPending, isEmpty);
+  });
 }

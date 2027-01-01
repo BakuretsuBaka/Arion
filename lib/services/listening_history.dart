@@ -85,7 +85,8 @@ class ListeningHistory extends ChangeNotifier {
     try {
       if (await file.exists()) history._add(await readJsonMap(file));
     } catch (e) {
-      debugPrint('Could not read the listening history: $e');
+      debugPrint('Could not read the listening history: ${e.runtimeType}');
+      await setAsideDamaged(file);
     }
     return history;
   }

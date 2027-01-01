@@ -21,6 +21,8 @@ class _Player extends ChangeNotifier implements JamPlayer {
 
 class _Idle extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -211,6 +211,20 @@
             <!-- app_links handles links; keep Flutter from treating them as routes. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         </activity>
+        <!-- "Share" in other apps: hands the shared link to Arion. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
         <!-- The launcher icon, one per seahorse colour; see AppActivity.kt. -->
         <activity-alias
             android:name=".MainActivity"

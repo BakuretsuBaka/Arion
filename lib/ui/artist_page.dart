@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'widgets/copyable.dart';
 import 'widgets/pointer_popup.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/reload.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -314,6 +315,20 @@ class _ArtistPageState extends State<ArtistPage> {
   /// JioSaavn's profile of this page, once it has answered.
   SaavnProfile? _profile;
 
+  void _reload() => setState(() {
+    ArtistNames.shared?.forgetFollowers(widget.artist.title);
+    SaavnProfiles.shared.forget();
+    _future = widget.source.artist(widget.artist);
+    _saavn = _ownSaavn();
+    _askAnew = true;
+    _saved = _findSaved();
+    _followers = _countFollowers();
+    _audience = _countAudience();
+    _related = _findRelated();
+    _noted = null;
+    _profile = null;
+  });
+
   @override
   Widget build(BuildContext context) {
     final menu = ArtistMenu(
@@ -355,19 +370,7 @@ class _ArtistPageState extends State<ArtistPage> {
         return shop == null ? null : () async => shop;
       },
     );
-    return Copyable(onCopy: () => () => menu.copy(context), child: Reloadable(onReload: () => setState(() {
-      ArtistNames.shared?.forgetFollowers(widget.artist.title);
-      SaavnProfiles.shared.forget();
-      _future = widget.source.artist(widget.artist);
-      _saavn = _ownSaavn();
-      _askAnew = true;
-      _saved = _findSaved();
-      _followers = _countFollowers();
-      _audience = _countAudience();
-      _related = _findRelated();
-      _noted = null;
-      _profile = null;
-    }), child: Scaffold(
+    return Copyable(onCopy: () => () => menu.copy(context), child: Reloadable(onReload: _reload, child: Scaffold(
       appBar: AppBar(actions: [
         menu,
       ]),
@@ -375,7 +378,7 @@ class _ArtistPageState extends State<ArtistPage> {
       body: FutureBuilder<ArtistPageData>(
         future: _future,
         builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text(tr('Could not load: {0}', [friendlyError(snap.error!)])));
+          if (snap.hasError && snap.connectionState == ConnectionState.done) return LoadFailed.of(snap.error!, onRetry: _reload);
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           return _body(context, _data = snap.data!);
         },

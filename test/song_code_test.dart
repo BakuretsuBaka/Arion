@@ -31,6 +31,8 @@ class _User extends ChangeNotifier implements UserLibrary {
 }
 
 class _Player extends ChangeNotifier implements PlayerService {
+  @override
+  bool isOn(Object? context) => false;
   List<Track>? queued;
   @override
   int playRequests = 0;

@@ -6,6 +6,7 @@ import 'widgets/copyable.dart';
 import 'widgets/album_extras.dart';
 import 'widgets/album_footer.dart';
 import 'edit_track_dialog.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/reload.dart';
 import 'dart:typed_data';
 
@@ -17,7 +18,6 @@ import 'widgets/editable_cover.dart';
 import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
 import '../services/artwork_cache.dart';
-import '../core/errors.dart';
 import '../services/page_share.dart';
 import '../services/song_code.dart';
 import 'song_code_dialog.dart';
@@ -139,6 +139,10 @@ class _CollectionPageState extends State<CollectionPage> {
   /// The album's name after it was changed here.
   String? _albumName;
   PlaylistTrackView _view = const PlaylistTrackView();
+
+  /// The view Play was last pressed in: changed since, Play means the songs
+  /// as they are listed now.
+  PlaylistTrackView _played = const PlaylistTrackView();
 
   /// This album's shuffle button; albums start in order.
   bool _albumShuffle = false;
@@ -475,14 +479,13 @@ class _CollectionPageState extends State<CollectionPage> {
           : FutureBuilder<List<Track>>(
               future: _future,
               builder: (context, snap) {
-                if (snap.hasError) {
+                // (While it is tried again, the old error is still there.)
+                if (snap.hasError && snap.connectionState == ConnectionState.done) {
                   final fallback = widget.tracks;
                   if (fallback != null && fallback.isNotEmpty) {
                     return _body(context, fallback, partial: true);
                   }
-                  return Center(
-                    child: Text(tr('Could not load: {0}', [friendlyError(snap.error!)])),
-                  );
+                  return LoadFailed.of(snap.error!, onRetry: _reload);
                 }
                 if (!snap.hasData) {
                   return _body(
@@ -665,7 +668,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final playRow = PlayRow(
                   playFirst: table,
                   smart: widget.isLikedSongs,
-                  playing: _view.filtered || playable.isEmpty ? null : _playContext(playable),
+                  playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(playable),
                   shuffleOn: widget.isAlbum ? albumShuffle : null,
                   onToggleShuffle: widget.isAlbum
                       ? () {
@@ -675,13 +678,16 @@ class _CollectionPageState extends State<CollectionPage> {
                       : null,
                   onPlay: playable.isEmpty
                       ? null
-                      : () => player.playQueue(
-                          playable,
-                          // An album's play button plays it in order.
-                          shuffled: widget.isAlbum ? albumShuffle : null,
-                          from: title,
-                          context: _playContext(playable),
-                        ),
+                      : () {
+                          _played = _view;
+                          player.playQueue(
+                            playable,
+                            // An album's play button plays it in order.
+                            shuffled: widget.isAlbum ? albumShuffle : null,
+                            from: title,
+                            context: _playContext(playable),
+                          );
+                        },
                 );
 
     return SongSelection(tracks: visible, child: HideKeyboardOnScroll(child: CustomScrollView(

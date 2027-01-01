@@ -847,15 +847,31 @@ class UserLibrary extends ChangeNotifier {
 
   /// Copies library.json to library-<time>.damaged.json next to it.
   Future<void> _keepCopyOfOriginal() async {
+    final to = p.join(_file.parent.path, 'library-${DateTime.now().millisecondsSinceEpoch}.damaged.json');
     try {
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      await _file.copy(
-        p.join(_file.parent.path, 'library-$stamp.damaged.json'),
-      );
+      await _file.copy(to);
+      _copyOwed = false;
+      if (damaged) damagedCopy = to;
       debugPrint('Kept a copy of library.json before saving over it');
     } catch (e) {
-      debugPrint('Could not keep a copy of library.json: $e');
+      _copyOwed = true;
+      debugPrint('Could not keep a copy of library.json: ${e.runtimeType}');
     }
+  }
+
+  /// The original couldn't be copied yet: nothing is saved over it until then.
+  bool _copyOwed = false;
+
+  /// Something in library.json couldn't be read at the start, and where the
+  /// original was kept.
+  bool damaged = false;
+  String? damagedCopy;
+
+  /// Where a path's drive is mounted, when it is on one that can be unplugged.
+  static final _mount = RegExp(r'^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+|/Volumes/[^/]+|/(?:run/)?media/[^/]+/[^/]+|/mnt/[^/]+|/storage/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})');
+  static bool _onMissingDrive(String path, Map<String, bool> known) {
+    final drive = _mount.stringMatch(path);
+    return drive != null && (known[drive] ??= !Directory(drive).existsSync());
   }
 
   static Future<UserLibrary> load({Directory? directory, String? downloadFolder}) async {
@@ -865,7 +881,7 @@ class UserLibrary extends ChangeNotifier {
     // is skipped instead of losing everything after it. If anything was
     // skipped, or the file is from a newer Arion, the file is copied aside
     // before the first save replaces it, so nothing is lost for good.
-    var problems = 0;
+    var problems = 0, newer = false;
     void each(Object? items, void Function(Object? item) add) {
       final list = switch (items) {
         final Map m => m.values,
@@ -906,7 +922,7 @@ class UserLibrary extends ChangeNotifier {
       }
       if (j != null) {
         final version = j['version'];
-        if (version is int && version > _libraryVersion) problems++;
+        newer = version is int && version > _libraryVersion;
         each(j['tracks'], (t) {
           final track = Track.fromJson((t as Map).cast());
           lib._tracks[track.id] = track;
@@ -1090,9 +1106,11 @@ class UserLibrary extends ChangeNotifier {
           // A drive that isn't connected: its downloads are still there when
           // it is back.
           final away = downloadFolder != null && !Directory(downloadFolder).existsSync();
+          // Likewise one that isn't the download folder any more.
+          final drives = <String, bool>{};
           for (final entry in downloads.entries) {
             final there = existing.contains(entry.value);
-            if (!there && !(away && p.isWithin(downloadFolder, entry.value))) continue;
+            if (!there && !(away && p.isWithin(downloadFolder, entry.value)) && !_onMissingDrive(entry.value, drives)) continue;
             lib._downloads[entry.key] = entry.value;
             lib._displayFiles[entry.value] = (there, now);
           }
@@ -1107,7 +1125,10 @@ class UserLibrary extends ChangeNotifier {
           debugPrint('Could not check downloads: $e');
         }
       }
-      if (problems > 0) await lib._keepCopyOfOriginal();
+      lib.damaged = problems > 0;
+      if (problems > 0 || newer) await lib._keepCopyOfOriginal();
+      // Once what could be read is saved, the next start finds nothing wrong.
+      if (lib.damaged && !newer) lib._scheduleSave();
     }
     try {
       if (!await lib._historyFile.exists()) {
@@ -1137,7 +1158,8 @@ class UserLibrary extends ChangeNotifier {
         lib._historyTracks.addAll(recentTracks);
       }
     } catch (e) {
-      debugPrint('Could not read recent history: $e');
+      debugPrint('Could not read recent history: ${e.runtimeType}');
+      await setAsideDamaged(lib._historyFile);
     }
     return lib;
   }
@@ -1187,6 +1209,11 @@ class UserLibrary extends ChangeNotifier {
     _pendingSave ??= Future.delayed(
       const Duration(milliseconds: 300),
       () async {
+        if (_copyOwed) await _keepCopyOfOriginal();
+        if (_copyOwed) {
+          _pendingSave = null;
+          return;
+        }
         final j = {
           'version': _libraryVersion,
           'tracks': _trackSnapshot ??= Map.of(_tracks),
@@ -2606,6 +2633,8 @@ class UserLibrary extends ChangeNotifier {
     Iterable<Track> tracks = const [],
     String? savedFrom,
     String? id,
+    /// When songs were added to the list this one is taken from.
+    Map<String, DateTime> at = const {},
   }) {
     final pl = Playlist(
       id: id ?? 'pl_${DateTime.now().microsecondsSinceEpoch}',
@@ -2627,7 +2656,7 @@ class UserLibrary extends ChangeNotifier {
       _remember(t);
       pl.trackIds.add(t.id);
       _placing[pl]?.add(t.id);
-      pl.added[t.id] = now;
+      pl.added[t.id] = at[t.id]?.millisecondsSinceEpoch ?? now;
     }
     _changed();
     return pl;

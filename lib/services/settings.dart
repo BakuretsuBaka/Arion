@@ -583,8 +583,19 @@ class SettingsService extends ChangeNotifier {
         _prefs.setInt('listenBrainzAt', at ?? max(DateTime.now().millisecondsSinceEpoch, listenBrainzAt + 1));
         _prefs.setString('listenBrainzUser', user);
         if (token.isEmpty) _prefs.remove('listenBrainzPending');
+        _prefs.remove('listenBrainzRejected');
         return _prefs.setString('listenBrainzToken', token);
       });
+
+  /// ListenBrainz no longer takes the token: it was made anew or taken back.
+  bool get listenBrainzRejected => _prefs.getBool('listenBrainzRejected') ?? false;
+  set listenBrainzRejected(bool v) {
+    if (v != listenBrainzRejected) _set(() => _prefs.setBool('listenBrainzRejected', v));
+  }
+
+  /// The version an update was last offered for without being asked.
+  String get updateOffered => _prefs.getString('updateOffered') ?? '';
+  set updateOffered(String v) => _prefs.setString('updateOffered', v).ignore();
 
   /// Listens not sent yet.
   List<String> get listenBrainzPending => _prefs.getStringList('listenBrainzPending') ?? const [];

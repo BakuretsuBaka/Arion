@@ -19,6 +19,7 @@ import 'services/hifi_servers.dart';
 import 'services/ios_container.dart';
 import 'services/snapshot_writer.dart';
 import 'services/network_status.dart';
+import 'services/settings_file.dart';
 import 'services/next_preload.dart';
 import 'services/page_songs.dart';
 import 'services/artist_memory.dart';
@@ -121,6 +122,7 @@ Future<void> main(List<String> args) async {
     ..maximumSize = 400
     ..maximumSizeBytes = 64 * 1024 * 1024;
   final supportFuture = getApplicationSupportDirectory();
+  final settingsRead = !(Platform.isWindows || Platform.isLinux) || await checkSettingsFile(await supportFuture);
   final prefs = await SharedPreferences.getInstance();
   // Read before anything is saved: no settings (and below, no library) means
   // Arion was never used here.
@@ -683,6 +685,9 @@ Future<void> main(List<String> args) async {
   PlayCounter(player, settings, history, listenBrainz);
   // What couldn't be sent last time.
   listenBrainz.flush().ignore();
+  offlineMode.addListener(() {
+    if (!offlineMode.value) listenBrainz.flush().ignore();
+  });
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
   // In December: the recap, and the year's Top Songs playlist.
   final recapSeason = RecapSeason(prefs, user, history, settings, drawCover: TopSongsArt.png);
@@ -898,6 +903,9 @@ Future<void> main(List<String> args) async {
       child: const ArionApp(),
     ),
   );
+  if (!settingsRead) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => toastAnywhere(tr('Your settings couldn’t be read, so some may be older or back to normal.')));
+  }
   Future<void> restoreDownloads() async {
     try {
       await downloads.restore();

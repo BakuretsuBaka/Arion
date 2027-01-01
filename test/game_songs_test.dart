@@ -68,6 +68,8 @@ Future<http.StreamedResponse> Function(http.BaseRequest) server({String? sum, Li
 
 class _Idle extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get playing => false;

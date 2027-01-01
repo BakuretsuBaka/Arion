@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -24,6 +25,7 @@ import 'playlist_file.dart';
 import 'artist_memory.dart';
 import 'listening_history.dart';
 import 'podcast_library.dart';
+import 'snapshot_writer.dart' show decodeJsonMap;
 import 'settings.dart';
 import 'song_code.dart';
 import 'songlink.dart';
@@ -415,7 +417,7 @@ Future<void> exportBackup(BuildContext context) async {
     ...await backupData(user, settings, context.read<ListeningHistory>(), context.read<PodcastLibrary?>()),
     'exportedAt': DateTime.now().toIso8601String(),
   };
-  final bytes = utf8.encode(const JsonEncoder.withIndent(' ').convert(data));
+  final bytes = await _backupBytes(data);
   final d = DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');
   try {
@@ -431,6 +433,67 @@ Future<void> exportBackup(BuildContext context) async {
   }
 }
 
+/// Off the UI thread: with a large library this takes a while.
+Future<Uint8List> _backupBytes(Map<String, dynamic> data) =>
+    Isolate.run(() => utf8.encode(const JsonEncoder.withIndent(' ').convert(data)));
+
+/// What to take from a backup besides its library.
+typedef BackupChoice = ({bool settings, bool history, bool podcasts});
+
+class _BackupDialog extends StatefulWidget {
+  const _BackupDialog(this.backup);
+  final Map<String, dynamic> backup;
+
+  @override
+  State<_BackupDialog> createState() => _BackupDialogState();
+}
+
+class _BackupDialogState extends State<_BackupDialog> {
+  late final _has = (
+    settings: widget.backup['settings'] is Map,
+    history: widget.backup['history'] is Map,
+    podcasts: widget.backup['podcasts'] is Map,
+  );
+  late bool _settings = false, _history = _has.history, _podcasts = _has.podcasts;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = widget.backup['library'];
+    int count(String key) => switch (library is Map ? library[key] : null) {
+          final Map m => m.length,
+          final List l => l.length,
+          _ => 0,
+        };
+    Widget part(String label, bool value, ValueChanged<bool>? onChanged) => CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(label),
+          value: value,
+          onChanged: onChanged == null ? null : (v) => setState(() => onChanged(v ?? false)),
+        );
+    return AlertDialog(
+      title: Text(tr('Import backup?')),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('What the backup has is added to your library; nothing here is removed.')),
+          const SizedBox(height: 8),
+          part(tr('Liked Songs ({0}) and playlists ({1})', [count('liked'), count('playlists')]), true, null),
+          if (_has.history) part(tr('Listening history'), _history, (v) => _history = v),
+          if (_has.podcasts) part(tr('Podcasts'), _podcasts, (v) => _podcasts = v),
+          if (_has.settings) part(tr('Settings (theme, accent colour, sources, …), in place of yours'), _settings, (v) => _settings = v),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(
+          onPressed: () => Navigator.pop<BackupChoice>(context, (settings: _settings, history: _history, podcasts: _podcasts)),
+          child: Text(tr('Import')),
+        ),
+      ],
+    );
+  }
+}
+
 Future<void> importBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
@@ -439,37 +502,25 @@ Future<void> importBackup(BuildContext context) async {
   try {
     final f = await FilePicker.pickFile(dialogTitle: tr('Choose an Arion backup'), type: FileType.any);
     if (f == null) return;
-    final j = jsonDecode(utf8.decode(await f.readAsBytes())) as Map<String, dynamic>;
+    final j = await decodeJsonMap(utf8.decode(await f.readAsBytes()));
     if (j['arion'] != 'backup') throw FormatException(tr('This isn’t an Arion backup'));
     if (!context.mounted) return;
-    final withSettings = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Import backup?')),
-        content: Text(tr(
-            'Liked songs and playlists from the backup are added to your library; nothing here is removed.\n\nAlso use the backup’s settings (theme, accent colour, sources, …)?')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Library only'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Library and settings'))),
-        ],
-      ),
-    );
-    if (withSettings == null) return;
+    final take = await showDialog<BackupChoice>(context: context, builder: (_) => _BackupDialog(j));
+    if (take == null) return;
     final (liked, playlists) = await user.importData(((j['library'] as Map?) ?? const {}).cast());
     // Each part by itself: a damaged one must not look like nothing arrived.
     try {
-      if (withSettings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
+      if (take.settings) settings.importPortable(((j['settings'] as Map?) ?? const {}).cast());
     } catch (error) {
       debugPrint('Could not import the settings: ${error.runtimeType}');
     }
     try {
-      if (j['history'] case final Map h) history.merge(h.cast());
+      if (j['history'] case final Map h when take.history) history.merge(h.cast());
     } catch (error) {
       debugPrint('Could not import the history: ${error.runtimeType}');
     }
     try {
-      podcasts?.restore(j['podcasts']);
+      if (take.podcasts) podcasts?.restore(j['podcasts']);
     } catch (error) {
       debugPrint('Could not import the podcasts: ${error.runtimeType}');
     }

@@ -1159,7 +1159,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool get _cutOff {
     final song = current;
     if (song == null || _playingFile || _offlineMode || previewing || song.openedFile != null || song.remix != null) return false;
-    if (song.isRadio) return playing;
+    // A station has no end.
+    if (song.isRadio) return true;
     final media = _player.state.playlist.medias;
     if (media.isNotEmpty && !media.first.uri.startsWith('http')) return false;
     final at = position;

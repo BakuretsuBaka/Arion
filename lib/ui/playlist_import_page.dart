@@ -163,16 +163,16 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
       Playlist? pl;
       int? likedAdded;
       if (found.isNotEmpty) {
+        // Keep the dates the songs were saved on, so the order matches.
+        final byTrack = <String, DateTime>{};
+        for (var i = 0; i < tracks.length; i++) {
+          final t = tracks[i], d = list.songs[i].addedAt;
+          if (t != null && d != null) byTrack.putIfAbsent(t.id, () => d);
+        }
         if (list.liked) {
-          // Keep the dates the songs were saved on, so the order matches.
-          final byTrack = <String, DateTime>{};
-          for (var i = 0; i < tracks.length; i++) {
-            final t = tracks[i], d = list.songs[i].addedAt;
-            if (t != null && d != null) byTrack.putIfAbsent(t.id, () => d);
-          }
           likedAdded = user.likeImported(found, at: byTrack);
         } else {
-          pl = user.createPlaylist(list.name, tracks: found);
+          pl = user.createPlaylist(list.name, tracks: found, at: byTrack);
         }
       }
       setState(() {
@@ -200,13 +200,40 @@ class _PlaylistImportPageState extends State<PlaylistImportPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
+    return PopScope(
+      canPop: _stage == null || _stage == 'done',
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _askToStop();
+      },
+      child: Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       appBar: AppBar(title: Text(tr('Import a playlist'))),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         if (_stage == null) ..._form(scheme) else if (_stage == 'done') ..._summary(scheme) else ..._progress(scheme),
       ]),
+    ));
+  }
+
+  Future<void> _askToStop() async {
+    final stop = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Stop importing?')),
+        content: Text(tr('The songs found so far won’t be added.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Stop importing'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep importing'))),
+        ],
+      ),
     );
+    // Finished while you were asked: the result is there to see.
+    if (stop == true && mounted && _stage != 'done') {
+      _cancelled = true;
+      setState(() => _stage = null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    }
   }
 
   List<Widget> _form(ColorScheme scheme) => [

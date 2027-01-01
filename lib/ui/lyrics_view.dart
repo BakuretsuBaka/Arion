@@ -9,6 +9,7 @@ import '../services/lyrics.dart';
 import '../services/player.dart';
 import '../services/settings.dart';
 import '../l10n/tr.dart';
+import 'lyrics_search.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/tab_shell.dart';
 
@@ -202,6 +203,7 @@ class _LyricsPageState extends State<LyricsPage> {
   final _activeLine = ValueNotifier(-1);
   int _shown = -2;
   String? _trackId;
+  bool _timing = false;
   DateTime _userScrolledAt = DateTime(2000);
 
   @override
@@ -210,6 +212,8 @@ class _LyricsPageState extends State<LyricsPage> {
     _activeLine.dispose();
     super.dispose();
   }
+
+  void _choose(Track song) => wholeScreen(context).push(MaterialPageRoute<void>(builder: (_) => LyricsSearchPage(track: song)));
 
   void _follow(int line) {
     if (line == _shown) return;
@@ -259,10 +263,22 @@ class _LyricsPageState extends State<LyricsPage> {
       content = Center(
         child: loading
             ? const CircularProgressIndicator()
-            : Text(
-                tr('No lyrics found for this song'),
-                style: TextStyle(color: fg),
-              ),
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(
+                  tr('No lyrics found for this song'),
+                  style: TextStyle(color: fg),
+                ),
+                if (!t.isRadio) ...[
+                  const SizedBox(height: 16),
+                  Wrap(spacing: 12, alignment: WrapAlignment.center, children: [
+                    OutlinedButton(
+                      onPressed: () => context.read<LyricsService>().retry(songOfLyrics(player, t)).ignore(),
+                      child: Text(tr('Try again')),
+                    ),
+                    OutlinedButton(onPressed: () => _choose(songOfLyrics(player, t)), child: Text(tr('Choose lyrics'))),
+                  ]),
+                ],
+              ]),
       );
     } else if (lyrics.synced != null) {
       final lines = lyrics.synced!;
@@ -332,7 +348,7 @@ class _LyricsPageState extends State<LyricsPage> {
                 ),
               )
             else
-              Text(
+              SelectableText(
                 lyrics.plain!.trim(),
                 style: TextStyle(
                   fontSize: 22,
@@ -368,6 +384,24 @@ class _LyricsPageState extends State<LyricsPage> {
           onPressed: () => Navigator.pop(context),
         ),
         centerTitle: true,
+        actions: [
+          if (t != null && !t.isRadio) ...[
+            if (lyrics?.synced != null)
+              IconButton(
+                tooltip: tr('Lyrics timing'),
+                isSelected: _timing,
+                icon: const Icon(Icons.timer_outlined),
+                selectedIcon: Icon(Icons.timer_rounded, color: scheme.primary),
+                onPressed: () => setState(() => _timing = !_timing),
+              ),
+            if (lyrics != null && !lyrics.isEmpty)
+              IconButton(
+                tooltip: tr('Choose lyrics'),
+                icon: const Icon(Icons.manage_search_rounded),
+                onPressed: () => _choose(songOfLyrics(player, t)),
+              ),
+          ],
+        ],
         title: t == null
             ? null
             : Column(
@@ -394,6 +428,7 @@ class _LyricsPageState extends State<LyricsPage> {
       body: Column(
         children: [
           Expanded(child: content),
+          if (_timing && t != null && lyrics?.synced != null) LyricsTiming(track: songOfLyrics(player, t)),
           if (t != null)
             SafeArea(
               top: false,

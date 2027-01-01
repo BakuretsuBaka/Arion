@@ -571,7 +571,7 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
       ?queue,
       // A song that failed to download can be retried from here.
       if (!offline && track.isDownloadable && !downloaded && context.read<DownloadService>().jobFor(track)?.error != null)
-        _TrackAction(Icons.download_rounded, tr('Retry download'), () {
+        _TrackAction(Icons.download_rounded, '${tr('Retry download')}\n${context.read<DownloadService>().jobFor(track)!.error}', () {
           context.read<DownloadService>().download(track, context.read<SettingsService>().downloadFolder);
           toast(context, tr('Downloading “{0}”…', [track.title]));
         }),
@@ -868,7 +868,7 @@ Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackActio
             child: Row(children: [
               a.lab ? AudioLabIcon(size: 18, color: scheme.onSurfaceVariant) : Icon(a.icon, size: 18, color: scheme.onSurfaceVariant),
               const SizedBox(width: 12),
-              Flexible(child: Text(a.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+              Flexible(child: Text(a.label, maxLines: a.label.contains('\n') ? 2 : 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
             ]),
           ),
       ],
@@ -920,7 +920,7 @@ class PlayRow extends StatelessWidget {
           ),
         ]),
       );
-    final (here, heard) = context.select<PlayerService, (bool, bool)>((p) => (p.isOn(playing), p.playingOrStarting));
+    final (here, heard) = context.select<PlayerService, (bool, bool)>((p) => p.isOn(playing) ? (true, p.playingOrStarting) : (false, false));
     final pauses = here && heard;
     final play = SizedBox(
         width: 56,

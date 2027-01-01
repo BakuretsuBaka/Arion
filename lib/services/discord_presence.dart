@@ -39,6 +39,7 @@ class DiscordPresence {
     Future<DiscordConnection?> Function(String clientId)? connect,
     DateTime Function()? clock,
     this.minGap = const Duration(seconds: 5),
+    this.retryEvery = const Duration(seconds: 25),
     SongDetails? details,
   })  : _connect = connect ?? _connectLocal,
         _details = details ?? SongDetails.shared,
@@ -167,6 +168,9 @@ class DiscordPresence {
     if ((player.position - expected).abs() > const Duration(seconds: 3)) _changed(force: true);
   }
 
+  Timer? _again;
+  final Duration retryEvery;
+
   DateTime _sentAt = DateTime(0);
 
   /// Discord allows only a few updates in a short time.
@@ -245,7 +249,14 @@ class DiscordPresence {
       if (!settings.discordPresence) _disconnect();
       return;
     }
-    if (!await _ready()) return;
+    if (!await _ready()) {
+      // Discord may be started while the song plays.
+      _again ??= Timer(retryEvery, () {
+        _again = null;
+        _changed();
+      });
+      return;
+    }
     _send({'cmd': 'SET_ACTIVITY', 'args': {'pid': pid, 'activity': activity}});
     _shown = key;
   }
@@ -270,6 +281,10 @@ class DiscordPresence {
           _connection = null;
           _shown = null;
           _retryAfter = _now().add(const Duration(seconds: 5));
+          _again ??= Timer(retryEvery, () {
+            _again = null;
+            _changed();
+          });
         }
       });
       return true;
@@ -301,6 +316,7 @@ class DiscordPresence {
 
   void dispose() {
     _debounce?.cancel();
+    _again?.cancel();
     player.removeListener(_changed);
     player.user.removeListener(_changed);
     settings.removeListener(_changed);

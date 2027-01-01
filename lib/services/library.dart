@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
@@ -429,6 +430,23 @@ class LibraryService extends ChangeNotifier {
     ];
   }
 
+  /// Android keeps the device's music from Arion.
+  bool notAllowed = false;
+
+  AppLifecycleListener? _back;
+
+  /// Opens Arion's page in Android's settings, and looks for music again on
+  /// the way back.
+  Future<void> openPermissions(List<String> folders) async {
+    _back?.dispose();
+    _back = AppLifecycleListener(onResume: () {
+      _back?.dispose();
+      _back = null;
+      unawaited(scan(folders));
+    });
+    await openAppSettings();
+  }
+
   Future<bool> ensurePermission() async {
     if (!Platform.isAndroid) return true;
     final audio = await Permission.audio.request();
@@ -569,11 +587,13 @@ class LibraryService extends ChangeNotifier {
     }
     scanning = true;
     error = null;
+    notAllowed = false;
     notifyListeners();
     try {
       if (!await ensurePermission()) {
         // Still scan: folders Arion owns stay readable. But say why the
         // device's music may be missing instead of showing an empty list.
+        notAllowed = true;
         error = tr('Arion isn’t allowed to read music on this device. Allow it in Android settings → Apps → Arion → Permissions.');
       }
       final stamps = _stamps;

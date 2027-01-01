@@ -33,6 +33,10 @@ class PlaylistPage extends StatefulWidget {
 class _PlaylistPageState extends State<PlaylistPage> {
   PlaylistTrackView _view = const PlaylistTrackView();
 
+  /// The view Play was last pressed in: changed since, Play means the songs
+  /// as they are listed now.
+  PlaylistTrackView _played = const PlaylistTrackView();
+
   @override
   Widget build(BuildContext context) {
     final playlist = widget.playlist;
@@ -86,15 +90,17 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final playRow = PlayRow(
                     playFirst: table,
                     smart: true,
-                    // Filtered, Play means these songs.
-                    playing: _view.filtered ? null : playContext,
+                    playing: _view.sameAs(_played) ? playContext : null,
                     onPlay: playable.isEmpty
                         ? null
-                        : () => player.playQueue(
-                            playable,
-                            from: playlist.name,
-                            context: playContext,
-                          ),
+                        : () {
+                            _played = _view;
+                            player.playQueue(
+                              playable,
+                              from: playlist.name,
+                              context: playContext,
+                            );
+                          },
                   );
     final tools = PlaylistTrackTools(
       view: _view,

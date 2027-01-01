@@ -119,6 +119,11 @@ class _HomePageState extends State<HomePage> {
         if (mounted) showSetup(context);
       });
     }
+    if (context.read<UserLibrary>().damaged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _tellOfDamage();
+      });
+    }
     _searchRequests = context.read<SearchRequests>();
     _asked = _searchRequests.asked.listen(_onSearchRequest);
     _searchOpened = _searchRequests.opened.listen((_) {
@@ -311,10 +316,39 @@ class _HomePageState extends State<HomePage> {
     final u = context.watch<UpdateService>();
     if (!_updatePrompted && u.state == UpdateState.available) {
       _updatePrompted = true;
+      // Offered once per version: after "Later" it waits in the settings.
+      final settings = context.read<SettingsService>(), version = u.latest?.version ?? '';
+      if (version == settings.updateOffered) return;
+      settings.updateOffered = version;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showUpdateDialog(context);
       });
     }
+  }
+
+  void _tellOfDamage() {
+    final kept = context.read<UserLibrary>().damagedCopy;
+    final computer = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Part of your library couldn’t be read')),
+        content: Text([
+          tr('Songs or playlists may be missing. If you have a backup, import it to bring them back.'),
+          if (kept != null && computer) tr('The old file was kept as {0}', [kept]),
+        ].join('\n\n')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Close'))),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              importBackup(context);
+            },
+            child: Text(tr('Import from a backup')),
+          ),
+        ],
+      ),
+    );
   }
 
   void _goOnline() => _openPage('search');

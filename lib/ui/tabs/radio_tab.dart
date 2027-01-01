@@ -1,3 +1,4 @@
+import '../widgets/load_failed.dart';
 import '../widgets/findable.dart';
 import '../widgets/reload.dart';
 import 'dart:async';
@@ -161,7 +162,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
       ),
       Expanded(
         child: _query.isNotEmpty
-            ? _StationList(future: _results!, from: tr('Search'), emptyText: tr('No stations found for “{0}”.', [_query]))
+            ? _StationList(onRetry: _reload, future: _results!, from: tr('Search'), emptyText: tr('No stations found for “{0}”.', [_query]))
             : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
                 if (user.stations.isNotEmpty) ...[
                   _heading(tr('Your stations')),
@@ -183,7 +184,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
                           MaterialPageRoute(
                             builder: (_) => StationListPage(
                               title: label,
-                              load: context.read<RadioBrowser>().genre(tag, countryCode: country),
+                              load: () => context.read<RadioBrowser>().genre(tag, countryCode: country),
                             ),
                           ),
                         ),
@@ -197,6 +198,7 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
                       label: Text(tr('Change country')),
                     )),
                 _StationList(
+                  onRetry: _reload,
                   future: _popular!,
                   from: tr('Popular in {0}', [_countryName(country)]),
                   emptyText: tr('No stations found for this country.'),
@@ -218,11 +220,12 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
 
 /// A list of stations from Radio Browser, with loading and error states.
 class _StationList extends StatelessWidget {
-  const _StationList({required this.future, required this.from, required this.emptyText, this.shrinkWrap = false});
+  const _StationList({required this.onRetry, required this.future, required this.from, required this.emptyText, this.shrinkWrap = false});
   final Future<List<Track>> future;
   final String from;
   final String emptyText;
   final bool shrinkWrap;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +240,7 @@ class _StationList extends StatelessWidget {
         if (snap.connectionState != ConnectionState.done) {
           return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
         }
-        if (snap.hasError) return message(tr('Couldn’t load stations. Check your connection and try again.'));
+        if (snap.hasError) return LoadFailed(tr('Couldn’t load stations. Check your connection and try again.'), onRetry: onRetry);
         final list = snap.data ?? const [];
         if (list.isEmpty) return message(emptyText);
         if (shrinkWrap) {
@@ -256,15 +259,22 @@ class _StationList extends StatelessWidget {
 }
 
 /// A full page of stations (a genre).
-class StationListPage extends StatelessWidget {
+class StationListPage extends StatefulWidget {
   const StationListPage({super.key, required this.title, required this.load});
   final String title;
-  final Future<List<Track>> load;
+  final Future<List<Track>> Function() load;
+
+  @override
+  State<StationListPage> createState() => _StationListPageState();
+}
+
+class _StationListPageState extends State<StationListPage> {
+  late var _stations = widget.load();
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
-        body: _StationList(future: load, from: title, emptyText: tr('No stations found.')),
+        appBar: AppBar(title: Text(widget.title, style: const TextStyle(fontWeight: FontWeight.w700))),
+        body: _StationList(onRetry: () => setState(() => _stations = widget.load()), future: _stations, from: widget.title, emptyText: tr('No stations found.')),
         bottomNavigationBar: const MiniPlayer(),
       );
 }

@@ -2,6 +2,8 @@
 /// order can be tested on its own.
 library;
 
+import '../core/fold.dart';
+
 /// Mixes per-source result lists (a1, b1, c1, a2, b2, …) so one source's
 /// results never bury the others'.
 List<T> interleave<T>(List<List<T>> lists) {
@@ -16,7 +18,7 @@ List<T> interleave<T>(List<List<T>> lists) {
 
 final _wordSeparators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 String _norm(String s) =>
-    s.toLowerCase().replaceAll(_wordSeparators, ' ').trim();
+    foldText(s).replaceAll(_wordSeparators, ' ').trim();
 
 /// How well [title] (by [by]) matches [query]: higher is better, 0 = barely.
 int relevance(String query, String title, String by) {
@@ -40,7 +42,7 @@ int relevance(String query, String title, String by) {
 
 /// The sources with a catalog of released music, as opposed to those anyone
 /// uploads to.
-const catalogSources = {'saavn', 'youtube', 'musify', 'hifi', 'listenfree'};
+const catalogSources = {'saavn', 'youtube', 'musify', 'hifi', 'netease', 'listenfree'};
 
 /// How far a catalog's result moves up: past an equal or slightly better match
 /// among uploads, not past a clearly better one.

@@ -15,6 +15,8 @@ import 'package:provider/provider.dart';
 
 class _IdlePlayer extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   get current => null;
   @override
   bool get sleepActive => false;

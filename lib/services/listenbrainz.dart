@@ -18,7 +18,10 @@ class ListenBrainz {
   Future<void> _queue = Future.value();
 
   static const _api = 'https://api.listenbrainz.org/1';
-  static const _keep = 200;
+  static const _keep = 2000;
+
+  /// How many go in one request; ListenBrainz takes up to 1000.
+  static const _batch = 500;
 
   http.Client get _http => _client ?? httpClient;
 
@@ -77,16 +80,21 @@ class ListenBrainz {
 
   /// Sends what is waiting, one request at a time.
   Future<void> flush() => _queue = _queue.then((_) async {
-        final waiting = settings.listenBrainzPending;
-        if (!_on || waiting.isEmpty) return;
-        try {
-          final status = await _submit('import', [for (final line in waiting) jsonDecode(line)]);
-          // Refused listens would be refused again; the rest waits.
-          if (status == 200 || status == 400) {
-            settings.listenBrainzPending = settings.listenBrainzPending.where((l) => !waiting.contains(l)).toList();
+        while (_on) {
+          final waiting = settings.listenBrainzPending.take(_batch).toList();
+          if (waiting.isEmpty) return;
+          try {
+            final status = await _submit('import', [for (final line in waiting) jsonDecode(line)]);
+            // Refused listens would be refused again; the rest waits.
+            if (status == 200) settings.listenBrainzRejected = false;
+            if (status == 401) settings.listenBrainzRejected = true;
+            if (status != 200 && status != 400) return;
+            final sent = waiting.toSet();
+            settings.listenBrainzPending = settings.listenBrainzPending.where((l) => !sent.contains(l)).toList();
+          } catch (e) {
+            debugPrint('ListenBrainz: $e');
+            return;
           }
-        } catch (e) {
-          debugPrint('ListenBrainz: $e');
         }
       });
 }

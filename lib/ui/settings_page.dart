@@ -27,6 +27,7 @@ import '../services/profile_picture.dart';
 import '../services/square_cover.dart';
 import '../services/settings.dart';
 import '../services/local_upload.dart';
+import '../services/downloads.dart' show canWriteTo;
 import '../services/sharing.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
@@ -651,6 +652,15 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
 
         SettingsHeader(tr('Library')),
+        if (lib.notAllowed)
+          ListTile(
+            leading: Icon(Icons.lock_outline_rounded, color: Theme.of(context).colorScheme.error),
+            title: Text(tr('Arion isn’t allowed to read your music')),
+            trailing: FilledButton(
+              onPressed: () => lib.openPermissions([...s.libraryFolders, s.downloadFolder]),
+              child: Text(tr('Allow access')),
+            ),
+          ),
         // iOS only lets Arion keep using its own folder.
         for (final f in s.libraryFolders)
           ListTile(
@@ -691,6 +701,10 @@ class _SettingsPageState extends State<SettingsPage> {
           onTap: ownOnly ? null : () async {
             final dir = await FilePicker.getDirectoryPath();
             if (dir == null) return;
+            if (!await canWriteTo(dir)) {
+              if (context.mounted) toast(context, tr('Arion can’t save files in that folder. Choose another one.'));
+              return;
+            }
             s.downloadFolder = dir;
             lib.scan([...s.libraryFolders, s.downloadFolder]);
           },
@@ -1186,7 +1200,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ListTile(
           leading: const Icon(Icons.podcasts_rounded),
           title: Text(tr('ListenBrainz scrobbling')),
-          subtitle: Text(s.listenBrainzUser.isNotEmpty
+          subtitle: s.listenBrainzRejected && s.listenBrainzToken.isNotEmpty ? Text(
+            tr('ListenBrainz no longer accepts the token. Enter a new one; what you played meanwhile is kept and sent then.'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ) : Text(s.listenBrainzUser.isNotEmpty
               ? tr('Connected as {0}. Sends the artist, title and album of what you play.', [s.listenBrainzUser])
               : tr('Off. Keeps your listens on your ListenBrainz profile.')),
           onTap: () => showDialog<void>(context: context, builder: (_) => _ListenBrainzDialog(s)),

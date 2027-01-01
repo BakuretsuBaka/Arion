@@ -269,6 +269,31 @@ void main() {
     connection.close();
   });
 
+  test('Discord started after the song is told of it', () async {
+    SharedPreferences.setMockInitialValues({'discordPresence': true});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final dir = await Directory.systemTemp.createTemp('arion_discord_late');
+    final user = await UserLibrary.load(directory: dir);
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    final fake = _Fake();
+    var running = false, now = DateTime(2027);
+    final presence = DiscordPresence(player, settings,
+        clientId: '1', minGap: Duration.zero, clock: () => now, retryEvery: const Duration(milliseconds: 200), connect: (_) async => running ? fake : null);
+    addTearDown(() async {
+      presence.dispose();
+      player.dispose();
+      user.dispose();
+      await dir.delete(recursive: true);
+    });
+    await player.playOne(song());
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(fake.frames, isEmpty);
+    running = true;
+    now = now.add(const Duration(seconds: 30));
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(fake.frames.where((f) => f.$2['args']?['activity'] != null), isNotEmpty);
+  });
+
   test('every new song is shown, even while the player keeps reporting', () async {
     SharedPreferences.setMockInitialValues({'discordPresence': true});
     final settings = SettingsService(await SharedPreferences.getInstance());

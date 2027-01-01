@@ -8,10 +8,18 @@ import '../l10n/tr.dart';
 /// Where donations go.
 const supportPage = 'https://buymeacoffee.com/bakubaka';
 
-Future<void> showUpdateDialog(BuildContext context) => showDialog(
-      context: context,
-      builder: (_) => const _UpdateDialog(),
-    );
+bool _open = false;
+
+/// Once: the start and the settings may both find the update at the same time.
+Future<void> showUpdateDialog(BuildContext context) async {
+  if (_open) return;
+  _open = true;
+  try {
+    await showDialog<void>(context: context, builder: (_) => const _UpdateDialog());
+  } finally {
+    _open = false;
+  }
+}
 
 class _UpdateDialog extends StatelessWidget {
   const _UpdateDialog();

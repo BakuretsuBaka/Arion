@@ -69,6 +69,7 @@ class PodcastLibrary extends ChangeNotifier {
       }
     } on Object {
       // No file yet, or one that can't be read: start empty.
+      await setAsideDamaged(library._file);
     }
     return library;
   }

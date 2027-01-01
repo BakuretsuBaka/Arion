@@ -16,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _NoPlayer extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 

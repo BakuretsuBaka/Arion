@@ -25,6 +25,13 @@ class PlaylistTrackView {
   final bool downloadedOnly;
 
   bool get filtered => query.trim().isNotEmpty || downloadedOnly;
+  /// Whether [other] lists the same songs in the same order.
+  bool sameAs(PlaylistTrackView other) =>
+      query.trim() == other.query.trim() &&
+      order == other.order &&
+      downloadedOnly == other.downloadedOnly &&
+      descending == other.descending;
+
   bool get canReorder => !filtered && order == PlaylistTrackOrder.original;
 
   PlaylistTrackView copyWith({

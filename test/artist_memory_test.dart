@@ -51,6 +51,8 @@ class _NoPhotos extends ChangeNotifier implements ArtistImageService {
 
 class _Player extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get offlineMode => false;

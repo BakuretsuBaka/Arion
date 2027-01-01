@@ -59,6 +59,9 @@ class _RecordingPlayer extends ChangeNotifier implements PlayerService {
   }
 
   @override
+  bool isOn(Object? context) => false;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

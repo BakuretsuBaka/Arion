@@ -19,6 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _IdlePlayer extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
 
   @override

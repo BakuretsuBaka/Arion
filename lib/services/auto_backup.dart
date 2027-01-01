@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -57,20 +59,25 @@ class AutoBackup extends ChangeNotifier {
     if (!force && since >= 0 && since < const Duration(hours: 24).inMilliseconds) return true;
     try {
       final content = await data();
-      final hash = sha256.convert(utf8.encode(jsonEncode(content))).toString();
+      final (hash, text) = await _encode(content, now.toIso8601String());
       if (force || hash != settings.autoBackupHash || _mine(folder).isEmpty) {
         String two(int n) => n.toString().padLeft(2, '0');
         final file = p.join(folder, 'arion-auto-backup-${now.year}-${two(now.month)}-${two(now.day)}-${settings.backupTag}.json');
         final part = File('$file.part');
-        await part.writeAsString(
-          const JsonEncoder.withIndent(' ').convert({...content, 'exportedAt': now.toIso8601String()}),
-          flush: true,
-        );
+        await part.writeAsString(text, flush: true);
         await part.rename(file);
         // Only this device's: the folder may be shared with another one.
         final all = _mine(folder);
-        for (final old in all.take(all.length > keep ? all.length - keep : 0)) {
-          await old.delete();
+        final old = all.take(all.length > keep ? all.length - keep : 0).toList();
+        // All newer ones far smaller: the library may have been lost, and the
+        // newest of these is the way back.
+        if (old.isNotEmpty) {
+          final sizes = [for (final f in all.skip(old.length)) await f.length()];
+          final full = old.lastWhere((f) => f.lengthSync() > 2 * sizes.reduce(max), orElse: () => File(''));
+          old.remove(full);
+        }
+        for (final f in old) {
+          await f.delete();
         }
         if (folder != settings.autoBackupFolder) return true;
         settings.autoBackupHash = hash;
@@ -86,6 +93,12 @@ class AutoBackup extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Off the UI thread: with a large library this takes a while.
+  static Future<(String, String)> _encode(Map<String, dynamic> content, String at) => Isolate.run(() => (
+    sha256.convert(utf8.encode(jsonEncode(content))).toString(),
+    const JsonEncoder.withIndent(' ').convert({...content, 'exportedAt': at}),
+  ));
 
   List<File> _mine(String folder) => [for (final f in _backups(folder)) if (p.basename(f.path).endsWith('-${settings.backupTag}.json')) f];
 

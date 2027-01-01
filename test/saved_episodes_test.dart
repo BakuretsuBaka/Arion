@@ -15,6 +15,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get playing => false;

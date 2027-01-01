@@ -62,6 +62,8 @@ class _Songs extends OnlineSource {
 
 class _Idle extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get playing => false;

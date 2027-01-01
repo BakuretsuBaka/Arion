@@ -14,6 +14,8 @@ import 'package:provider/provider.dart';
 
 class _P extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get offlineMode => false;

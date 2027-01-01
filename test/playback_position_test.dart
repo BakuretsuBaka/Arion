@@ -12,6 +12,8 @@ import 'package:provider/provider.dart';
 
 class _Playhead extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   final ValueNotifier<Duration> positionListenable = ValueNotifier(
     Duration.zero,
   );

@@ -2,6 +2,9 @@
 - Removing a song from Liked Songs asks first, and the message afterwards has an Undo button that brings it back with its old date.
 - The sleep timer shows how much time is left and takes any number of minutes.
 - “Clear queue” can be undone.
+- On Android, Arion is in the share menu of other apps: share a link from YouTube or Spotify to open it in Arion.
+- Wrong lyrics can be replaced by others you choose, and the timing of lyrics moved for each song.
+- Importing a backup shows what is in it and lets you leave out the listening history, podcasts and settings.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
@@ -11,6 +14,15 @@
 - The play button of a playlist, an album and Liked Songs pauses it while it plays, and goes on where you were instead of starting over.
 - Without internet, Arion stays at your song (or goes on to the next downloaded one) instead of trying the whole queue.
 - On computers, the volume stays as you left it.
+- Search and imports find songs also without their accents and apostrophes (“beyonce”, “dont stop me now”).
+- NetEase songs rank like those of the other catalogs in search.
+- The song menu says why a download failed.
+- Arion offers each update once instead of at every start. It stays in the settings.
+- Leaving a playlist import that is still running asks first.
+- Where music isn’t shown because Android doesn’t allow it, a button opens the permission.
+- Choosing a download folder Arion can’t write to says so right away.
+- Pages that couldn’t be loaded have a “Try again” button.
+- ListenBrainz: up to 2000 listens are kept while offline, and the settings say when the token stops working.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.
@@ -34,3 +46,11 @@
 - The devices button shows right away where the music plays after you move it, and the buttons and sliders for another device no longer jump back for a moment.
 - A song whose connection breaks off goes on where it was, instead of being taken for finished. Podcast episodes keep their place, and radio stations connect again.
 - The buttons of the player have names for screen readers.
+- On Windows and Linux, a settings file damaged by a crash no longer keeps Arion from starting.
+- If part of the library can’t be read, Arion says so and keeps the old file. Damaged listening history and podcasts are kept too.
+- Automatic backups of an emptied library no longer push out the last full one.
+- Downloads on an unplugged drive are also remembered after choosing another download folder.
+- Lyrics of another song by the same artist are no longer shown because it is about as long.
+- “Song - Remastered 2011” counts as the same song when looking for a FLAC or a replacement.
+- Imported playlists keep the dates their songs were added.
+- Discord shows the song also when it was started after it.

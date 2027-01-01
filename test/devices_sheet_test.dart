@@ -30,6 +30,8 @@ class _Sync extends ChangeNotifier implements DeviceSyncService {
 
 class _Player extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
   @override
   bool get playing => false;

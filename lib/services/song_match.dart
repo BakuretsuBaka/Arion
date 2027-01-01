@@ -3,6 +3,7 @@ import 'dart:async';
 
 import '../core/credits.dart';
 import '../core/featured.dart';
+import '../core/fold.dart';
 import '../core/track.dart';
 import '../sources/source.dart';
 
@@ -10,7 +11,7 @@ typedef LibrarySongLookup =
     Track? Function(String title, String artist, Duration? duration);
 
 String _recordingName(String value) =>
-    value.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+    foldText(value).replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
 extension LookUpTrack on LibrarySongLookup {
   /// Your song that [t] is.
@@ -247,12 +248,13 @@ bool sameNames(Track wanted, Track found) {
     };
   }
 
-  final title = plain(wanted.rawTitle);
+  final title = plain(wanted.rawTitle.replaceFirst(_remastered, ''));
+  final foundTitle = found.rawTitle.replaceFirst(_remastered, '');
   if (title.isEmpty) return false;
   final artists = {plain(wanted.rawArtist), plain(Track.primaryArtist(wanted.rawArtist))}..remove('');
-  final parts = found.rawTitle.split(RegExp(r'\s+[-–—|]\s+'));
+  final parts = foundTitle.split(RegExp(r'\s+[-–—|]\s+'));
   return [
-    (found.rawTitle, found.rawArtist),
+    (foundTitle, found.rawArtist),
     // "Artist - Title", as uploads are often named.
     if (parts.length >= 2) (parts.sublist(1).join(' '), parts.first),
     if (parts.length >= 2) (parts.first, parts.sublist(1).join(' ')),
@@ -284,8 +286,7 @@ final _noise = RegExp(r'[\(\[][^\)\]]*(remaster|explicit|official|audio|video|ly
 final _otherTake = RegExp(r'\b(live|acoustic|instrumental|remix|demo|karaoke|unplugged|acapella|a cappella)\b');
 final _releaseWords = RegExp(r'\b(official|audio|video|lyrics|version)\b');
 
-List<String> _wordList(String s) => bareTitle(s)
-    .toLowerCase()
+List<String> _wordList(String s) => foldText(bareTitle(s))
     .replaceAllMapped(_noise, (m) => _otherTake.hasMatch(m[0]!) ? m[0]!.replaceAll(_releaseWords, ' ') : ' ')
     // Guests: their bracket, or what follows up to the next bracket or dash.
     .replaceAll(RegExp(r'[\(\[]\s*(feat|ft)\b\.?[^\)\]]*[\)\]]'), ' ')

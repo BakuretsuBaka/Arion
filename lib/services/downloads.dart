@@ -30,6 +30,20 @@ import 'snapshot_writer.dart';
 
 export '../core/task_slots.dart' show TaskSlots;
 
+
+/// Whether files can be saved in [folder]: Android lets you pick ones Arion
+/// may not write to.
+Future<bool> canWriteTo(String folder) async {
+  final file = File(p.join(folder, '.arion-${DateTime.now().microsecondsSinceEpoch}.tmp'));
+  try {
+    await file.writeAsString('a', flush: true);
+    await file.delete();
+    return true;
+  } on FileSystemException {
+    return false;
+  }
+}
+
 class DownloadJob {
   DownloadJob(this.track);
   final Track track;

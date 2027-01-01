@@ -11,6 +11,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
+import 'snapshot_writer.dart';
+import '../core/fold.dart';
+
 import '../core/featured.dart';
 import '../core/track.dart';
 import 'folder_size.dart';
@@ -124,7 +127,32 @@ class Lyrics {
   }
 }
 
+/// One of LRCLIB's entries.
+class LyricsEntry {
+  const LyricsEntry(this.json);
+  final Map<String, dynamic> json;
+
+  String get title => '${json['trackName'] ?? ''}';
+  String get artist => '${json['artistName'] ?? ''}';
+  String get album => '${json['albumName'] ?? ''}';
+  Duration? get duration => switch (json['duration']) {
+    final num s when s > 0 => Duration(seconds: s.round()),
+    _ => null,
+  };
+  bool get synced => '${json['syncedLyrics'] ?? ''}'.trim().isNotEmpty;
+
+  /// How they begin, without times.
+  String get start {
+    final plain = '${json['plainLyrics'] ?? ''}'.trim();
+    final text = plain.isNotEmpty ? plain : Lyrics.parseLrc('${json['syncedLyrics']}').map((l) => l.text).join('\n');
+    return text.split('\n').where((l) => l.trim().isNotEmpty).take(2).join('\n');
+  }
+}
+
 typedef _LyricsKey = (String, String?);
+
+// Apart from the service: an isolate takes along what is in reach of its code.
+Future<Lyrics?> _readLocal(String path) => Isolate.run(() => _localLyrics(path));
 
 Lyrics? _localLyrics(String path) {
   final audio = File(path);
@@ -238,7 +266,109 @@ class LyricsService extends ChangeNotifier {
       (t.id, fileFor == null ? t.openedFile ?? t.path ?? (t.isLocal ? t.uri : null) : fileFor!(t));
 
   /// Already-known lyrics for [t] (null = unknown or none).
-  Lyrics? cached(Track t) => _memory[_key(t)];
+  Lyrics? cached(Track t) => shifted(t, _memory[_key(t)]);
+
+  /// What you chose for a song: other lyrics than the ones found, and how much
+  /// later than they say they are sung. Not part of the cache, which can be
+  /// cleared.
+  Map<String, Map<String, dynamic>>? _choices;
+  Future<void>? _readingChoices;
+  final _writer = SnapshotWriter();
+  Future<File> _choicesFile() async => File(p.join((await _dir()).path, 'lyrics-choices.json'));
+
+  Future<void> _readChoices() => _readingChoices ??= () async {
+    final choices = <String, Map<String, dynamic>>{};
+    File? file;
+    try {
+      file = await _choicesFile();
+      if (await file.exists()) {
+        for (final MapEntry(:key, :value) in (await readJsonMap(file)).entries) {
+          if (value is Map) choices[key] = value.cast();
+        }
+      }
+    } catch (e) {
+      debugPrint('Could not read the chosen lyrics: ${e.runtimeType}');
+      if (file != null) await setAsideDamaged(file);
+    }
+    _choices = choices;
+  }();
+
+  Future<void> _setChoice(Track t, String what, Object? value) async {
+    await _readChoices();
+    final choice = {...?_choices![t.id], what: value}..removeWhere((_, v) => v == null);
+    choice.isEmpty ? _choices!.remove(t.id) : _choices![t.id] = choice;
+    _shifted = null;
+    notifyListeners();
+    await _writer.saveLatestJson(await _choicesFile(), {..._choices!});
+  }
+
+  /// How much later than their times [t]'s lyrics are shown.
+  Duration shiftOf(Track t) => switch (_choices?[t.id]?['shift']) {
+    final int ms => Duration(milliseconds: ms),
+    _ => Duration.zero,
+  };
+
+  static const maxShift = Duration(seconds: 60);
+
+  Future<void> setShift(Track t, Duration by) {
+    final ms = by.inMilliseconds.clamp(-maxShift.inMilliseconds, maxShift.inMilliseconds);
+    return _setChoice(t, 'shift', ms == 0 ? null : ms);
+  }
+
+  (Lyrics, Duration, Lyrics)? _shifted;
+
+  /// [lyrics] of [t] at the times you set. The same object each time: what
+  /// shows them looks for a change.
+  Lyrics? shifted(Track t, Lyrics? lyrics) {
+    final by = shiftOf(t), lines = lyrics?.synced;
+    if (lyrics == null || lines == null || by == Duration.zero) return lyrics;
+    if (_shifted case (final of, final was, final done) when identical(of, lyrics) && was == by) return done;
+    Duration at(Duration time) => time + by < Duration.zero ? Duration.zero : time + by;
+    final done = Lyrics(
+      plain: lyrics.plain,
+      instrumental: lyrics.instrumental,
+      synced: [
+        for (final l in lines) LyricLine(at(l.time), l.text, [for (final w in l.words) LyricWord(at(w.time), w.text)]),
+      ],
+    );
+    _shifted = (lyrics, by, done);
+    return done;
+  }
+
+  bool isChosen(Track t) => _choices?[t.id]?['lyrics'] != null;
+
+  /// Shows [found], an entry of [search], for [t] from now on.
+  Future<void> choose(Track t, LyricsEntry found) async {
+    _failed.remove(_key(t));
+    _offlineMissing.remove(_key(t));
+    _keep(_key(t), _fromJson(found.json));
+    await _setChoice(t, 'lyrics', {
+      'lrc': found.json['syncedLyrics'],
+      'plain': found.json['plainLyrics'],
+      if (found.json['hasWordSync'] == true) 'words': found.json['lyricsfile'],
+    });
+  }
+
+  /// Back to what Arion finds by itself.
+  Future<void> unchoose(Track t) async {
+    await _setChoice(t, 'lyrics', null);
+    _memory.remove(_key(t));
+    notifyListeners();
+  }
+
+  /// The entries LRCLIB has for a title and an artist, to choose from.
+  Future<List<LyricsEntry>> search(String title, String artist) async {
+    final r = await _client
+        .get(Uri.parse('$_api/search').replace(queryParameters: artist.trim().isEmpty
+            ? {'q': title.trim()}
+            : {'track_name': title.trim(), 'artist_name': artist.trim()}), headers: _headers)
+        .timeout(const Duration(seconds: 15));
+    if (r.statusCode != 200) throw HttpException('LRCLIB returned HTTP ${r.statusCode}');
+    return [
+      for (final h in jsonDecode(utf8.decode(r.bodyBytes)) as List)
+        if (h is Map && _hasWords(h.cast())) LyricsEntry(h.cast()),
+    ];
+  }
 
   /// Remembers [lyrics] for [id]; only the most recent songs stay in memory
   /// (the rest are on disk).
@@ -330,10 +460,12 @@ class LyricsService extends ChangeNotifier {
 
   /// What was found, and the file's plain lyrics if it was looked past.
   Future<(Lyrics?, Lyrics?)> _find(Track t, _LyricsKey key) async {
+    await _readChoices();
+    if (_choices?[t.id]?['lyrics'] case final Map<dynamic, dynamic> chosen) return (_keep(key, _fromJson(chosen.cast())), null);
     final path = key.$2;
     Lyrics? untimed;
     if (path != null) {
-      final local = await Isolate.run(() => _localLyrics(path));
+      final local = await _readLocal(path);
       // A download may carry plain words Arion wrote itself: timed ones,
       // when there are any, still come first.
       if (local != null) {
@@ -592,7 +724,18 @@ class LyricsService extends ChangeNotifier {
   static bool _hasWords(Map<String, dynamic> h) =>
       '${h['syncedLyrics'] ?? ''}'.trim().isNotEmpty || '${h['plainLyrics'] ?? ''}'.trim().isNotEmpty;
 
-  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+  static String _norm(String s) => foldText(s).replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+  /// Whether an entry named [found] can be the song [wanted]. Another song by
+  /// the same artist is often as long; a title in another script may well be
+  /// this one's.
+  static bool _mayBe(String wanted, String found) {
+    if (found.isEmpty || wanted == found) return true;
+    final latin = RegExp('[a-z]');
+    if (latin.hasMatch(wanted) != latin.hasMatch(found)) return true;
+    final (short, long) = wanted.length < found.length ? (wanted, found) : (found, wanted);
+    return short.length >= 3 && long.contains(short);
+  }
 
   @visibleForTesting
   static Map<String, dynamic>? pickBest(List<Map<String, dynamic>> hits, {required String title, int? seconds}) {
@@ -617,6 +760,7 @@ class LyricsService extends ChangeNotifier {
     Map<String, dynamic>? best;
     var bestScore = 3; // needs at least a title match or a close length + lyrics
     for (final h in hits) {
+      if (!_mayBe(want, _norm(cleanTitle('${h['trackName'] ?? ''}')))) continue;
       final sc = score(h);
       if (sc > bestScore) {
         best = h;

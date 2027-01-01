@@ -169,6 +169,8 @@ Future<void> until(bool Function() ok) async {
 
 class _IdlePlayer extends ChangeNotifier implements PlayerService {
   @override
+  bool isOn(Object? context) => false;
+  @override
   Track? get current => null;
 
   @override

@@ -175,15 +175,16 @@ class TrackTile extends StatelessWidget {
             (UserLibrary user) => user.playableFileForDisplay(original) != null,
           )
         : false;
-    final (job, waiting, failed, retryScheduled) = context
-        .select<DownloadService, (DownloadJob?, bool, bool, bool)>((downloads) {
+    final (job, waiting, failed, retryScheduled, reason) = context
+        .select<DownloadService, (DownloadJob?, bool, bool, bool, String?)>((downloads) {
           final job = downloads.jobFor(track);
-          if (job == null || job.done) return (null, false, false, false);
+          if (job == null || job.done) return (null, false, false, false, null);
           return (
             job.error == null ? job : null,
             job.waiting,
             job.error != null,
             job.retryScheduled,
+            job.error,
           );
         });
     // In someone's Jam the song that is on is the Jam's, not your own player's.
@@ -289,13 +290,16 @@ class TrackTile extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: Tooltip(
-                  message: tr(
-                    retryScheduled
-                        ? 'Download interrupted. Will retry automatically.'
-                        : failed
-                        ? 'Download failed. Open the song menu to retry.'
-                        : 'Download paused',
-                  ),
+                  message: [
+                    tr(
+                      retryScheduled
+                          ? 'Download interrupted. Will retry automatically.'
+                          : failed
+                          ? 'Download failed. Open the song menu to retry.'
+                          : 'Download paused',
+                    ),
+                    ?reason,
+                  ].join('\n'),
                   child: Icon(
                     failed
                         ? Icons.error_outline_rounded

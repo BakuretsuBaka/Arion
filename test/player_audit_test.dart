@@ -70,6 +70,7 @@ class _Engine extends PlatformPlayer {
 
   /// The connection is gone: the engine calls that the end.
   void cut() {
+    playingController.add(false);
     completedController.add(true);
     completedController.add(false);
   }
@@ -165,6 +166,13 @@ void main() {
       await player.playQueue([long('a'), long('b')], shuffled: false);
       await cutAt(178);
       expect(player.current!.title, 'b');
+    });
+
+    test('a radio station is connected again', () async {
+      final station = Track(id: 'radio:1', title: 'Station', origin: TrackOrigin.radio, uri: 'https://example.invalid/live');
+      await player.playOne(station);
+      await cutAt(100);
+      expect((player.current!.title, player.playing, engine.startedAt), ('Station', true, null));
     });
 
     test('gives up after a few tries without internet, and stays at the song', () async {

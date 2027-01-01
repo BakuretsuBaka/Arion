@@ -23,6 +23,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements PlayerService {
+  @override
+  bool isOn(Object? context) => false;
   final queued = <String>[];
   @override
   void addAllToQueue(List<Track> tracks, {bool next = false}) => queued.addAll(tracks.map((t) => t.title));
