@@ -407,6 +407,10 @@ class _SearchTabState extends State<SearchTab>
     _requestSubscriptions = [
       ?requests?.focus.listen((_) => _focusSearch()),
       ?requests?.forSearchTab.listen(_searchFor),
+      ?requests?.restarted.where((page) => page == 'search').listen((_) {
+        _filter = SearchFilter.all;
+        _cancelSearch();
+      }),
     ];
     final q = widget.initialQuery;
     if (q != null) {

@@ -1,3 +1,4 @@
+import '../search_request.dart';
 import '../widgets/load_failed.dart';
 import '../widgets/findable.dart';
 import '../widgets/reload.dart';
@@ -77,7 +78,20 @@ class _RadioTabState extends State<RadioTab> with AutomaticKeepAliveClientMixin 
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    _restarted = context.read<SearchRequests?>()?.restarted.where((page) => page == 'radio').listen((_) {
+      _controller.clear();
+      _search('');
+      _searchFocus.unfocus();
+    });
+  }
+
+  StreamSubscription<void>? _restarted;
+
+  @override
   void dispose() {
+    _restarted?.cancel();
     _debounce?.cancel();
     _searchFocus.dispose();
     _controller.dispose();

@@ -55,3 +55,4 @@
 - Imported playlists keep the dates their songs were added.
 - Discord shows the song also when it was started after it.
 - Lyrics of downloaded songs are shown again.
+- Tapping Search or Radio in the bar while you are on it goes back to its start page from search results.

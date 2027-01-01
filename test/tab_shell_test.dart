@@ -215,6 +215,26 @@ void main() {
     expect(onScreen(find.byType(CollectionPage)), findsOneWidget);
   }, variant: touch);
 
+  testWidgets('Search tapped again goes back to its start', (tester) async {
+    await start(tester);
+    final box = onScreen(find.byType(EditableText));
+    await tab(tester, 'Search');
+    await tester.enterText(box, 'paper');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(onScreen(find.text('Cancel')), findsOneWidget);
+    // Left and come back to, it is as it was.
+    await tab(tester, 'Your Library');
+    await tab(tester, 'Search');
+    expect(tester.widget<EditableText>(box).controller.text, 'paper');
+    openAlbumOf(tester.element(bar), song);
+    await tester.pumpAndSettle();
+    await tab(tester, 'Search');
+    expect(find.byType(CollectionPage), findsNothing);
+    expect(tester.widget<EditableText>(box).controller.text, '');
+    expect(onScreen(find.text('Cancel')), findsNothing);
+  }, variant: touch);
+
   testWidgets('back closes the pages of the tab, goes to the first tab, then leaves', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await start(tester);

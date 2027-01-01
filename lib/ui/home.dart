@@ -88,8 +88,9 @@ class _HomePageState extends State<HomePage> {
   /// Tapped in the bar: that tab as it was left, or its start when it is the
   /// one on screen.
   void _tapped(String id) {
-    if (_shell && id == _shown(_bar())) {
-      _pagesOf(id)?.popUntil((r) => r.isFirst);
+    if (id == _shown(_bar())) {
+      if (_shell) _pagesOf(id)?.popUntil((r) => r.isFirst);
+      _searchRequests.restart(id);
     } else {
       _show(id);
     }

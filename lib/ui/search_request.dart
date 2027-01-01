@@ -36,10 +36,17 @@ class SearchRequests {
 
   void focusSearchBox() => _focus.add(null);
 
+  final _restart = StreamController<String>.broadcast();
+
+  /// The page on screen was tapped in the bar again: its search is closed.
+  Stream<String> get restarted => _restart.stream;
+  void restart(String page) => _restart.add(page);
+
   void dispose() {
     _asked.close();
     _open.close();
     _forSearchTab.close();
     _focus.close();
+    _restart.close();
   }
 }
