@@ -40,6 +40,9 @@ enum JamRole { off, host, guest }
 /// What a Jam needs from the player (the real one is [PlayerService]).
 abstract interface class JamPlayer implements Listenable {
   Track? get current;
+
+  /// The song a radio station says is on.
+  String? get liveTitle;
   bool get playing;
   int get index;
   int get queueLength;
@@ -678,6 +681,9 @@ class JamService extends ChangeNotifier {
   }
   Set<String> mine = {};
 
+  /// For a guest: the song the host's radio station says is on.
+  String? onAir;
+
   /// Whether this device plays the Jam's music itself, in step with the host.
   bool get listenHere => _follower?.active ?? false;
   JamFollower? _follower;
@@ -992,6 +998,7 @@ class JamService extends ChangeNotifier {
       'pos': player.position.inMilliseconds,
       'rate': player.clockRate,
       if (now != null) 'now': {..._shown(now).toJson(), 'track': ?_asSent(now)},
+      'onAir': ?_onAirHere,
       'up': [
         for (final (i, t) in shown.indexed)
           {..._shown(t).toJson(), 'by': ?by[i]?.name, if (by[i] != null) 'byId': entries[i].owner, if (i < entries.length) 'n': entries[i].number, if (i < entries.length) 'yours': entries[i].owner == p.id},
@@ -1007,6 +1014,8 @@ class JamService extends ChangeNotifier {
     };
   }
 
+  String? get _onAirHere => player.current?.isRadio ?? false ? player.liveTitle : null;
+
   void _sendAll() {
     for (final p in _peers.values.where((p) => p.joined)) {
       _send(p, _state(p));
@@ -1020,7 +1029,7 @@ class JamService extends ChangeNotifier {
     if (_peers.isEmpty) return;
     // The order of what is coming up counts too: moving a song changes
     // nothing else.
-    final key = '${player.current?.id}|${player.playing}|${player.clockRate}|${player.index}|${player.queueLength}|${Object.hashAll(_upcoming.map((e) => e.number))}|${Object.hashAll(player.upNext.map((t) => t.id))}';
+    final key = '${player.current?.id}|$_onAirHere|${player.playing}|${player.clockRate}|${player.index}|${player.queueLength}|${Object.hashAll(_upcoming.map((e) => e.number))}|${Object.hashAll(player.upNext.map((t) => t.id))}';
     if (key == _lastKey) return;
     _lastKey = key;
     _push?.cancel();
@@ -1325,6 +1334,7 @@ class JamService extends ChangeNotifier {
     working.clear();
     _copiedIds.clear();
     nowPlaying = null;
+    onAir = null;
     playing = false;
     upNext = const [];
     moreCount = 0;
@@ -1570,6 +1580,7 @@ class JamService extends ChangeNotifier {
         if (m['key'] case final String key) _fileKey = key;
         if (m['resume'] case final String key) _resumeKey = key;
         nowPlaying = JamTrack.fromJson(m['now']);
+        onAir = switch (m['onAir']) { final String title when title.trim().isNotEmpty && title.length <= 300 => title, _ => null };
         upNext = [for (final x in (m['up'] is List ? m['up'] as List : const [])) ?JamTrack.fromJson(x)];
         moreCount = m['more'] is int ? m['more'] as int : 0;
         others = [for (final x in (m['guests'] is List ? m['guests'] as List : const [])) '$x'];

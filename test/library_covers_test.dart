@@ -16,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Player extends ChangeNotifier implements JamPlayer {
   @override
+  String? liveTitle;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

@@ -33,6 +33,8 @@ class _Quiet extends PlatformPlayer {
 
 class _Nobody extends ChangeNotifier implements JamPlayer {
   @override
+  String? liveTitle;
+  @override
   dynamic noSuchMethod(Invocation invocation) => switch (invocation.memberName) {
         #current => null,
         #playing => false,

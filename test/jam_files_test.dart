@@ -12,6 +12,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 class _Player extends ChangeNotifier implements JamPlayer {
+  @override
+  String? liveTitle;
   final songs = <Track>[];
   @override
   Future<void> previous() async {}

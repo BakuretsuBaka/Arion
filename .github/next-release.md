@@ -20,6 +20,7 @@
 - Press and hold the cover of an album, online playlist or artist, or right-click it, for a menu: add it to the queue, save or share it, follow the artist and more, without opening the page.
 - Guests in a Jam see the lyrics of its song, also without listening on their own device.
 - Songs from your own files that haven’t reached a synced device yet play there from their link, if they have one. The file takes over once it arrives.
+- When a radio station plays in a Jam or on another synced device, the guests and the Devices list see the song that is on.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.

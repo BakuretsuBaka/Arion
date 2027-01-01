@@ -147,6 +147,16 @@ void main() {
     expect(player.isOn(page), isFalse);
   });
 
+  test('another device is told the song a station has on, and only a station’s', () async {
+    RemoteState there() => RemoteState('s', player.nowPlaying());
+    await player.playQueue([Track(id: 'radio:1', title: 'Waves FM', origin: TrackOrigin.radio, uri: 'https://radio.invalid/live')]);
+    expect(there().onAir, isNull);
+    player.liveTitle = 'Band - Tide';
+    expect((there().title, there().onAir), ('Waves FM', 'Band - Tide'));
+    await player.playQueue([song('a')]);
+    expect(there().onAir, isNull);
+  });
+
   test('another device sees and sets shuffle, repeat and the heart', () async {
     await player.playQueue([song('a'), song('b'), song('c')], start: 0, shuffled: false);
     RemoteState there() => RemoteState('s', player.nowPlaying());

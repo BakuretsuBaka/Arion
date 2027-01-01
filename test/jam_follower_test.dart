@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Own extends ChangeNotifier implements JamPlayer {
+  @override
+  String? liveTitle;
   Track? song;
   final log = <String>[];
   @override

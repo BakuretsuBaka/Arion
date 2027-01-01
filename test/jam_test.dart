@@ -86,6 +86,8 @@ class ContainsSource extends FakeSource {
 }
 
 class FakePlayer extends ChangeNotifier implements JamPlayer {
+  @override
+  String? liveTitle;
   final List<Track> _q = [];
   @override
   int index = -1;
@@ -677,6 +679,30 @@ void main() {
     await until(() => guest.nowPlaying?.track?.uri == 'khinsider:$page');
     await until(() => guest.upNext.length == songs.length - 1);
     expect(guest.upNext.first.addedBy, 'Sam');
+  });
+
+  test('guests are told the song a station has on, as it changes', () async {
+    final player = FakePlayer();
+    final host = JamService(player, const [], findAddresses: () async => [const LocalAddress('lo', [127, 0, 0, 1])]);
+    final guest = JamService(FakePlayer(), const []);
+    addTearDown(() async {
+      await guest.stop();
+      await host.stop();
+    });
+    final station = Track(id: 'radio:1', title: 'Waves FM', origin: TrackOrigin.radio, uri: 'https://radio.example.com/live');
+    await player.playQueue([station, Track(id: 'saavn:a', title: 'A', origin: TrackOrigin.saavn, uri: 'https://aac.example.com/a.mp4')]);
+    player.liveTitle = 'Band - Tide';
+    expect(await host.startHosting(), isNull);
+    expect(await guest.join(host.code!, 'Sam'), isNull);
+    await until(() => guest.onAir == 'Band - Tide');
+    player
+      ..liveTitle = 'Band - Shore'
+      ..notifyListeners();
+    await until(() => guest.onAir == 'Band - Shore');
+    // A song has none, even while the station's is still known.
+    await player.next();
+    await until(() => guest.nowPlaying?.id == 'saavn:a');
+    expect(guest.onAir, isNull);
   });
 
   test('a guest can’t send the host to an address on its own network, or to a source that is off', () async {

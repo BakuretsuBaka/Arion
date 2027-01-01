@@ -251,6 +251,21 @@ void main() {
     });
   }
 
+  testWidgets('a guest sees the song a station has on', (tester) async {
+    final jam = _Guest()
+      ..nowPlaying = const JamTrack(id: 'radio:1', title: 'Waves FM', artist: 'Norway', kind: 'radio')
+      ..onAir = 'Band - Tide';
+    await show(tester, jam);
+    expect(find.text('Band - Tide'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(MiniPlayer), matching: find.text('Waves FM')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.descendant(of: find.byType(JamPlayerPage), matching: find.text('Band - Tide')), findsOneWidget);
+    expect(find.byTooltip('Lyrics'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await end(tester);
+  });
+
   test('a station has no words, a host’s file is looked up by name', () {
     expect(jamSongOfLyrics(const JamTrack(id: 'r', title: 'Waves FM', artist: '', kind: 'radio')), isNull);
     final file = jamSongOfLyrics(const JamTrack(id: 'file:1a', title: 'Mine', artist: 'Band', file: true, durationMs: 1000))!;

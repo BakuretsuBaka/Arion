@@ -93,7 +93,7 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
     final now = jam.nowPlaying;
     final text = Theme.of(context).textTheme;
     final sheet = SheetRoute.of(context);
-    final radio = now?.track?.isRadio ?? false;
+    final radio = (now?.track?.isRadio ?? false) || now?.kind == 'radio';
 
     final lyrics = now != null && jamSongOfLyrics(now) != null && context.select<SettingsService, bool>((s) => s.lyricsEnabled);
 
@@ -112,7 +112,7 @@ class _JamPlayerPageState extends State<JamPlayerPage> {
         if (now != null) JamHeart(now, size: 28),
       ]),
       const SizedBox(height: 20),
-      if (radio) const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: LiveStatus()) else if (now != null) JamSeekBar(key: ValueKey(now.id)),
+      if (radio) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: LiveStatus(title: jam.onAir)) else if (now != null) JamSeekBar(key: ValueKey(now.id)),
       const SizedBox(height: 16),
       if (now != null)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [

@@ -91,6 +91,7 @@ class RemoteState {
     : title = now?['title'] as String?,
       song = now?['song'] as String?,
       artist = now?['artist'] as String? ?? '',
+      onAir = now?['onAir'] as String?,
       playing = now?['playing'] == true,
       position = Duration(milliseconds: now?['positionMs'] as int? ?? 0),
       duration = Duration(milliseconds: now?['durationMs'] as int? ?? 0),
@@ -108,6 +109,9 @@ class RemoteState {
   /// Which playing of it this is, to send back with a seek.
   final String? song;
   final String artist;
+
+  /// The song a radio station says is on. An older Arion doesn't pass it on.
+  final String? onAir;
   final bool playing;
   final Duration position, duration;
 

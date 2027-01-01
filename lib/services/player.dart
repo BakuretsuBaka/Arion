@@ -216,6 +216,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// For radio: what the station says is playing right now (the stream's
   /// "Artist - Title"), or null when it doesn't say.
+  @override
   String? liveTitle;
   Timer? _liveTimer;
 
@@ -2981,6 +2982,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       'title': track.title,
       'song': song,
       'artist': track.artist,
+      if (track.isRadio) 'onAir': ?liveTitle,
       'playing': playingOrStarting,
       'positionMs': (_resumeAt ?? position).inMilliseconds,
       'durationMs': length.inMilliseconds,

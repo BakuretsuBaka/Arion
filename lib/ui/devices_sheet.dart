@@ -255,7 +255,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
         ? (_states.containsKey(device.id) ? tr('Couldn’t reach that device. Arion has to be open on it.') : tr('Looking…'))
         : title == null
         ? tr('Nothing is playing there.')
-        : [title, if (state.artist.isNotEmpty) state.artist].join(' · ');
+        : [title, if (state.onAir ?? state.artist case final about when about.isNotEmpty) about].join(' · ');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
         contentPadding: EdgeInsets.zero,
