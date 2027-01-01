@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:arion/core/track.dart';
 import 'package:arion/services/archive_account.dart';
+import 'package:arion/services/auto_backup.dart';
 import 'package:arion/services/artist_images.dart';
 import 'package:arion/services/downloads.dart';
 import 'package:arion/services/listening_history.dart';
@@ -154,6 +155,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => JamService(player, const [])),
         Provider(create: (_) => RadioBrowser()),
         ChangeNotifierProvider(create: (_) => YtDlp()),
+        ChangeNotifierProvider(create: (_) => AutoBackup(settings, () async => {})),
         Provider(create: (_) => SearchRequests(), dispose: (_, r) => r.dispose()),
       ],
       child: MaterialApp(
@@ -327,6 +329,72 @@ void main() {
     await tab(tester, 'Your Library');
     expect(onScreen(find.text('Evenings')), findsOneWidget);
   }, variant: touch);
+
+  Future<void> openSettings(WidgetTester tester) async {
+    Navigator.of(tester.element(onScreen(find.byType(MiniPlayer)).first)).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+    await tester.pumpAndSettle();
+  }
+
+  final menus = find.byWidgetPredicate((w) => w is ListTile && w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('settings '));
+  // The page on top: the one below keeps its own.
+  Finder searchBox() => onScreen(find.byType(EditableText));
+
+  testWidgets('on a phone each menu of Settings is a page, and the search finds every setting from any', (tester) async {
+    await start(tester);
+    final before = settings.gapless;
+    await openSettings(tester);
+    expect(find.byType(SwitchListTile), findsNothing);
+    final names = [for (final e in menus.evaluate()) ((e.widget as ListTile).title! as Text).data!];
+    expect(names, containsAllInOrder(['Appearance', 'Player & playback', 'Lyrics']));
+    for (final name in ['Appearance', 'Lyrics', 'Podcasts', 'Backup', 'About']) {
+      await tester.ensureVisible(find.descendant(of: menus, matching: find.text(name)));
+      await tester.pumpAndSettle();
+      await tester.tap(onScreen(find.text(name)));
+      await tester.pumpAndSettle();
+      expect(onScreen(find.widgetWithText(AppBar, name)), findsOneWidget);
+      expect(onScreen(menus), findsNothing);
+      expect(tester.takeException(), isNull, reason: name);
+      // Something from another menu.
+      await tester.enterText(searchBox(), 'gapless');
+      await tester.pumpAndSettle();
+      expect(onScreen(find.text('Player & playback')), findsOneWidget);
+      await tester.tap(onScreen(find.text('Gapless playback')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(onScreen(find.widgetWithText(AppBar, 'Settings')), findsOneWidget);
+    }
+    // Switched once by each: an odd number.
+    expect(settings.gapless, !before);
+  }, variant: touch);
+
+  testWidgets('in a wide window the menus of Settings stay beside what is in them', (tester) async {
+    await start(tester, size: const Size(1200, 800));
+    await openSettings(tester);
+    expect(onScreen(menus), findsWidgets);
+    expect(onScreen(find.text('Theme')), findsOneWidget);
+    await tester.tap(onScreen(find.text('Lyrics')));
+    await tester.pumpAndSettle();
+    expect(onScreen(find.text('Theme')), findsNothing);
+    expect(onScreen(find.text('Word-by-word lyrics')), findsOneWidget);
+    await tester.enterText(searchBox(), 'accent');
+    await tester.pumpAndSettle();
+    expect(onScreen(find.text('Accent colour')), findsOneWidget);
+    expect(onScreen(find.text('Word-by-word lyrics')), findsNothing);
+    // A menu ends the search.
+    await tester.ensureVisible(find.text('Backup'));
+    await tester.pumpAndSettle();
+    await tester.tap(onScreen(find.text('Backup')));
+    await tester.pumpAndSettle();
+    expect(onScreen(find.text('Import from a backup')), findsOneWidget);
+    expect(tester.widget<EditableText>(searchBox()).controller.text, '');
+    // Made narrow, it is the phone's list.
+    tester.view.physicalSize = const Size(500, 800);
+    await tester.pumpAndSettle();
+    expect(onScreen(find.text('Import from a backup')), findsNothing);
+    expect(onScreen(menus), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a dialog of the first start stays when a page opens, and nothing behind a dialog is on top', (tester) async {
     await start(tester);

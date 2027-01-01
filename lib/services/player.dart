@@ -275,11 +275,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   bool _playingFile = false;
   String? _playingFilePath;
 
-  /// Skip to the next song when one can't be played (Settings → Playback).
+  /// Skip to the next song when one can't be played (Settings → Player & playback).
   bool autoSkip = true;
 
   /// Where the queue is saved so the next launch can pick up where you left
-  /// off (Settings → Playback → Resume where you left off). Null = off.
+  /// off (Settings → Player & playback → Resume where you left off). Null = off.
   File? sessionFile;
   Timer? _sessionTimer;
   Timer? _sessionSave;
@@ -1118,7 +1118,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (track.origin == TrackOrigin.archive &&
         !(resolver.archive?.signedIn ?? false)) {
       return tr(
-        'Some archive.org items require signing in under Settings → Sources.',
+        'Some archive.org items require signing in under Settings → Search & sources.',
       );
     }
     return tr('Couldn’t play this song. Press Play to retry.');

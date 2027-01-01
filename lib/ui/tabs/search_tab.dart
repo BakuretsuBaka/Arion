@@ -190,7 +190,7 @@ class _SearchTabState extends State<SearchTab>
     return settings.podcasts && settings.inAllSearch('podcasts');
   }
 
-  /// The sources the normal search asks (Settings → Sources → Main search).
+  /// The sources the normal search asks (Settings → Search & sources → Main search).
   List<OnlineSource> get _defaultSources {
     final settings = context.read<SettingsService>();
     return _sources.where((s) => settings.inAllSearch(s.id)).toList();

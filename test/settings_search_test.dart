@@ -19,6 +19,14 @@ void main() {
     expect(searchSettings(all, 'nothing'), isEmpty);
   });
 
+  test('a menu holds what stands under it', () {
+    const a = SettingsHeader('A', id: 'a'), b = SettingsHeader('B', id: 'b');
+    const one = ListTile(title: Text('One')), two = ListTile(title: Text('Two')), three = ListTile(title: Text('Three'));
+    expect(settingsIn([a, one, two, b, three], 'a'), [one, two]);
+    expect(settingsIn([a, one, two, b, three], 'b'), [three]);
+    expect(settingsIn([a, one], 'c'), isEmpty);
+  });
+
   test('words under a title are found, also above a row of choices', () {
     final waveform = ListTile(
       title: const Text('Waveform seek bar'),

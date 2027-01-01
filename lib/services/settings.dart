@@ -690,7 +690,7 @@ class SettingsService extends ChangeNotifier {
     _set(() => _prefs.setStringList('notInAllSearch', s.toList()));
   }
 
-  /// [all] in the order you arranged the sources (Settings → Sources).
+  /// [all] in the order you arranged the sources (Settings → Search & sources).
   /// Sources you haven't moved (added by an update) go at the end.
   List<T> inSourceOrder<T>(Iterable<T> all, String Function(T) id) {
     final saved = _prefs.getStringList('sourceOrder') ?? const <String>[];

@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// A section title in Settings.
+/// Starts a menu in Settings: what follows it, up to the next one, is in it.
+/// In search results it stands above what was found in that menu.
 class SettingsHeader extends StatelessWidget {
-  const SettingsHeader(this.title, {super.key});
+  const SettingsHeader(this.title, {super.key, this.id = '', this.icon, this.about = ''});
   final String title;
+
+  /// Stays the same when the language changes.
+  final String id;
+  final IconData? icon;
+
+  /// What is in the menu, in a few words.
+  final String about;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -60,8 +68,12 @@ String _name(Widget w) => switch (w) {
   _ => '',
 };
 
-/// The settings that mention every word of [query], each under its section
-/// title. A section's own name finds everything in it, and a setting that is
+/// The settings of the menu [id], without its header.
+List<Widget> settingsIn(List<Widget> all, String id) =>
+    all.skipWhile((w) => w is! SettingsHeader || w.id != id).skip(1).takeWhile((w) => w is! SettingsHeader).toList();
+
+/// The settings that mention every word of [query], each under its menu's
+/// title. A menu's own name finds everything in it, and a setting that is
 /// found brings its sub-settings with it.
 List<Widget> searchSettings(List<Widget> all, String query) {
   final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
