@@ -36,6 +36,7 @@ import '../sources/hifi.dart';
 import '../sources/saavn.dart';
 import '../sources/source.dart';
 import 'app_pages.dart';
+import 'blocked_artists_page.dart';
 import 'crop_dialog.dart';
 import 'equalizer_page.dart';
 import 'storage_page.dart';
@@ -506,6 +507,13 @@ class _SettingsPageState extends State<SettingsPage> {
           value: s.wifiOnlyAhead || s.wifiOnlyDownloads,
           onChanged: s.wifiOnlyDownloads ? null : (v) => s.wifiOnlyAhead = v,
         ),
+      ListTile(
+        leading: const Icon(Icons.block_rounded),
+        title: Text(tr('Blocked artists')),
+        subtitle: Text(tr('The ones you chose not to hear')),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BlockedArtistsPage())),
+      ),
       SwitchListTile(
         title: Text(tr('Offline mode')),
         subtitle: Text(tr('Play music stored on this device')),

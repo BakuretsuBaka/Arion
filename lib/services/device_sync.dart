@@ -26,6 +26,7 @@ import 'pairing.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
 import 'library.dart';
 import 'podcast_library.dart';
+import 'lyrics.dart' show LyricsService;
 import 'settings.dart';
 import 'sealed.dart';
 import 'snapshot_writer.dart';
@@ -202,6 +203,7 @@ class DeviceSyncService extends ChangeNotifier {
     this.podcasts,
     this.settings,
     this.logins,
+    this.lyrics,
     this.player,
     this.downloads,
     this.history,
@@ -226,6 +228,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// The names you corrected and, if you want, some of the settings.
   final SettingsService? settings;
   final LoginSync? logins;
+  final LyricsService? lyrics;
   final SyncPlayer? player;
 
   /// A download that failed here can come from a device that has the song.
@@ -311,9 +314,19 @@ class DeviceSyncService extends ChangeNotifier {
     user.addListener(_changedHere);
     _settingsSent = '${settings?.forSync} ${logins?.mark}';
     settings?.addListener(_settingsChanged);
+    _choicesSent = lyrics?.choicesRevision;
+    lyrics?.addListener(_lyricsChanged);
     logins?.archive.addListener(_settingsChanged);
     _timer = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(syncNow()));
     if (devices.isNotEmpty || server.box != null) unawaited(syncNow());
+  }
+
+  int? _choicesSent;
+  void _lyricsChanged() {
+    final now = lyrics?.choicesRevision;
+    if (now == _choicesSent) return;
+    _choicesSent = now;
+    _changedHere();
   }
 
   String? _settingsSent;
@@ -743,12 +756,14 @@ class DeviceSyncService extends ChangeNotifier {
   /// Without [copies], only good for its [_stamp].
   Future<(SyncState, SyncState, SyncState)> _snapshot(String peer, {bool copies = true}) async {
     await _list();
+    await lyrics?.loadChoices();
     user.resolveRemixFiles(_in, _paths.keys);
     final base = await _base(peer);
     final own = {
       ...user.syncState(_out, _pictures, last: base.state),
       ...?podcasts?.syncState(),
       ...?settings?.forSync,
+      for (final MapEntry(:key, :value) in (lyrics?.choices(_out) ?? const <String, Map<String, dynamic>>{}).entries) 'lyrics:$key': value,
     };
     // An emptied library (reset, damaged file) must not empty the other one.
     if (!own.keys.any(_ofLibrary) && base.state.keys.where(_ofLibrary).length > 20) {
@@ -777,7 +792,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   /// Whether [key] is kept in the library's own file. Podcasts and settings
   /// have files of their own, and recently played says nothing about it.
-  static bool _ofLibrary(String key) => !const ['recent', 'artist', 'setting', 'show', 'pos', 'heard'].contains(key.split(':').first);
+  static bool _ofLibrary(String key) => !const ['recent', 'artist', 'setting', 'show', 'pos', 'heard', 'smartno', 'lyrics'].contains(key.split(':').first);
 
   static bool _same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
 
@@ -837,6 +852,12 @@ class DeviceSyncService extends ChangeNotifier {
     );
     podcasts?.applySync(before, after);
     settings?.applySync(before, after);
+    final chosen = <String, Object?>{
+      for (final MapEntry(:key, :value) in after.entries)
+        // One it doesn't mention stays: an older Arion knows nothing of them.
+        if (key.startsWith('lyrics:') && value is Map && !_same(value, before[key])) ?_in(key.substring(7)): value,
+    };
+    if (chosen.isNotEmpty) await lyrics?.takeChoices(chosen);
     await applying;
     final base = await _base(peer.id);
     base.owedTags = await _retag(before, after, base.owedTags);
@@ -2222,6 +2243,7 @@ class DeviceSyncService extends ChangeNotifier {
     _disposed = true;
     user.removeListener(_changedHere);
     settings?.removeListener(_settingsChanged);
+    lyrics?.removeListener(_lyricsChanged);
     logins?.archive.removeListener(_settingsChanged);
     unawaited(stop());
     super.dispose();

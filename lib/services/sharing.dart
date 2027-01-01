@@ -26,6 +26,7 @@ import 'artist_memory.dart';
 import 'listening_history.dart';
 import 'podcast_library.dart';
 import 'snapshot_writer.dart' show decodeJsonMap;
+import 'lyrics.dart' show LyricsService;
 import 'settings.dart';
 import 'song_code.dart';
 import 'songlink.dart';
@@ -400,21 +401,34 @@ Future<void> addSharedList(BuildContext context, String name, List<Track> tracks
 // Backup: liked songs, playlists and settings in one file.
 
 /// What a backup file holds.
-Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings, ListeningHistory history, [PodcastLibrary? podcasts]) async => {
+Future<Map<String, dynamic>> backupData(UserLibrary user, SettingsService settings, ListeningHistory history, [PodcastLibrary? podcasts, LyricsService? lyrics]) async => {
   'arion': 'backup',
   'version': 1,
   'library': await user.exportData(),
   'settings': settings.exportPortable(),
   if (!history.isEmpty) 'history': history.toBackup(),
   if (podcasts?.syncState() case final state? when state.isNotEmpty) 'podcasts': state,
+  if (settings.allTurnedDown case final no when no.isNotEmpty) 'notSuggested': no,
+  if (await lyrics?.backupChoices() case final chosen? when chosen.isNotEmpty) 'lyrics': chosen,
   if (ArtistMemory.shared?.toBackup() case final seen? when seen.isNotEmpty) 'artists': seen,
 };
+
+/// What a backup says about suggestions turned down and lyrics chosen. What
+/// was chosen here since stays.
+Future<void> restoreChoices(Map<String, dynamic> backup, SettingsService settings, LyricsService? lyrics) async {
+  try {
+    if (backup['notSuggested'] case final Map no) settings.turnDownAll(no);
+    if (backup['lyrics'] case final Map chosen) await lyrics?.takeChoices(chosen, fill: true);
+  } catch (error) {
+    debugPrint('Could not import the chosen lyrics: ${error.runtimeType}');
+  }
+}
 
 Future<void> exportBackup(BuildContext context) async {
   final user = context.read<UserLibrary>();
   final settings = context.read<SettingsService>();
   final data = {
-    ...await backupData(user, settings, context.read<ListeningHistory>(), context.read<PodcastLibrary?>()),
+    ...await backupData(user, settings, context.read<ListeningHistory>(), context.read<PodcastLibrary?>(), context.read<LyricsService?>()),
     'exportedAt': DateTime.now().toIso8601String(),
   };
   final bytes = await _backupBytes(data);
@@ -499,6 +513,7 @@ Future<void> importBackup(BuildContext context) async {
   final settings = context.read<SettingsService>();
   final history = context.read<ListeningHistory>();
   final podcasts = context.read<PodcastLibrary?>();
+  final lyrics = context.read<LyricsService?>();
   try {
     final f = await FilePicker.pickFile(dialogTitle: tr('Choose an Arion backup'), type: FileType.any);
     if (f == null) return;
@@ -524,6 +539,7 @@ Future<void> importBackup(BuildContext context) async {
     } catch (error) {
       debugPrint('Could not import the podcasts: ${error.runtimeType}');
     }
+    await restoreChoices(j, settings, lyrics);
     try {
       ArtistMemory.shared?.merge(j['artists']);
     } catch (error) {

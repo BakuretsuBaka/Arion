@@ -6,6 +6,9 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/lyrics.dart';
 import 'package:arion/services/search_ranking.dart';
 import 'package:arion/services/song_match.dart';
+import 'package:arion/services/settings.dart';
+import 'package:arion/services/sharing.dart' show restoreChoices;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -83,6 +86,42 @@ void main() {
       await later.unchoose(song);
       await later.setShift(song, Duration.zero);
       expect((await later.get(song))!.synced!.single.text, 'a');
+    });
+
+    test('a backup brings chosen lyrics and timing back, and names no file by its place', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsService(await SharedPreferences.getInstance());
+      Future<LyricsService> open() async {
+        final dir = await Directory.systemTemp.createTemp('arion_lyrics_backup');
+        addTearDown(() => dir.delete(recursive: true));
+        final service = LyricsService(dir: () async => dir, client: MockClient((_) async => http.Response('[]', 404)));
+        addTearDown(service.dispose);
+        return service;
+      }
+
+      final file = Track(id: 'local:/secret/Mine.mp3', title: 'Mine', artist: 'x', origin: TrackOrigin.local, uri: '/secret/Mine.mp3', path: '/secret/Mine.mp3');
+      final online = _song('Green', 'Ann', seconds: 200), other = _song('Blue', 'Ann', seconds: 200);
+      final first = await open();
+      await first.choose(online, LyricsEntry({'syncedLyrics': '[00:01.00]chosen'}));
+      await first.setShift(file, const Duration(seconds: 1));
+      await first.setShift(other, const Duration(seconds: 1));
+      settings.turnDown('liked', 'song a');
+      final backup = jsonEncode({'lyrics': await first.backupChoices(), 'notSuggested': settings.allTurnedDown});
+      expect(backup, isNot(contains('secret')));
+
+      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.resetStatic();
+      final fresh = SettingsService(await SharedPreferences.getInstance());
+      final later = await open();
+      await later.setShift(other, const Duration(seconds: 5));
+      await restoreChoices(jsonDecode(backup) as Map<String, dynamic>, fresh, later);
+      expect(fresh.turnedDown('liked'), {'song a'});
+      expect([later.isChosen(online), later.shiftOf(file), later.shiftOf(other)], [true, const Duration(seconds: 1), const Duration(seconds: 5)]);
+      // Damaged ones change nothing.
+      await restoreChoices({'lyrics': {'a': 7, 'b': {'lyrics': 3, 'shift': 'x'}}, 'notSuggested': {'liked': 4}}, fresh, later);
+      // A file copied elsewhere keeps its timing.
+      await first.moveChoice(file.id, 'local:/new/Mine.mp3');
+      expect(first.shiftOf(Track(id: 'local:/new/Mine.mp3', title: 'Mine', origin: TrackOrigin.local)), const Duration(seconds: 1));
     });
   });
 }

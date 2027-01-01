@@ -14,6 +14,7 @@ import '../../services/user_library.dart';
 import '../collection_page.dart';
 import '../widgets/artwork.dart';
 import '../widgets/open_once.dart';
+import '../widgets/track_actions.dart' show openArtistNamed;
 import 'empty_library.dart';
 import '../../l10n/tr.dart';
 
@@ -23,12 +24,21 @@ class AlbumsTab extends StatelessWidget {
   final bool artists;
   final String query;
 
+  static List<Artist> _withFollowed(List<Artist> own, String followed) {
+    if (followed.isEmpty) return own;
+    final here = {for (final a in own) UserLibrary.followKey(a.name)};
+    final more = [for (final name in followed.split('\n')) if (!here.contains(UserLibrary.followKey(name))) Artist(name, const [])];
+    return more.isEmpty ? own : ([...own, ...more]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
+  }
+
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<LibraryService>();
     final player = context.read<PlayerService>();
     final scheme = Theme.of(context).colorScheme;
-    if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
+    // Those you follow are listed, songs or not.
+    final followed = artists ? context.select((UserLibrary u) => u.followedArtists.join('\n')) : '';
+    if (lib.tracks.isEmpty && followed.isEmpty) return EmptyLibrary(onGoOnline: onGoOnline);
 
     final q = query.trim().toLowerCase();
     final fields = FieldQuery(query);
@@ -44,7 +54,7 @@ class AlbumsTab extends StatelessWidget {
     final followedOnly = artists && context.select<SettingsService, bool>((s) => s.artistsFollowedOnly);
     final user = addedOnly || followedOnly ? context.watch<UserLibrary>() : null;
     final artistItems = artists
-        ? [for (final a in lib.artists) if (artistShown(a.name, a.tracks) && (!followedOnly || user!.isFollowing(a.name))) a]
+        ? [for (final a in _withFollowed(lib.artists, followed)) if (artistShown(a.name, a.tracks) && (!followedOnly || user!.isFollowing(a.name))) a]
         : const <Artist>[];
     final albumItems = artists
         ? const <Album>[]
@@ -70,7 +80,7 @@ class AlbumsTab extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Text(
-            tr(followedOnly && q.isEmpty ? 'No followed artists yet. Tap the heart on an artist to follow it.' : 'No artists found'),
+            tr(followedOnly && q.isEmpty ? 'No followed artists yet. You can follow an artist from the ⋯ menu of their page.' : 'No artists found'),
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
@@ -88,13 +98,13 @@ class AlbumsTab extends StatelessWidget {
         final album = artists ? null : albumItems[i];
         final name = artist?.name ?? album!.name;
         final tracks = artist?.tracks ?? album!.tracks;
-        final sub = artists ? songCountText(tracks.length) : album!.artist;
+        final sub = artists ? (tracks.isEmpty ? tr('Following') : songCountText(tracks.length)) : album!.artist;
         final art = artist?.artBytes ?? album?.artBytes;
         final url = artist?.artUrl ?? album?.artUrl;
         final file = artist?.artPath ?? album?.artPath;
         return InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => openOnce(
+          onTap: () => tracks.isEmpty ? openArtistNamed(context, name) : openOnce(
                 Navigator.of(context),
                 artists ? artistPageKey(name) : albumPageKey(tracks.first.albumKey),
                 (_) => CollectionPage(
@@ -108,7 +118,7 @@ class AlbumsTab extends StatelessWidget {
                 ArtistArtwork(name: name, file: file, bytes: art, url: url, tracks: tracks)
               else
                 Artwork(file: file, bytes: art, url: url, radius: 20, icon: Icons.album_rounded),
-              Positioned(
+              if (tracks.isNotEmpty) Positioned(
                 left: 8,
                 bottom: 8,
                 child: IconButton.filled(

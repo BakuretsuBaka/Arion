@@ -7,6 +7,8 @@
 - Importing a backup shows what is in it and lets you leave out the listening history, podcasts and settings.
 - Sync through a server, if you like: your devices stay in sync without being on the same Wi-Fi or on at the same time. You can run the server yourself on ordinary web space and invite others; it only gets encrypted copies. Syncing over Wi-Fi works as before.
 - Smart shuffle in a playlist: a plus beside the heart adds the suggested song to that playlist. It turns into a minus that takes it out again.
+- Settings → Player & playback → “Blocked artists” lists the artists you chose not to hear and lets you allow them again.
+- Lyrics you chose, their timing and “Don’t suggest this” are shared with your synced devices and kept in backups.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
@@ -28,6 +30,8 @@
 - Settings are sorted into menus instead of one long list. In a wide window the menus stay at the side. The search still finds every setting.
 - Upload links always work in a Jam: a file you add that can’t be sent goes as its upload link, if it has one. There is no switch for it any more.
 - Clearing the listening history and deleting a folder ask first.
+- Artists you follow are always in your Artists list, even without a song of theirs.
+- Home no longer suggests artists you blocked.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

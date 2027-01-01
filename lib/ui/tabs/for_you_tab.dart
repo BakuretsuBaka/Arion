@@ -41,7 +41,7 @@ class ForYouTab extends StatefulWidget {
 
 class _ForYouTabState extends State<ForYouTab> {
   Widget? _visiblePage;
-  (LibraryService, int, int)? _suggestionsKey;
+  (LibraryService, int, int, String)? _suggestionsKey;
   List<Track> _recentlyAdded = const [];
   List<Album> _albums = const [];
   List<Artist> _artists = const [];
@@ -52,14 +52,15 @@ class _ForYouTabState extends State<ForYouTab> {
     if (widget.offline != oldWidget.offline) _visiblePage = null;
   }
 
-  void _updateSuggestions(LibraryService library, int revision) {
+  void _updateSuggestions(LibraryService library, int revision, String blocked) {
     final day = DateTime.now().day;
-    final key = (library, revision, day);
+    final key = (library, revision, day, blocked);
     if (key == _suggestionsKey) return;
     final random = Random(day);
+    final user = context.read<UserLibrary>();
     _recentlyAdded = library.sorted(SongSort.recentlyAdded).take(12).toList();
-    _albums = (library.albums.where((a) => !a.isSingle).toList()..shuffle(random)).take(6).toList();
-    _artists = ([...library.artists]..shuffle(random)).take(10).toList();
+    _albums = (library.albums.where((a) => !a.isSingle && !user.blocksCredit(a.artist)).toList()..shuffle(random)).take(6).toList();
+    _artists = (library.artists.where((a) => !user.isBlocked(a.name)).toList()..shuffle(random)).take(10).toList();
     _suggestionsKey = key;
   }
 
@@ -88,7 +89,7 @@ class _ForYouTabState extends State<ForYouTab> {
       return EmptyLibrary(onGoOnline: widget.onGoOnline);
     }
 
-    _updateSuggestions(lib, revision);
+    _updateSuggestions(lib, revision, context.select((UserLibrary user) => user.blockedArtists.join('\n')));
     final recent = _recentlyAdded;
     final albums = _albums;
     final artists = _artists;

@@ -7,6 +7,7 @@ import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/ui/blocked_artists_page.dart';
 import 'package:arion/ui/tabs/albums_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _NoPlayer extends ChangeNotifier implements PlayerService {
   @override
   bool isOn(Object? context) => false;
+  @override
+  Future<void> blocksChanged() async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -67,6 +70,29 @@ void main() {
     }
   });
 
+  testWidgets('blocked artists are listed and can be allowed again', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion_blocked');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    user.setBlocked('Loud Band', true);
+    expect(user.blocksCredit('Someone & Loud Band'), isTrue);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<UserLibrary>.value(value: user),
+        ChangeNotifierProvider<PlayerService>.value(value: _NoPlayer()),
+        ChangeNotifierProvider<ArtistImageService>.value(value: _NoPhotos()),
+      ],
+      child: const MaterialApp(home: BlockedArtistsPage()),
+    ));
+    await tester.tap(find.text('Allow'));
+    await tester.pump();
+    expect(user.isBlocked('Loud Band'), isFalse);
+    expect(find.textContaining('No artist is blocked'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+  });
+
   testWidgets('the Artists list can show only the artists you follow', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());
@@ -103,6 +129,16 @@ void main() {
     await show();
     expect(find.text('Alpha'), findsNothing);
     expect(find.text('Beta'), findsWidgets);
+    // One without a song here is listed all the same, among the others too.
+    user.follow('Zeta');
+    await tester.pump();
+    expect(find.text('Zeta'), findsWidgets);
+    expect(find.text('Following'), findsOneWidget);
+    settings.artistsFollowedOnly = false;
+    await tester.pump();
+    expect(find.text('Zeta'), findsWidgets);
+    settings.artistsFollowedOnly = true;
+    user.unfollow('Zeta');
     user.unfollow('Beta');
     await tester.pump();
     expect(find.textContaining('No followed artists yet'), findsOneWidget);

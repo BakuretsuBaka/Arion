@@ -106,7 +106,6 @@ const Map<String, String> fr = {
   'Musify’s own': 'Celles de Musify',
   'Followed only': 'Suivis uniquement',
   'Only artists you follow': 'Seulement les artistes que vous suivez',
-  'No followed artists yet. Tap the heart on an artist to follow it.': 'Aucun artiste suivi pour l’instant. Touchez le cœur d’un artiste pour le suivre.',
   'No artists found': 'Aucun artiste trouvé',
   'Following {0}': 'Vous suivez {0}',
   'Unfollowed {0}': '{0} n’est plus suivi',
@@ -1241,4 +1240,9 @@ const Map<String, String> fr = {
   'Clear listening history?': 'Effacer l’historique d’écoute ?',
   'On Repeat, Repeat Rewind and your Yearly Recap start over, on your synced devices too. This can’t be undone.': 'On Repeat, Repeat Rewind et votre récap annuel repartent de zéro, aussi sur vos appareils synchronisés. C’est irréversible.',
   'Songs loaded ahead and joined streams': 'Titres chargés à l’avance et flux assemblés',
+  'No followed artists yet. You can follow an artist from the ⋯ menu of their page.': 'Aucun artiste suivi pour l’instant. Suivez-en un depuis le menu ⋯ de sa page.',
+  'Blocked artists': 'Artistes bloqués',
+  'The ones you chose not to hear': 'Ceux que vous avez choisi de ne pas entendre',
+  'No artist is blocked. “Don’t play this artist” is in the ⋯ menu of an artist’s page.': 'Aucun artiste n’est bloqué. « Ne pas écouter cet artiste » se trouve dans le menu ⋯ de la page d’un artiste.',
+  'Allow': 'Autoriser',
 };

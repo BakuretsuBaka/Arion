@@ -464,6 +464,10 @@ final _openingArtists = <(NavigatorState, String)>{};
 /// otherwise their songs in your library. [online] is the "Artist profile"
 /// button on that last page: only their page will do, and no one song says
 /// where they are from (see [profileSources]).
+/// The page of an artist none of your songs is by.
+Future<void> openArtistNamed(BuildContext context, String name) =>
+    openArtistOf(context, Track(id: 'artist:$name', title: '', artist: name, origin: TrackOrigin.local), named: name);
+
 Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool online = false}) async {
   if (openPodcastOf(context, t)) return;
   final name = named?.trim() ?? Track.primaryArtist(t.artist);
@@ -515,9 +519,9 @@ Future<void> openArtistOf(BuildContext context, Track t, {String? named, bool on
     (_) => CollectionPage(
       title: name,
       subtitle: tr('Artist'),
-      tracks: local?.tracks ?? [t],
+      tracks: local?.tracks ?? [if (t.title.isNotEmpty) t],
       artBytes: local?.artBytes ?? t.artBytes,
-        artPath: local?.artPath ?? t.artPath,
+      artPath: local?.artPath ?? t.artPath,
       artUrl: local?.artUrl ?? t.artUrl,
       artistName: name,
       icon: Icons.person_rounded,

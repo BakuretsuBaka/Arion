@@ -513,7 +513,7 @@ class ServerSync {
   DateTime _settledAt = DateTime(0);
 
   /// Podcasts and files don't say when they change.
-  String get _mark => '$_changes|${_s.library.contentRevision}|${_s._have.length}|${jsonEncode(_s.podcasts?.syncState())}';
+  String get _mark => '$_changes|${_s.lyrics?.choicesRevision}|${_s.library.contentRevision}|${_s._have.length}|${jsonEncode(_s.podcasts?.syncState())}';
 
   /// Looks at the server when it is time to, or something changed here.
   Future<void> sync({bool force = false}) async {

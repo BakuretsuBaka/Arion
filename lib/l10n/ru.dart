@@ -112,7 +112,6 @@ const Map<String, String> ru = {
   'Musify’s own': 'От Musify',
   'Followed only': 'Только подписки',
   'Only artists you follow': 'Только артисты, на которых вы подписаны',
-  'No followed artists yet. Tap the heart on an artist to follow it.': 'Подписок на артистов пока нет. Нажмите на сердце у артиста, чтобы подписаться.',
   'No artists found': 'Артисты не найдены',
   'Following {0}': 'Вы подписаны на {0}',
   'Unfollowed {0}': 'Вы отписались от {0}',
@@ -1246,4 +1245,9 @@ const Map<String, String> ru = {
   'Clear listening history?': 'Очистить историю прослушивания?',
   'On Repeat, Repeat Rewind and your Yearly Recap start over, on your synced devices too. This can’t be undone.': 'On Repeat, Repeat Rewind и итоги года начнутся заново, в том числе на синхронизированных устройствах. Это нельзя отменить.',
   'Songs loaded ahead and joined streams': 'Песни, загруженные заранее, и склеенные потоки',
+  'No followed artists yet. You can follow an artist from the ⋯ menu of their page.': 'Подписок на исполнителей пока нет. Подписаться можно в меню ⋯ на странице исполнителя.',
+  'Blocked artists': 'Заблокированные исполнители',
+  'The ones you chose not to hear': 'Те, кого вы решили не слушать',
+  'No artist is blocked. “Don’t play this artist” is in the ⋯ menu of an artist’s page.': 'Никто не заблокирован. «Не включать этого исполнителя» — в меню ⋯ на странице исполнителя.',
+  'Allow': 'Разрешить',
 };

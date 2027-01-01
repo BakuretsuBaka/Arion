@@ -2739,6 +2739,9 @@ class UserLibrary extends ChangeNotifier {
   /// The artists you follow, in the order of their names.
   List<String> get followedArtists => _followed.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
+  /// The artists you chose not to hear, in the order of their names.
+  List<String> get blockedArtists => _blocked.values.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
   bool isFollowing(String artist) => _followed.containsKey(followKey(artist));
 
   bool isBlocked(String artist) => _blocked.containsKey(followKey(artist));
@@ -2747,9 +2750,12 @@ class UserLibrary extends ChangeNotifier {
   /// artist line, or named as a guest in the title.
   bool blocks(Track t) {
     if (_blocked.isEmpty || t.isRadio || t.isPodcast) return false;
-    bool on(String artists) => isBlocked(artists) || creditParts(artists).any((part) => part.isName && isBlocked(part.text));
-    return on(t.artist) || on(t.rawArtist) || featuredIn(t.rawTitle, t.rawArtist).guests.any(on);
+    return blocksCredit(t.artist) || blocksCredit(t.rawArtist) || featuredIn(t.rawTitle, t.rawArtist).guests.any(blocksCredit);
   }
+
+  /// Whether one of them is in an artist line.
+  bool blocksCredit(String artists) =>
+      _blocked.isNotEmpty && (isBlocked(artists) || creditParts(artists).any((part) => part.isName && isBlocked(part.text)));
 
   void setBlocked(String artist, bool blocked) {
     if (artist.trim().isEmpty || isBlocked(artist) == blocked) return;

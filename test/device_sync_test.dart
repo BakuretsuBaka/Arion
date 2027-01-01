@@ -18,6 +18,7 @@ import 'package:arion/services/genre_lookup.dart';
 import 'package:arion/services/jam.dart' show LocalAddress, decodeJamCode;
 import 'package:arion/services/library.dart';
 import 'package:arion/services/listening_history.dart';
+import 'package:arion/services/lyrics.dart';
 import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/sync_merge.dart';
@@ -84,6 +85,8 @@ class _Device {
   final player = _Player();
   late final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), downloadedPath: (t) => user.downloadedPath(t));
 
+  late final LyricsService lyrics;
+
   static Future<_Device> open(String name, {Future<List<String>> Function()? candidates, DateTime Function()? now, int mostAsked = 2000}) async {
     final d = _Device();
     d.root = Directory.systemTemp.createTempSync('arion_sync_$name');
@@ -106,6 +109,7 @@ class _Device {
       podcasts: d.podcasts,
       settings: d.settings,
       logins: LoginSync(d.settings, d.archive),
+      lyrics: d.lyrics = LyricsService(dir: () async => data),
       player: d.player,
       downloads: d.downloads,
       history: d.history,
@@ -285,6 +289,41 @@ void main() {
       expect(d.settings.featuredArtists, 'move');
     }
     expect(mac.settings.shareName, phone.settings.shareName);
+  });
+
+  test('chosen lyrics, their timing and turned down suggestions are on both devices, taking back included', () async {
+    final mac = await _Device.open('mac'), phone = await _Device.open('phone');
+    addTearDown(() async {
+      for (final d in [mac, phone]) {
+        await d.sync.stop();
+      }
+    });
+    final online = Track(id: 'saavn:1', title: 'On', artist: 'x', origin: TrackOrigin.saavn, uri: 'https://x.invalid/1');
+    for (final d in [mac, phone]) {
+      await d.song('Mine');
+    }
+    Track file(_Device d) => d.library.tracks.single;
+    await mac.lyrics.choose(online, LyricsEntry({'syncedLyrics': '[00:01.00]chosen'}));
+    await mac.lyrics.setShift(file(mac), const Duration(seconds: 2));
+    mac.settings.turnDown('liked', 'song a');
+    phone.settings.turnDown('liked', 'song b');
+    expect(await mac.sync.showCode(), isNull);
+    expect(await phone.sync.pair(mac.sync.code!), isNull);
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect(phone.lyrics.isChosen(online), isTrue);
+    expect((await phone.lyrics.get(online))!.synced!.single.text, 'chosen');
+    expect(phone.lyrics.shiftOf(file(phone)), const Duration(seconds: 2));
+    for (final d in [mac, phone]) {
+      expect(d.settings.turnedDown('liked'), {'song a', 'song b'});
+    }
+
+    await phone.lyrics.unchoose(online);
+    await phone.lyrics.setShift(online, const Duration(seconds: 1));
+    await _sync(mac, phone);
+    await _sync(mac, phone);
+    expect([mac.lyrics.isChosen(online), mac.lyrics.shiftOf(online)], [false, const Duration(seconds: 1)]);
+    expect(mac.lyrics.shiftOf(file(mac)), const Duration(seconds: 2));
   });
 
   test('logins are shared, signing out is not, and none is left in sync’s files', () async {

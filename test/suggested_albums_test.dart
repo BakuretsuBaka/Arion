@@ -96,6 +96,16 @@ void main() {
       child: MaterialApp(home: Scaffold(body: ForYouTab(offline: false, onGoOnline: () {}))),
     ));
     await tester.pump();
+    // Nothing by someone you chose not to hear.
+    final page = find.byType(Scrollable).first;
+    user.setBlocked('Band', true);
+    await tester.pump();
+    await tester.drag(page, const Offset(0, -2000));
+    await tester.pump();
+    expect([find.text('Suggested albums'), find.text('Suggested artists')].expand((f) => f.evaluate()), isEmpty);
+    user.setBlocked('Band', false);
+    await tester.drag(page, const Offset(0, 2000));
+    await tester.pump();
     await tester.scrollUntilVisible(find.text('Suggested albums'), 200, scrollable: find.byType(Scrollable).first);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
     await tester.pump();
@@ -107,5 +117,7 @@ void main() {
     expect(source.asked, hasLength(1));
     expect(find.text('Full song 2'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
   });
 }

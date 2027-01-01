@@ -15,6 +15,7 @@ import 'snapshot_writer.dart';
 import '../core/fold.dart';
 
 import '../core/featured.dart';
+import '../core/remix.dart' show Remix;
 import '../core/track.dart';
 import 'folder_size.dart';
 
@@ -291,19 +292,92 @@ class LyricsService extends ChangeNotifier {
       if (file != null) await setAsideDamaged(file);
     }
     _choices = choices;
+    _fromBackup = choices.keys.any((id) => id.startsWith('local#'));
   }();
 
   Future<void> _setChoice(Track t, String what, Object? value) async {
     await _readChoices();
-    final choice = {...?_choices![t.id], what: value}..removeWhere((_, v) => v == null);
-    choice.isEmpty ? _choices!.remove(t.id) : _choices![t.id] = choice;
+    final had = _choiceOf(t);
+    final choice = {...?had, what: value}..removeWhere((_, v) => v == null);
+    if (t.isLocal) _choices!.remove(Remix.fingerprint(t.id));
+    // Taken back, it stays as an empty one: your other devices take it back too.
+    if (had != null || choice.isNotEmpty) _choices![t.id] = choice;
+    await _choicesChanged();
+  }
+
+  Map<String, dynamic>? _choiceOf(Track t) {
+    final choices = _choices;
+    if (choices == null || choices.isEmpty) return null;
+    return choices[t.id] ?? (t.isLocal && _fromBackup ? choices[Remix.fingerprint(t.id)] : null);
+  }
+
+  /// Whether choices for files came out of a backup, which names no path.
+  bool _fromBackup = false;
+
+  /// Moves on with every choice made, here or on another device.
+  int choicesRevision = 0;
+
+  Future<void> _choicesChanged() async {
+    choicesRevision++;
+    _fromBackup = _choices!.keys.any((id) => id.startsWith('local#'));
     _shifted = null;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
     await _writer.saveLatestJson(await _choicesFile(), {..._choices!});
   }
 
+  Future<void> loadChoices() => _readChoices();
+
+  /// The choices by song, as [out] names it elsewhere (null: not known there).
+  /// Call [loadChoices] first.
+  Map<String, Map<String, dynamic>> choices(String? Function(String id) out) => {
+    for (final MapEntry(:key, :value) in (_choices ?? const <String, Map<String, dynamic>>{}).entries)
+      if (!key.startsWith(Track.jamHostPrefix)) ?out(key): value,
+  };
+
+  /// What a backup holds: your files go by a fingerprint, not their place.
+  Future<Map<String, dynamic>> backupChoices() async {
+    await _readChoices();
+    return choices((id) => id.startsWith('local:') ? Remix.fingerprint(id) : id)..removeWhere((_, choice) => choice.isEmpty);
+  }
+
+  /// Takes over choices made elsewhere. [fill]: only for songs without one.
+  Future<void> takeChoices(Map<dynamic, dynamic> from, {bool fill = false}) async {
+    await _readChoices();
+    final changed = <String>{};
+    for (final MapEntry(key: id, value: raw) in from.entries) {
+      if (id is! String || raw is! Map || fill && (_choices![id]?.isNotEmpty ?? false)) continue;
+      final lyrics = raw['lyrics'], shift = raw['shift'];
+      String? text(String key) => switch (lyrics) {
+        {'lrc': final String s} when key == 'lrc' && s.length < 500000 => s,
+        {'plain': final String s} when key == 'plain' && s.length < 500000 => s,
+        {'words': final String s} when key == 'words' && s.length < 2000000 => s,
+        _ => null,
+      };
+      final words = {'lrc': ?text('lrc'), 'plain': ?text('plain'), 'words': ?text('words')};
+      final choice = <String, dynamic>{
+        if (words.isNotEmpty) 'lyrics': words,
+        if (shift is int && shift != 0) 'shift': shift.clamp(-maxShift.inMilliseconds, maxShift.inMilliseconds),
+      };
+      if (jsonEncode(_choices![id]) == jsonEncode(choice)) continue;
+      _choices![id] = choice;
+      changed.add(id);
+    }
+    if (changed.isEmpty) return;
+    _memory.removeWhere((key, _) => changed.contains(key.$1) || key.$1.startsWith('local:') && changed.contains(Remix.fingerprint(key.$1)));
+    await _choicesChanged();
+  }
+
+  /// The file [id] is another one now, such as its copy in Arion's folder.
+  Future<void> moveChoice(String id, String next) async {
+    await _readChoices();
+    final choice = _choices![id];
+    if (choice == null || choice.isEmpty || _choices!.containsKey(next)) return;
+    _choices![next] = choice;
+    await _choicesChanged();
+  }
+
   /// How much later than their times [t]'s lyrics are shown.
-  Duration shiftOf(Track t) => switch (_choices?[t.id]?['shift']) {
+  Duration shiftOf(Track t) => switch (_choiceOf(t)?['shift']) {
     final int ms => Duration(milliseconds: ms),
     _ => Duration.zero,
   };
@@ -335,7 +409,7 @@ class LyricsService extends ChangeNotifier {
     return done;
   }
 
-  bool isChosen(Track t) => _choices?[t.id]?['lyrics'] != null;
+  bool isChosen(Track t) => _choiceOf(t)?['lyrics'] != null;
 
   /// Shows [found], an entry of [search], for [t] from now on.
   Future<void> choose(Track t, LyricsEntry found) async {
@@ -461,7 +535,7 @@ class LyricsService extends ChangeNotifier {
   /// What was found, and the file's plain lyrics if it was looked past.
   Future<(Lyrics?, Lyrics?)> _find(Track t, _LyricsKey key) async {
     await _readChoices();
-    if (_choices?[t.id]?['lyrics'] case final Map<dynamic, dynamic> chosen) return (_keep(key, _fromJson(chosen.cast())), null);
+    if (_choiceOf(t)?['lyrics'] case final Map<dynamic, dynamic> chosen) return (_keep(key, _fromJson(chosen.cast())), null);
     final path = key.$2;
     Lyrics? untimed;
     if (path != null) {

@@ -705,7 +705,7 @@ Future<void> main(List<String> args) async {
   history.addListener(followMixes);
   followMixes();
   final podcasts = await PodcastLibrary.load(support);
-  final autoBackup = AutoBackup(settings, () => backupData(user, settings, history, podcasts));
+  final autoBackup = AutoBackup(settings, () => backupData(user, settings, history, podcasts, lyrics));
   final jamFiles = JamFiles(
     user: user,
     library: library,
@@ -715,6 +715,7 @@ Future<void> main(List<String> args) async {
     onKept: (id, kept) {
       player.replaceTrack(id, kept);
       history.replaceTrack(id, kept);
+      unawaited(lyrics.moveChoice(id, kept.id));
     },
   );
   TrackMetadata.aboutToEdit = user.aboutToEdit;
@@ -728,6 +729,7 @@ Future<void> main(List<String> args) async {
     onCopied: (id, copy) {
       player.replaceTrack(id, copy);
       history.replaceTrack(id, copy);
+      unawaited(lyrics.moveChoice(id, copy.id));
     },
   );
   final likedBefore = user.onLiked;
@@ -824,6 +826,7 @@ Future<void> main(List<String> args) async {
     podcasts: podcasts,
     settings: settings,
     logins: LoginSync(settings, archiveAccount),
+    lyrics: lyrics,
     player: player,
     downloads: downloads,
     history: history,

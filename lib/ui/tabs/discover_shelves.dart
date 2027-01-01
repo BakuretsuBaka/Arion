@@ -9,6 +9,7 @@ import '../../l10n/tr.dart';
 import '../../services/player.dart';
 import '../../services/search_ranking.dart';
 import '../../services/settings.dart';
+import '../../services/user_library.dart';
 import '../../sources/saavn.dart';
 import '../../sources/source.dart';
 import '../podcast_pages.dart';
@@ -114,6 +115,18 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
   @override
   Widget build(BuildContext context) => Reloadable(onReload: _load, child: _shelvesView(context));
 
+  /// [shelf] without the artists you chose not to hear.
+  DiscoverShelf _allowed(DiscoverShelf shelf) {
+    final user = context.read<UserLibrary>();
+    bool blocked(OnlineResult r) => switch (r.track) {
+      final t? => user.blocks(t),
+      null when r.kind == ResultKind.artist => user.isBlocked(r.title),
+      null when r.collectionType == 'album' && !r.podcast => r.subtitle.split(' • ').any(user.blocksCredit),
+      null => false,
+    };
+    return DiscoverShelf(shelf.title, [for (final r in shelf.items) if (!blocked(r)) r], shelf.source);
+  }
+
   Widget _shelvesView(BuildContext context) {
     final sources = context.read<List<OnlineSource>>();
     final on = context.select<SettingsService, String>(
@@ -130,7 +143,9 @@ class _DiscoverShelvesState extends State<DiscoverShelves> {
       }
     }
     final found = _found;
-    final shelves = found == null ? null : interleave([for (final id in on) found[id] ?? const <DiscoverShelf>[]]);
+    final blocked = context.select((UserLibrary? user) => user?.blockedArtists.join('\n') ?? '');
+    final sent = found == null ? null : interleave([for (final id in on) found[id] ?? const <DiscoverShelf>[]]);
+    final shelves = blocked.isEmpty ? sent : sent?.map(_allowed).where((shelf) => shelf.items.isNotEmpty).toList();
     final off = {for (final x in sources) if (!on.contains(x.id)) x.name};
     final scheme = Theme.of(context).colorScheme;
     return SliverMainAxisGroup(

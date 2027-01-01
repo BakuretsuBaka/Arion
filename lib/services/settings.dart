@@ -476,7 +476,28 @@ class SettingsService extends ChangeNotifier {
 
   /// Suggestions turned down for a list.
   Set<String> turnedDown(String list) => {...?_prefs.getStringList('smartNo:$list')};
-  void turnDown(String list, String song) => _prefs.setStringList('smartNo:$list', [...turnedDown(list)..add(song)]);
+  void turnDown(String list, String song) => turnDownAll({list: [song]});
+
+  /// Every list's, for backups and your other devices.
+  Map<String, List<String>> get allTurnedDown => {
+    for (final key in _prefs.getKeys())
+      if (key.startsWith('smartNo:')) key.substring(8): _prefs.getStringList(key) ?? const [],
+  };
+
+  /// Adds to them; none is taken back.
+  void turnDownAll(Map<dynamic, dynamic> lists) {
+    var changed = false;
+    for (final MapEntry(key: list, value: songs) in lists.entries) {
+      if (list is! String || list.length > 200 || songs is! List) continue;
+      final known = turnedDown(list);
+      final before = known.length;
+      known.addAll(songs.whereType<String>().where((song) => song.length <= 1000));
+      if (known.length == before || known.length > 5000) continue;
+      _prefs.setStringList('smartNo:$list', [...known]);
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
 
   /// A pasted upload named from its title, with only a video frame for a
   /// picture, gets the song's cover looked up.
@@ -791,6 +812,8 @@ class SettingsService extends ChangeNotifier {
   /// What paired devices get: the names you corrected, and these settings.
   Map<String, Object?> get forSync => {
     ...artistNamesForSync,
+    for (final MapEntry(key: list, value: songs) in allTurnedDown.entries)
+      for (final song in songs) 'smartno:${jsonEncode([list, song])}': true,
     'setting:syncSettings': ?_prefs.getBool('syncSettings'),
     if (syncSettings)
       for (final key in _synced)
@@ -801,6 +824,12 @@ class SettingsService extends ChangeNotifier {
   /// was never set there, isn't shared, or that Arion is an older one.
   void applySync(Map<String, Object?> before, Map<String, Object?> after) {
     syncArtistNames(before, after);
+    final no = <String, List<String>>{};
+    for (final key in after.keys) {
+      if (!key.startsWith('smartno:') || before.containsKey(key)) continue;
+      if (jsonDecode(key.substring(8)) case [final String list, final String song]) (no[list] ??= []).add(song);
+    }
+    turnDownAll(no);
     var changed = false;
     if (after['setting:syncSettings'] case final bool on when on != before['setting:syncSettings'] && on != syncSettings) {
       _prefs.setBool('syncSettings', on);
