@@ -308,9 +308,21 @@
   <p>When you download a song your other device already has, Arion takes it from there over Wi-Fi. It's saved like any download, still from its own source. If one device can't get a song, the other fetches it and passes it on.</p>
   <h3>Control your other device</h3>
   <p>Once two devices are synced, the <b>Devices</b> button shows the other one while Arion is open on both. You can play, pause, skip and set its volume, take over what it's playing with <b>Play here</b>, or send your music to it with <b>Play there</b>. On a phone or tablet the button is always there and shows what the music plays on, such as your Bluetooth headphones, or the synced device that is playing.</p>
+  <h3 id="sync-server">Sync from anywhere with a server</h3>
+  <p>This is optional. With a small server of your own, or a friend's, your devices also sync when they aren't on the same Wi-Fi or not on at the same time. Liked songs, playlists, podcasts, history, settings and the rest go through it. Music files and downloads don't: they still need Wi-Fi.</p>
+  <p>The server only gets an encrypted copy. Whoever runs it can't read your library, only the name on your invite, how much you store, and when and from which address you sync.</p>
+  <p><b>To use one:</b></p>
+  <ol>
+    <li>Get the server's address and an invite code from whoever runs it. Each person needs one code, and it works once.</li>
+    <li>Open <b>Your Library → Sync → Use a server</b>, enter both and press <b>Connect</b>.</li>
+    <li>Write down the <b>Recovery code</b> and keep it to yourself. It adds a device that isn't nearby, and brings your library back if you lose all your devices. Without it nobody can.</li>
+    <li>Add your other devices. Those you pair over Wi-Fi with <b>Show a code</b> join by themselves. On any other, choose <b>Use a server → I have a recovery code</b>.</li>
+  </ol>
+  <p><b>To run one:</b> you need web space with PHP 7.4 or newer and https, or a NAS at home. There is no database to set up. Upload two files, choose a password and make an invite code for each person, yourself included. The <a href="https://github.com/BakuretsuBaka/Arion/blob/main/server/sync/README.md">step-by-step instructions</a> cover web hosts, Docker, updates and what to do when something doesn't work.</p>
+  <p><b>If you lose a device,</b> remove it from the list on the Sync page. It keeps what it has but gets nothing new, and your recovery code changes, so write down the new one. <b>Disconnect</b> stops using the server on this device, and can also delete the copy there. Your library stays on your devices either way.</p>
   <h3>Backups</h3>
   <p><b>Export library and settings</b> saves one file you can import on any device. Importing only adds, it never deletes, and you choose whether to take the settings too. <b>Automatic backups</b> saves a copy once a day, when something changed, to a folder you pick, and keeps the last seven.</p>
-  <p>Nothing here needs an account or a server.</p>
+  <p>Nothing here needs an account, and only syncing from anywhere needs a server.</p>
 </section>
 
 <section id="share">
@@ -396,7 +408,7 @@
   <details><summary>A SoundCloud song stops after 30 seconds</summary><p>SoundCloud only offers a preview of some tracks. Pick the same song from another source.</p></details>
   <details><summary>JioSaavn is missing songs</summary><p>JioSaavn shows a smaller catalog outside India. Try another source.</p></details>
   <details><summary>My own files don't show up</summary><p>Check that their folder is added in Settings, then choose Rescan library. On Android, also check that Arion is allowed to read your music.</p></details>
-  <details><summary>Sync or Jam can't find the other device</summary><p>Both need to be on the same network with Arion open. Guest and public Wi-Fi often block this; try a phone hotspot.</p></details>
+  <details><summary>Sync or Jam can't find the other device</summary><p>Both need to be on the same network with Arion open. Guest and public Wi-Fi often block this; try a phone hotspot. To sync from different networks, you can <a href="#sync-server">use a server</a>.</p></details>
   <details><summary>Something else is broken</summary><p>Choose <b>Settings → Report a problem</b>.</p></details>
 </section>
 
