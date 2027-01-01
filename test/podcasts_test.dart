@@ -1,9 +1,17 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/lyrics.dart';
+import 'package:arion/services/media_session.dart';
 import 'package:arion/services/podcast_library.dart';
+import 'package:arion/services/settings.dart';
 import 'package:arion/sources/podcasts.dart';
+import 'package:arion/ui/episode_details.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _feed = '''<?xml version="1.0"?>
 <rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0"><channel>
@@ -140,4 +148,86 @@ void main() {
     expect(lib.syncState().keys, isNot(contains('pos:both')));
     await lib.flush();
   });
+
+  Track episode(String id) => Track(id: 'podcast:$id', title: 'Talk $id', artist: 'Show', album: 'Show', origin: TrackOrigin.podcast, uri: 'https://example.com/$id.mp3', albumId: 'https://example.com/feed');
+
+  test('captions are joined to paragraphs with the time of the first', () {
+    Duration s(int n) => Duration(seconds: n);
+    final lyrics = Lyrics.transcript([
+      (at: s(0), text: 'Hello and welcome to'),
+      (at: s(2), text: 'another hour about nothing much at all, really.'),
+      (at: s(5), text: 'Next one.'),
+      (at: s(40), text: 'After a break.'),
+    ])!;
+    expect([for (final l in lyrics.synced!) (l.time.inSeconds, l.text)], [
+      (0, 'Hello and welcome to another hour about nothing much at all, really.'),
+      (5, 'Next one.'),
+      (40, 'After a break.'),
+    ]);
+    expect(Lyrics.transcript([(at: null, text: 'One'), (at: null, text: 'Two')])!.plain, 'One\n\nTwo');
+    expect(Lyrics.transcript(const []), isNull);
+  });
+
+  test('an episode gets its transcript and never a song’s lyrics', () async {
+    final dir = await Directory.systemTemp.createTemp('arion_transcript');
+    addTearDown(() => dir.delete(recursive: true));
+    var asked = 0;
+    final lyrics = LyricsService(dir: () async => dir, client: MockClient((_) async => fail('asked for song lyrics')));
+    addTearDown(lyrics.dispose);
+    expect(await lyrics.get(episode('0')), isNull);
+    lyrics.transcriptOf = (t) async {
+      asked++;
+      return t.id == 'podcast:1' ? const Lyrics(plain: 'Words') : null;
+    };
+    expect((await lyrics.get(episode('1')))!.plain, 'Words');
+    expect(await lyrics.get(episode('2')), isNull);
+    expect(lyrics.knownMissing(episode('2')), isTrue);
+    await lyrics.get(episode('1'));
+    expect(asked, 2);
+    lyrics.offline = true;
+    expect(await lyrics.get(episode('3')), isNull);
+    expect((await lyrics.get(episode('1')))!.plain, 'Words');
+    expect(asked, 2);
+  });
+
+  test('a phone’s lock screen moves within an episode, and skips songs', () {
+    List<String> names(Track? t, {bool android = false, bool ios = false}) =>
+        [for (final c in ArionAudioHandler.controlsFor(t, playing: true, android: android, ios: ios)) c.customAction?.name ?? c.action.name];
+    final song = Track(id: 'saavn:1', title: 'x', origin: TrackOrigin.saavn);
+    expect(names(episode('1'), android: true), ['back15', 'pause', 'forward15']);
+    expect(names(episode('1'), ios: true), ['rewind', 'pause', 'fastForward']);
+    expect(names(episode('1')), ['skipToPrevious', 'pause', 'skipToNext']);
+    expect(names(song, android: true), ['skipToPrevious', 'pause', 'skipToNext']);
+  });
+
+  testWidgets('an episode’s details have its whole description, and no more without the extras', (tester) async {
+    SharedPreferences.setMockInitialValues({'podcastExtras': false});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    Future<void> show() async {
+      await tester.pumpWidget(MultiProvider(
+        key: UniqueKey(),
+        providers: [ChangeNotifierProvider.value(value: settings), Provider<PodcastSource>.value(value: _Feed())],
+        child: MaterialApp(home: Scaffold(body: EpisodeDetails(track: episode('1')))),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show();
+    expect(find.text('All about it'), findsOneWidget);
+    expect(find.text('Ann'), findsNothing);
+    settings.podcastExtras = true;
+    await show();
+    expect(find.text('All about it'), findsOneWidget);
+    expect(find.text('Ann'), findsOneWidget);
+  });
+}
+
+class _Feed extends PodcastSource {
+  @override
+  Future<PodcastFeed> feed(String feedUrl) async {
+    const show = PodcastShow(feedUrl: 'https://example.com/feed', title: 'Show');
+    return const PodcastFeed(show, [
+      PodcastEpisode(id: 'podcast:1', title: 'Talk 1', audioUrl: 'https://example.com/1.mp3', show: show, description: 'All about it', people: [(name: 'Ann', role: 'host')]),
+    ]);
+  }
 }

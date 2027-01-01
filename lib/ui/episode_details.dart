@@ -5,6 +5,7 @@ import '../core/errors.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
 import '../services/player.dart';
+import '../services/settings.dart';
 import '../sources/podcasts.dart';
 
 /// Who is in an episode, its chapters and its transcript, as far as the feed
@@ -33,8 +34,10 @@ class _EpisodeDetailsState extends State<EpisodeDetails> {
 
   Future<_Details> _load() async {
     final podcasts = context.read<PodcastSource>();
+    final extras = context.read<SettingsService?>()?.podcastExtras ?? true;
     final feed = await podcasts.feed(widget.track.showFeed!);
     final episode = feed.episodes.where((e) => e.id == widget.track.id).firstOrNull;
+    if (!extras) return (episode: episode, chapters: const <({Duration at, String title})>[], transcript: const <({Duration? at, String text})>[]);
     // One file that can't be had leaves the rest.
     Future<String> file(String url) => podcasts.file(url).catchError((_) => '');
     final chapters = episode?.chaptersUrl;
@@ -84,14 +87,17 @@ class _EpisodeDetailsState extends State<EpisodeDetails> {
           );
         }
         final (:episode, :chapters, :transcript) = snapshot.data!;
-        final people = episode?.people ?? const <({String name, String role})>[];
+        final extras = context.read<SettingsService?>()?.podcastExtras ?? true;
+        final people = extras ? episode?.people ?? const <({String name, String role})>[] : const <({String name, String role})>[];
         final rows = <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
             child: Text(widget.track.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           ),
-          if (episode != null && episode.numbering.isNotEmpty)
+          if (extras && episode != null && episode.numbering.isNotEmpty)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Text(episode.numbering, style: TextStyle(color: scheme.onSurfaceVariant))),
+          if (episode != null && episode.description.trim().isNotEmpty)
+            Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 4), child: SelectableText(episode.description.trim(), style: const TextStyle(height: 1.4))),
           if (people.isNotEmpty) ...[
             heading(tr('People')),
             for (final p in people) ListTile(leading: const Icon(Icons.person_outline_rounded), title: Text(p.name), subtitle: Text(p.role)),
@@ -99,7 +105,7 @@ class _EpisodeDetailsState extends State<EpisodeDetails> {
           if (chapters.isNotEmpty) ...[heading(tr('Chapters')), for (final c in chapters) timed(c.at, c.title)],
           if (transcript.isNotEmpty) heading(tr('Transcript')),
         ];
-        if (people.isEmpty && chapters.isEmpty && transcript.isEmpty) {
+        if (people.isEmpty && chapters.isEmpty && transcript.isEmpty && (episode?.description ?? '').trim().isEmpty) {
           rows.add(Padding(
             padding: const EdgeInsets.all(20),
             child: Text(tr('This podcast gives no chapters, transcript or people for this episode.'), style: TextStyle(color: scheme.onSurfaceVariant)),

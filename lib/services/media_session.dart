@@ -54,6 +54,8 @@ Future<void> startMediaSession(PlayerService player) async {
           // Android shows it no larger; a huge cover would fill the memory.
           artDownscaleWidth: 1280,
           artDownscaleHeight: 1280,
+          fastForwardInterval: PlayerService.episodeSkip,
+          rewindInterval: PlayerService.episodeSkip,
         ),
       );
     }
@@ -215,15 +217,21 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> seek(Duration position) => player.seek(position);
   @override
+  Future<void> fastForward() => player.skipBy(PlayerService.episodeSkip);
+  @override
+  Future<void> rewind() => player.skipBy(-PlayerService.episodeSkip);
+  @override
   Future<void> onTaskRemoved() => player.pause();
 
   @override
   Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
     final song = player.current;
+    if (name == _backAction) return rewind();
+    if (name == _forwardAction) return fastForward();
     if (name == _likeAction && song != null && _canLike(song)) player.user.toggleLike(song);
   }
 
-  static const _likeAction = 'like';
+  static const _likeAction = 'like', _backAction = 'back15', _forwardAction = 'forward15';
   static bool _canLike(Track t) => t.isPlayable && !t.isRadio && !t.isPodcast;
 
   /// The heart in Android's notification, filled once the song is liked.
@@ -284,15 +292,27 @@ class ArionAudioHandler extends BaseAudioHandler with SeekHandler {
     if ((player.position - expected).abs() > const Duration(milliseconds: 1500)) _publish();
   }
 
+  /// The buttons of the lock screen and the notification. A phone has room for
+  /// two beside Play: for an episode those move in it, as in other podcast
+  /// players. Newer Androids show only buttons of their own kind there.
+  static List<MediaControl> controlsFor(Track? t, {required bool playing, required bool android, required bool ios}) {
+    final play = playing ? MediaControl.pause : MediaControl.play;
+    if (!(t?.isPodcast ?? false) || !android && !ios) return [MediaControl.skipToPrevious, play, MediaControl.skipToNext];
+    if (ios) return [MediaControl.rewind, play, MediaControl.fastForward];
+    return [
+      MediaControl.custom(androidIcon: 'drawable/ic_back_15', label: tr('Back 15 seconds'), name: _backAction),
+      play,
+      MediaControl.custom(androidIcon: 'drawable/ic_forward_15', label: tr('Forward 15 seconds'), name: _forwardAction),
+    ];
+  }
+
   void _publish() {
     final t = player.current;
     _lastPos = player.position;
     _lastAt = DateTime.now();
     playbackState.add(PlaybackState(
       controls: [
-        MediaControl.skipToPrevious,
-        player.playing ? MediaControl.pause : MediaControl.play,
-        MediaControl.skipToNext,
+        ...controlsFor(t, playing: player.playing, android: Platform.isAndroid, ios: Platform.isIOS),
         ?_likeButton(t),
       ],
       systemActions: {if (!(t?.isRadio ?? false)) MediaAction.seek},

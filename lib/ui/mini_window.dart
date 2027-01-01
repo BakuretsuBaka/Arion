@@ -9,6 +9,7 @@ import '../services/player.dart';
 import 'widgets/artwork.dart';
 import 'widgets/playback_position.dart';
 import '../l10n/tr.dart';
+import 'widgets/skip_icon.dart';
 
 /// The small always-on-top player: cover, title, controls.
 class MiniWindow extends StatelessWidget {
@@ -48,14 +49,18 @@ class MiniWindow extends StatelessWidget {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
                 const SizedBox(height: 4),
                 Row(children: [
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
+                  if (t?.isPodcast ?? false)
+                    IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Back 15 seconds'), onPressed: () => player.skipBy(-PlayerService.episodeSkip), icon: const SkipIcon(seconds: 15, forward: false))
+                  else IconButton(visualDensity: VisualDensity.compact, onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
                   IconButton.filled(
                     // Round at any density.
                     style: IconButton.styleFrom(fixedSize: const Size.square(36), minimumSize: const Size.square(36), padding: EdgeInsets.zero, visualDensity: VisualDensity.standard),
                     onPressed: t == null ? null : player.toggle,
                     icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                   ),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
+                  if (t?.isPodcast ?? false)
+                    IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Forward 15 seconds'), onPressed: () => player.skipBy(PlayerService.episodeSkip), icon: const SkipIcon(seconds: 15))
+                  else IconButton(visualDensity: VisualDensity.compact, onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
                   const Spacer(),
                   IconButton(
                     visualDensity: VisualDensity.compact,

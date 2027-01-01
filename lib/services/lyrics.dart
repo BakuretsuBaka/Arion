@@ -46,6 +46,24 @@ class LyricWord {
 
 class Lyrics {
   const Lyrics({this.synced, this.plain, this.instrumental = false});
+
+  /// An episode's transcript, its captions joined to lines worth reading.
+  /// Null when it is empty.
+  static Lyrics? transcript(List<({Duration? at, String text})> parts) {
+    if (parts.isEmpty) return null;
+    if (parts.any((part) => part.at == null)) return Lyrics(plain: [for (final part in parts) part.text].join('\n\n'));
+    final lines = <LyricLine>[];
+    for (final (:at, :text) in parts) {
+      final last = lines.lastOrNull;
+      final ended = last != null && last.text.length >= 60 && RegExp(r'[.?!…]["”’»)]*$').hasMatch(last.text);
+      if (last == null || ended || last.text.length + text.length > 200 || at! - last.time > const Duration(seconds: 20)) {
+        lines.add(LyricLine(at!, text));
+      } else {
+        lines.last = LyricLine(last.time, '${last.text} $text');
+      }
+    }
+    return Lyrics(synced: lines);
+  }
   final List<LyricLine>? synced;
   final String? plain;
   final bool instrumental;
@@ -197,6 +215,9 @@ class LyricsService extends ChangeNotifier {
   final http.Client _client;
   final Future<Directory> Function() _dir;
   final String? Function(Track)? fileFor;
+
+  /// What an episode's feed has as its transcript; null when it has none.
+  Future<Lyrics?> Function(Track)? transcriptOf;
   static const _api = 'https://lrclib.net/api';
   // LRCLIB asks apps to say who they are.
   static const _headers = {'User-Agent': 'Arion (https://github.com/BakuretsuBaka/Arion)'};
@@ -534,6 +555,21 @@ class LyricsService extends ChangeNotifier {
 
   /// What was found, and the file's plain lyrics if it was looked past.
   Future<(Lyrics?, Lyrics?)> _find(Track t, _LyricsKey key) async {
+    if (t.isPodcast) {
+      // No song's words, but the show's own.
+      final find = transcriptOf;
+      if (find == null) return (_keep(key, null), null);
+      if (offline) {
+        _offlineMissing.add(key);
+        return (null, null);
+      }
+      try {
+        return (_keep(key, await find(t)), null);
+      } catch (e) {
+        debugPrint('Could not read the transcript: ${e.runtimeType}');
+        return (null, null);
+      }
+    }
     await _readChoices();
     if (_choiceOf(t)?['lyrics'] case final Map<dynamic, dynamic> chosen) return (_keep(key, _fromJson(chosen.cast())), null);
     final path = key.$2;

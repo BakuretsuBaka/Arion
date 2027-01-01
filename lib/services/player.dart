@@ -89,6 +89,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
           if (playing != null && playing.isPodcast && !_loading) library.report(playing, v, duration);
         }
         if (fadeSeconds > 0 || _fade != 1 || _fx != null) _updateFade();
+        if (position > const Duration(seconds: 10) && playing && !sleepAfterSong && _ahead?.$1 != current?.id && _canCarryOn) _lookAhead(current!);
       }),
       _player.stream.duration.listen((v) {
         if (_needsOpen) return;
@@ -1060,6 +1061,61 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         _nextPlayable() == null;
   }
 
+  /// The songs to carry on with, looked up while the last one still plays.
+  (String, Future<List<Track>>)? _ahead;
+
+  Future<List<Track>> _lookAhead(Track last) {
+    if (_ahead case (final id, final songs) when id == last.id) return songs;
+    final songs = findMoreMusic!(last).then<List<Track>>((found) => found, onError: (Object e) {
+      debugPrint('Could not look for more music: $e');
+      return const <Track>[];
+    });
+    _ahead = (last.id, songs);
+    return songs;
+  }
+
+  /// As [_lookAhead], and once more when that had found nothing earlier on:
+  /// the internet may be back.
+  Future<List<Track>> _moreAfter(Track last) async {
+    final earlier = _ahead?.$1 == last.id;
+    final songs = await _lookAhead(last);
+    if (songs.isNotEmpty || !earlier || _ahead?.$1 != last.id) return songs;
+    _ahead = null;
+    return _lookAhead(last);
+  }
+
+  /// Next on the last song: the radio that would follow it starts now. The
+  /// song plays on until it is there.
+  Future<void> _skipToMore(Track last) async {
+    if (_skippingAhead) return;
+    _skippingAhead = true;
+    final generation = _generation, paused = _pauses, slept = _slept;
+    try {
+      final songs = await _moreAfter(last);
+      if (generation != _generation || _slept != slept) return;
+      if (_nextPlayable() != null) return await _advance();
+      if (_pauses == paused && _canCarryOn) await _playMore(last, songs);
+    } finally {
+      _skippingAhead = false;
+    }
+  }
+
+  bool _skippingAhead = false;
+
+  /// Whether there was anything new in [songs] to play.
+  Future<bool> _playMore(Track last, List<Track> songs) async {
+    final heard = {for (final t in queue) t.id};
+    final fresh = [for (final t in songs) if (!heard.contains(t.id) && canPlay(t)) t];
+    if (fresh.isEmpty) return false;
+    _ahead = null;
+    // The radio carrying on by itself isn't you picking something.
+    final picked = playRequests;
+    final playing = playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
+    playRequests = picked;
+    await playing;
+    return true;
+  }
+
   Future<void> _carryOn(Track last) async {
     final generation = _generation;
     final slept = _slept;
@@ -1067,12 +1123,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     buffering = true;
     playing = false;
     notifyListeners();
-    var songs = <Track>[];
-    try {
-      songs = await findMoreMusic!(last);
-    } catch (e) {
-      debugPrint('Could not carry on after the last song: $e');
-    }
+    final songs = await _moreAfter(last);
     // Something else was played, or the sleep timer ran out meanwhile.
     if (generation != _generation || playing) return;
     buffering = false;
@@ -1098,15 +1149,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       notifyListeners();
       return;
     }
-    final heard = {for (final t in queue) t.id};
-    final fresh = [for (final t in songs) if (!heard.contains(t.id) && canPlay(t)) t];
-    if (fresh.isNotEmpty) {
-      // The radio carrying on by itself isn't you picking something.
-      final picked = playRequests;
-      final playing = playQueue(fresh, start: 0, shuffled: false, from: tr('Radio • {0}', [last.title]));
-      playRequests = picked;
-      return playing;
-    }
+    if (await _playMore(last, songs)) return;
     if (_order.length == 1) return _rest();
     notifyListeners();
   }
@@ -1251,7 +1294,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> _passOver(int generation, int pauses) async {
     final online = await hasInternet?.call() ?? true;
     if (!autoSkip || generation != _generation || pauses != _pauses) return;
-    if (online) return _advance();
+    if (online) return _canCarryOn ? _carryOn(current!) : _advance();
     for (var i = index + 1; i < _order.length; i++) {
       if (!user.blocks(_order[i]) && user.playableFile(_order[i]) != null) return _playAt(i);
     }
@@ -2238,6 +2281,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> next({bool picked = true}) async {
     if (picked && (jamSkip?.call(back: false) ?? false)) return;
     if (picked) _picked();
+    if (_canCarryOn) return _skipToMore(current!);
     await _advance();
   }
 
@@ -2250,6 +2294,15 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final i = _nextPlayable();
     if (i != null) await _playAt(i);
   }
+
+  /// Forward or back in an episode.
+  Future<void> skipBy(Duration by) {
+    final to = position + by;
+    return seek(to.isNegative ? Duration.zero : duration > Duration.zero && to > duration ? duration : to);
+  }
+
+  /// How far an episode's two buttons go.
+  static const episodeSkip = Duration(seconds: 15);
 
   /// The song [next] goes to.
   Track? get songAfter {

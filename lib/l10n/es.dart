@@ -1249,4 +1249,6 @@ const Map<String, String> es = {
   'The ones you chose not to hear': 'Los que has elegido no escuchar',
   'No artist is blocked. “Don’t play this artist” is in the ⋯ menu of an artist’s page.': 'No hay artistas bloqueados. «No reproducir este artista» está en el menú ⋯ de la página de un artista.',
   'Allow': 'Permitir',
+  'This episode has no transcript': 'Este episodio no tiene transcripción',
+  'Downloaded episodes': 'Episodios descargados',
 };

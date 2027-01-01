@@ -22,6 +22,7 @@ import 'artist_links.dart';
 import 'text_link.dart';
 import 'track_actions.dart';
 import '../../l10n/tr.dart';
+import 'skip_icon.dart';
 import 'shuffle_icon.dart';
 import 'tab_shell.dart';
 
@@ -413,14 +414,22 @@ class _PlayerBar extends StatelessWidget {
 
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(
-          tooltip: !player.shuffle
-              ? tr('Enable shuffle')
-              : !player.smartShuffle && player.canSmartShuffle ? tr('Enable smart shuffle') : tr('Disable shuffle'),
-          iconSize: 20,
-          onPressed: player.toggleShuffle,
-          icon: ShuffleIcon(smart: player.smartShuffle, color: player.shuffle ? scheme.primary : scheme.onSurfaceVariant),
-        ),
+        // An episode is moved through, not shuffled or repeated.
+        if (t.isPodcast)
+          IconButton(
+            tooltip: tr('Back 15 seconds'),
+            onPressed: () => player.skipBy(-PlayerService.episodeSkip),
+            icon: const SkipIcon(seconds: 15, forward: false),
+          )
+        else
+          IconButton(
+            tooltip: !player.shuffle
+                ? tr('Enable shuffle')
+                : !player.smartShuffle && player.canSmartShuffle ? tr('Enable smart shuffle') : tr('Disable shuffle'),
+            iconSize: 20,
+            onPressed: player.toggleShuffle,
+            icon: ShuffleIcon(smart: player.smartShuffle, color: player.shuffle ? scheme.primary : scheme.onSurfaceVariant),
+          ),
         IconButton(tooltip: tr('Previous'), onPressed: player.previous, icon: const Icon(Icons.skip_previous_rounded)),
         const SizedBox(width: 4),
         SizedBox(
@@ -436,19 +445,26 @@ class _PlayerBar extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         IconButton(tooltip: tr('Next'), onPressed: player.next, icon: const Icon(Icons.skip_next_rounded)),
-        IconButton(
-          tooltip: switch (player.repeat) {
-            LoopMode.off => tr('Enable repeat'),
-            LoopMode.all => tr('Enable repeat one'),
-            LoopMode.one => tr('Disable repeat'),
-          },
-          iconSize: 20,
-          onPressed: player.cycleRepeat,
-          icon: Icon(
-            player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-            color: player.repeat == LoopMode.off ? scheme.onSurfaceVariant : scheme.primary,
+        if (t.isPodcast)
+          IconButton(
+            tooltip: tr('Forward 15 seconds'),
+            onPressed: () => player.skipBy(PlayerService.episodeSkip),
+            icon: const SkipIcon(seconds: 15),
+          )
+        else
+          IconButton(
+            tooltip: switch (player.repeat) {
+              LoopMode.off => tr('Enable repeat'),
+              LoopMode.all => tr('Enable repeat one'),
+              LoopMode.one => tr('Disable repeat'),
+            },
+            iconSize: 20,
+            onPressed: player.cycleRepeat,
+            icon: Icon(
+              player.repeat == LoopMode.one ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+              color: player.repeat == LoopMode.off ? scheme.onSurfaceVariant : scheme.primary,
+            ),
           ),
-        ),
       ]),
       if (t.isRadio)
         Padding(padding: const EdgeInsets.only(top: 6), child: LiveStatus(title: player.liveTitle, small: true))

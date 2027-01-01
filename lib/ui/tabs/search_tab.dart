@@ -742,7 +742,7 @@ class _SearchTabState extends State<SearchTab>
         if (_query.isNotEmpty) _run(_query, force: true);
       });
     }
-    final local = offline ? _libraryMatches(context) : const <Track>[];
+    final local = offline ? [..._libraryMatches(context), ..._episodeMatches(context)] : const <Track>[];
     final grouped = context.select<SettingsService, bool>((s) => s.searchChips == 'groups');
     // The kinds are under All already: only the one opened there with "See all"
     // has a chip, to show where you are.
@@ -1145,6 +1145,18 @@ class _SearchTabState extends State<SearchTab>
     if (FieldQuery(_query).years.isNotEmpty) context.select((LibraryService _) => YearLookup.shared?.revision);
     if (FieldQuery(_query).genres.isNotEmpty) context.select((LibraryService _) => GenreLookup.shared?.revision);
     return context.read<LibraryService>().search(_query);
+  }
+
+  /// Downloaded episodes, which aren't among your songs.
+  List<Track> _episodeMatches(BuildContext context) {
+    if (!FieldQuery(_query).isEmpty || !context.read<SettingsService>().podcasts) return const [];
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final user = context.read<LibraryService>().user;
+    return [
+      for (final t in user.downloadedEpisodes)
+        if ([t.title, t.album, t.artist].any((text) => text.toLowerCase().contains(q))) t,
+    ];
   }
 
   LibrarySongLookup? _ownFiles;

@@ -242,7 +242,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 if (t.isPodcast) ...[
                   IconButton(
                     tooltip: tr('Back 15 seconds'),
-                    onPressed: () => player.seek((player.position - const Duration(seconds: 15)).isNegative ? Duration.zero : player.position - const Duration(seconds: 15)),
+                    onPressed: () => player.skipBy(-PlayerService.episodeSkip),
                     icon: const SkipIcon(seconds: 15, forward: false),
                   ),
                   const SizedBox(width: 4),
@@ -272,7 +272,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   const SizedBox(width: 4),
                   IconButton(
                     tooltip: tr('Forward 15 seconds'),
-                    onPressed: () => player.seek(player.position + const Duration(seconds: 15)),
+                    onPressed: () => player.skipBy(PlayerService.episodeSkip),
                     icon: const SkipIcon(seconds: 15),
                   ),
                 ],

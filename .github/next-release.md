@@ -9,6 +9,9 @@
 - Smart shuffle in a playlist: a plus beside the heart adds the suggested song to that playlist. It turns into a minus that takes it out again.
 - Settings → Player & playback → “Blocked artists” lists the artists you chose not to hear and lets you allow them again.
 - Lyrics you chose, their timing and “Don’t suggest this” are shared with your synced devices and kept in backups.
+- Podcasts on the lock screen and in the notification of a phone, in the bar on a computer and in the mini player have buttons to go back or forward 15 seconds.
+- An episode’s transcript, where the podcast has one, shows where lyrics do and follows along. Tap a line to go there.
+- Tap the description of an episode to read all of it.
 
 ## Changed
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
@@ -32,6 +35,8 @@
 - Clearing the listening history and deleting a folder ask first.
 - Artists you follow are always in your Artists list, even without a song of theirs.
 - Home no longer suggests artists you blocked.
+- With “Carry on with a radio” on, Next on the last song goes on with the radio, which is ready before the song ends.
+- In Offline mode, Home shows your downloaded episodes and Search finds them.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

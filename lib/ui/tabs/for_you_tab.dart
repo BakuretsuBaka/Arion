@@ -13,6 +13,7 @@ import '../recap_page.dart';
 import '../../sources/source.dart';
 import '../../services/links.dart' show songsAt;
 import '../../services/player.dart';
+import '../../services/settings.dart';
 import '../../core/play_context.dart';
 import '../../core/track.dart';
 import '../../services/user_library.dart' show UserLibrary;
@@ -85,7 +86,9 @@ class _ForYouTabState extends State<ForYouTab> {
     // Songs played on their own, for playing them as a queue.
     final played = [for (final r in items) ?r.track];
     final empty = lib.tracks.isEmpty && items.isEmpty;
-    if (empty && widget.offline) {
+    final episodes = widget.offline && empty && context.select((UserLibrary user) => user.downloadedEpisodes.isNotEmpty) &&
+        context.select((SettingsService s) => s.podcasts);
+    if (empty && widget.offline && !episodes) {
       return EmptyLibrary(onGoOnline: widget.onGoOnline);
     }
 
@@ -108,18 +111,18 @@ class _ForYouTabState extends State<ForYouTab> {
       builder: (context, constraints) {
         return CustomScrollView(
           slivers: [
-            if (empty)
+            if (empty && !episodes)
               SliverToBoxAdapter(
                 child: EmptyLibrary(onGoOnline: widget.onGoOnline),
               )
-            else
+            else if (!empty)
               _QuickTiles(
                 items: items,
                 played: played,
                 columns: constraints.maxWidth >= 900 ? 4 : 2,
               ),
             // Right under the shortcuts, like Spotify: further down nobody finds it.
-            if (!widget.offline) const PodcastShelves(),
+            PodcastShelves(offline: widget.offline),
             if (items.isNotEmpty) ...[
               heading(tr('Recently played')),
               _HomeShelf(

@@ -811,6 +811,7 @@ Future<void> main(List<String> args) async {
   player.podcasts = podcasts;
   final podcastSource = PodcastSource()..otherDirectories = settings.podcastsOtherDirectories;
   watch(() => settings.podcastsOtherDirectories, (v) => podcastSource.otherDirectories = v);
+  lyrics.transcriptOf = (episode) async => Lyrics.transcript(await podcastSource.transcriptOf(episode));
   NewEpisodes(
     podcasts: podcasts,
     user: user,

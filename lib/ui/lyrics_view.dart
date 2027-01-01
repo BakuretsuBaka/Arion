@@ -22,7 +22,9 @@ Lyrics? currentLyrics(BuildContext context) {
   final playing = context.select<PlayerService, Track?>((p) => p.current);
   final t = playing == null ? null : songOfLyrics(context.read<PlayerService>(), playing);
   final enabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled);
-  if (t == null || !enabled || t.isRadio || t.isPodcast) return null;
+  if (t == null || !enabled || t.isRadio) return null;
+  // An episode has its transcript here.
+  if (t.isPodcast && !context.select<SettingsService, bool>((s) => s.podcastExtras)) return null;
   final (l, missing, loading, failed) = context.select(
     (LyricsService s) => (s.cached(t), s.knownMissing(t), s.isLoading(t), s.justFailed(t)),
   );
@@ -87,7 +89,8 @@ class LyricsCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final width = max(0.0, room.maxWidth - 32);
     // What is left for the words: less the padding, the heading and its gap.
-    final space = room.maxHeight - 36 - max(_icon, _height(context, tr('Lyrics'), _titleStyle, width, 1));
+    final title = tr(context.read<PlayerService>().current?.isPodcast ?? false ? 'Transcript' : 'Lyrics');
+    final space = room.maxHeight - 36 - max(_icon, _height(context, title, _titleStyle, width, 1));
     // Same colours as the full-screen lyrics, on a grey that stands out a
     // little from the player's background.
     final bg = scheme.surfaceContainerHigh;
@@ -174,7 +177,7 @@ class LyricsCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(tr('Lyrics'), style: _titleStyle.copyWith(color: fg)),
+                  Text(title, style: _titleStyle.copyWith(color: fg)),
                   const Spacer(),
                   Icon(Icons.open_in_full_rounded, size: _icon, color: fg),
                 ],
@@ -265,10 +268,10 @@ class _LyricsPageState extends State<LyricsPage> {
             ? const CircularProgressIndicator()
             : Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(
-                  tr('No lyrics found for this song'),
+                  tr(t.isPodcast ? 'This episode has no transcript' : 'No lyrics found for this song'),
                   style: TextStyle(color: fg),
                 ),
-                if (!t.isRadio) ...[
+                if (!t.isRadio && !t.isPodcast) ...[
                   const SizedBox(height: 16),
                   Wrap(spacing: 12, alignment: WrapAlignment.center, children: [
                     OutlinedButton(
@@ -308,7 +311,7 @@ class _LyricsPageState extends State<LyricsPage> {
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: _LyricText(index: i, line: line),
+                          child: _LyricText(index: i, line: line, size: t.isPodcast ? 20 : 26),
                         ),
                       ),
                   ],
@@ -351,14 +354,14 @@ class _LyricsPageState extends State<LyricsPage> {
               SelectableText(
                 lyrics.plain!.trim(),
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: t.isPodcast ? 18 : 22,
                   height: 1.5,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: t.isPodcast ? FontWeight.w500 : FontWeight.w700,
                   color: fg,
                 ),
               ),
             const SizedBox(height: 16),
-            Text(
+            if (!t.isPodcast) Text(
               tr('These lyrics aren’t synced to the song.'),
               style: TextStyle(color: fg.withValues(alpha: 0.6)),
             ),
@@ -385,7 +388,7 @@ class _LyricsPageState extends State<LyricsPage> {
         ),
         centerTitle: true,
         actions: [
-          if (t != null && !t.isRadio) ...[
+          if (t != null && !t.isRadio && !t.isPodcast) ...[
             if (lyrics?.synced != null)
               IconButton(
                 tooltip: tr('Lyrics timing'),
@@ -501,7 +504,8 @@ class _SungWords extends StatelessWidget {
 }
 
 class _LyricText extends StatelessWidget {
-  const _LyricText({required this.index, required this.line});
+  const _LyricText({required this.index, required this.line, this.size = 26});
+  final double size;
   final int index;
   final LyricLine line;
 
@@ -513,7 +517,7 @@ class _LyricText extends StatelessWidget {
     return AnimatedDefaultTextStyle(
       duration: const Duration(milliseconds: 200),
       style: TextStyle(
-        fontSize: 26,
+        fontSize: size,
         height: 1.25,
         fontWeight: FontWeight.w800,
         color: lyricColor(Theme.of(context).colorScheme, relative, 0),

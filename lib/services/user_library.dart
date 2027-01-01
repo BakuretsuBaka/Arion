@@ -314,6 +314,12 @@ class UserLibrary extends ChangeNotifier {
     for (final id in {...newEpisodes.trackIds.reversed, ...savedEpisodes.trackIds.reversed}) ?stored(id),
   ];
 
+  /// Episodes that play without internet, the latest downloaded first.
+  List<Track> get downloadedEpisodes => [
+    for (final id in _downloads.keys.toList().reversed)
+      if (_tracks[id] case final t? when t.isPodcast && downloadedPathForDisplay(t) != null) resolveForDisplay(t),
+  ];
+
   bool isEpisodeSaved(Track t) => savedEpisodes.trackIds.contains(t.id);
 
   void toggleSavedEpisode(Track t) {

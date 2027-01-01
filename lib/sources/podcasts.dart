@@ -531,6 +531,14 @@ class PodcastSource {
     ];
   }
 
+  /// The transcript of [episode], if its feed has one.
+  Future<List<({Duration? at, String text})>> transcriptOf(Track episode) async {
+    final url = episode.showFeed;
+    if (url == null) return const [];
+    final found = (await feed(url)).episodes.where((e) => e.id == episode.id).firstOrNull?.transcript;
+    return found == null ? const [] : parseTranscript(await file(found.url), found.type);
+  }
+
   /// The text of an episode's chapter or transcript file.
   Future<String> file(String url) async {
     final res = await httpClient.bufferedRequest('GET', Uri.parse(url), headers: {'User-Agent': userAgent}, timeout: const Duration(seconds: 30));

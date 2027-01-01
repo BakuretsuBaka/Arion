@@ -12,6 +12,7 @@ import '../services/song_code.dart';
 import 'song_code_dialog.dart';
 import '../services/podcast_share.dart';
 import '../services/user_library.dart';
+import 'episode_details.dart';
 import '../services/downloads.dart';
 import '../core/track.dart';
 import '../core/errors.dart';
@@ -305,7 +306,11 @@ class EpisodeTile extends StatelessWidget {
             ]),
             if (description.isNotEmpty) ...[
               const SizedBox(height: 4),
-              Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
+              // The whole of it, with the chapters.
+              InkWell(
+                onTap: track.showFeed == null ? null : () => showEpisodeDetails(context, track),
+                child: Text(description, maxLines: 2, overflow: TextOverflow.ellipsis, style: muted),
+              ),
             ],
             const SizedBox(height: 8),
             Row(children: [
@@ -621,15 +626,23 @@ class PodcastsLibraryView extends StatelessWidget {
 /// Home: episodes to pick up again and the shows you follow. Nothing at all
 /// while podcasts are switched off.
 class PodcastShelves extends StatelessWidget {
-  const PodcastShelves({super.key});
+  const PodcastShelves({super.key, this.offline = false});
+
+  /// Only what plays without internet.
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
-    if (!context.select<SettingsService, bool>((s) => s.podcasts)) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    if (!context.select<SettingsService?, bool>((s) => s?.podcasts ?? false)) return const SliverToBoxAdapter(child: SizedBox.shrink());
     final podcasts = context.watch<PodcastLibrary>();
-    final continuing = podcasts.continueListening;
-    final shows = podcasts.shows;
-    if (continuing.isEmpty && shows.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    // Followed as downloads come and go.
+    if (offline) context.select((UserLibrary u) => (u.downloadsRevision, u.availabilityRevision));
+    final user = offline ? context.read<UserLibrary>() : null;
+    final continuing = [for (final t in podcasts.continueListening) if (user == null || user.playableFileForDisplay(t) != null) t];
+    // A show's page needs its feed; its downloaded episodes don't.
+    final shows = offline ? const <PodcastShow>[] : podcasts.shows;
+    final saved = user?.downloadedEpisodes ?? const <Track>[];
+    if (continuing.isEmpty && shows.isEmpty && saved.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
     final scheme = Theme.of(context).colorScheme;
 
     Widget heading(String s) => Padding(
@@ -678,6 +691,16 @@ class PodcastShelves extends StatelessWidget {
               onTap: () => context.read<PlayerService>().playQueue([t], start: 0, shuffled: false, from: t.artist),
             );
           }),
+        ],
+        if (saved.isNotEmpty) ...[
+          heading(tr('Downloaded episodes')),
+          shelf(saved.length, (i) => card(
+            art: Artwork(track: saved[i], url: saved[i].artUrl, size: 140, radius: 16, icon: Icons.podcasts_rounded),
+            title: saved[i].title,
+            subtitle: saved[i].album,
+            episode: saved[i],
+            onTap: () => context.read<PlayerService>().playQueue(saved, start: i, shuffled: false, from: tr('Downloaded episodes')),
+          )),
         ],
         if (shows.isNotEmpty) ...[
           heading(tr('Your podcasts')),

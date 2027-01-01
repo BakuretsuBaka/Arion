@@ -19,6 +19,10 @@ class _Quiet extends PlatformPlayer {
   @override
   Future<void> open(Playable playable, {bool play = true}) async {}
   void finish() => completedController.add(true);
+  void at(int seconds) {
+    playingController.add(true);
+    positionController.add(Duration(seconds: seconds));
+  }
 }
 
 void main() {
@@ -58,6 +62,63 @@ void main() {
     expect(asked, ['b']);
     expect(player.current!.title, 'x');
     expect(player.upNext.map((t) => t.title), ['y']);
+  });
+
+  test('Next on the last song starts the radio, looked up while the song plays', () async {
+    final asked = <String>[];
+    player
+      ..carryOnWanted = (() => true)
+      ..findMoreMusic = (last) async {
+        asked.add(last.title);
+        return [song('a'), song('x'), song('y')];
+      };
+    await player.playQueue([song('a'), song('b')], start: 0);
+    Future<void> at(int seconds) async {
+      engine.at(seconds);
+      await pumpEventQueue();
+    }
+
+    await at(20);
+    expect(asked, isEmpty);
+    await player.next();
+    expect(player.current!.title, 'b');
+    await at(5);
+    expect(asked, isEmpty);
+    await at(20);
+    await at(30);
+    expect(asked, ['b']);
+    await player.next();
+    expect([player.current!.title, ...player.upNext.map((t) => t.title)], ['x', 'y']);
+    expect(asked, ['b']);
+  });
+
+  test('Next leaves the last song alone when nothing is found, and looks again', () async {
+    var found = <Track>[], asked = 0;
+    player
+      ..carryOnWanted = (() => true)
+      ..findMoreMusic = (_) async {
+        asked++;
+        return found;
+      };
+    await player.playQueue([song('a')]);
+    await player.next();
+    expect((player.current!.title, asked), ('a', 1));
+    found = [song('x')];
+    await player.next();
+    expect((player.current!.title, asked), ('x', 2));
+  });
+
+  test('a song picked while Next still looks is not replaced', () async {
+    final found = Completer<List<Track>>();
+    player
+      ..carryOnWanted = (() => true)
+      ..findMoreMusic = (_) => found.future;
+    await player.playQueue([song('a')]);
+    final next = player.next();
+    await player.playQueue([song('mine')]);
+    found.complete([song('x')]);
+    await next;
+    expect(player.current!.title, 'mine');
   });
 
   test('nothing follows when it is off, or for a song played alone', () async {

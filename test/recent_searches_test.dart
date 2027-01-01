@@ -1,12 +1,19 @@
 import 'dart:io';
 
 import 'package:arion/core/track.dart';
+import 'package:arion/services/downloads.dart';
 import 'package:arion/services/library.dart';
 import 'package:arion/services/player.dart';
+import 'package:arion/services/podcast_library.dart';
 import 'package:arion/services/recent_item.dart';
 import 'package:arion/services/settings.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/services/ytdlp.dart';
+import 'package:arion/sources/khinsider.dart';
+import 'package:arion/sources/musify.dart';
+import 'package:arion/sources/resolver.dart';
 import 'package:arion/sources/source.dart';
+import 'package:arion/ui/podcast_pages.dart';
 import 'package:arion/ui/tabs/search_tab.dart';
 import 'package:arion/ui/widgets/hide_keyboard.dart';
 import 'package:arion/ui/widgets/recent_item_tile.dart';
@@ -179,6 +186,58 @@ void main() {
     settings.offlineMode = true;
     await tester.pumpAndSettle();
     expect(find.text('Ferry'), findsNothing);
+  });
+
+  testWidgets('offline, downloaded episodes are on Home and found in search', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('arion-episodes-offline');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: directory)))!;
+    final podcasts = (await tester.runAsync(() => PodcastLibrary.load(directory)))!;
+    Track episode(String n) => Track(id: 'podcast:$n', title: 'Talk $n', artist: 'Host', album: 'Harbour Show', origin: TrackOrigin.podcast, uri: 'https://a.invalid/$n', albumId: 'https://a.invalid/feed');
+    final file = File('${directory.path}/a.mp3')..writeAsStringSync('x');
+    user
+      ..setOffline(user.savedEpisodes, true)
+      ..toggleSavedEpisode(episode('one'))
+      ..toggleSavedEpisode(episode('two'))
+      ..markDownloaded(episode('one'), file.path);
+    expect(user.downloadedEpisodes.map((t) => t.title), ['Talk one']);
+    podcasts
+      ..report(episode('one'), const Duration(minutes: 1), const Duration(hours: 1))
+      ..report(episode('two'), const Duration(minutes: 1), const Duration(hours: 1));
+    final library = LibraryService(user);
+    addTearDown(library.dispose);
+    final settings = await settingsWith({'searchCategories': false, 'podcasts': true});
+    settings.offlineMode = true;
+    final player = _Player();
+    Future<void> show(Widget page) => tester.pumpWidget(MultiProvider(
+      key: UniqueKey(),
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: user),
+        ChangeNotifierProvider.value(value: podcasts),
+        ChangeNotifierProvider.value(value: DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))),
+        Provider<List<OnlineSource>>.value(value: [_Source()]),
+      ],
+      child: MaterialApp(home: Scaffold(body: page)),
+    ));
+    await show(const CustomScrollView(slivers: [PodcastShelves(offline: true)]));
+    expect(find.text('Continue listening'), findsOneWidget);
+    expect(find.text('Downloaded episodes'), findsOneWidget);
+    expect(find.text('Talk one'), findsNWidgets(2));
+    expect(find.text('Talk two'), findsNothing);
+    await show(const SearchTab());
+    await tester.enterText(find.byType(TextField).first, 'harbour');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('Talk one'), findsOneWidget);
+    expect(find.text('Talk two'), findsNothing);
+    settings.podcasts = false;
+    await show(const CustomScrollView(slivers: [PodcastShelves(offline: true)]));
+    expect(find.text('Downloaded episodes'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
   });
 
   testWidgets('offline, downloaded songs stay listed; switched off, podcasts are left out', (tester) async {
