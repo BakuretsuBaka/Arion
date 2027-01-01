@@ -2,6 +2,8 @@
 - Removing a song from Liked Songs asks first, and the message afterwards has an Undo button that brings it back with its old date.
 
 ## Changed
+- “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
+- NetEase songs show when they are explicit.
 - Large libraries, the listening history, the Yearly Recap and artist pages need less work while songs play or are looked up, so scrolling and swiping stay smoother.
 - Syncing your devices uses less battery while nothing has changed.
 

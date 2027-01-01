@@ -70,7 +70,7 @@ const Map<String, String> fr = {
   'Undo changes': 'Annuler les modifications',
   'Separate them with commas': 'Séparez-les par des virgules',
   'Keep the player still': 'Garder le lecteur immobile',
-  'Sources that offer both MP3 and FLAC give you the FLAC. With HiFi enabled, songs from other sources are looked up there first. Files are several times larger.': 'Les sources proposant MP3 et FLAC donnent le FLAC. Avec HiFi activé, les titres d’autres sources y sont d’abord cherchés. Les fichiers sont bien plus gros.',
+  'Sources that offer both MP3 and FLAC give you the FLAC. Songs from other sources are looked up on HiFi and NetEase first, in the order of your sources. Files are several times larger.': 'Les sources proposant MP3 et FLAC donnent le FLAC. Les titres d’autres sources sont d’abord cherchés sur HiFi et NetEase, dans l’ordre de vos sources. Les fichiers sont bien plus gros.',
   'Shown on playlists you share, as “Name shared a playlist”, and filled in when you join a Jam. Any name works: it’s not an account. Leave empty to go without a name.': 'Affiché sur les playlists que tu partages, sous la forme « Nom a partagé une playlist », et prérempli quand tu rejoins un Jam. N’importe quel nom convient : ce n’est pas un compte. Laisse vide pour ne pas mettre de nom.',
   'Buttons on Discord': 'Boutons sur Discord',
   '“Listen to this song” and “Get Arion” under your status': '« Listen to this song » et « Get Arion » sous votre statut',

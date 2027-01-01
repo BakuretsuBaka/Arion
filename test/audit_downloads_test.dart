@@ -100,13 +100,12 @@ void main() {
     var looked = 0;
     final hifi = Track(id: 'hifi:7', title: 'Ferry', artist: 'Paper Ferries', duration: const Duration(seconds: 200), origin: TrackOrigin.hifi, uri: 'hifi:7');
     downloads.flac = FlacFirst(
-      enabled: () => true,
-      search: (_) async {
+      sources: () => [(origin: TrackOrigin.hifi, search: (_) async {
         looked++;
         return [OnlineResult(title: 'Ferry', subtitle: 'Paper Ferries', kind: ResultKind.track, track: hifi)];
       },
       stream: (_) async => ResolvedStream.withExtension('http://127.0.0.1:${server.port}/a.flac', 'flac', lossless: true),
-    );
+        )]);
     final plain = await downloads.fetchCopy(song(), Directory('${dir.path}/exact'), exact: true);
     expect(looked, 0);
     expect(plain.path, endsWith('.mp3'));

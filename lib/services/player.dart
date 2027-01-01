@@ -575,7 +575,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// song itself isn't changed, so likes and playlists stay as they are.
   final _replacements = <String, Track>{};
 
-  /// Plays the HiFi FLAC of a song instead, when that is wanted and there.
+  /// Plays the FLAC of a song instead, when that is wanted and there.
   FlacFirst? flac;
 
   /// The songs in [_replacements] that are there for their FLAC.
@@ -604,8 +604,10 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   }
 
   /// Where the current song is really coming from, if not its own source.
-  TrackOrigin? get replacementOrigin =>
-      current?.isRadio == true ? null : _replacements[current?.id]?.origin;
+  TrackOrigin? get replacementOrigin {
+    final song = current, copy = _replacements[song?.id];
+    return song == null || song.isRadio || copy?.id == song.id ? null : copy?.origin;
+  }
 
   /// Resolved links, kept for a while (Musify's expire after about an hour).
   final _links = <String, (Media, String?, DateTime)>{};
@@ -1237,11 +1239,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
     }
-    // The FLAC didn't play: the song's own source comes first again.
+    // The FLAC didn't play: another source's, or the song as it is.
     if (_flacIds.remove(track.id)) {
-      _replacements.remove(track.id);
+      final copy = _replacements.remove(track.id);
       _links.remove(track.id);
-      flac?.failed();
+      if (copy != null) flac?.failed(copy.origin);
       _retried = false;
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;

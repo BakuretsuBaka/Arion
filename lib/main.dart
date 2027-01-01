@@ -594,9 +594,16 @@ Future<void> main(List<String> args) async {
   ]);
   downloads.findReplacements = player.findReplacements;
   final flac = FlacFirst(
-    enabled: () => settings.preferFlac && settings.sourceEnabled(HifiSource.sourceId) && !settings.offlineMode,
-    search: hifi.search,
-    stream: hifi.stream,
+    sources: () => [
+      if (settings.preferFlac && !settings.offlineMode)
+        // The two that have FLAC, in the order of your sources.
+        for (final s in settings.inSourceOrder(onlineSources, (s) => s.id))
+          if (settings.sourceEnabled(s.id))
+            if (s == hifi)
+              (origin: TrackOrigin.hifi, search: hifi.search, stream: hifi.stream)
+            else if (s == netease)
+              (origin: TrackOrigin.netease, search: netease.searchFlac, stream: netease.stream),
+    ],
   );
   player.flac = flac;
   downloads.flac = flac;

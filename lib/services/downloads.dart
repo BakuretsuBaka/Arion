@@ -1041,7 +1041,7 @@ class DownloadService extends ChangeNotifier {
       return bytes != null && hasVideoFrame(track) ? compute(cropWideCover, bytes) : bytes;
   }
 
-  /// The HiFi FLAC of [track] when that is preferred and there, or null.
+  /// The FLAC of [track] when that is preferred and there, or null.
   Future<File?> _fetchFlac(
     Track track,
     Directory staging,
@@ -1058,7 +1058,7 @@ class DownloadService extends ChangeNotifier {
       return await audioOnly(await _fetch(found.track, folder, job, cancellation, found.stream));
     } catch (_) {
       if (cancellation.isCancelled) rethrow;
-      flac?.failed();
+      flac?.failed(found.track.origin);
       job.progress = 0;
       if (await folder.exists()) await folder.delete(recursive: true);
       return null;

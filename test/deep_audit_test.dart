@@ -537,10 +537,9 @@ void main() {
     final other = Track(id: 'hifi:7', title: 'Song', artist: 'Band', duration: const Duration(seconds: 200), origin: TrackOrigin.hifi, uri: 'hifi:7');
     final downloads = DownloadService(StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()))
       ..flac = FlacFirst(
-        enabled: () => true,
-        search: (_) async => [OnlineResult(title: 'Song', subtitle: 'Band', kind: ResultKind.track, track: other)],
+        sources: () => [(origin: TrackOrigin.hifi, search: (_) async => [OnlineResult(title: 'Song', subtitle: 'Band', kind: ResultKind.track, track: other)],
         stream: (_) async => ResolvedStream.withExtension('$base/a.flac', 'flac', lossless: true),
-      );
+        )]);
     addTearDown(downloads.dispose);
     await downloads.download(own, dir.path);
     for (var i = 0; i < 100 && downloads.jobFor(own)?.done != true && downloads.jobFor(own)?.error == null; i++) {

@@ -42,8 +42,8 @@ void main() {
   var lossless = true;
   var now = DateTime(2026);
 
-  FlacFirst finder() => FlacFirst(
-        enabled: () => enabled,
+  FlacSource onHifi() => (
+        origin: TrackOrigin.hifi,
         search: (q) async {
           searches++;
           return [for (final t in catalog) result(t)];
@@ -52,7 +52,20 @@ void main() {
           if (outage case final error?) throw error;
           return ResolvedStream.withExtension(flacUrl, 'flac', lossless: lossless);
         },
-        now: () => now,
+      );
+  FlacFirst finder() => FlacFirst(sources: () => [if (enabled) onHifi()], now: () => now);
+
+  final netease = Track(
+      id: 'netease:5', title: 'Song', artist: 'Band', duration: const Duration(seconds: 200), origin: TrackOrigin.netease, uri: 'netease:5');
+  var neteaseSearches = 0;
+  var neteaseLossless = true;
+  FlacSource onNetease() => (
+        origin: TrackOrigin.netease,
+        search: (q) async {
+          neteaseSearches++;
+          return [result(netease)];
+        },
+        stream: (t) async => ResolvedStream.withExtension('https://n.example.invalid/5', neteaseLossless ? 'flac' : 'mp3', lossless: neteaseLossless),
       );
 
   setUp(() {
@@ -62,6 +75,41 @@ void main() {
     outage = null;
     lossless = true;
     now = DateTime(2026);
+    neteaseSearches = 0;
+    neteaseLossless = true;
+  });
+
+  test('the sources with FLAC are asked in your order, and the next one when one has none', () async {
+    Future<String?> from(List<FlacSource> order, [Track? t]) async =>
+        (await FlacFirst(sources: () => order, now: () => now).find(t ?? song(), RequestCancellation()))?.track.id;
+    expect(await from([onNetease(), onHifi()]), 'netease:5');
+    expect((neteaseSearches, searches), (1, 0));
+    expect(await from([onHifi(), onNetease()]), 'hifi:7');
+    expect((neteaseSearches, searches), (1, 1));
+    // No FLAC there, no such song there, or down.
+    lossless = false;
+    expect(await from([onHifi(), onNetease()]), 'netease:5');
+    catalog = [];
+    expect(await from([onHifi(), onNetease()]), 'netease:5');
+    outage = StateError('down');
+    catalog = [hifi()];
+    expect(await from([onHifi(), onNetease()]), 'netease:5');
+  });
+
+  test('a song from one of them is asked for there first, without a search', () async {
+    final flac = FlacFirst(sources: () => [onHifi(), onNetease()], now: () => now);
+    expect((await flac.find(netease, RequestCancellation()))?.track.id, 'netease:5');
+    expect((neteaseSearches, searches), (0, 0));
+    // Only an MP3 there.
+    neteaseLossless = false;
+    final again = FlacFirst(sources: () => [onNetease(), onHifi()], now: () => now);
+    expect((await again.find(netease, RequestCancellation()))?.track.id, 'hifi:7');
+  });
+
+  test('one that failed rests by itself', () async {
+    final flac = FlacFirst(sources: () => [onHifi(), onNetease()], now: () => now)..failed(TrackOrigin.hifi);
+    expect((await flac.find(song(), RequestCancellation()))?.track.id, 'netease:5');
+    expect(searches, 0);
   });
 
   test('only the same recording counts', () {
@@ -125,7 +173,13 @@ void main() {
     expect(engine.opened.last, 'https://own.example.invalid/1.mp4');
     expect(player.replacementOrigin, isNull);
 
+    // Its own source's FLAC is no stand-in.
     enabled = true;
+    player.flac = FlacFirst(sources: () => [onHifi(), onNetease()]);
+    await player.playOne(netease);
+    expect(engine.opened.last, 'https://n.example.invalid/5');
+    expect(player.replacementOrigin, isNull);
+
     outage = StateError('down');
     player.flac = finder();
     await player.playOne(song());

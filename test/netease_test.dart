@@ -70,6 +70,21 @@ void main() {
     expect(await of(12), ('https://m801.music.126.net/a.mp3', 'mp3', false));
   });
 
+  test('looking for a FLAC takes one request and knows explicit songs', () async {
+    final calls = <String>[];
+    final source = NetEaseSource(mirrors: ['https://mirror.invalid'], fetch: (u) async {
+      calls.add(u.path);
+      return jsonEncode({'code': 200, 'result': {'songs': [
+        {...song(11), 'mark': 17180139520},
+        {...song(12), 'mark': 17181188096},
+        song(13),
+      ]}});
+    });
+    final found = await source.searchFlac('example');
+    expect(calls, ['/search']);
+    expect([for (final r in found) r.track!.explicit], [false, true, false]);
+  });
+
   test('a preview is never taken for the song', () async {
     var whole = true;
     final source = NetEaseSource(mirrors: mirrors, fetch: (u) async {

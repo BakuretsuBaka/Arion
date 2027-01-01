@@ -110,6 +110,8 @@ class NetEaseSource extends OnlineSource {
       year: _year(row['publishTime'] ?? al['publishTime']),
       trackNumber: _positive(row['no']),
       discNumber: int.tryParse('${row['cd'] ?? ''}'),
+      // One of the flags in this number.
+      explicit: switch (row['mark']) { final int flags => flags & 0x100000 != 0, _ => false },
       uri: '$scheme$id',
       pageUrl: page('song', id),
     );
@@ -248,6 +250,11 @@ class NetEaseSource extends OnlineSource {
     }
     return songs;
   }
+
+  /// The songs that can be there as FLAC, in one request: without the covers
+  /// and without Kugou, whose songs never are. Somebody waits for this one.
+  Future<List<OnlineResult>> searchFlac(String query) async =>
+      [for (final row in await _nativeSearch(query, 'songs', 1)) ?nativeTrack(row)].map(_song).toList();
 
   /// With [all], another mirror is asked for what one leaves out.
   Future<Map<String, Track>> _details(Iterable<String> ids, {bool all = false}) async {
