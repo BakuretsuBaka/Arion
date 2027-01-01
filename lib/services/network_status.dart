@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
@@ -95,4 +96,17 @@ class NetworkStatus extends ChangeNotifier {
     _resumed.dispose();
     super.dispose();
   }
+}
+
+/// Whether the internet is there: one of these names can be looked up.
+Future<bool> reachesInternet() async {
+  Future<bool> known(String host) async {
+    try {
+      return (await InternetAddress.lookup(host).timeout(const Duration(seconds: 5))).isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  return (await Future.wait([known('archive.org'), known('github.com'), known('music.youtube.com')])).contains(true);
 }

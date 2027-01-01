@@ -43,6 +43,19 @@ class QueuePage extends StatelessWidget {
     ];
   }
 
+  void _clear(BuildContext context, PlayerService player, VoidCallback clear) {
+    clear();
+    if (!player.canUndoClear) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Queue cleared')),
+        behavior: SnackBarBehavior.floating,
+        persist: false,
+        action: SnackBarAction(label: tr('Undo'), onPressed: player.undoClear),
+      ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerService>();
@@ -176,7 +189,7 @@ class QueuePage extends StatelessWidget {
           SliverToBoxAdapter(
             child: heading(tr('Next in queue'),
                 details: totals ? summary(start, queued) : null,
-                trailing: TextButton(onPressed: player.clearQueued, child: Text(tr('Clear queue')))),
+                trailing: TextButton(onPressed: () => _clear(context, player, player.clearQueued), child: Text(tr('Clear queue')))),
           ),
           section(start, queued),
         ],
@@ -186,7 +199,7 @@ class QueuePage extends StatelessWidget {
               player.playingFrom == null ? tr('Next up') : tr('Next from: {0}', [player.playingFrom]),
               details: totals ? summary(start + queued, upNextCount - queued, endless: player.repeat != LoopMode.off) : null,
               forever: player.repeat != LoopMode.off,
-              trailing: TextButton(onPressed: player.clearUpNext, child: Text(tr('Clear'))),
+              trailing: TextButton(onPressed: () => _clear(context, player, player.clearUpNext), child: Text(tr('Clear'))),
             ),
           ),
           section(start + queued, upNextCount - queued),

@@ -206,7 +206,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             // On a phone the heart ends where the seek bar's time does.
             Transform.translate(offset: Offset(phone ? 12 : 0, 0), child: LikeButton(track: t, size: 28)),
             if (!phone)
-              IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
+              IconButton(tooltip: tr('More'), icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
           ],
         ),
         if (country != null)
@@ -254,10 +254,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 SizedBox(
                   width: 72,
                   height: 72,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
-                    onPressed: player.toggle,
-                    child: PlayPauseIcon(playing: player.playing, loading: player.buffering && !player.playing, size: 44, circle: 32, circleColor: scheme.surface),
+                  child: Tooltip(
+                    message: player.playingOrStarting ? tr('Pause') : tr('Play'),
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                      onPressed: player.toggle,
+                      child: PlayPauseIcon(playing: player.playing, loading: player.buffering && !player.playing, size: 44, circle: 32, circleColor: scheme.surface),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -368,7 +371,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       appBar: AppBar(
         iconTheme: IconThemeData(color: scheme.onSurface),
         actionsIconTheme: IconThemeData(color: scheme.onSurface),
-        leading: IconButton(icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
+        leading: IconButton(tooltip: tr('Close'), icon: const Icon(Icons.keyboard_arrow_down_rounded), onPressed: () => Navigator.pop(context)),
         // "Playing from Liked Songs", like Spotify.
         title: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
@@ -388,7 +391,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           if (!phone && !desktopMenus && context.select<SettingsService, bool>((s) => s.lyricsEnabled))
             IconButton(tooltip: tr('Lyrics'), icon: const Icon(Icons.lyrics_outlined), onPressed: () => openLyrics(context)),
           if (!phone) IconButton(
-            tooltip: tr('Sleep timer'),
+            tooltip: sleepTimeLeft(player) ?? tr('Sleep timer'),
             icon: Icon(player.sleepActive ? Icons.bedtime_rounded : Icons.bedtime_outlined,
                 color: player.sleepActive ? scheme.primary : null),
             onPressed: () => showSleepTimer(context),
@@ -402,12 +405,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           // The menu starts it; this is there while it runs.
           if (phone && player.sleepActive)
             IconButton(
-              tooltip: tr('Sleep timer'),
+              tooltip: sleepTimeLeft(player) ?? tr('Sleep timer'),
               icon: Icon(Icons.bedtime_rounded, color: scheme.primary),
               onPressed: () => showSleepTimer(context),
             ),
           if (phone)
-            IconButton(icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
+            IconButton(tooltip: tr('More'), icon: const Icon(Icons.more_vert_rounded), onPressed: () => showTrackActions(context, t, nowPlaying: true)),
         ],
       ),
       body: SafeArea(

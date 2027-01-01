@@ -306,6 +306,10 @@ class SettingsService extends ChangeNotifier {
 
   set localLinkHours(int v) => _set(() => _prefs.setInt('localLinkHours', v));
 
+  /// How loud Arion itself played last, on computers.
+  double get volume => (_prefs.getDouble('volume') ?? 100).clamp(1, 100).toDouble();
+  set volume(double v) => _prefs.setDouble('volume', v).ignore();
+
   /// Whether songs and albums of your own can be uploaded to archive.org, while
   /// you are signed in there. With [localLinks] too, each upload asks which.
   /// Playlist files stay on catbox.

@@ -293,6 +293,17 @@ Future<void> main(List<String> args) async {
     })
     ..onDurationKnown = (track, length) => user.learnDuration(track, length);
   offlineMode.bind(player.setOfflineMode);
+  // A phone's volume is the system's.
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    unawaited(player.setVolume(settings.volume));
+    Timer? saving;
+    player.onVolume = (v) {
+      saving?.cancel();
+      // Muted counts as loud as it was before.
+      if (v > 0) saving = Timer(const Duration(seconds: 1), () => settings.volume = v);
+    };
+  }
+  player.hasInternet = reachesInternet;
   player.onBlocked = () => toastAnywhere(tr('You chose not to play this artist'));
   player.preload = NextPreload(
     downloads.fetchAhead,

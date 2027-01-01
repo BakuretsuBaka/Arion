@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:arion/core/play_context.dart';
 import 'package:arion/core/track.dart';
 import 'package:arion/services/media_session.dart' show AudioFocus;
 import 'package:arion/services/mp4_defragment.dart';
@@ -36,6 +37,7 @@ class _Engine extends PlatformPlayer {
     await hold?.future;
     if (broken != null && (playable as Media).uri.contains(broken!)) throw const SocketException('broken');
     queued = [(playable as Media).uri];
+    startedAt = playable.start;
     playingController.add(play);
   }
 
@@ -62,6 +64,14 @@ class _Engine extends PlatformPlayer {
   void finish() {
     completedController.add(true);
     playingController.add(false);
+  }
+
+  Duration? startedAt;
+
+  /// The connection is gone: the engine calls that the end.
+  void cut() {
+    completedController.add(true);
+    completedController.add(false);
   }
 
   void advance() {
@@ -124,6 +134,71 @@ void main() {
     engine.moveTo(const Duration(seconds: 5));
     await pumpEventQueue();
     expect(engine.seeks, isEmpty);
+  });
+
+  group('a connection that breaks off', () {
+    Track long(String n) => song(n).copyWith(duration: const Duration(minutes: 3));
+    setUp(() => player.reconnectWaits = const [Duration.zero, Duration.zero, Duration.zero]);
+
+    Future<void> cutAt(int seconds) async {
+      engine.moveTo(Duration(seconds: seconds));
+      await pumpEventQueue();
+      engine.cut();
+      await pumpEventQueue();
+    }
+
+    test('opens the song again there instead of going on to the next', () async {
+      await player.playQueue([long('a'), long('b')], shuffled: false);
+      await cutAt(60);
+      expect((player.current!.title, player.playing), ('a', true));
+      expect(engine.startedAt, const Duration(seconds: 60));
+    });
+
+    test('at the same place again it was the end', () async {
+      await player.playQueue([long('a'), long('b')], shuffled: false);
+      await cutAt(60);
+      await cutAt(60);
+      expect(player.current!.title, 'b');
+    });
+
+    test('near the end it is over', () async {
+      await player.playQueue([long('a'), long('b')], shuffled: false);
+      await cutAt(178);
+      expect(player.current!.title, 'b');
+    });
+
+    test('gives up after a few tries without internet, and stays at the song', () async {
+      player
+        ..autoSkip = true
+        ..hasInternet = () async => false;
+      await player.playQueue([long('a'), long('b')], shuffled: false);
+      engine.broken = '.mp3';
+      await cutAt(60);
+      await Future<void>.delayed(const Duration(milliseconds: 2200));
+      expect((player.current!.title, player.position, player.lastError), ('a', const Duration(seconds: 60), 'No internet'));
+    });
+  });
+
+  test('clearing the queue can be undone', () async {
+    await player.playQueue([song('a'), song('b'), song('c')], shuffled: false);
+    player.addToQueue(song('q'));
+    player.clearQueued();
+    expect([for (final t in player.queue) t.title], ['a', 'b', 'c']);
+    player.undoClear();
+    expect([for (final t in player.queue) t.title], ['a', 'q', 'b', 'c']);
+    expect(player.queuedCount, 1);
+    player.clearUpNext();
+    player.undoClear();
+    expect([for (final t in player.queue) t.title], ['a', 'q', 'b', 'c']);
+    player.clearUpNext();
+    await player.playQueue([song('x')]);
+    expect(player.canUndoClear, isFalse);
+  });
+
+  test('a playlist’s play button knows its playlist is on', () async {
+    final list = PlayContext.playlist('1', 'Mine');
+    await player.playQueue([song('a'), song('b')], shuffled: false, context: list);
+    expect((player.isOn(list), player.isOn(PlayContext.playlist('2', 'Mine')), player.isOn(null)), (true, false, false));
   });
 
   test('pausing while a broken song is about to be skipped keeps the next one from starting', () async {

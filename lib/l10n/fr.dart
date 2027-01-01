@@ -1168,4 +1168,9 @@ const Map<String, String> fr = {
   'Added to the Jam’s queue': 'Ajouté à la file de la Jam',
   'The Jam plays on this device too': 'La Jam joue aussi sur cet appareil',
   'Open': 'Ouvrir',
+  'Queue cleared': 'File d’attente vidée',
+  'Other time…': 'Autre durée…',
+  'Minutes': 'Minutes',
+  'Start': 'Démarrer',
+  'Stops after this song': 'S’arrête après ce titre',
 };

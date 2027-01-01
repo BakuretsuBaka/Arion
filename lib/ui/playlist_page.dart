@@ -86,6 +86,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final playRow = PlayRow(
                     playFirst: table,
                     smart: true,
+                    // Filtered, Play means these songs.
+                    playing: _view.filtered ? null : playContext,
                     onPlay: playable.isEmpty
                         ? null
                         : () => player.playQueue(

@@ -1173,4 +1173,9 @@ const Map<String, String> ru = {
   'Added to the Jam’s queue': 'Добавлено в очередь Jam',
   'The Jam plays on this device too': 'Jam играет и на этом устройстве',
   'Open': 'Открыть',
+  'Queue cleared': 'Очередь очищена',
+  'Other time…': 'Другое время…',
+  'Minutes': 'Минуты',
+  'Start': 'Запустить',
+  'Stops after this song': 'Остановится после этой песни',
 };

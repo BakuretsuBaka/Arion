@@ -3,6 +3,8 @@ import 'dart:math';
 import 'featured.dart';
 import 'track.dart';
 
+typedef QueueAhead = ({List<Track> order, List<bool> queued, List<Track> original, Set<String> suggested});
+
 /// The play queue as plain data: which songs, in what order, which one is
 /// current, and which were added with "Add to queue". No audio, no files:
 /// [PlayerService] plays what this says, so the order rules can be tested
@@ -246,6 +248,25 @@ class PlayQueue {
       removed = true;
     }
     return removed;
+  }
+
+  /// What is still to play, to bring back after clearing it.
+  QueueAhead get ahead => (
+    order: _order.sublist(index + 1),
+    queued: _queued.sublist(index + 1),
+    original: [..._original],
+    suggested: {..._suggested},
+  );
+
+  /// Puts back what was missing since [before]; what was added in the
+  /// meantime follows it.
+  void bringBack(QueueAhead before) {
+    final now = Set<Track>.identity()..addAll(before.order);
+    final added = [for (var k = index + 1; k < _order.length; k++) if (!now.contains(_order[k])) (_order[k], _queued[k])];
+    _order = [..._order.sublist(0, index + 1), ...before.order, for (final (t, _) in added) t];
+    _queued = [..._queued.sublist(0, index + 1), ...before.queued, for (final (_, q) in added) q];
+    _original = before.original;
+    _suggested.addAll(before.suggested);
   }
 
   /// Moves the song at [from] so it ends up at [to] (both indexes in

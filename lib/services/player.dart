@@ -76,6 +76,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _player.stream.position.listen((v) {
         if (_needsOpen || (_loading && !_openingMedia)) return;
         position = fromSourcePosition(v);
+        // Heard for real: only now it counts as a song that plays.
+        if (_failuresInARow > 0 && !_loading && playing && v > (_startedAt ?? v)) _failuresInARow = 0;
+        _startedAt ??= v;
         _skipNonMusic(v);
         if (podcasts case final library?) {
           final playing = current;
@@ -106,6 +109,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       }),
       _player.stream.completed.listen((done) {
         if (!done || _loading || _needsOpen) return;
+        if (_cutOff) return unawaited(_reconnect());
         // An episode played to its end is finished, however short it is.
         if (current case final episode? when episode.isPodcast) podcasts?.setPlayed(episode, true);
         if (_appended == null) return _onCompleted();
@@ -198,6 +202,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   set position(Duration value) => _position.value = value;
   Duration duration = Duration.zero;
   double volume = 100;
+
+  /// Told when the volume was changed, to keep it for the next start.
+  void Function(double volume)? onVolume;
   String? lastError;
 
   /// For radio: what the station says is playing right now (the stream's
@@ -288,6 +295,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// The album / playlist the queue was started from, for Recently played.
   PlayContext? playingContext;
+
+  /// Whether the queue is from [context] and can simply go on.
+  bool isOn(PlayContext? context) =>
+      context != null &&
+      current != null &&
+      !previewing &&
+      !jamOn &&
+      !(followingJam?.call() ?? false) &&
+      playingContext?.key == context.key &&
+      !(_ended && !playing && _nextPlayable() == null);
 
   /// Bumped on every song change so a slow link lookup can't start a song
   /// the user has already skipped past.
@@ -870,7 +887,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _resumeAt = null;
       _openingMedia = false;
       _loading = false;
-      _failuresInARow = 0;
+      _startedAt = null;
       buffering = _player.state.buffering;
       _recordRecent(t);
       if (t.isRadio) {
@@ -1126,6 +1143,88 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   int _failuresInARow = 0;
 
+  /// The first place the engine told of the song on, to see it move.
+  Duration? _startedAt;
+
+  /// Where the network last cut a song off, and how many tries in a row that
+  /// has had since.
+  (String, Duration, int)? _cut;
+
+  /// How long to wait before each try.
+  List<Duration> reconnectWaits = const [Duration.zero, Duration(seconds: 3), Duration(seconds: 8)];
+
+  /// The engine reports the end of a song also when its connection is gone.
+  /// A length can be a wrong guess: cut off at the same place again, that is
+  /// the song's end.
+  bool get _cutOff {
+    final song = current;
+    if (song == null || _playingFile || _offlineMode || previewing || song.openedFile != null || song.remix != null) return false;
+    if (song.isRadio) return playing;
+    final media = _player.state.playlist.medias;
+    if (media.isNotEmpty && !media.first.uri.startsWith('http')) return false;
+    final at = position;
+    if (at < const Duration(seconds: 5) || duration - at < const Duration(seconds: 10)) return false;
+    if (song.duration case final listed? when listed - at < const Duration(seconds: 10)) return false;
+    return switch (_cut) {
+      (final id, final before, _) when id == song.id => (at - before).abs() > const Duration(seconds: 2),
+      _ => true,
+    };
+  }
+
+  /// Opens the song again where it was cut off.
+  Future<void> _reconnect() async {
+    final song = current!;
+    _handover?.cancel();
+    if (!await _tryAgain(song, play: true)) {
+      await _failPlayback(song, error: 'cut off', play: _playWhenLoaded);
+    }
+  }
+
+  /// False when the song has had its tries.
+  Future<bool> _tryAgain(Track song, {required bool play}) async {
+    final at = _resumeAt ?? position;
+    final tries = switch (_cut) {
+      // It played on for a while in between: that one is made up for.
+      (final id, final before, final n) when id == song.id && (song.isRadio ? at < const Duration(seconds: 30) : (at - before).abs() < const Duration(seconds: 20)) => n,
+      _ => 0,
+    };
+    if (tries >= reconnectWaits.length || _offlineMode) return false;
+    _cut = (song.id, at, tries + 1);
+    final gen = ++_generation;
+    _openingMedia = false;
+    _playWhenLoaded = play;
+    _loading = true;
+    buffering = true;
+    playing = false;
+    _resumeAt = song.isRadio ? null : at;
+    notifyListeners();
+    await _stopPlayer();
+    if (reconnectWaits[tries] > Duration.zero) await Future<void>.delayed(reconnectWaits[tries]);
+    // Something else was picked while waiting.
+    if (gen != _generation) return true;
+    _retried = false;
+    _links.remove(_source(song).id);
+    await _playAt(index, fresh: true, play: _playWhenLoaded, resumeAt: song.isRadio ? null : _resumeAt);
+    return true;
+  }
+
+  /// Whether the internet can be reached; asked before a song that failed is
+  /// passed over. Null in most tests.
+  Future<bool> Function()? hasInternet;
+
+  /// On past a song that failed. Without internet the songs after it would
+  /// only fail too: then the next one on this device, or nothing.
+  Future<void> _passOver(int generation, int pauses) async {
+    final online = await hasInternet?.call() ?? true;
+    if (!autoSkip || generation != _generation || pauses != _pauses) return;
+    if (online) return _advance();
+    for (var i = index + 1; i < _order.length; i++) {
+      if (!user.blocks(_order[i]) && user.playableFile(_order[i]) != null) return _playAt(i);
+    }
+    lastError = tr('No internet');
+    notifyListeners();
+  }
+
   Stream<Track> _thenBorrowed(Stream<Track>? online, Track track, Future<Track?> Function(Track, bool Function()) borrow, Track? previous, {bool forRemix = false}) async* {
     if (online != null) {
       final choices = StreamIterator(online);
@@ -1227,6 +1326,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _playWhenLoaded = play;
     // Not worth another try or another copy: on to your song.
     if (isPrank(track)) return _advance();
+    if (_cut case (final id, _, _) when id == track.id && !_playingFile) {
+      if (await _tryAgain(track, play: play)) return;
+    }
     if (_retryUnreadableDownload(track, error)) {
       await _playAt(index, fresh: true, play: play, resumeAt: _resumeAt ?? position);
       return;
@@ -1262,7 +1364,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _openingMedia = false;
     _loading = false;
     _needsOpen = true;
-    _resumeAt ??= position;
+    position = _resumeAt ??= position;
     _links.remove(track.id);
     lastError = _explain(track);
     playing = false;
@@ -1286,7 +1388,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         (index < _order.length - 1 || wraps)) {
       final paused = _pauses;
       Future.delayed(const Duration(seconds: 2), () {
-        if (autoSkip && failedGeneration == _generation && paused == _pauses) _advance();
+        if (autoSkip && failedGeneration == _generation && paused == _pauses) unawaited(_passOver(failedGeneration, paused));
       });
     }
   }
@@ -1329,6 +1431,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         return;
       }
     }
+    // It was playing: the network, not the song. That gets more than one try.
+    if (hiccup && track.remix == null && await _tryAgain(track, play: _playWhenLoaded)) return;
+    if (generation != _generation) return;
     if (_canRetryStream(track) || (hiccup && !_retried && !track.isRadio)) {
       await _retryStream(track, at: positionAtError, play: _playWhenLoaded);
       return;
@@ -1500,9 +1605,29 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Removes the songs added with "Add to queue" that haven't played yet.
   void clearQueued() {
+    final before = _queue.ahead;
     if (!_queue.clearQueued()) return;
+    _cleared = (before, _queue.serial);
     _changedByYou();
     _savedQueue = null;
+    _saveSession();
+    notifyListeners();
+  }
+
+  (QueueAhead, int)? _cleared;
+
+  /// Whether [undoClear] still has something to bring back.
+  bool get canUndoClear => _cleared != null && _cleared!.$2 == _queue.serial;
+
+  /// Brings back what was last cleared, unless another queue plays by now.
+  void undoClear() {
+    final cleared = _cleared;
+    _cleared = null;
+    if (cleared == null || cleared.$2 != _queue.serial) return;
+    _queue.bringBack(cleared.$1);
+    _changedByYou();
+    _savedQueue = null;
+    _prefetch();
     _saveSession();
     notifyListeners();
   }
@@ -1519,7 +1644,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Removes the rest of the album/playlist; songs added to the queue stay.
   void clearUpNext() {
+    final before = _queue.ahead;
     if (!_queue.clearUpNext()) return;
+    _cleared = (before, _queue.serial);
     _changedByYou();
     _savedQueue = null;
     _saveSession();
@@ -2027,6 +2154,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
     if (volume > 0) _beforeMute = 100;
+    onVolume?.call(volume);
     await _applyVolume();
     notifyListeners();
   }

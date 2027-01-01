@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/music_video.dart';
 import '../../services/podcast_share.dart';
+import '../../core/play_context.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
 import 'add_to_playlist_sheet.dart';
@@ -881,7 +882,7 @@ Future<void> _popUp(BuildContext context, Offset position, List<List<_TrackActio
 /// start unshuffled).
 
 class PlayRow extends StatelessWidget {
-  const PlayRow({super.key, required this.onPlay, this.shuffleOn, this.onToggleShuffle, this.playFirst = false, this.smart = false});
+  const PlayRow({super.key, required this.onPlay, this.playing, this.shuffleOn, this.onToggleShuffle, this.playFirst = false, this.smart = false});
 
   /// A playlist or Liked Songs, where shuffle can also be smart.
   final bool smart;
@@ -889,6 +890,10 @@ class PlayRow extends StatelessWidget {
   /// Play before shuffle, for the left end of a wide window's action row.
   final bool playFirst;
   final VoidCallback? onPlay;
+
+  /// What [onPlay] plays: while that is on, the button pauses it and goes on
+  /// with it instead of starting over.
+  final PlayContext? playing;
   final bool? shuffleOn;
   final VoidCallback? onToggleShuffle;
 
@@ -915,11 +920,13 @@ class PlayRow extends StatelessWidget {
           ),
         ]),
       );
+    final (here, heard) = context.select<PlayerService, (bool, bool)>((p) => (p.isOn(playing), p.playingOrStarting));
+    final pauses = here && heard;
     final play = SizedBox(
         width: 56,
         height: 56,
         child: Tooltip(
-          message: tr('Play'),
+          message: pauses ? tr('Pause') : tr('Play'),
           child: FilledButton(
             style: FilledButton.styleFrom(
               shape: const CircleBorder(),
@@ -927,8 +934,8 @@ class PlayRow extends StatelessWidget {
               backgroundColor: scheme.primary,
               foregroundColor: scheme.onPrimary,
             ),
-            onPressed: onPlay,
-            child: const Icon(Icons.play_arrow_rounded, size: 34),
+            onPressed: here ? player.toggle : onPlay,
+            child: Icon(pauses ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 34),
           ),
         ),
       );
