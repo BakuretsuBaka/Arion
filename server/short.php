@@ -18,6 +18,15 @@ const ROOM = 100 * 1000 * 1000;
 const PER_HOUR = 30;
 const PER_DAY = 500;
 const KINDS = ['track', 'album', 'playlist', 'artist', 'show'];
+// What a chat app shows under a short link: only its kind, which is in the
+// address.
+const PREVIEWS = [
+    'track' => ['A song on Arion', 'Open it to play the song in Arion.'],
+    'album' => ['An album on Arion', 'Open it to play the album in Arion.'],
+    'playlist' => ['A playlist on Arion', 'Open it to see the songs and add it to Arion.'],
+    'artist' => ['An artist on Arion', 'Open it to hear the artist in Arion.'],
+    'show' => ['A podcast on Arion', 'Open it to hear the podcast in Arion.'],
+];
 
 // Errors go to the server's log, never to a visitor.
 ini_set('display_errors', '0');
@@ -138,5 +147,12 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 $js = json_encode($url, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 $href = htmlspecialchars($url, ENT_QUOTES);
-echo "<!DOCTYPE html><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>Arion</title>"
+[$title, $text] = PREVIEWS[$kind];
+$tags = '';
+foreach (['og:type' => 'website', 'og:site_name' => 'Arion', 'og:title' => $title, 'og:description' => $text,
+          'og:image' => HOME . "/img/og-$kind.png", 'og:image:width' => '1200', 'og:image:height' => '630'] as $name => $value) {
+    $tags .= "<meta property=\"$name\" content=\"$value\">";
+}
+echo "<!DOCTYPE html><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>$title</title>"
+    . "<meta name=\"theme-color\" content=\"#d10200\"><meta name=\"twitter:card\" content=\"summary_large_image\">$tags"
     . "<script>location.replace($js)</script><noscript><a href=\"$href\">Open the link</a></noscript>";

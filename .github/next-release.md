@@ -1,4 +1,5 @@
 ## New
+- Arion links show a preview in chats, saying whether it is a song, album, playlist, artist or podcast.
 - Removing a song from Liked Songs asks first, and the message afterwards has an Undo button that brings it back with its old date.
 - The sleep timer shows how much time is left and takes any number of minutes.
 - “Clear queue” can be undone.
