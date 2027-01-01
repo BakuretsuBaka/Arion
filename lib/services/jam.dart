@@ -362,10 +362,6 @@ class JamService extends ChangeNotifier {
   /// The link of an upload you made of a file, while it works.
   String? Function(Track file)? uploadLink;
 
-  /// Whether upload links are used in a Jam: yours sent when a file can't be,
-  /// and ones sent this way played.
-  bool Function() useLinks = () => false;
-
   Track _uploaded(String link, String title, String artist, Duration? length) => Track(
         id: 'link:$link',
         title: title,
@@ -500,7 +496,6 @@ class JamService extends ChangeNotifier {
       final web = const ['http', 'https'].contains(Uri.tryParse(address)?.scheme);
       // A source's own kind of address ("musify:12") is checked when read.
       if (web ? !_outside(address) : elsewhere) return false;
-      if (LocalUpload.isLink(each) && !useLinks()) return false;
     }
     return elsewhere ? sourceOn(song.origin.name) : _enabledSources.any((s) => s.id == song.origin.name);
   }
@@ -1089,8 +1084,8 @@ class JamService extends ChangeNotifier {
         Track? t;
         final link = m['link'];
         try {
-          // Only an address of the upload sites, and only when turned on.
-          t = _exact(m['track']) ?? (link is String && useLinks() && (LocalUpload.isLink(link) || ArchiveUpload.isLink(link))
+          // Only an address of the upload sites.
+          t = _exact(m['track']) ?? (link is String && (LocalUpload.isLink(link) || ArchiveUpload.isLink(link))
               ? _uploaded(link, title.trim(), artist.trim(), ms is int && ms > 0 ? Duration(milliseconds: ms) : null)
               : await _byId(m['tid'], m['page'], title.trim(), artist.trim(), ms));
           if (t != null && await _leadsHome(t)) t = null;
@@ -1511,7 +1506,7 @@ class JamService extends ChangeNotifier {
         artUrl: t.artUrl,
       );
     }
-    if (useLinks() && LocalUpload.isLink(t.page)) {
+    if (LocalUpload.isLink(t.page)) {
       return _uploaded(t.page!, t.title, t.artist, t.durationMs == null ? null : Duration(milliseconds: t.durationMs!)).copyWith(artUrl: t.artUrl);
     }
     Track? found;
@@ -1711,7 +1706,7 @@ class JamService extends ChangeNotifier {
         if (found != false) return found;
         if (!identical(ws, _ws)) return false;
       }
-      final link = useLinks() ? uploadLink?.call(t) : null;
+      final link = uploadLink?.call(t);
       if (link != null) return _askHost(ws, t, link: link, next: next, now: now, op: op);
       // Never matched online: the host can still search by title and artist.
       return online == null ? _askHost(ws, t, next: next, now: now, op: op) : false;

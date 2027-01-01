@@ -531,7 +531,7 @@ void main() {
     await jam.stop();
   }, timeout: const Timeout(Duration(seconds: 50)));
 
-  test('a file that can’t be sent goes as its upload link, when both allow that', () async {
+  test('a file that can’t be sent goes as its upload link', () async {
     final host = await _Device.open('linkhost'), guest = await _Device.open('linkguest');
     addTearDown(() async {
       await guest.jam.stop();
@@ -542,18 +542,10 @@ void main() {
     // A file that isn't there stands for one that doesn't get through.
     final gone = Track(id: 'local:/nowhere/x.mp3', title: 'Mine', artist: 'Me', origin: TrackOrigin.local, uri: '/nowhere/x.mp3', path: '/nowhere/x.mp3');
     guest.jam.uploadLink = (_) => 'https://files.catbox.moe/abc.mp3';
-    guest.jam.useLinks = () => true;
-    // The host hasn't turned it on: the address is left alone.
-    expect(await guest.jam.addFromAnywhere(gone), isFalse);
-    expect(host.player.songs, isEmpty);
-    host.jam.useLinks = () => true;
     expect(await guest.jam.addFromAnywhere(gone), isTrue);
     expect(host.player.songs.single.uri, 'https://files.catbox.moe/abc.mp3');
     // The online song it was matched with can't be found: the link still goes.
     guest.jam.onlineCopy = (_) => Track(id: 'gone:1', title: 'Mine', artist: 'Me', origin: TrackOrigin.saavn);
-    host.jam.useLinks = () => false;
-    expect(await guest.jam.addFromAnywhere(gone), isFalse);
-    host.jam.useLinks = () => true;
     expect(await guest.jam.addFromAnywhere(gone), isTrue);
     guest.jam.onlineCopy = null;
     guest.jam.uploadLink = (_) => 'https://example.com/other.mp3';

@@ -26,6 +26,7 @@
 - Pages that couldn’t be loaded have a “Try again” button.
 - ListenBrainz: up to 2000 listens are kept while offline, and the settings say when the token stops working.
 - Settings are sorted into menus instead of one long list. In a wide window the menus stay at the side. The search still finds every setting.
+- Upload links always work in a Jam: a file you add that can’t be sent goes as its upload link, if it has one. There is no switch for it any more.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

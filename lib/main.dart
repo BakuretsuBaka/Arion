@@ -745,7 +745,6 @@ Future<void> main(List<String> args) async {
     ..myPicture = (() => settings.profilePicture)
     ..onlineCopy = user.onlineCopy
     ..sourceOf = user.sourceOf
-    ..useLinks = (() => settings.jamLinks)
     ..uploadLink = (file) {
       if (settings.localLinkHours == 0) return null;
       try {
