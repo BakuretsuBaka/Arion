@@ -13,6 +13,7 @@ import '../../services/podcast_share.dart';
 import '../../core/credits.dart';
 import '../../core/track.dart';
 import 'add_to_playlist_sheet.dart';
+import 'menu_sheet.dart';
 import 'pointer_popup.dart';
 import '../audio_lab_page.dart' show canRemix, openInAudioLab;
 import '../../services/artist_names.dart';
@@ -854,31 +855,24 @@ Future<void> showPlaybackSpeed(BuildContext context) {
 Future<void> showTrackActions(BuildContext context, Track track, {Playlist? playlist, bool nowPlaying = false}) async {
   if (desktopMenus) return showTrackMenuAt(context, track, pointerSpot(context), playlist: playlist, nowPlaying: nowPlaying);
   final groups = _trackActions(context, track, playlist, nowPlaying: nowPlaying);
-  final picked = await showModalBottomSheet<VoidCallback>(
-    context: context,
-    useRootNavigator: true,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: Artwork(
-                track: track,
-                bytes: track.artBytes,
-                url: track.artUrl,
-                size: 48,
-                radius: 10,
-                icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
-                name: track.isRadio ? track.title : null),
-            title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-            subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          const Divider(),
-          for (final a in groups.expand((g) => g))
-            ListTile(leading: a.lab ? const AudioLabIcon() : Icon(a.icon), title: Text(a.label), onTap: () => Navigator.pop(ctx, a.run)),
-        ]),
-      ),
+  final picked = await showMenuSheet<VoidCallback>(
+    context,
+    header: ListTile(
+      leading: Artwork(
+          track: track,
+          bytes: track.artBytes,
+          url: track.artUrl,
+          size: 48,
+          radius: 10,
+          icon: track.isRadio ? Icons.radio_rounded : Icons.music_note_rounded,
+          name: track.isRadio ? track.title : null),
+      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text('${track.artist} • ${track.origin.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
     ),
+    items: (sheet) => [
+      for (final a in groups.expand((g) => g))
+        ListTile(leading: a.lab ? const AudioLabIcon() : Icon(a.icon), title: Text(a.label), onTap: () => Navigator.pop(sheet, a.run)),
+    ],
   );
   if (context.mounted) picked?.call();
 }
@@ -903,29 +897,24 @@ Future<void> showActionsMenu(
   Offset? at,
 }) {
   if (at != null || desktopMenus) return showPointerMenu(context, at ?? pointerSpot(context), actions);
-  return showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: ListView(shrinkWrap: true, children: [
-        ListTile(
-          leading: leading,
-          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-        const Divider(height: 8),
-        for (final (icon, label, run) in actions)
-          ListTile(
-            leading: Icon(icon),
-            title: Text(label),
-            onTap: () {
-              Navigator.pop(sheet);
-              run();
-            },
-          ),
-      ]),
+  return showMenuSheet<void>(
+    context,
+    header: ListTile(
+      leading: leading,
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
     ),
+    items: (sheet) => [
+      for (final (icon, label, run) in actions)
+        ListTile(
+          leading: Icon(icon),
+          title: Text(label),
+          onTap: () {
+            Navigator.pop(sheet);
+            run();
+          },
+        ),
+    ],
   );
 }
 

@@ -51,6 +51,7 @@
 - Android’s home screen widget shows the song a radio station is playing.
 - The playback speed is remembered: one for songs and one for podcasts. Radio always plays at normal speed.
 - Song and artist radios are now called mixes (“Start song mix”), so that “Radio” always means a real station. “Carry on with a radio” is now “Carry on with similar songs”.
+- On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.

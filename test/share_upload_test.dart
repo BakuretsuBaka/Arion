@@ -70,7 +70,11 @@ void main() {
         await tester.pumpAndSettle();
         // One way to a link, wherever it goes.
         expect(find.text('Upload to archive.org'), findsNothing);
-        await tester.scrollUntilVisible(find.text('Copy song link'), 200, scrollable: find.byType(Scrollable).last);
+        // The menu comes up first, then it scrolls.
+        await tester.fling(find.text(song.title).last, const Offset(0, -200), 2000);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Copy song link'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Copy song link'));
         await tester.pump();
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
