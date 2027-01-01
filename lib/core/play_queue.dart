@@ -3,7 +3,10 @@ import 'dart:math';
 import 'featured.dart';
 import 'track.dart';
 
-typedef QueueAhead = ({List<Track> order, List<bool> queued, List<Track> original, Set<String> suggested});
+typedef QueueContent = ({List<Track> order, List<bool> queued, List<Track> original});
+
+/// Songs taken out, with the id of the one each came after.
+typedef QueueCleared = ({List<(Track, bool, String?)> order, List<(Track, String?)> original});
 
 /// The play queue as plain data: which songs, in what order, which one is
 /// current, and which were added with "Add to queue". No audio, no files:
@@ -250,23 +253,58 @@ class PlayQueue {
     return removed;
   }
 
-  /// What is still to play, to bring back after clearing it.
-  QueueAhead get ahead => (
-    order: _order.sublist(index + 1),
-    queued: _queued.sublist(index + 1),
-    original: [..._original],
-    suggested: {..._suggested},
-  );
+  /// What is in it now, to tell later what was taken out.
+  QueueContent get content => (order: [..._order], queued: [..._queued], original: [..._original]);
 
-  /// Puts back what was missing since [before]; what was added in the
-  /// meantime follows it.
-  void bringBack(QueueAhead before) {
-    final now = Set<Track>.identity()..addAll(before.order);
-    final added = [for (var k = index + 1; k < _order.length; k++) if (!now.contains(_order[k])) (_order[k], _queued[k])];
-    _order = [..._order.sublist(0, index + 1), ...before.order, for (final (t, _) in added) t];
-    _queued = [..._queued.sublist(0, index + 1), ...before.queued, for (final (_, q) in added) q];
-    _original = before.original;
-    _suggested.addAll(before.suggested);
+  /// What was there in [before] and is gone, each with the id of the song it
+  /// came after.
+  QueueCleared missingSince(QueueContent before) {
+    List<(String?, int)> gone(List<Track> was, List<Track> now) {
+      final out = <(String?, int)>[];
+      var k = 0;
+      for (var i = 0; i < was.length; i++) {
+        if (k < now.length && identical(was[i], now[k])) {
+          k++;
+        } else {
+          out.add((i == 0 ? null : was[i - 1].id, i));
+        }
+      }
+      return out;
+    }
+
+    return (
+      order: [for (final (after, i) in gone(before.order, _order)) (before.order[i], before.queued[i], after)],
+      original: [for (final (after, i) in gone(before.original, _original)) (before.original[i], after)],
+    );
+  }
+
+  /// Puts back what was cleared, each song after the one it came after, or
+  /// next if that one has played. What was changed meanwhile stays.
+  void bringBack(QueueCleared cleared) {
+    var at = index + 1;
+    for (final (track, queued, after) in cleared.order) {
+      // Smart shuffle has been turned off since.
+      if (_retiring && !queued && _suggested.contains(track.id)) continue;
+      at = _placeAfter(_order, after, at);
+      _order.insert(at, track);
+      _queued.insert(at, queued);
+      at++;
+    }
+    final original = [..._original];
+    at = 0;
+    for (final (track, after) in cleared.original) {
+      at = _placeAfter(original, after, at);
+      original.insert(at++, track);
+    }
+    _original = original;
+  }
+
+  /// The place after the song [id] in [list], looked for from just before
+  /// [from] on; [from] itself when it isn't there.
+  static int _placeAfter(List<Track> list, String? id, int from) {
+    if (id == null) return from;
+    final i = list.indexWhere((t) => t.id == id, max(0, from - 1));
+    return i < 0 ? from : i + 1;
   }
 
   /// Moves the song at [from] so it ends up at [to] (both indexes in

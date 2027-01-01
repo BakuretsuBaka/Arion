@@ -78,6 +78,15 @@ void main() {
     expect(none.state, UpdateState.upToDate);
   });
 
+  test('with GitHub’s release gone and GitLab away nobody says it is up to date', () async {
+    final updater = UpdateService(get: (uri, _) async => http.Response('', uri.host == 'api.github.com' ? 404 : 503));
+    await updater.check();
+    expect(updater.state, UpdateState.failed);
+    final none = UpdateService(get: (uri, _) async => http.Response('[]', uri.host == 'api.github.com' ? 404 : 200));
+    await none.check();
+    expect(none.state, UpdateState.upToDate);
+  });
+
   test('a file held anywhere else is never downloaded', () async {
     final updater = service(host: 'https://example.com');
     await updater.check();

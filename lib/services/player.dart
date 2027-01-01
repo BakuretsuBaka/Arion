@@ -796,6 +796,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       return;
     }
     _resumeAt = resumeAt;
+    // Where the song before was opened is not this one's place.
+    _openedAt = _startedAt = null;
+    _moved = false;
     _needsOpen = false;
     _openingMedia = false;
     _openingError = null;
@@ -828,7 +831,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     buffering = true;
     notifyListeners();
     // Silence the old song now instead of when the new link is ready.
-    final t = _order[i];
+    var t = _order[i];
     try {
       await _stopPlayer();
       if (gen != _generation) return;
@@ -859,6 +862,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
+      // Its effects may have been changed while its link was looked up.
+      if (previewing && current?.id == t.id) t = current!;
       await _applyEffects(t);
       if (gen != _generation) return;
       await _levelSong(t, media);
@@ -1625,16 +1630,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Removes the songs added with "Add to queue" that haven't played yet.
   void clearQueued() {
-    final before = _queue.ahead;
+    final before = _queue.content;
     if (!_queue.clearQueued()) return;
-    _cleared = (before, _queue.serial);
+    _cleared = (_queue.missingSince(before), _queue.serial);
     _changedByYou();
     _savedQueue = null;
     _saveSession();
     notifyListeners();
   }
 
-  (QueueAhead, int)? _cleared;
+  (QueueCleared, int)? _cleared;
 
   /// Whether [undoClear] still has something to bring back.
   bool get canUndoClear => _cleared != null && _cleared!.$2 == _queue.serial;
@@ -1664,9 +1669,9 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Removes the rest of the album/playlist; songs added to the queue stay.
   void clearUpNext() {
-    final before = _queue.ahead;
+    final before = _queue.content;
     if (!_queue.clearUpNext()) return;
-    _cleared = (before, _queue.serial);
+    _cleared = (_queue.missingSince(before), _queue.serial);
     _changedByYou();
     _savedQueue = null;
     _saveSession();
@@ -1796,7 +1801,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// What "Normalize volume" does to the current song: one level throughout.
   double _level = 1;
-  Media? _openMedia;
+  /// What plays now, and of which song.
+  (String, Media)? _openMedia;
 
   double _levelFor(Track? t) {
     if (!_normalize || loudness == null || t == null) return 1;
@@ -1864,7 +1870,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
 
   /// Called as [t] starts.
   Future<void> _levelSong(Track t, Media media) async {
-    _openMedia = media;
+    _openMedia = (t.id, media);
     final level = _levelFor(t);
     if (level != _level) {
       _level = level;
@@ -1973,7 +1979,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _fx = fx;
     _fade = fx == null ? 1 : fx.fadeAt(Duration.zero, fx.lengthOf(t!.remix!.source.duration ?? Duration.zero));
     await _setPitchCorrection(fx?.preservePitch ?? preservePitch);
-    await _player.setRate(fx?.speed ?? speed);
+    // Read anew: they can be changed meanwhile.
+    await _player.setRate(_fx?.speed ?? speed);
     await _setFilters();
     await _applyVolume();
   }
@@ -1996,7 +2003,11 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     final at = _toSource(position);
     _queue.replace([draft], [draft]);
     _queue.index = 0;
-    if (_needsOpen || old == null) return;
+    if (_needsOpen || old == null) {
+      // Not open yet: it takes them from the queue then.
+      duration = draft.duration ?? duration;
+      return notifyListeners();
+    }
     await _applyEffects(draft);
     final source = _rawDuration > Duration.zero ? _rawDuration : draft.remix!.source.duration ?? Duration.zero;
     duration = fx.lengthOf(source);
@@ -2029,7 +2040,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       final song = current;
       _level = _levelFor(song);
       _applyVolume().ignore();
-      if (song != null && _openMedia != null) _measure(song, _openMedia!);
+      // One still on its way is measured as it opens.
+      if (_openMedia case (final id, final media) when id == song?.id) _measure(song!, media);
     }
     _eq = eq;
     _setFilters().ignore();

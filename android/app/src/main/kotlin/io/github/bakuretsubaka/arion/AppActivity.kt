@@ -297,7 +297,9 @@ class AppActivity : AudioServiceActivity() {
             }
         }
         // Audio files opened from other apps arrive as content: links that only
-        // Android can read; copy one to the cache for Dart.
+        // Android can read; copy one for Dart. Not to the cache, which Android
+        // empties when it likes: a song you liked may have no other file. Dart
+        // deletes those nothing uses any more.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "arion/openfile").setMethodCallHandler { call, result ->
             if (call.method != "copy") {
                 result.notImplemented()
@@ -317,7 +319,7 @@ class AppActivity : AudioServiceActivity() {
                     }
                     // Each file gets a folder of its own, so opening another one
                     // never replaces or deletes a song you liked or queued.
-                    val root = File(cacheDir, "opened").apply { mkdirs() }
+                    val root = File(noBackupFilesDir, "opened").apply { mkdirs() }
                     val dir = File(root, java.util.UUID.randomUUID().toString()).apply { mkdirs() }
                     val target = File(dir, File(name).name)
                     try {
@@ -328,8 +330,6 @@ class AppActivity : AudioServiceActivity() {
                         dir.deleteRecursively()
                         throw e
                     }
-                    // The newest few stay.
-                    root.listFiles()?.sortedByDescending { it.lastModified() }?.drop(25)?.forEach { it.deleteRecursively() }
                     main.post { result.success(target.absolutePath) }
                 } catch (e: Exception) {
                     main.post { result.error("openfile", e.message, null) }

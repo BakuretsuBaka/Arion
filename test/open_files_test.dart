@@ -86,6 +86,21 @@ void main() {
     expect(audioFilesFromArguments([file.path, 'missing.mp3', 'https://example.com/a.mp3']), [file.absolute.path]);
   });
 
+  test('of the copies of opened files, those in use and the newest stay', () async {
+    final dir = Directory.systemTemp.createTempSync('arion_opened');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    String copy(int i) => '${dir.path}/opened/$i/song.mp3';
+    for (var i = 0; i < 6; i++) {
+      File(copy(i)).createSync(recursive: true);
+      await Process.run('touch', ['-d', '2026-01-0${i + 1}', '${dir.path}/opened/$i']);
+    }
+    await tidyOpenedFiles(copy(5), keep: (path) => path == copy(0), spare: 2);
+    expect([for (var i = 0; i < 6; i++) if (File(copy(i)).existsSync()) i], [0, 4, 5]);
+    // Never any other folder.
+    await tidyOpenedFiles('${dir.path}/opened/5/more/x.mp3', keep: (_) => false, spare: 0);
+    expect(File(copy(5)).existsSync(), isTrue);
+  }, skip: Platform.isWindows);
+
   test('files handed over before and after Dart listens all arrive', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('arion/openfile');

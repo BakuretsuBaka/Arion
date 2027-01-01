@@ -10,7 +10,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.KeyEvent
 import android.widget.RemoteViews
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -71,13 +73,28 @@ class NowPlayingWidget : AppWidgetProvider() {
             manager.updateAppWidget(ids, views(context))
         }
 
+        // Not one that is huge or never ends: the widget waits for it.
+        private fun download(cover: String): ByteArray {
+            val until = System.nanoTime() + 15_000_000_000L
+            val connection = URL(cover).openConnection()
+            connection.connectTimeout = 10000
+            connection.readTimeout = 5000
+            connection.getInputStream().use { input ->
+                val out = ByteArrayOutputStream()
+                val part = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(part)
+                    if (read < 0) return out.toByteArray()
+                    out.write(part, 0, read)
+                    if (out.size() > 8 * 1024 * 1024 || System.nanoTime() > until) throw IOException("cover")
+                }
+            }
+        }
+
         // Small enough to travel to the launcher.
         private fun load(cover: String): Bitmap? = runCatching {
             val bytes = if (cover.startsWith("http")) {
-                val connection = URL(cover).openConnection()
-                connection.connectTimeout = 10000
-                connection.readTimeout = 10000
-                connection.getInputStream().use { it.readBytes() }
+                download(cover)
             } else {
                 File(cover).readBytes()
             }

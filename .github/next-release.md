@@ -59,3 +59,8 @@
 - Lyrics of downloaded songs are shown again.
 - Tapping Search or Radio in the bar while you are on it goes back to its start page from search results.
 - The lock screen and other system players show the cover cut square, as the app does, instead of a video’s whole picture.
+- On Android, a song opened from another app and then liked or put into a playlist keeps playing after you open many others or clear the cache.
+- Turning on “Normalize volume” while a song loads no longer gives it the level of the song before.
+- Audio Lab: what you change while the preview loads is heard.
+- Sharing any page with music to Arion works as pasting its link does.
+- When neither GitHub nor GitLab answers, Arion no longer says it is up to date.

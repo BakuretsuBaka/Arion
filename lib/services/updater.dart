@@ -126,8 +126,9 @@ class UpdateService extends ChangeNotifier {
         try {
           final other = await _fromGitLab();
           if (other != null && isNewer(other.version, currentVersion)) found = other;
-        } catch (_) {
-          // GitHub's own failure is the one to tell of.
+        } catch (e) {
+          // GitHub's own failure is the one to tell of, if it had one.
+          failure ??= e;
         }
         if (found == null) {
           if (failure != null) throw failure;
@@ -168,7 +169,7 @@ class UpdateService extends ChangeNotifier {
   Future<AppRelease?> _fromGitLab({String? version}) async {
     final res = await _fetch(Uri.parse(
         'https://gitlab.com/api/v4/projects/${Uri.encodeComponent(gitlabProject)}/releases?per_page=20'));
-    if (res.statusCode != 200) return null;
+    if (res.statusCode != 200) throw Exception('GitLab returned HTTP ${res.statusCode}');
     final json = (jsonDecode(utf8.decode(res.bodyBytes)) as List)
         .whereType<Map<String, dynamic>>()
         .where((r) => r['upcoming_release'] != true)

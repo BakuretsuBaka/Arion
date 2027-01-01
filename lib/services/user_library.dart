@@ -2064,6 +2064,9 @@ class UserLibrary extends ChangeNotifier {
 
   Track? stored(String id) => _tracks[id] ?? _historyTracks[id];
 
+  /// Whether something here still plays the file of [id], a remix included.
+  bool keepsFile(String id) => stored(id) != null || _tracks.values.any((t) => t.remix?.source.id == id);
+
   /// Songs you have liked, put in a playlist or downloaded whose id starts
   /// with [prefix].
   List<Track> storedUnder(String prefix) => [for (final t in _tracks.values) if (t.id.startsWith(prefix)) t];

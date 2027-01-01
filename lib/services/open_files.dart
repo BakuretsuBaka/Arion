@@ -165,3 +165,24 @@ Future<String?> copyContentFile(String link) async {
     return null;
   }
 }
+
+/// Deletes copies made by [copyContentFile], of which [copy] is one: all but
+/// the newest [spare] and those [keep] says are still used. A song you liked
+/// or put into a playlist may have no other file.
+Future<void> tidyOpenedFiles(String copy, {required bool Function(String path) keep, int spare = 25}) async {
+  // Each copy has a folder of its own.
+  final root = Directory(p.dirname(p.dirname(copy)));
+  if (p.basename(root.path) != 'opened') return;
+  try {
+    final folders = <(Directory, DateTime)>[
+      for (final entry in await root.list(followLinks: false).toList())
+        if (entry is Directory) (entry, (await entry.stat()).modified),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    for (final (folder, _) in folders.skip(spare)) {
+      final files = await folder.list(followLinks: false).toList();
+      if (!files.any((file) => keep(file.path))) await folder.delete(recursive: true);
+    }
+  } on FileSystemException {
+    // Next time.
+  }
+}

@@ -223,6 +223,14 @@ class ServerSync {
   final _sums = <String, String>{};
   int _cleared = 0;
 
+  /// Files with plays there that weren't here when a month was read: it is
+  /// read again once one of them is.
+  final _owedPlays = <String, List<String>>{};
+
+  /// A server that was asked to take this device in, by its address and the
+  /// invite: the answer can get lost after the invite was used up.
+  (String, ServerBox)? _joining;
+
   int get _libraryVersion => _versions['library'] ?? 0;
 
   /// The library is in good hands there: a paired device that says the same
@@ -239,12 +247,18 @@ class ServerSync {
       _left = j['left'] as String?;
       _seed = j['seed'] as String? ?? '';
       _public = j['public'] as String? ?? '';
+      if (j['joining'] case {'for': final String what, 'box': final Object? box}) {
+        if (ServerBox.from(box) case final box?) _joining = (what, box);
+      }
       _box = ServerBox.from(j['box']);
       if (_box == null) return;
       _line = j['line'] as String?;
       _cleared = j['cleared'] as int? ?? 0;
       _versions.addAll((j['versions'] as Map? ?? const {}).cast());
       _sums.addAll((j['sums'] as Map? ?? const {}).cast());
+      for (final MapEntry(:key, :value) in (j['owedPlays'] as Map? ?? const {}).entries) {
+        _owedPlays['$key'] = [...(value as List).cast<String>()];
+      }
       if (j['syncedAt'] case final int at) syncedAt = DateTime.fromMillisecondsSinceEpoch(at);
       problem = ServerProblem.values.where((x) => x.name == j['problem']).firstOrNull;
       _takeDevices(j['devices']);
@@ -255,6 +269,7 @@ class ServerSync {
 
   Future<void> _save() => _s._writer.saveLatestJson(_file, {
     'left': ?_left,
+    if (_joining case (final what, final box)) 'joining': {'for': what, 'box': box.toJson()},
     if (_seed.isNotEmpty) ...{'seed': _seed, 'public': _public},
     if (_box case final box?) ...{
       'box': box.toJson(),
@@ -262,6 +277,7 @@ class ServerSync {
       'cleared': _cleared,
       'versions': _versions,
       'sums': _sums,
+      if (_owedPlays.isNotEmpty) 'owedPlays': _owedPlays,
       'syncedAt': ?syncedAt?.millisecondsSinceEpoch,
       // Only what lasts.
       if (problem == ServerProblem.gone) 'problem': problem!.name,
@@ -349,7 +365,16 @@ class ServerSync {
     final at = ServerBox.readAddress(address);
     if (at == null) return _badAddress;
     if (invite.trim().isEmpty) return ServerProblem.invite.text;
-    return _start(ServerBox(at, _randomHex(16)), (box) => _call(box, 'join', invite: invite.trim()));
+    final what = _sha(utf8.encode('$at ${invite.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '')}'));
+    final box = switch (_joining) {
+      (final before, final box) when before == what => box,
+      _ => ServerBox(at, _randomHex(16)),
+    };
+    return _start(box, (box) async {
+      _joining = (what, box);
+      await _save();
+      await _call(box, 'join', invite: invite.trim());
+    });
   }
 
   /// Joins the library on a server with the recovery code another of your
@@ -392,7 +417,7 @@ class ServerSync {
   Future<void> _use(ServerBox box) async {
     await _forget();
     _box = box;
-    _left = null;
+    _left = _joining = null;
     // What was cleared here earlier is no reason to clear it there.
     _cleared = _s.history?.clearedAt ?? 0;
     // This device's id as well, which was only kept once it was paired.
@@ -405,9 +430,19 @@ class ServerSync {
   Future<void> _forget() async {
     // A round that still runs is for the old one, and sees that it is gone.
     _box = null;
+    _dropped = _busy;
+    await _clear();
+  }
+
+  /// The server was left while a round ran, which may still write down what
+  /// it did.
+  bool _dropped = false;
+
+  Future<void> _clear() async {
     _line = problem = syncedAt = _workedAt = _history = null;
     _versions.clear();
     _sums.clear();
+    _owedPlays.clear();
     devices = const [];
     _removed = {};
     _session = null;
@@ -500,8 +535,18 @@ class ServerSync {
       debugPrint('Server sync failed: ${e.runtimeType}');
       if (_box != null) _trouble(ServerProblem.busy);
     } finally {
+      final dropped = _dropped;
+      if (dropped) {
+        _dropped = false;
+        await _clear();
+        _failed = 0;
+        _nextAt = null;
+        await _save();
+      }
       _busy = false;
       _s._notify();
+      // Another server was chosen meanwhile.
+      if (dropped && _box != null) unawaited(sync(force: true));
     }
   }
 
@@ -571,9 +616,11 @@ class ServerSync {
     final due = retry != null && !_s._now().isBefore(retry);
     final mark = _mark;
     if (same && !due) {
-      if (_settled == mark && !_noRoom && _s._now().difference(_settledAt) < const Duration(minutes: 15)) return null;
+      if (_settled == mark && !_noRoom && !_newFiles(base) && _s._now().difference(_settledAt) < const Duration(minutes: 15)) return null;
       final (mine, _, _) = await _s._snapshot(_id);
-      if (_canon(mine) == _canon(hub)) {
+      // What is known about a file that has only arrived is still to be taken
+      // over, though it is spoken of as had.
+      if (!_newFiles(base) && _canon(mine) == _canon(hub)) {
         _settled = mark;
         _settledAt = _s._now();
         return _noRoom ? await _sendPictures(box, there, hub) : null;
@@ -581,21 +628,40 @@ class ServerSync {
     }
     _still(box);
     _s._incomplete.remove(_id);
-    final (merged, applied) = await _s._merge(_peer, (mine, base) => merge3(base, mine, hub));
+    final (merged, applied) = await _s._merge(_peer, (mine, base) {
+      // Left while this waited: nothing of it is taken over any more.
+      _still(box);
+      return merge3(base, mine, hub);
+    });
     _still(box);
-    final bare = await _sendPictures(box, there, merged);
+    final bare = await _sendPictures(box, there, merged, before: hub);
     // The library first: a copy ahead of it would make what was never written
     // look removed after a crash.
     if (!await _s._written()) throw const FileSystemException('The library could not be saved');
+    _still(box);
+    final files = _s._have;
+    if (at != null) {
+      // What was there is taken in. Should somebody else save first now, only
+      // what you changed yourself may go before theirs.
+      base
+        ..state = hub
+        ..had = files;
+      await _s._saveBase(_id);
+      _still(box);
+      _line = line;
+      _versions['library'] = v;
+      await _save();
+    }
     if (at == null || _canon(merged) != _canon(hub)) {
       v = await _put(box, 'library', {'line': line, 'state': merged}, v);
     }
     _still(box);
     base
       ..state = merged
-      ..had = _s._have
+      ..had = files
       ..seen.addAll(_s._paths.keys);
     await _s._saveBase(_id);
+    _still(box);
     _line = line;
     _versions['library'] = v;
     await _save();
@@ -603,6 +669,9 @@ class ServerSync {
     if (jsonEncode(after) != applied) soon();
     return bare;
   }
+
+  /// Whether files have arrived since [base] that were missing then.
+  bool _newFiles(_Base base) => !base.had.containsAll(_s._have);
 
   static Iterable<String> _picturesIn(SyncState state) => {
     for (final key in state.keys)
@@ -614,20 +683,25 @@ class ServerSync {
   DateTime _triedRoom = DateTime(0);
 
   /// Uploads the covers the others will ask for. One that doesn't fit doesn't
-  /// hold up the library; returns what was wrong.
-  Future<ServerProblem?> _sendPictures(ServerBox box, _Listing there, SyncState state) async {
+  /// hold up the library; returns what was wrong. An old one that wasn't used
+  /// in [before] is sent again: another device may be about to tidy it away.
+  Future<ServerProblem?> _sendPictures(ServerBox box, _Listing there, SyncState state, {SyncState? before}) async {
     // Not the same megabytes every minute.
     if (_noRoom && _s._now().difference(_triedRoom) < const Duration(hours: 1)) return ServerProblem.full;
     _noRoom = false;
+    final used = before == null ? null : {..._picturesIn(before)};
     for (final sha in _picturesIn(state)) {
-      if (there.docs.containsKey(box.name('picture $sha'))) continue;
+      final known = there.docs[box.name('picture $sha')];
+      if (known != null && (used == null || used.contains(sha) || known.age < 86400)) continue;
       final path = _s._pictures.entries.where((e) => e.value == sha).firstOrNull?.key;
       if (path == null) continue;
       try {
         final bytes = await File(path).readAsBytes();
         if (_sha(bytes) != sha || bytes.length + 1000 > there.largest) continue;
-        await _putBytes(box, 'picture $sha', bytes, 0);
+        await _putBytes(box, 'picture $sha', bytes, known?.v ?? 0);
       } on _Changed {
+        // Tidied away just now: looked at anew.
+        if (known != null) rethrow;
         // Another device brought it.
       } on FileSystemException {
         // Gone again.
@@ -689,12 +763,15 @@ class ServerSync {
     final (theirs, v) = at == 0 ? (<String, Object?>{}, 0) : await _get(box, 'logins');
     _still(box);
     await logins.take(theirs);
+    // Of what is sent: a login made while it is on its way is still to go.
+    final mark = logins.mark;
     final merged = {...theirs};
     for (final MapEntry(:key, :value) in logins.toSync().entries) {
       if (value is Map && (value['at'] as int) > ((theirs[key] as Map?)?['at'] as int? ?? -1)) merged[key] = value;
     }
     _versions['logins'] = _canon(merged) == _canon(theirs) ? v : await _put(box, 'logins', merged, v);
-    _sums['logins'] = logins.mark;
+    _still(box);
+    _sums['logins'] = mark;
   }
 
   // ---- listening history ----
@@ -723,6 +800,8 @@ class ServerSync {
     return out;
   }
 
+  bool _fileHere(String sent) => switch (_s._in(sent)) { final id? => _s.library.byId(id) != null, _ => false };
+
   /// A month at a time, so that a song played now doesn't send two years.
   Future<void> _syncHistory(ServerBox box, _Listing there) async {
     final history = _s._shared;
@@ -730,7 +809,11 @@ class ServerSync {
     final cleared = history.clearedAt > _cleared ? history.clearedAt : 0;
     final (months, old) = _months;
     String mark() => '${history.syncMark}|${[for (final m in months) there.docs[box.name('plays $m')]?.v].join(',')}';
-    if (cleared == 0 && _history == mark()) return;
+    final arrived = {
+      for (final MapEntry(key: doc, value: files) in _owedPlays.entries)
+        if (files.any((file) => _fileHere(file))) doc,
+    };
+    if (cleared == 0 && arrived.isEmpty && _history == mark()) return;
     await _s._list();
     final changes = history.localChanges;
     final mine = _byMonth(history);
@@ -741,10 +824,15 @@ class ServerSync {
       final here = mine[month];
       if (at == 0 && here == null) continue;
       final wipe = cleared != 0 && at != 0;
-      if (!wipe && at == (_versions[doc] ?? 0) && _sums[doc] == _sha(utf8.encode(_canon(here)))) continue;
+      if (!wipe && !arrived.contains(doc) && at == (_versions[doc] ?? 0) && _sums[doc] == _sha(utf8.encode(_canon(here)))) continue;
       final (theirs, number) = at == 0 ? (<String, Object?>{'tracks': const {}, 'plays': const []}, 0) : await _get(box, doc);
       _still(box);
       _s._takeHistory(theirs);
+      final owed = {
+        for (final play in theirs['plays'] as List? ?? const [])
+          if (play case [final String id, ...] when id.startsWith('file:') && !_fileHere(id)) id,
+      };
+      owed.isEmpty ? _owedPlays.remove(doc) : _owedPlays[doc] = [...owed];
       final merged = addPlays(theirs, here, after: cleared);
       touched[doc] = _canon(merged) == _canon(theirs) ? number : await _put(box, doc, merged, number);
     }
@@ -880,16 +968,20 @@ class ServerSync {
     while (_busy) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    final old = _box;
-    if (old == null || id == _s.id) return null;
+    if (_box == null || id == _s.id) return null;
     if (_offline) return tr('Available when Offline mode is off');
     _busy = true;
     _s._notify();
     try {
       for (var go = 0; ; go++) {
+        final old = _box;
+        if (old == null) return null;
         try {
           await _move(old, id);
           break;
+        } on _Moved catch (moved) {
+          // Another device took one out at the same time, and was first.
+          await _follow(old, moved.notes);
         } on _Changed {
           if (go >= 4) rethrow;
         }
@@ -899,6 +991,10 @@ class ServerSync {
     } catch (_) {
       return ServerProblem.busy.text;
     } finally {
+      if (_dropped) {
+        _dropped = false;
+        await _clear();
+      }
       _busy = false;
       _s._notify();
     }
@@ -910,27 +1006,46 @@ class ServerSync {
   }
 
   Future<void> _move(ServerBox old, String id) async {
+    final first = await _list(old);
+    if (first.docs.containsKey(old.name('devices'))) {
+      _takeDevices((await _get(old, 'devices')).$1);
+      // Another device has just done it.
+      if (_removed.containsKey(id) && !devices.any((d) => d.id == id)) return;
+    }
     final next = ServerBox(old.address, _randomHex(16));
-    final n = int.parse((await _call(old, 'sibling', body: utf8.encode(jsonEncode({'box': next.id, 'key': next.key})))).body);
+    // Says nothing about the device to the server.
+    final by = old._of('by|${_s.id}');
+    final n = int.parse((await _call(old, 'sibling', body: utf8.encode(jsonEncode({'box': next.id, 'key': next.key, 'by': by})))).body);
     final there = await _list(old);
+    Future<void> fill(Future<int> Function() put) async {
+      try {
+        await put();
+      } on ServerException catch (e) {
+        // Another device was done first, which did away with this box.
+        if (e.problem == ServerProblem.gone) throw const _Changed();
+        rethrow;
+      }
+    }
+
     final (months, _) = _months;
     final docs = ['library', 'session', 'logins', for (final m in months) 'plays $m'];
     for (final doc in docs) {
       if (!there.docs.containsKey(old.name(doc))) continue;
       final (bytes, _) = await _getBytes(old, doc);
-      await _putBytes(next, doc, bytes, 0);
+      await fill(() => _putBytes(next, doc, bytes, 0));
       if (doc != 'library') continue;
       for (final sha in _picturesIn(((jsonDecode(utf8.decode(bytes)) as Map)['state'] as Map).cast())) {
         if (!there.docs.containsKey(old.name('picture $sha'))) continue;
-        await _putBytes(next, 'picture $sha', (await _getBytes(old, 'picture $sha')).$1, 0);
+        final (picture, _) = await _getBytes(old, 'picture $sha');
+        await fill(() => _putBytes(next, 'picture $sha', picture, 0));
       }
     }
     if (there.docs.containsKey(old.name('devices'))) _takeDevices((await _get(old, 'devices')).$1);
     final stay = devices.where((d) => d.id != id).toList();
-    await _put(next, 'devices', {
+    await fill(() => _put(next, 'devices', {
       'devices': {for (final d in stay) d.id: {'name': d.name, 'public': d.public, 'seen': d.seen.millisecondsSinceEpoch}},
       'removed': {..._removed, id: _s._now().millisecondsSinceEpoch},
-    }, 0);
+    }, 0));
     final pair = await _keys();
     final notes = {
       'from': _public,
@@ -939,7 +1054,7 @@ class ServerSync {
         for (final d in stay) d.id: base64.encode(await sealBytes(sealKey(await _between(pair, d.public), 'move\n${old.id}'), utf8.encode(next.secret))),
       },
     };
-    final sealed = jsonEncode({'notes': base64.encode(await old.pack('notes', utf8.encode(jsonEncode(notes))))});
+    final sealed = jsonEncode({'notes': base64.encode(await old.pack('notes', utf8.encode(jsonEncode(notes)))), 'by': by, 'next': _sha(utf8.encode(next.id))});
     // Refused if somebody saved something meanwhile, which would be left
     // behind: then all over again.
     await _call(old, 'close', v: n, body: utf8.encode(sealed));
@@ -957,6 +1072,7 @@ class ServerSync {
     _box = next;
     _versions.clear();
     _sums.clear();
+    _owedPlays.clear();
     _history = null;
     await _save();
   }
@@ -969,6 +1085,7 @@ class ServerSync {
     final note = (notes['to'] as Map)[_s.id];
     if (note == null) {
       await _forget();
+      _dropped = false;
       _left = old.mark;
       problem = ServerProblem.removed;
       await _save();

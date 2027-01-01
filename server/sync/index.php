@@ -242,32 +242,50 @@ function api(string $do): void {
             $j = json_decode($body, true);
             $next = $j['box'] ?? '';
             $nextKey = $j['key'] ?? '';
+            // Which device is at it: two can be at the same time.
+            $by = $j['by'] ?? '';
+            if (!is_string($by) || !preg_match('~^[a-f0-9]{64}$~D', $by)) answer(400, 'bad');
             if (!is_string($next) || !is_string($nextKey) || !preg_match('~^[a-f0-9]{64}$~D', $next) || !preg_match('~^[a-f0-9]{64}$~D', $nextKey)) answer(400, 'bad');
             $there = folder_of($next);
             if (is_dir($there)) answer(409, 'changed');
-            // One begun earlier and never finished.
-            if (isset($meta['next']) && is_dir(DATA . '/boxes/' . $meta['next'])) remove_box(DATA . '/boxes/' . $meta['next']);
+            $begun = pending_of($meta);
+            // Its own that it never finished, and those others left lying.
+            foreach ($begun as $who => $folder) {
+                $m = read_json(DATA . "/boxes/$folder/meta.json");
+                if ($who !== $by && $m !== null && $m['made'] > time() - 86400) continue;
+                drop_pending($folder);
+                unset($begun[$who]);
+            }
             if (!@mkdir($there, 0700)) answer(500, 'save');
             $fresh = new_meta($nextKey, $meta['person'], $meta['label'], $meta['n']);
             $fresh['pending'] = true;
             put_meta($there, $fresh);
-            $meta['next'] = basename($there);
+            $begun[$by] = basename($there);
+            $meta['next'] = $begun;
             put_meta($dir, $meta);
             answer(200, (string) $meta['n']);
 
         case 'close':
             // Something was still saved here: it has to be taken along first.
             if ($meta['n'] !== (int) ($_GET['v'] ?? -1)) answer(409, 'changed');
-            $there = DATA . '/boxes/' . ($meta['next'] ?? '-');
+            $j = json_decode($body, true);
+            $begun = pending_of($meta);
+            // Only the box the asking device has filled.
+            $folder = $begun[$j['by'] ?? ''] ?? '-';
+            $there = DATA . '/boxes/' . $folder;
             $next = read_json("$there/meta.json");
-            if ($next === null || json_decode($body) === null) answer(400, 'bad');
+            if ($next === null || !isset($j['notes']) || !hash_equals($folder, (string) ($j['next'] ?? ''))) answer(400, 'bad');
             unset($next['pending']);
             put_meta($there, $next);
-            foreach ($docs as $k => $d) @unlink("$dir/$k-{$d['v']}");
+            unset($meta['next']);
             $meta['docs'] = [];
             $meta['closed'] = time();
-            $meta['notes'] = $body;
+            $meta['notes'] = json_encode(['notes' => $j['notes']]);
             put_meta($dir, $meta);
+            foreach ($docs as $k => $d) @unlink("$dir/$k-{$d['v']}");
+            foreach ($begun as $other) {
+                if ($other !== $folder) drop_pending($other);
+            }
             foreach (boxes() as $other => $m) {
                 if (isset($m['closed']) && $m['closed'] < time() - CLOSED_FOR) remove_box($other);
             }
@@ -279,6 +297,19 @@ function api(string $do): void {
             answer(200, 'gone');
     }
     answer(400, 'bad');
+}
+
+/** The boxes being filled to take the place of this one: device => folder. */
+function pending_of(array $meta): array {
+    return is_array($meta['next'] ?? null) ? $meta['next'] : [];
+}
+
+/** Waits for what is just being saved there. */
+function drop_pending(string $folder): void {
+    $dir = DATA . '/boxes/' . $folder;
+    if (!is_dir($dir)) return;
+    $turn = lock("$dir/lock");
+    remove_box($dir);
 }
 
 /** All of somebody's boxes, those closed earlier included. */

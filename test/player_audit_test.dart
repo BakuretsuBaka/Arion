@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arion/core/play_context.dart';
+import 'package:arion/core/remix.dart';
 import 'package:arion/core/track.dart';
+import 'package:arion/services/loudness.dart';
 import 'package:arion/services/media_session.dart' show AudioFocus;
 import 'package:arion/services/mp4_defragment.dart';
 import 'package:arion/services/non_music_skips.dart';
@@ -24,10 +26,14 @@ class _Engine extends PlatformPlayer {
   _Engine() : super(configuration: const PlayerConfiguration());
   var queued = <String>[];
   final seeks = <Duration>[];
-  Completer<void>? hold;
+  Completer<void>? hold, holdStop;
   String? broken;
+  double rate = 1;
+  @override
+  Future<void> setRate(double rate) async => this.rate = rate;
   @override
   Future<void> stop() async {
+    await holdStop?.future;
     queued = [];
     playingController.add(false);
   }
@@ -214,6 +220,75 @@ void main() {
     player.clearUpNext();
     await player.playQueue([song('x')]);
     expect(player.canUndoClear, isFalse);
+  });
+
+  test('undoing a clear keeps what happened since', () async {
+    List<String> titles() => [for (final t in player.queue) t.title];
+    await player.playQueue([song('a'), song('b'), song('c'), song('d')], shuffled: false);
+    player.addToQueue(song('q'));
+    player.clearQueued();
+    await player.next();
+    player.undoClear();
+    expect(titles(), ['a', 'b', 'q', 'c', 'd']);
+    expect((player.current!.title, player.queuedCount), ('b', 1));
+    // One taken out and one added meanwhile.
+    player.clearQueued();
+    player.removeAt(2);
+    player.addToQueue(song('r'));
+    player.undoClear();
+    expect(titles(), ['a', 'b', 'q', 'r', 'd']);
+    player.clearUpNext();
+    await player.next();
+    player.undoClear();
+    expect(titles().skip(titles().indexOf('q')), ['q', 'r', 'd']);
+    expect([for (final t in titles()) if (t == 'd') t], hasLength(1));
+  });
+
+  test('a song that fails to open doesn’t begin where the one before did', () async {
+    player.autoSkip = false;
+    // Opened at a place, and not moved from it yet.
+    await player.playQueue([song('a'), song('b')], shuffled: false, startAt: const Duration(seconds: 60));
+    await pumpEventQueue();
+    expect(engine.startedAt, const Duration(seconds: 60));
+    engine.broken = 'b.mp3';
+    await player.next();
+    await pumpEventQueue();
+    expect((player.current!.title, player.position), ('b', Duration.zero));
+  });
+
+  test('levelling turned on while a song is looked up measures nothing under its name', () async {
+    final measured = <String>[];
+    player.loudness = LoudnessService(dir, meter: (media) async {
+      measured.add(p.basename(media.uri));
+      return (lufs: -10.0, peak: 0.0);
+    });
+    await player.playQueue([song('a'), song('b')], shuffled: false);
+    final hold = engine.holdStop = Completer<void>();
+    final next = player.next();
+    await pumpEventQueue();
+    expect(player.current!.title, 'b');
+    player.setAudioEffects(normalize: true);
+    await pumpEventQueue();
+    expect(measured, isEmpty);
+    hold.complete();
+    await next;
+    await pumpEventQueue();
+    expect(measured.first, 'b.mp3');
+  });
+
+  test('Audio Lab plays what was set while the song was looked up', () async {
+    Track draft(double speed) => Track(
+      id: 'remix:1', title: 'a', origin: TrackOrigin.remix, duration: Duration(seconds: 100 ~/ speed),
+      remix: Remix(song('a').copyWith(duration: const Duration(seconds: 100)), RemixFx(speed: speed)),
+    );
+    final hold = engine.holdStop = Completer<void>();
+    final preview = player.preview(draft(1));
+    await pumpEventQueue();
+    await player.updatePreview(draft(0.5));
+    hold.complete();
+    await preview;
+    await pumpEventQueue();
+    expect((engine.rate, player.duration), (0.5, const Duration(seconds: 200)));
   });
 
   test('a playlist’s play button knows its playlist is on', () async {

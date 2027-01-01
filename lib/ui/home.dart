@@ -26,6 +26,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../services/updater.dart';
 import '../services/user_library.dart';
+import '../sources/site_link.dart';
 import 'app_pages.dart';
 import 'search_request.dart';
 import 'setup_dialog.dart';
@@ -163,7 +164,11 @@ class _HomePageState extends State<HomePage> {
           if (Platform.isWindows && audioFilePathFromLink(link) != null) return _arriving.add(link);
           if (await _openFile(link) || !mounted || offlineLink(context, link)) return;
           if (await openPlaylistCode(context, link) || !mounted) return;
-          if (!await openMusicLink(context, link) && mounted) {
+          if (await openMusicLink(context, link) || !mounted) return;
+          // Any other page: tried as when its link is pasted.
+          if (SiteLink.parse(link) != null) {
+            await openSiteLink(context, link);
+          } else {
             toast(context, tr('Arion can’t open this kind of link'));
           }
         }();
@@ -189,9 +194,13 @@ class _HomePageState extends State<HomePage> {
     asked ??= ++player.playRequests;
     final tracks = <Track>[];
     var failed = false;
+    String? copied;
     for (final link in links) {
       var path = audioFilePathFromLink(link);
-      if (path == null && isContentLink(link)) path = await copyContentFile(link);
+      if (path == null && isContentLink(link)) {
+        path = await copyContentFile(link);
+        copied = path ?? copied;
+      }
       if (path == null) {
         failed = failed || isContentLink(link);
         continue;
@@ -203,7 +212,15 @@ class _HomePageState extends State<HomePage> {
         tracks.add(track);
       }
     }
-    if (!mounted || player.playRequests != asked) return;
+    if (!mounted) return;
+    if (copied != null) {
+      final now = {for (final t in tracks) t.id};
+      unawaited(tidyOpenedFiles(copied, keep: (path) {
+        final id = 'local:$path';
+        return now.contains(id) || library.user.keepsFile(id) || player.queue.any((t) => t.id == id || t.openedFile == path);
+      }));
+    }
+    if (player.playRequests != asked) return;
     if (failed && tracks.isEmpty) toast(context, tr('Arion can’t open this file'));
     if (tracks.length == 1) {
       await player.playOne(tracks.single);

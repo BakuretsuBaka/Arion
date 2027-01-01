@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -523,6 +524,231 @@ void main() {
       expect(phone.liked, mac.liked, reason: action);
     }
     expect(phone.liked, hasLength(4));
+  });
+
+  test('two devices remove one each at the same moment', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final one = await _Device.open('One'), two = await _Device.open('Two');
+    mac.like('a');
+    await mac.join(at, at.invite());
+    for (final d in [phone, one, two]) {
+      await d.joinLike(mac);
+    }
+    await mac.look();
+    await phone.look();
+    // The phone begins its move when the Mac has copied everything and only
+    // has to close the old box.
+    var once = true;
+    Future<String?>? other;
+    final begun = Completer<void>();
+    phone.client.before = (action) async {
+      if (action == 'list' && !begun.isCompleted) begun.complete();
+    };
+    mac.client.before = (action) async {
+      if (action != 'close' || !once) return;
+      once = false;
+      other = phone.server.removeDevice(two.sync.id);
+      await begun.future;
+    };
+    expect(await mac.server.removeDevice(one.sync.id), isNull);
+    expect(await other, isNull);
+    mac.client.before = phone.client.before = null;
+    for (final d in [mac, phone, mac, one, two]) {
+      await d.look();
+    }
+    expect([mac.server.problem, phone.server.problem], [null, null]);
+    expect(phone.server.box!.secret, mac.server.box!.secret);
+    expect({for (final d in mac.server.devices) d.name}, {'Mac', 'Phone'});
+    expect([one.server.problem, two.server.problem], [ServerProblem.removed, ServerProblem.removed]);
+    mac.like('b');
+    await mac.look();
+    await phone.look();
+    expect(phone.liked, ['a', 'b']);
+    // No half-filled box is left lying around.
+    final open = [for (final d in at.boxes.listSync().whereType<Directory>()) jsonDecode(File('${d.path}/meta.json').readAsStringSync()) as Map]
+        .where((m) => m['closed'] == null);
+    expect(open, hasLength(1));
+  });
+
+  test('a cover used again while it is being tidied away stays', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final cover = img.encodeJpg(img.Image(width: 20, height: 20));
+    final list = mac.user.createPlaylist('Evenings');
+    await mac.user.setPlaylistCover(list, cover);
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    final box = mac.server.box!;
+    final meta = File('${at.boxes.path}/${sha256.convert(utf8.encode(box.id))}/meta.json');
+    Map docs() => (jsonDecode(meta.readAsStringSync()) as Map)['docs'] as Map;
+    Iterable pictures() => docs().keys.where((k) => '$k'.startsWith('p'));
+    expect(pictures(), hasLength(1));
+    void age() {
+      final j = jsonDecode(meta.readAsStringSync()) as Map;
+      for (final MapEntry(:key, :value) in (j['docs'] as Map).entries) {
+        if ('$key'.startsWith('p')) (value as Map)['at'] = 1;
+      }
+      meta.writeAsStringSync(jsonEncode(j));
+    }
+
+    // Nobody uses it any more, and the phone is about to delete it when the
+    // Mac gives it to another playlist.
+    await mac.user.setPlaylistCover(list, null);
+    await mac.look();
+    age();
+    var once = true;
+    phone.client.before = (action) async {
+      if (action != 'delete' || !once) return;
+      once = false;
+      await mac.user.setPlaylistCover(mac.user.createPlaylist('Mornings'), cover);
+      await mac.look();
+    };
+    await phone.look();
+    expect(once, isFalse);
+    expect(pictures(), hasLength(1));
+    // The other way round: deleted just before the Mac says it uses it.
+    await mac.user.setPlaylistCover(mac.user.playlists.firstWhere((l) => l.name == 'Mornings'), null);
+    await mac.look();
+    age();
+    await mac.user.setPlaylistCover(list, cover);
+    once = true;
+    phone.client.before = null;
+    mac.client.before = (action) async {
+      if (action != 'put' || !once) return;
+      once = false;
+      await phone.look();
+    };
+    await mac.look();
+    mac.client.before = null;
+    expect(once, isFalse);
+    await mac.look();
+    await mac.look();
+    expect(pictures(), hasLength(1));
+    // And one that is no longer used does go.
+    await mac.user.setPlaylistCover(list, null);
+    await mac.look();
+    age();
+    await phone.look();
+    expect(pictures(), isEmpty);
+    for (final d in [mac, phone]) {
+      await d.look();
+      d.client.asked.clear();
+      await d.look();
+      expect(d.client.asked, ['list'], reason: d.name);
+    }
+  });
+
+  test('a name given elsewhere while this device saves is not put back', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final list = mac.user.createPlaylist('A');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    phone.user.setPlaylistDetails(phone.user.playlists.single, name: 'B');
+    await phone.look();
+    mac.like('own');
+    var once = true;
+    mac.client.before = (action) async {
+      if (action != 'put' || !once) return;
+      once = false;
+      expect(list.name, 'B');
+      phone.user.setPlaylistDetails(phone.user.playlists.single, name: 'C');
+      await phone.look();
+    };
+    await mac.look();
+    expect(once, isFalse);
+    await mac.look();
+    await phone.look();
+    expect([mac.user.playlists.single.name, phone.user.playlists.single.name], ['C', 'C']);
+    expect([mac.liked, phone.liked], [['own'], ['own']]);
+  });
+
+  test('what is known about a file is there once the file is', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    File(p.join(mac.music.path, 'own.mp3')).writeAsStringSync('audio');
+    await mac.library.scan([mac.music.path]);
+    final own = mac.library.files.single;
+    mac.user.like(own);
+    mac.user.addToPlaylist(mac.user.createPlaylist('Mine'), own);
+    mac.history.record(own);
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    await phone.look();
+    expect([phone.liked, phone.history.length], [isEmpty, 0]);
+    File(p.join(phone.music.path, 'other name.mp3')).writeAsStringSync('audio');
+    await phone.library.scan([phone.music.path]);
+    await phone.look();
+    final here = phone.library.files.single;
+    expect(phone.user.isLiked(here), isTrue);
+    expect(phone.user.playlists.single.trackIds, [here.id]);
+    expect(phone.history.length, 1);
+    // And then there is nothing more to do.
+    await mac.look();
+    await phone.look();
+    phone.client.asked.clear();
+    await phone.look();
+    expect(phone.client.asked, ['list']);
+    expect(mac.user.isLiked(own), isTrue);
+  });
+
+  test('a login made while another is being sent is sent next', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    await mac.join(at, at.invite());
+    mac.settings.connectListenBrainz('first', 'me', at: 1000);
+    var puts = 0;
+    mac.client.before = (action) async {
+      if (action == 'put' && puts++ == 0) mac.settings.connectListenBrainz('second', 'me', at: 2000);
+    };
+    await mac.look();
+    expect(puts, greaterThan(0));
+    await mac.look();
+    await phone.joinLike(mac);
+    expect(phone.settings.listenBrainzToken, 'second');
+  });
+
+  test('disconnecting while a round runs takes over nothing more', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    mac.like('a');
+    await mac.look();
+    final held = Completer<void>(), reached = Completer<void>();
+    phone.sync.beforeApply = () async {
+      if (!reached.isCompleted) reached.complete();
+      await held.future;
+    };
+    final round = phone.server.sync(force: true);
+    await reached.future;
+    expect(await phone.server.disconnect(), isNull);
+    held.complete();
+    await round;
+    phone.sync.beforeApply = null;
+    expect(phone.liked, isEmpty);
+    expect([phone.server.box, phone.server.problem, phone.server.syncedAt, phone.server.devices], [null, null, null, isEmpty]);
+    // Joining again starts from nothing, and finds everything.
+    await phone.joinLike(mac);
+    expect(phone.liked, ['a']);
+  });
+
+  test('an invite still works when the answer to it got lost', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac');
+    final invite = at.invite();
+    mac.client.lost = 'join';
+    expect(await mac.server.connect(at.address, invite), isNotNull);
+    expect(mac.server.box, isNull);
+    // Also after Arion was closed.
+    await mac.sync.stop();
+    await mac.start();
+    await mac.join(at, invite.toUpperCase());
+    expect(at.boxes.listSync(), hasLength(1));
+    // Used up for anybody else.
+    final other = await _Device.open('Other');
+    expect(await other.server.connect(at.address, invite), ServerProblem.invite.text);
   });
 
   test('a podcast followed after a quiet while is sent right away', () async {
