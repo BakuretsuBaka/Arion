@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -36,7 +35,9 @@ Duration? _parseTime(String text) {
   final minutes = fields.length == 2 ? int.tryParse(fields.first) : 0;
   final seconds = double.tryParse(fields.last);
   if (minutes == null || minutes < 0 || seconds == null || !seconds.isFinite || seconds < 0 ||
-      (fields.length == 2 && seconds >= 60) || minutes * 60 + seconds > 60000) return null;
+      (fields.length == 2 && seconds >= 60) || minutes * 60 + seconds > 60000) {
+    return null;
+  }
   return Duration(milliseconds: ((minutes * 60 + seconds) * 1000).round());
 }
 
@@ -213,12 +214,18 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     try {
       final picked = await FilePicker.pickFile(type: FileType.any, dialogTitle: tr('Import lyrics'));
       if (picked == null || !mounted) return;
+      final length = await picked.length();
       if (!const ['.lrc', '.txt'].contains(p.extension(picked.name).toLowerCase()) ||
-          await picked.length() > 1024 * 1024) {
+          (length != null && length > 1024 * 1024)) {
         _say(tr('Choose an .lrc or .txt file up to 1 MB.'));
         return;
       }
-      final text = utf8.decode(await picked.readAsBytes(), allowMalformed: true).replaceFirst('\uFEFF', '');
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 1024 * 1024) {
+        _say(tr('Choose an .lrc or .txt file up to 1 MB.'));
+        return;
+      }
+      final text = utf8.decode(bytes, allowMalformed: true).replaceFirst('\uFEFF', '');
       if (!mounted) return;
       if (text.length >= 500000) {
         _say(tr('Lyrics are too long.'));
@@ -291,7 +298,9 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     if (draft.losesWords && !await _confirm(tr('Word-by-word timing'), tr('This edit will replace the old word timing with line timing.'), tr('Continue'))) return;
     if (!mounted) return;
     if (!draft.instrumental && draft.hasTimes && synced == null &&
-        !await _confirm(tr('Save plain lyrics?'), tr('Some timestamps are missing, out of order or outside the recording. Only the text will be saved.'), tr('Save plain lyrics'))) return;
+        !await _confirm(tr('Save plain lyrics?'), tr('Some timestamps are missing, out of order or outside the recording. Only the text will be saved.'), tr('Save plain lyrics'))) {
+      return;
+    }
     if (!mounted) return;
     setState(() => _busy = true);
     try {
