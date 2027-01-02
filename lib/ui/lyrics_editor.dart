@@ -30,7 +30,7 @@ class LyricsEditorPage extends StatefulWidget {
 String _stamp(Duration at) => '${at.inMinutes.toString().padLeft(2, '0')}:${(at.inSeconds % 60).toString().padLeft(2, '0')}.${(at.inMilliseconds % 1000).toString().padLeft(3, '0')}';
 
 Duration? _parseTime(String text) {
-  final fields = text.trim().split(':');
+  final fields = text.trim().replaceAll(',', '.').split(':');
   if (fields.length > 2) return null;
   final minutes = fields.length == 2 ? int.tryParse(fields.first) : 0;
   final seconds = double.tryParse(fields.last);
@@ -51,7 +51,10 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
   int _selected = 0;
   Track get _track => widget.track;
   bool get _dirty => _draft != null && !_draft!.unchanged;
-  static const _rowHeight = 68.0;
+  bool get _compact => MediaQuery.sizeOf(context).width < 600;
+  double get _rowHeight => _compact
+      ? 76.0 * (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, double.infinity)
+      : 68.0;
 
   @override
   void initState() {
@@ -183,30 +186,25 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     _scrollToSelected();
   }
 
+  void _nudge(int milliseconds) {
+    final draft = _draft;
+    if (_busy || draft == null || _selected >= draft.lines.length) return;
+    final at = draft.lines[_selected].time;
+    if (at == null) return;
+    final duration = _duration(context.read<PlayerService>());
+    var next = at + Duration(milliseconds: milliseconds);
+    if (next.isNegative) next = Duration.zero;
+    if (duration != null && duration > Duration.zero && next > duration) next = duration;
+    if (next != at) setState(() => draft.setTime(_selected, next));
+  }
+
   Future<void> _editTime(int i) async {
     final draft = _draft!;
-    final old = draft.lines[i].time;
-    final controller = TextEditingController(text: old == null ? '' : _stamp(old));
+    final compact = _compact;
     final result = await showDialog<({Duration? time})>(
       context: context,
-      builder: (context) => StatefulBuilder(builder: (context, update) {
-        final parsed = _parseTime(controller.text);
-        return AlertDialog(
-          title: Text(tr('Line timestamp')),
-          content: TextField(
-            controller: controller, autofocus: true,
-            decoration: InputDecoration(labelText: tr('Minutes:seconds.milliseconds')),
-            onChanged: (_) => update(() {}),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-            TextButton(onPressed: () => Navigator.pop<({Duration? time})>(context, (time: null)), child: Text(tr('Clear'))),
-            FilledButton(onPressed: parsed == null ? null : () => Navigator.pop<({Duration? time})>(context, (time: parsed)), child: Text(tr('Save'))),
-          ],
-        );
-      }),
+      builder: (_) => _LineTimestampDialog(time: draft.lines[i].time, compact: compact),
     );
-    controller.dispose();
     if (mounted && result != null) setState(() => draft.setTime(i, result.time));
   }
 
@@ -354,8 +352,70 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     ),
   ]);
 
+  Widget _compactLine(DraftLine line, int index, bool selected) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(selected: selected, child: Material(
+      color: selected ? scheme.surfaceContainerHigh : Colors.transparent,
+      child: InkWell(
+        onTap: _busy ? null : () => _select(index),
+        child: Row(children: [
+          Container(width: 3, color: selected ? scheme.primary : Colors.transparent),
+          Expanded(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(line.text.isEmpty ? '♪' : line.text,
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: scheme.onSurface, fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                )),
+              const SizedBox(height: 2),
+              Text(line.time == null ? '—' : _stamp(line.time!),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()],
+                )),
+            ]),
+          )),
+        ]),
+      ),
+    ));
+  }
+
+  Widget _compactTiming(LyricsDraft draft) {
+    final selected = _selected < draft.lines.length;
+    final at = selected ? draft.lines[_selected].time : null;
+    final style = TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.onSurface,
+      minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 4),
+    );
+    Widget adjust(String text, String tooltip, int milliseconds) => Expanded(child: Tooltip(
+      message: tooltip,
+      child: TextButton(
+        style: style,
+        onPressed: !_busy && at != null ? () => _nudge(milliseconds) : null,
+        child: Text(text),
+      ),
+    ));
+    return Row(children: [
+      adjust('−100 ms', tr('Move timestamp earlier by 100 ms'), -100),
+      Expanded(flex: 2, child: Tooltip(
+        message: tr('Line timestamp'),
+        child: TextButton.icon(
+          style: style,
+          onPressed: !_busy && selected ? () => _editTime(_selected) : null,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: Text(at == null ? '—' : _stamp(at),
+            style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
+        ),
+      )),
+      adjust('+100 ms', tr('Move timestamp later by 100 ms'), 100),
+    ]);
+  }
+
   Widget _syncEditor(LyricsDraft draft, PlayerService player) {
     final canCapture = _canCapture(player);
+    final compact = _compact;
+    final scheme = Theme.of(context).colorScheme;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): _capture,
@@ -370,8 +430,9 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
           controller: _scroll, itemExtent: _rowHeight, itemCount: draft.lines.length,
           itemBuilder: (context, i) {
             final line = draft.lines[i], selected = i == _selected;
+            if (compact) return _compactLine(line, i, selected);
             return ListTile(
-              selected: selected, selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+              selected: selected, selectedTileColor: scheme.surfaceContainerHigh, selectedColor: scheme.onSurface,
               onTap: _busy ? null : () => _select(i),
               leading: SizedBox(width: 80, child: Text(line.time == null ? '—' : _stamp(line.time!), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]))),
               title: Text(line.text.isEmpty ? '♪' : line.text, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -388,6 +449,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
               IconButton(tooltip: tr('Forward 5 seconds'), onPressed: () => player.seek(player.position + const Duration(seconds: 5)), icon: const Icon(Icons.forward_5_rounded)),
               IconButton.filled(tooltip: player.playing ? tr('Pause') : tr('Play'), onPressed: player.toggle, icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
             ]),
+            if (compact) _compactTiming(draft),
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: FilledButton.icon(
               onPressed: !_busy && canCapture && !draft.instrumental && _selected < draft.lines.length ? _capture : null,
@@ -411,6 +473,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
       canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (popped, _) { if (!popped) _leave(); },
       child: Scaffold(
+        resizeToAvoidBottomInset: !_sync,
         appBar: AppBar(
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr('Edit lyrics')),
@@ -454,6 +517,47 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
                 ]),
               )),
       ),
+    );
+  }
+}
+
+/// The precise input is optional on mobile: use a decimal seconds keyboard
+/// that can enter any timestamp, without requiring the unavailable colon key.
+class _LineTimestampDialog extends StatefulWidget {
+  const _LineTimestampDialog({required this.time, required this.compact});
+  final Duration? time;
+  final bool compact;
+
+  @override
+  State<_LineTimestampDialog> createState() => _LineTimestampDialogState();
+}
+
+class _LineTimestampDialogState extends State<_LineTimestampDialog> {
+  late final _controller = TextEditingController(text: widget.time == null ? '' :
+      widget.compact ? (widget.time!.inMilliseconds / 1000).toStringAsFixed(3) : _stamp(widget.time!));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parsed = _parseTime(_controller.text);
+    return AlertDialog(
+      title: Text(tr('Line timestamp')),
+      content: TextField(
+        controller: _controller, autofocus: true,
+        keyboardType: widget.compact ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+        decoration: InputDecoration(labelText: tr(widget.compact ? 'Timestamp (seconds)' : 'Minutes:seconds.milliseconds')),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: () => Navigator.pop<({Duration? time})>(context, (time: null)), child: Text(tr('Clear'))),
+        FilledButton(onPressed: parsed == null ? null : () => Navigator.pop<({Duration? time})>(context, (time: parsed)), child: Text(tr('Save'))),
+      ],
     );
   }
 }
