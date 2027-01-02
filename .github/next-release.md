@@ -62,6 +62,7 @@
 - On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
+- Unliking a downloaded song no longer leaves it listed as one of your own files until the next folder scan.
 - Your songs by an artist: Add to queue and Add all to playlist moved into ⋯, so Artist profile no longer wraps to a second line, and the search box no longer calls the page a playlist.
 - A long one-word title in the large player is set a little smaller instead of breaking in the middle of the word.
 - A compilation opened from one of its songs says Various Artists, not that song's artist. YouTube Music albums show their own year.

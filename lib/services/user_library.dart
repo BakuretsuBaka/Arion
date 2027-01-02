@@ -2032,11 +2032,16 @@ class UserLibrary extends ChangeNotifier {
   /// The download folder, so album folders emptied here can go too.
   String Function()? downloadRoot;
 
+  /// Downloads deleted since the app started: a scan of your folders made
+  /// before that still lists them.
+  final Set<String> deletedDownloads = {};
+
   void _deleteDownload(String id) {
     final path = _downloads.remove(id);
     // The file stays while another copy of the song uses it.
     if (path == null || _downloads.containsValue(path)) return;
     _unreadableDownloads.remove(path);
+    deletedDownloads.add(path);
     final root = downloadRoot?.call();
     final folder = p.dirname(path);
     _deleteQuietly(path, thenEmpty: root != null && p.isWithin(root, folder) ? folder : null);

@@ -188,7 +188,19 @@ class LibraryService extends ChangeNotifier {
     _availabilityRevision = availability;
     _tracksRevision = revision;
     _downloadsRevision = downloads;
+    _forgetDeleted();
     _invalidate(metadataChanged: metadataChanged);
+  }
+
+  /// A deleted download leaves the list at once, not at the next scan: with
+  /// no song to belong to any more, it would show as a file of your own.
+  void _forgetDeleted() {
+    final gone = user.deletedDownloads.difference(user.downloadedPaths);
+    if (gone.isEmpty || !_local.any((t) => gone.contains(t.path))) return;
+    _local = [for (final t in _local) if (!gone.contains(t.path)) t];
+    _localByPath = {for (final t in _local) t.path!: t};
+    _localById = {for (final t in _local) t.id: t};
+    _stamps = {for (final e in _stamps.entries) if (!gone.contains(e.key)) e.key: e.value};
   }
 
   /// Your songs by genre, the biggest first. A song counts under each of its
@@ -632,8 +644,9 @@ class LibraryService extends ChangeNotifier {
               discNumber: r.discNumber,
               addedAt: DateTime.fromMillisecondsSinceEpoch(_added![path]!),
             )
+          // (Gone from the list if it was deleted while the scan ran.)
           else
-            _localByPath[path]!,
+            ?_localByPath[path],
       ];
       _localByPath = {for (final t in _local) t.path!: t};
       _localById = {for (final t in _local) t.id: t};
@@ -641,6 +654,8 @@ class LibraryService extends ChangeNotifier {
         if (entry.value.$2 != null) _downloadArt.remove(entry.key);
       }
       _stamps = {for (final entry in raw.entries) entry.key: entry.value.$1};
+      // The scan may have listed a download that was deleted meanwhile.
+      _forgetDeleted();
       _invalidate(notify: false);
     } catch (e) {
       error = friendlyError(e);
