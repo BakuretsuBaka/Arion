@@ -13,6 +13,7 @@ class SongSlide extends StatefulWidget {
     super.key,
     required this.song,
     required this.index,
+    required this.queue,
     this.previous,
     this.next,
     required this.onNext,
@@ -27,6 +28,10 @@ class SongSlide extends StatefulWidget {
 
   /// The place of [song] in the queue.
   final int index;
+
+  /// Which queue that is: a song picked from a list brings another, and is no
+  /// skip to slide to.
+  final int queue;
 
   /// Where a skip goes, if anywhere.
   final Track? previous, next;
@@ -91,7 +96,8 @@ class _SongSlideState extends State<SongSlide> with SingleTickerProviderStateMix
       return;
     }
     final way = swiped ?? _way(old);
-    if (way == null || !TickerMode.valuesOf(context).enabled || MediaQuery.disableAnimationsOf(context)) {
+    final picked = swiped == null && widget.queue != old.queue;
+    if (way == null || picked || !TickerMode.valuesOf(context).enabled || MediaQuery.disableAnimationsOf(context)) {
       _at.value = 0;
       _rest();
       return;

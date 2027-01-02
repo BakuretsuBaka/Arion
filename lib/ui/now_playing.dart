@@ -120,6 +120,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     Widget slidingCover({double? bleed}) => SongSlide(
       song: t,
       index: player.index,
+      queue: player.queueSerial,
       previous: player.songBefore,
       next: player.songAfter,
       onNext: player.next,

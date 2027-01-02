@@ -61,6 +61,8 @@
 - On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
+- A compilation opened from one of its songs says Various Artists, not that song's artist. YouTube Music albums show their own year.
+- The player no longer slides like a skip when you tap a song in a list.
 - On phones, the lyrics card under the player shows long lines whole instead of cutting them off.
 - The Yearly Recap no longer cuts off “Internet Archive” under “Where it came from”.
 - On phones, the large player no longer scrolls a little when there are no lyrics below it.

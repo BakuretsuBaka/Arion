@@ -573,6 +573,7 @@ const Map<String, String> fr = {
   'Skip silent intros and outros': 'Passer les silences du début et de la fin',
   'In downloaded songs and your own files, starts at the first sound and moves on after the last one.':
       'Pour les titres téléchargés et vos fichiers, commence au premier son et enchaîne après le dernier.',
+  'Various Artists': 'Artistes divers',
   'Songs loaded ahead': 'Titres préchargés',
   'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'Ce nombre de titres suivants de votre file d’attente est récupéré à l’avance pour qu’ils démarrent aussitôt. Plus il y en a, plus cela consomme de données.',
   'Songs between suggestions': 'Titres entre deux suggestions',

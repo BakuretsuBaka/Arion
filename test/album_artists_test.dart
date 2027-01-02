@@ -13,4 +13,15 @@ void main() {
     expect(albumArtists(by(['A', 'B', 'C', 'D', 'E'])), isNull);
     expect(albumArtists(by(['Unknown artist'])), isNull);
   });
+
+  test('a compilation isn’t by the artist of the song it was opened from', () {
+    final songs = by(['A', 'B, X', 'C', 'D', 'E']);
+    expect(isCompilation(songs), isTrue);
+    expect(isGuestOf('B, X', songs), isTrue);
+    expect(isGuestOf('2019', songs), isFalse);
+    expect(isGuestOf('Various Artists', songs), isFalse);
+    // A producer on every song is who it is by, though others lead them.
+    expect(isGuestOf('P', by(['A, P', 'B, P', 'C, P', 'D, P'])), isFalse);
+    expect(isCompilation(by(['A', 'A', 'B'])), isFalse);
+  });
 }

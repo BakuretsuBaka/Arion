@@ -303,6 +303,7 @@ class _PhoneMiniPlayer extends StatelessWidget {
                       softEdge: 12,
                       song: t,
                       index: player.index,
+                      queue: player.queueSerial,
                       previous: player.songBefore,
                       next: player.songAfter,
                       onNext: player.next,

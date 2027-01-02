@@ -587,8 +587,13 @@ class _CollectionPageState extends State<CollectionPage> {
     // An album's artists are links on their own line: when the page already
     // names them, and when it was opened with only a year (or nothing).
     final lead = widget.isAlbum && !loading ? albumArtists(list) : null;
-    final parts = about.split(' • ');
+    var parts = about.split(' • ');
     final by = lead != null && (_bareSubtitle(context, about) || parts.contains(lead)) ? lead : null;
+    // A compilation opened from one of its songs came with that song's artist.
+    if (widget.isAlbum && !loading && isCompilation(list)) {
+      final kept = parts.where((part) => !isGuestOf(part, list)).toList();
+      if (kept.length < parts.length || _bareSubtitle(context, about)) parts = [tr('Various Artists'), ...kept];
+    }
 
     // An album or artist with no picture at all can be given one.
     final VoidCallback? addCover;

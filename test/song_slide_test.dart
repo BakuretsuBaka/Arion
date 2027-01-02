@@ -28,6 +28,7 @@ void main() {
   late StateSetter set;
   var songs = <Track>[];
   var index = 0;
+  var queue = 0;
 
   Future<void> show(WidgetTester tester, List<String> ids, {int at = 0, bool still = false, double? softEdge}) async {
     songs = [for (final id in ids) _song(id)];
@@ -48,6 +49,7 @@ void main() {
               return SongSlide(
                 song: songs[index],
                 index: index,
+                queue: queue,
                 previous: index > 0 ? songs[index - 1] : null,
                 next: index + 1 < songs.length ? songs[index + 1] : null,
                 onNext: () => go(1),
@@ -159,6 +161,18 @@ void main() {
     set(() => index = 1);
     await tester.pump();
     expect(x(tester, 'b'), home);
+  });
+
+  testWidgets('a song picked from a list is there without a slide', (tester) async {
+    await show(tester, ['a', 'b', 'c']);
+    final home = x(tester, 'a');
+    set(() {
+      queue++;
+      index = 2;
+    });
+    await tester.pump();
+    expect(x(tester, 'c'), home);
+    expect(find.text('a'), findsNothing);
   });
 
   testWidgets('the same song twice, and two songs in turn, have their own places', (tester) async {

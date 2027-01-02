@@ -205,6 +205,7 @@ class YouTubeMusicSource extends OnlineSource {
     String? art,
     Duration? duration,
     int? trackNumber,
+    int? year,
     bool explicit = false,
   }) {
     final url = 'https://music.youtube.com/watch?v=$videoId';
@@ -218,6 +219,7 @@ class YouTubeMusicSource extends OnlineSource {
       artUrl: art,
       duration: duration,
       trackNumber: trackNumber,
+      year: year,
       uri: 'ytdlp:$url',
       pageUrl: url,
       downloadExtension: 'm4a',
@@ -526,6 +528,8 @@ class YouTubeMusicSource extends OnlineSource {
     final albumTitle = text(header?['title']);
     final albumArtist = text(header?['straplineTextOne']);
     final art = _thumb(header?['thumbnail']);
+    // "Album • 2019"
+    final year = int.tryParse(RegExp(r'\b(19|20)\d\d\b').firstMatch(text(header?['subtitle']))?.group(0) ?? '');
     final tracks = <Track>[];
     for (final item in _items(json)) {
       final videoId = item['playlistItemData']?['videoId'] as String?;
@@ -544,6 +548,7 @@ class YouTubeMusicSource extends OnlineSource {
         art: art,
         duration: _duration(dur),
         trackNumber: tracks.length + 1,
+        year: year,
         explicit: _explicit(item),
       ));
     }
