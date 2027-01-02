@@ -1,3 +1,4 @@
+import 'widgets/tab_shell.dart';
 import 'widgets/file_drop.dart';
 import 'widgets/hide_keyboard.dart';
 import 'widgets/pointer_popup.dart';
@@ -22,6 +23,7 @@ import '../services/artwork_cache.dart';
 import '../services/page_share.dart';
 import '../services/song_code.dart';
 import 'song_code_dialog.dart';
+import 'playlist_page.dart';
 import '../core/album_artists.dart';
 import '../core/play_context.dart';
 import '../core/track.dart';
@@ -336,6 +338,16 @@ class _CollectionPageState extends State<CollectionPage> {
     await removeSavedAlbum(context, saved);
   }
 
+  void _downloadAll(List<Track> songs) {
+    final folder = context.read<SettingsService>().downloadFolder;
+    final dl = context.read<DownloadService>();
+    context.read<UserLibrary>().likeAll(songs);
+    for (final t in songs) {
+      dl.download(t, folder);
+    }
+    toast(context, tr('Downloading {0} songs to Liked Songs', [songs.length]));
+  }
+
   /// The download button: downloading also saves, like Spotify.
   Future<void> _toggleDownload(String key, List<Track> tracks) async {
     final user = context.read<UserLibrary>();
@@ -408,6 +420,85 @@ class _CollectionPageState extends State<CollectionPage> {
     ].join(!desktopMenus ? '\n' : ' • ');
   }
 
+  /// What your own artist page's ⋯ menu, up in the bar, offers for its songs,
+  /// and those songs; both set as the page is built.
+  List<(IconData, String, VoidCallback)> _pageActions = const [];
+  List<Track> _listed = const [];
+
+  /// On your own artist page with albums or playlists below: every song, or
+  /// the first few.
+  bool _allSongs = false;
+
+  /// The albums that are mostly theirs, and your playlists with a song of
+  /// theirs, as the online page has rows of them.
+  (List<Album>, List<Playlist>) _theirs(BuildContext context, String artist, List<Track> list) {
+    context.select((LibraryService? library) => library?.contentRevision);
+    final user = context.read<UserLibrary>();
+    final ids = {for (final t in list) t.id};
+    return (
+      [
+        for (final a in context.read<LibraryService?>()?.albums ?? const <Album>[])
+          if (!a.isSingle && a.tracks.where((t) => ids.contains(t.id)).length * 2 > a.tracks.length) a,
+      ],
+      [
+        for (final playlist in user.playlists)
+          if (playlist.trackIds.any((id) => ids.contains(id) || credits(user.stored(id)?.artist ?? '', artist))) playlist,
+      ],
+    );
+  }
+
+  List<Widget> _theirRows(BuildContext context, List<Album> albums, List<Playlist> playlists) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget heading(String label) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+      child: Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+    );
+    Widget card({required Widget cover, required String name, required String sub, required VoidCallback open, required void Function([Offset? at]) menu}) => InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: open,
+      onLongPress: menu,
+      onSecondaryTapUp: (d) => menu(d.globalPosition),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(aspectRatio: 1, child: cover),
+        const SizedBox(height: 8),
+        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+      ]),
+    );
+    return [
+      if (albums.isNotEmpty) ...[
+        heading(tr('Albums')),
+        CardRow(children: [
+          for (final a in albums)
+            card(
+              cover: Artwork(file: a.artPath, bytes: a.artBytes, url: a.artUrl, radius: 16, icon: Icons.album_rounded),
+              name: a.name,
+              sub: songCountText(a.tracks.length),
+              open: () => openOnce(Navigator.of(context), albumPageKey(a.tracks.first.albumKey), (_) => CollectionPage(
+                  title: a.name, subtitle: a.artist, tracks: a.tracks, artBytes: a.artBytes, artUrl: a.artUrl, artPath: a.artPath,
+                  isAlbum: true, icon: Icons.album_rounded)),
+              menu: ([at]) => CardCollection(title: a.name, subtitle: a.artist, isAlbum: true, tracks: a.tracks,
+                  leading: Artwork(file: a.artPath, bytes: a.artBytes, url: a.artUrl, size: 48, radius: 6, icon: Icons.album_rounded))
+                  .showMenu(context, at: at),
+            ),
+        ]),
+      ],
+      if (playlists.isNotEmpty) ...[
+        heading(tr('Playlists')),
+        CardRow(children: [
+          for (final playlist in playlists)
+            card(
+              cover: LayoutBuilder(builder: (context, box) => PlaylistCover(playlist: playlist, size: box.maxWidth, radius: 16)),
+              name: playlist.name,
+              sub: songCountText(playlist.trackIds.length),
+              open: () => openPage(Navigator.of(context), MaterialPageRoute<void>(builder: (_) => PlaylistPage(playlist: playlist))),
+              menu: ([at]) => showPlaylistMenu(context, playlist, at: at),
+            ),
+        ]),
+      ],
+    ];
+  }
+
   /// "Fans also like", where it was seen. Not offline: the cards open online
   /// pages.
   Widget _artistFans(BuildContext context, CarriedFacts seen) {
@@ -423,7 +514,7 @@ class _CollectionPageState extends State<CollectionPage> {
   }
 
   /// The ⋯ menu of your own artist page, with what online pages told about them.
-  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline, List<(IconData, String, VoidCallback)> extra) {
+  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline) {
     final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
     CarriedFacts seen() => _seenArtist(context, artist, list);
     void open(String id, OnlineResult page) {
@@ -434,7 +525,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final known = seen();
     return ArtistMenu(
       name: artist,
-      extra: extra,
+      extra: () => _pageActions,
       offline: offline,
       songs: () async => list,
       about: known.about == null ? null : () => showRememberedAbout(context, name: artist, carried: seen()),
@@ -455,7 +546,12 @@ class _CollectionPageState extends State<CollectionPage> {
   @override
   Widget build(BuildContext context) {
     return Copyable(onCopy: () => _copyLink, child: Reloadable(onReload: _reload, child: Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(actions: [
+        if (widget.artistName case final artist? when !widget.generated)
+          // (Built after the page's songs and actions are known.)
+          Builder(builder: (context) => _ownArtistMenu(context, artist, _listed,
+              context.select<SettingsService?, bool>((s) => s?.offlineMode ?? false))),
+      ]),
       bottomNavigationBar: const MiniPlayer(),
       body: _dropSpot(_future == null
           ? _body(context, widget.tracks ?? const [])
@@ -644,7 +740,15 @@ class _CollectionPageState extends State<CollectionPage> {
           if (mounted) setState(() => _albumName = name ?? _albumName);
         }),
       if (inMenu && addCover != null) (Icons.add_photo_alternate_outlined, tr('Apply cover image'), addCover),
+      if (ownArtist != null && !offline && downloadable.isNotEmpty)
+        (Icons.download_rounded, tr('Download all'), () => _downloadAll(downloadable)),
     ];
+    _pageActions = actions;
+    _listed = list;
+    final (albums, playlists) = ownArtist == null || _view.filtered ? (const <Album>[], const <Playlist>[]) : _theirs(context, ownArtist, list);
+    // With rows below, the first few songs, as on the online page.
+    final folds = (albums.isNotEmpty || playlists.isNotEmpty) && visible.length > 5;
+    final shown = folds && !_allSongs ? 5 : visible.length;
 
     final tools = PlaylistTrackTools(
       view: _view,
@@ -657,7 +761,7 @@ class _CollectionPageState extends State<CollectionPage> {
       onChanged: (value) => setState(() => _view = value),
     );
     final playRow = PlayRow(
-                  playFirst: table,
+                  playFirst: table && ownArtist == null,
                   smart: widget.isLikedSongs,
                   playing: !_view.sameAs(_played) || playable.isEmpty ? null : _playContext(sourceTracks) ?? _owner,
                   shuffleOn: widget.isAlbum ? albumShuffle : null,
@@ -684,6 +788,43 @@ class _CollectionPageState extends State<CollectionPage> {
 
     return SongSelection(tracks: visible, child: HideKeyboardOnScroll(child: CustomScrollView(
       slivers: [
+        if (ownArtist != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Column(children: [
+                EditableCover(
+                  onEdit: addCover,
+                  radius: 90,
+                  child: ArtistArtwork(name: ownArtist, file: widget.artPath, bytes: widget.artBytes, url: widget.artUrl, tracks: list, size: 180),
+                ),
+                const SizedBox(height: 16),
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                for (final line in [
+                  [...parts, if (!loading) songCountText(list.length), if (totalDuration > Duration.zero) formatDuration(totalDuration)]
+                      .where((s) => s.isNotEmpty).join(' • '),
+                  numbers,
+                ])
+                  if (line.isNotEmpty) Text(line, textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+                const SizedBox(height: 16),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  if (addCover != null) CoverMenu(onEdit: addCover),
+                  playRow,
+                ]),
+                // Their online page is one step on.
+                if (!offline && list.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => openArtistOf(context, list.first, named: ownArtist, online: true),
+                    icon: const Icon(Icons.person_search_rounded),
+                    label: Text(tr('Artist profile')),
+                  ),
+              ]),
+            ),
+          )
+        else
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -780,6 +921,14 @@ class _CollectionPageState extends State<CollectionPage> {
             ),
           ),
         // Spotify's action row: actions on the left, shuffle + big round play on the right.
+        if (ownArtist != null && table && (list.isNotEmpty || _view.filtered))
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [tools]),
+            ),
+          ),
+        if (ownArtist == null)
         SliverToBoxAdapter(
           child: Padding(
             // One row on a wide window: play at the left, search and sort at the right.
@@ -811,8 +960,6 @@ class _CollectionPageState extends State<CollectionPage> {
                           // Not while songs are still arriving: only those would be saved.
                           onPressed: loading ? null : () => _toggleSaved(saveKey, sourceTracks),
                         )
-                      else if (widget.artistName case final artist? when !widget.generated)
-                        _ownArtistMenu(context, artist, list, offline, actions)
                       else if (sourceTracks.isNotEmpty && !widget.isLikedSongs && !widget.generated)
                         IconButton(
                           tooltip: allSaved
@@ -896,22 +1043,7 @@ class _CollectionPageState extends State<CollectionPage> {
                         IconButton(
                           tooltip: tr('Download all'),
                           icon: const Icon(Icons.download_rounded),
-                          onPressed: () {
-                            final folder = context
-                                .read<SettingsService>()
-                                .downloadFolder;
-                            final dl = context.read<DownloadService>();
-                            user.likeAll(downloadable);
-                            for (final t in downloadable) {
-                              dl.download(t, folder);
-                            }
-                            toast(
-                              context,
-                              tr('Downloading {0} songs to Liked Songs', [
-                                downloadable.length,
-                              ]),
-                            );
-                          },
+                          onPressed: () => _downloadAll(downloadable),
                         ),
                       // A page with a heart and a download button keeps the rest
                       // behind ⋯; the others have too few buttons for that.
@@ -936,16 +1068,8 @@ class _CollectionPageState extends State<CollectionPage> {
                               subtitle: [?by, songCountText(list.length)].join(' • '),
                             ),
                           ),
-                      // An artist's are in the ⋯ menu above.
-                      ] else if (widget.artistName == null || widget.generated)
+                      ] else
                         for (final (icon, label, run) in actions) IconButton(tooltip: label, icon: Icon(icon), onPressed: run),
-                      // Your songs by an artist: their online page is one step on.
-                      if (widget.artistName != null && !widget.generated && !offline && list.isNotEmpty)
-                        TextButton.icon(
-                          onPressed: () => openArtistOf(context, list.first, named: widget.artistName, online: true),
-                          icon: const Icon(Icons.person_search_rounded),
-                          label: Text(tr('Artist profile')),
-                        ),
                       if (fullAlbumRef != null)
                         TextButton.icon(
                           onPressed: () => _loadFullAlbum(fullAlbumRef),
@@ -988,7 +1112,7 @@ class _CollectionPageState extends State<CollectionPage> {
           ),
         WhenSettled(
           builder: (context, settled) => SliverList.builder(
-            itemCount: settled ? visible.length : 0,
+            itemCount: settled ? shown : 0,
             itemBuilder: (context, i) {
               final track = visible[i];
               void play() {
@@ -1022,6 +1146,19 @@ class _CollectionPageState extends State<CollectionPage> {
             },
           ),
         ),
+        if (folds)
+          SliverToBoxAdapter(
+            child: Center(
+              child: TextButton(
+                onPressed: () => setState(() => _allSongs = !_allSongs),
+                child: Text(_allSongs ? tr('Show less') : tr('See more')),
+              ),
+            ),
+          ),
+        if (albums.isNotEmpty || playlists.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _theirRows(context, albums, playlists)),
+          ),
         if (loading)
           SliverToBoxAdapter(
             child: Padding(

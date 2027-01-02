@@ -351,6 +351,8 @@ void main() {
         ArtistFacts(fans: [_page('The Glass Harbours', 'u2')], monthly: '1.2K'));
     final songs = [Track(id: 'a', title: 'Northbound', artist: 'The Paper Kites Club', uri: 'https://example.com/a', origin: TrackOrigin.saavn)];
     await _pump(tester, CollectionPage(title: 'The Paper Kites Club', subtitle: '', tracks: songs, artistName: 'The Paper Kites Club'), sources: [_Other()]);
+    // Further down, below the songs.
+    await tester.scrollUntilVisible(find.text('The Glass Harbours'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Fans also like'), findsOneWidget);
     expect(find.text('The Glass Harbours'), findsOneWidget);
     expect(find.textContaining('1.2K monthly listeners'), findsOneWidget);

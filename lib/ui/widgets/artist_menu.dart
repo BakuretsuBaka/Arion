@@ -19,10 +19,10 @@ import 'track_actions.dart';
 
 /// The ⋯ menu of an artist's page: follow, don't play, radio, link and code.
 class ArtistMenu extends StatelessWidget {
-  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.extra = const [], this.about, this.members, this.openMember, this.memberOf, this.openBand, this.support, this.offline = false});
+  const ArtistMenu({super.key, required this.name, required this.songs, this.link, this.merch, this.links, this.station, this.extra, this.about, this.members, this.openMember, this.memberOf, this.openBand, this.support, this.offline = false});
 
   /// What the page offers besides, on top: its own songs' entries.
-  final List<(IconData, String, VoidCallback)> extra;
+  final List<(IconData, String, VoidCallback)> Function()? extra;
 
   /// The page where the artist sells their music or takes support.
   final String? Function()? support;
@@ -135,7 +135,7 @@ class ArtistMenu extends StatelessWidget {
     icon: const Icon(Icons.more_horiz_rounded),
     onSelected: (run) => run(),
     itemBuilder: (_) => [
-      for (final (icon, label, run) in [...extra, ...actions(context)])
+      for (final (icon, label, run) in [...?extra?.call(), ...actions(context)])
         PopupMenuItem(value: run, child: Row(children: [Icon(icon), const SizedBox(width: 12), Flexible(child: Text(label))])),
     ],
   );
