@@ -125,8 +125,11 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).keyboardType,
       const TextInputType.numberWithOptions(decimal: true));
     await tester.enterText(find.byType(TextField), '9,875');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, '9,875');
+    // Deliberately save before pumping the next frame: the live input must win.
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Save')));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('00:09.875'), findsNWidgets(2));
 
     await tester.tap(find.byTooltip('Line timestamp'));

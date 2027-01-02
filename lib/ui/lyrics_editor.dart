@@ -556,7 +556,12 @@ class _LineTimestampDialogState extends State<_LineTimestampDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         TextButton(onPressed: () => Navigator.pop<({Duration? time})>(context, (time: null)), child: Text(tr('Clear'))),
-        FilledButton(onPressed: parsed == null ? null : () => Navigator.pop<({Duration? time})>(context, (time: parsed)), child: Text(tr('Save'))),
+        FilledButton(onPressed: parsed == null ? null : () {
+          // A tap can arrive before the frame scheduled by onChanged. Read
+          // the live value rather than the previous build's parsed timestamp.
+          final current = _parseTime(_controller.text);
+          if (current != null) Navigator.pop<({Duration? time})>(context, (time: current));
+        }, child: Text(tr('Save'))),
       ],
     );
   }
