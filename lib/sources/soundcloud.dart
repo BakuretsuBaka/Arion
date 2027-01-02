@@ -3,6 +3,8 @@ import '../core/featured.dart';
 import '../core/song_tags.dart';
 import '../core/isrc.dart';
 import '../core/play_counts.dart';
+import '../core/errors.dart';
+import '../core/request_cancellation.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,8 +17,8 @@ import '../services/ytdlp.dart';
 import 'soundcloud_web.dart';
 import 'source.dart';
 
-/// SoundCloud — search and audio both go through yt-dlp, which knows how to
-/// talk to SoundCloud's API.
+/// SoundCloud — search asks its web API, and yt-dlp when that fails. Audio is
+/// resolved as for YouTube, see DirectStreams.
 class SoundCloudSource extends OnlineSource implements IsrcLookup {
   SoundCloudSource(this.ytdlp, {SoundCloudWeb? web}) : web = web ?? SoundCloudWeb();
   final YtDlp ytdlp;
@@ -40,6 +42,14 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
 
   @override
   Future<List<OnlineResult>> search(String query) async {
+    final cancellation = RequestCancellation.current;
+    try {
+      // Not yt-dlp first: starting it takes seconds, the same answer here.
+      return [for (final t in await _webSearch(query).timeout(_patience)) _result(t)];
+    } catch (error) {
+      if (cancellation?.isCancelled ?? false) rethrow;
+      logError('SoundCloud search failed, asking yt-dlp', error);
+    }
     final entries = await ytdlp.flatSearch('scsearch20:$query');
     await _check(entries);
     final results = <OnlineResult>[];
@@ -49,18 +59,29 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
       final secs = (e['duration'] as num?)?.toDouble();
       // Skip 30-second previews of tracks that are only streamable with Go+.
       if (secs != null && secs > 29 && secs < 31) continue;
-      final t = _track(e, page);
-      results.add(OnlineResult(
-        title: t.title,
-        subtitle: t.artist,
-        kind: ResultKind.track,
-        artUrl: t.artUrl,
-        duration: t.duration,
-        track: t,
-        pageUrl: page,
-      ));
+      results.add(_result(_track(e, page)));
     }
     return results;
+  }
+
+  /// yt-dlp still needs its time after this gave up.
+  static const _patience = Duration(seconds: 5);
+
+  static OnlineResult _result(Track t) => OnlineResult(
+    title: t.title,
+    subtitle: t.artist,
+    kind: ResultKind.track,
+    artUrl: t.artUrl,
+    duration: t.duration,
+    track: t,
+    pageUrl: t.pageUrl,
+  );
+
+  Future<List<Track>> _webSearch(String query) async {
+    final found = await web.get('/search/tracks', {'q': query, 'limit': '20'});
+    final songs = _maps((found as Map)['collection']);
+    await _check(songs);
+    return [for (final j in songs) ?webTrack(j)];
   }
 
   static Future<void> _check(Iterable<Object?> entries) => UploadTitle.check([
@@ -231,7 +252,7 @@ class SoundCloudSource extends OnlineSource implements IsrcLookup {
     }
   }
 
-  /// yt-dlp's search leaves the codes out; SoundCloud's own has them.
+  /// Only SoundCloud's own search has the codes.
   @override
   Future<Track?> byIsrc(String isrc, String query, Duration? length) async {
     final found = await web.get('/search/tracks', {'q': query, 'limit': '10'});

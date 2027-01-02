@@ -13,6 +13,7 @@ import 'package:arion/sources/audius.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/musify.dart';
 import 'package:arion/sources/soundcloud.dart';
+import 'package:arion/sources/soundcloud_web.dart';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -32,7 +33,7 @@ class _SoundCloudSays extends YtDlp {
 
 void main() {
   test('SoundCloud songs keep the genres it lists', () async {
-    final found = await SoundCloudSource(_SoundCloudSays()).search('x');
+    final found = await SoundCloudSource(_SoundCloudSays(), web: SoundCloudWeb(get: (_) async => throw Exception('down'))).search('x');
     expect([for (final r in found) r.track!.genres], [['Electronic', 'Hip-Hop/Rap'], ['Pop'], <String>[]]);
   });
 

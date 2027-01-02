@@ -104,9 +104,8 @@ Future<Track?> findOnAirSong(String onAir, Iterable<OnlineSource> sources) async
 /// Looks [query] ("Artist - Title") up one source at a time, best source
 /// first, and stops at the first source with a confident match. Used for
 /// playlist imports: thousands of songs, so asking every source about every
-/// song (and starting a yt-dlp process per SoundCloud search) would be slow
-/// and get Arion rate-limited. Slower sources go last in [sources] and are
-/// only asked when the others don't have the song.
+/// song would be slow and get Arion rate-limited. Slower sources go last in
+/// [sources] and are only asked when the others don't have the song.
 ///
 /// [duration] is the song's length where the other service says it; a
 /// result of a clearly different length (live take, extended mix, music

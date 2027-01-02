@@ -24,6 +24,7 @@
 - When a radio station plays in a Jam or on another synced device, the guests and the Devices list see the song that is on.
 
 ## Changed
+- Searching SoundCloud is much faster.
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
 - NetEase songs show when they are explicit.
 - Large libraries, the listening history, the Yearly Recap and artist pages need less work while songs play or are looked up, so scrolling and swiping stay smoother.
