@@ -42,7 +42,7 @@ class LyricsDraft {
     Duration? latest;
     for (var i = 0; i < lines.length; i++) {
       final time = timeOf(i);
-      if (time == null || time > at || lines[i].text.trim().isEmpty) continue;
+      if (time == null || time > at) continue;
       if (latest == null || time >= latest) (found, latest) = (i, time);
     }
     return found;

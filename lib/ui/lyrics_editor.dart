@@ -17,6 +17,7 @@ import '../services/lyrics_publish.dart';
 import '../services/player.dart';
 import '../services/save_as.dart';
 import '../services/settings.dart';
+import 'lyrics_view.dart';
 import 'widgets/playback_position.dart';
 
 /// Edits the original recording, even when opened from a remix.
@@ -42,13 +43,20 @@ Duration? _parseTime(String text) {
   return Duration(milliseconds: ((minutes * 60 + seconds) * 1000).round());
 }
 
+enum _View { text, sync, preview }
+
 class _LyricsEditorPageState extends State<LyricsEditorPage> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _syncFocus = FocusNode();
   LyricsDraft? _draft;
   Object? _loadError;
-  bool _sync = false, _busy = false, _asking = false;
+  _View _view = _View.text;
+  final _previewKeys = <int, GlobalKey>{};
+  /// The line the preview has scrolled to, and when you last scrolled it.
+  int _previewed = -2;
+  DateTime _scrolledAt = DateTime(2000);
+  bool _busy = false, _asking = false;
   int _selected = 0;
   ({Lyrics? lyrics, String? words})? _source;
   /// Timing before each change, and the line that was chosen then.
@@ -211,16 +219,24 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     });
   }
 
-  void _setSync(bool sync) {
+  void _show(_View view) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _sync = sync;
-      if (sync && _selected >= _draft!.lines.length) _selected = _first(_draft!);
+      _view = view;
+      _previewed = -2;
+      if (view == _View.sync && _selected >= _draft!.lines.length) _selected = _first(_draft!);
     });
-    if (sync) {
-      _scrollToSelected();
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && _sync) _syncFocus.requestFocus(); });
+    if (view == _View.sync) _scrollToSelected();
+    if (view != _View.text) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted && _view != _View.text) _syncFocus.requestFocus(); });
     }
+  }
+
+  /// From the preview to the line that sounds wrong there.
+  void _fix(int line) {
+    setState(() => _selected = line < 0 ? 0 : line);
+    _show(_View.sync);
+    _select(_selected);
   }
 
   void _scrollToSelected() {
@@ -572,6 +588,109 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     ]);
   }
 
+  List<Widget> _notPlaying(PlayerService player) => [
+    Padding(padding: const EdgeInsets.all(12), child: Text(tr('Play the full original recording to synchronize its lyrics.'))),
+    // Not while it is only loading: then it is on its way.
+    if (!_sameRecording(player) || player.current?.remix != null)
+      TextButton.icon(onPressed: _busy ? null : () => _play(player), icon: const Icon(Icons.play_arrow_rounded), label: Text(tr('Play this song'))),
+  ];
+
+  Widget _transport(PlayerService player) => Row(children: [
+    IconButton(tooltip: tr('Rewind 5 seconds'), onPressed: () => player.seek(player.position - const Duration(seconds: 5)), icon: const Icon(Icons.replay_5_rounded)),
+    const Expanded(child: PlaybackSeekBar(compact: true)),
+    IconButton(tooltip: tr('Forward 5 seconds'), onPressed: () => player.seek(player.position + const Duration(seconds: 5)), icon: const Icon(Icons.forward_5_rounded)),
+    IconButton.filled(tooltip: player.playing ? tr('Pause') : tr('Play'), onPressed: player.toggle, icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+  ]);
+
+  Widget _speedButton(bool canCapture) => Tooltip(
+    message: tr('Slower while you sync'),
+    child: TextButton.icon(onPressed: canCapture ? _slower : null,
+        icon: const Icon(Icons.speed_rounded), label: Text('${_speed == 1 ? 1 : _speed}×')),
+  );
+
+  void _followPreview(int line) {
+    if (line == _previewed) return;
+    final first = _previewed == -2;
+    _previewed = line;
+    // Time to look back or ahead before it follows again.
+    if (!first && DateTime.now().difference(_scrolledAt) < const Duration(seconds: 4)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _previewKeys[line < 0 ? 0 : line]?.currentContext;
+      if (at != null && at.mounted) {
+        Scrollable.ensureVisible(at, alignment: .35, duration: Duration(milliseconds: first ? 0 : 300), curve: Curves.easeOut);
+      }
+    });
+  }
+
+  /// The lyrics as the lyrics screen will show them, with the song.
+  Widget _preview(LyricsDraft draft, PlayerService player) {
+    final canCapture = _canCapture(player);
+    final scheme = Theme.of(context).colorScheme;
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.space): () { if (canCapture) player.toggle(); }},
+      child: Focus(focusNode: _syncFocus, autofocus: true, child: PlaybackPosition<int>(
+        project: (at) => canCapture ? draft.lineAt(player.sourcePosition(at)) : -1,
+        builder: (context, heard) {
+          _followPreview(heard);
+          return Column(children: [
+            if (!canCapture) ..._notPlaying(player),
+            if (draft.lrc == null)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(
+                tr('Not every line is timed and in order yet, so saving would keep only the text.'),
+                style: TextStyle(color: scheme.error))),
+            Expanded(child: NotificationListener<UserScrollNotification>(
+              onNotification: (_) {
+                _scrolledAt = DateTime.now();
+                return false;
+              },
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var i = 0; i < draft.lines.length; i++)
+                    if (draft.lines[i].text.trim().isNotEmpty || draft.lines[i].time != null)
+                      InkWell(
+                        key: _previewKeys[i] ??= GlobalKey(),
+                        onTap: !canCapture || draft.timeOf(i) == null ? null : () {
+                          _scrolledAt = DateTime(2000);
+                          player.seek(player.fromSourcePosition(draft.timeOf(i)!)).ignore();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            draft.lines[i].text.isEmpty ? '♪' : draft.lines[i].text,
+                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800,
+                              color: draft.timeOf(i) == null ? scheme.onSurface.withValues(alpha: .25) : lyricColor(scheme, i, heard)),
+                          ),
+                        ),
+                      ),
+                ]),
+              ),
+            )),
+            SafeArea(top: false, child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(children: [
+                if (canCapture) _transport(player),
+                Row(children: [
+                  TextButton.icon(onPressed: canCapture ? () {
+                    _scrolledAt = DateTime(2000);
+                    player.seek(Duration.zero).ignore();
+                    if (!player.playing) player.toggle();
+                  } : null, icon: const Icon(Icons.restart_alt_rounded), label: Text(tr('From the start'))),
+                  const Spacer(),
+                  _speedButton(canCapture),
+                ]),
+                SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _fix(heard),
+                  icon: const Icon(Icons.timer_outlined), label: Text(tr('Fix this line')),
+                )),
+              ]),
+            )),
+          ]);
+        },
+      )),
+    );
+  }
+
   Widget _syncEditor(LyricsDraft draft, PlayerService player) {
     final canCapture = _canCapture(player);
     final compact = _compact;
@@ -583,11 +702,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
         const SingleActivator(LogicalKeyboardKey.space): () { if (canCapture) player.toggle(); },
       },
       child: Focus(focusNode: _syncFocus, autofocus: true, child: Column(children: [
-        if (!canCapture)
-          Padding(padding: const EdgeInsets.all(12), child: Text(tr('Play the full original recording to synchronize its lyrics.'))),
-        // Not while it is only loading: then it is on its way.
-        if (!canCapture && (!_sameRecording(player) || player.current?.remix != null))
-          TextButton.icon(onPressed: _busy ? null : () => _play(player), icon: const Icon(Icons.play_arrow_rounded), label: Text(tr('Play this song'))),
+        if (!canCapture) ..._notPlaying(player),
         if (context.read<LyricsService>().shiftOf(_track) != Duration.zero)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(tr('Changing timestamps replaces the previous timing adjustment.'))),
         if (draft.total == 0)
@@ -620,12 +735,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
         SafeArea(top: false, child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(children: [
-            if (canCapture) Row(children: [
-              IconButton(tooltip: tr('Rewind 5 seconds'), onPressed: () => player.seek(player.position - const Duration(seconds: 5)), icon: const Icon(Icons.replay_5_rounded)),
-              const Expanded(child: PlaybackSeekBar(compact: true)),
-              IconButton(tooltip: tr('Forward 5 seconds'), onPressed: () => player.seek(player.position + const Duration(seconds: 5)), icon: const Icon(Icons.forward_5_rounded)),
-              IconButton.filled(tooltip: player.playing ? tr('Pause') : tr('Play'), onPressed: player.toggle, icon: Icon(player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
-            ]),
+            if (canCapture) _transport(player),
             if (compact) _compactTiming(draft),
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, height: 52, child: FilledButton.icon(
@@ -636,11 +746,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
               TextButton.icon(onPressed: !_busy && _undo.isNotEmpty ? _undoLast : null,
                   icon: const Icon(Icons.undo_rounded), label: Text(tr('Undo'))),
               Expanded(child: Text(tr('{0} of {1} lines synchronized', [draft.timed, draft.total]), textAlign: TextAlign.center)),
-              Tooltip(
-                message: tr('Slower while you sync'),
-                child: TextButton.icon(onPressed: canCapture ? _slower : null,
-                    icon: const Icon(Icons.speed_rounded), label: Text('${_speed == 1 ? 1 : _speed}×')),
-              ),
+              _speedButton(canCapture),
             ]),
           ]),
         )),
@@ -659,7 +765,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
       canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (popped, _) { if (!popped) _leave(); },
       child: Scaffold(
-        resizeToAvoidBottomInset: !_sync,
+        resizeToAvoidBottomInset: _view == _View.text,
         appBar: AppBar(
           title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr('Edit lyrics')),
@@ -693,15 +799,22 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
             : Center(child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 800),
                 child: Column(children: [
-                  Padding(padding: const EdgeInsets.all(8), child: SegmentedButton<bool>(
+                  Padding(padding: const EdgeInsets.all(8), child: SegmentedButton<_View>(
                     segments: [
-                      ButtonSegment(value: false, label: Text(tr('Text')), icon: const Icon(Icons.notes_rounded)),
-                      ButtonSegment(value: true, enabled: !draft.instrumental, label: Text(tr('Sync')), icon: const Icon(Icons.timer_outlined)),
+                      ButtonSegment(value: _View.text, label: Text(tr('Text')), icon: const Icon(Icons.notes_rounded)),
+                      ButtonSegment(value: _View.sync, enabled: !draft.instrumental, label: Text(tr('Sync')), icon: const Icon(Icons.timer_outlined)),
+                      ButtonSegment(value: _View.preview, enabled: !draft.instrumental && draft.hasTimes, label: Text(tr('Preview')), icon: const Icon(Icons.visibility_outlined)),
                     ],
-                    selected: {_sync && !draft.instrumental}, onSelectionChanged: _busy ? null : (value) => _setSync(value.first),
+                    // No tick: three don't fit a phone with it.
+                    showSelectedIcon: false,
+                    selected: {draft.instrumental ? _View.text : _view}, onSelectionChanged: _busy ? null : (value) => _show(value.first),
                   )),
                   if (_busy) const LinearProgressIndicator(),
-                  Expanded(child: _sync && !draft.instrumental ? _syncEditor(draft, player) : _textEditor(draft)),
+                  Expanded(child: switch (draft.instrumental ? _View.text : _view) {
+                    _View.text => _textEditor(draft),
+                    _View.sync => _syncEditor(draft, player),
+                    _View.preview => _preview(draft, player),
+                  }),
                 ]),
               )),
       ),

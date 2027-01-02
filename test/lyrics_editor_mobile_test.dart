@@ -190,6 +190,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
+    // The preview follows the song, and leads back to a line that is off.
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set timestamp & next'), findsNothing);
+    player.position = const Duration(milliseconds: 2500);
+    player.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('First sample line')).style?.color, scheme.primary);
+    await tester.tap(find.text('Second sample line'));
+    await tester.pumpAndSettle();
+    expect(player.position, const Duration(seconds: 3));
+    expect(tester.widget<Text>(find.text('Second sample line')).style?.color, scheme.primary);
+    await tester.tap(find.text('Fix this line'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set timestamp & next'), findsOneWidget);
+    expect(player.position, const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+
     // A line is played from a little before it.
     await tester.tap(find.text('Second sample line'));
     await tester.pumpAndSettle();
