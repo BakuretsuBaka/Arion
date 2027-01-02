@@ -578,6 +578,9 @@ const Map<String, String> ru = {
   'Edit details': 'Изменить сведения',
   'Electronic': 'Электронная',
   'Email': 'Эл. почта',
+  'Skip silent intros and outros': 'Пропускать тишину в начале и конце',
+  'In downloaded songs and your own files, starts at the first sound and moves on after the last one.':
+      'В скачанных песнях и ваших файлах начинает с первого звука и переходит дальше после последнего.',
   'Songs loaded ahead': 'Песни, загружаемые заранее',
   'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'Столько следующих песен из очереди загружается заранее, чтобы они начинались сразу. Чем больше, тем больше расход трафика.',
   'Songs between suggestions': 'Песен между предложениями',

@@ -19,6 +19,7 @@ import '../l10n/tr.dart';
 import 'device_sync.dart';
 import 'loudness.dart';
 import 'non_music_skips.dart';
+import 'waveform.dart';
 import 'april_first.dart';
 import 'jam.dart';
 import 'podcast_library.dart';
@@ -83,6 +84,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         }
         if (!_loading) _startedAt ??= v;
         _skipNonMusic(v);
+        _skipSilence(v);
         if (podcasts case final library?) {
           final playing = current;
           // Not while the next one loads: the position is still the old one's.
@@ -499,6 +501,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     var (media, formatId) = resolved;
     // A moment for its parts to skip, so a talking intro isn't played.
     await nonMusic?.segments(track).timeout(const Duration(seconds: 3), onTimeout: () => const []);
+    await _readSilenceAhead(track).timeout(const Duration(seconds: 3), onTimeout: () {});
     if (_introEnd(track) case final intro?) media = media.copyWith(start: intro);
     // Reading ahead reuses this song's request headers, so only when the
     // next one wants the same.
@@ -541,6 +544,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _playingFilePath = user.playableFile(track);
     _keepFileOf(appended.$2);
     _playingFile = _playingFilePath != null;
+    unawaited(_loadSilence(track, _generation));
     _stopFallbacks();
     _retried = false;
     _failuresInARow = 0;
@@ -836,6 +840,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     lastError = null;
     liveTitle = null;
     unawaited(_loadSkips(_order[i], gen));
+    _quiet = null;
     // The same song again where it was: no jump to its start meanwhile.
     position = fresh ? resumeAt ?? Duration.zero : Duration.zero;
     duration = _order[i].duration ?? Duration.zero;
@@ -871,6 +876,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
       final (media, formatId) = resolved;
       if (gen != _generation) return;
       _keepFileOf(media);
+      // Not waited for: a long file takes a while to read.
+      unawaited(_loadSilence(t, gen));
       _playingFormat = formatId;
       _openHeaders = media.httpHeaders;
       _openingMedia = true;
@@ -964,12 +971,18 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     _liveTimer = Timer.periodic(const Duration(seconds: 5), (_) => read());
   }
 
+  Future<void> _readSilenceAhead(Track t) async {
+    if (!_maySkipSilence(t)) return;
+    if (user.playableFile(t) case final file?) await _silence!.readSilence(t.id, file);
+  }
+
   /// Fetch the next song's link in the background so it starts instantly.
   void _prefetch() {
     // The next song's parts to skip, ready before it starts.
     if (_nextPlayable() case final i? when !_offlineMode) nonMusic?.segments(_order[i]).ignore();
     final n = index + 1;
     final track = n < _order.length ? _order[n] : null;
+    if (_nextPlayable() case final i?) unawaited(_readSilenceAhead(_order[i]));
     if (track != null && track.id == _backgroundResolution?.$1) return;
     _backgroundResolution?.$2.cancel();
     _backgroundResolution = null;
@@ -2164,8 +2177,8 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
         duration.inSeconds > fadeSeconds * 3 &&
         playing) {
       final s = fadeSeconds * 1000;
-      final left = (duration - position).inMilliseconds;
-      final at = position.inMilliseconds;
+      final left = ((_quiet?.end ?? duration) - position).inMilliseconds;
+      final at = (position - (_quiet?.start ?? Duration.zero)).inMilliseconds;
       if (left < s) {
         f = (left / s).clamp(0.0, 1.0);
       } else if (at < s) {
@@ -2196,6 +2209,13 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// Where [t] is to start: after a part at its very beginning that isn't the
   /// song, so that none of it is heard. Null without one, or not known yet.
   Duration? _introEnd(Track t) {
+    final video = _videoIntroEnd(t);
+    final quiet = _knownSilence(t)?.start;
+    if (quiet == null || quiet == Duration.zero) return video;
+    return video != null && video > quiet ? video : quiet;
+  }
+
+  Duration? _videoIntroEnd(Track t) {
     if (_jamRate != null || t.remix != null || _maybeAnotherRecording(t)) return null;
     final first = nonMusic?.known(t)?.firstOrNull;
     if (first == null || first.start > const Duration(seconds: 1)) return null;
@@ -2241,6 +2261,51 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     unawaited(_player.pause());
     _endedEarly = true;
     _onCompleted();
+  }
+
+  /// Reads where your files are silent; null when the setting is off.
+  WaveformService? get silence => _silence;
+  set silence(WaveformService? value) {
+    _silence = value;
+    _quiet = null;
+    if (current case final song? when !_loading && !_needsOpen) unawaited(_loadSilence(song, _generation));
+  }
+
+  WaveformService? _silence;
+
+  /// The silence around the song playing.
+  Silence? _quiet;
+
+  /// Whether the silence around [t] is skipped: not a remix's, which is cut as
+  /// you made it, nor in a Jam, where the host decides.
+  bool _maySkipSilence(Track t) => _silence != null && _jamRate == null && !previewing && t.remix == null && !t.isRadio && !t.isPodcast;
+
+  Silence? _knownSilence(Track t) {
+    if (!_maySkipSilence(t)) return null;
+    final file = user.playableFile(t);
+    return file == null ? null : _silence!.silenceOf(t.id, file);
+  }
+
+  Future<void> _loadSilence(Track t, int gen) async {
+    _quiet = null;
+    final file = _playingFilePath;
+    if (file == null || !_maySkipSilence(t)) return;
+    final found = await _silence!.readSilence(t.id, file);
+    if (gen == _generation && _silence != null) _quiet = found;
+  }
+
+  /// Starts at the first sound, and is done after the last.
+  void _skipSilence(Duration at) {
+    final quiet = _quiet;
+    if (quiet == null || _jamRate != null || previewing || !playing || _loading || DateTime.now().isBefore(_noSkipUntil)) return;
+    final end = quiet.end;
+    if (at < quiet.start - const Duration(milliseconds: 300)) {
+      _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));
+      unawaited(_player.seek(quiet.start));
+    } else if (end != null && at >= end) {
+      _noSkipUntil = DateTime.now().add(const Duration(seconds: 1));
+      _endEarly();
+    }
   }
 
   /// Jumps over a part that isn't the song when the song reaches it.

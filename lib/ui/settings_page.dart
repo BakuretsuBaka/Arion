@@ -488,6 +488,13 @@ class _SettingsPageState extends State<SettingsPage> {
         value: s.skipNonMusicUnrated,
         onChanged: s.skipNonMusic ? (v) => s.skipNonMusicUnrated = v : null,
       )),
+      SwitchListTile(
+        secondary: const Icon(Icons.volume_mute_rounded),
+        title: Text(tr('Skip silent intros and outros')),
+        subtitle: Text(tr('In downloaded songs and your own files, starts at the first sound and moves on after the last one.')),
+        value: s.skipSilence,
+        onChanged: (v) => s.skipSilence = v,
+      ),
       ListTile(
         leading: const Icon(Icons.downloading_rounded),
         title: Text(tr('Songs loaded ahead')),

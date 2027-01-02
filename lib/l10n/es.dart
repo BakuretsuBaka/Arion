@@ -578,6 +578,9 @@ const Map<String, String> es = {
   'Edit details': 'Editar detalles',
   'Electronic': 'Electrónica',
   'Email': 'Correo electrónico',
+  'Skip silent intros and outros': 'Saltar los silencios del principio y el final',
+  'In downloaded songs and your own files, starts at the first sound and moves on after the last one.':
+      'En las canciones descargadas y en tus archivos, empieza con el primer sonido y sigue adelante tras el último.',
   'Songs loaded ahead': 'Canciones cargadas por adelantado',
   'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'Se descargan con antelación estas canciones siguientes de tu cola para que empiecen al instante. Cuantas más, más datos.',
   'Songs between suggestions': 'Canciones entre sugerencias',

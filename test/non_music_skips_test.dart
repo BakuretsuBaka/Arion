@@ -7,6 +7,7 @@ import 'package:arion/core/track.dart';
 import 'package:arion/services/non_music_skips.dart';
 import 'package:arion/services/player.dart';
 import 'package:arion/services/user_library.dart';
+import 'package:arion/services/waveform.dart';
 import 'package:arion/services/ytdlp.dart';
 import 'package:arion/sources/khinsider.dart';
 import 'package:arion/sources/musify.dart';
@@ -196,6 +197,45 @@ void main() {
     expect([player.current!.id, engine.opens], ['yt:aaaaaaaaaaa', 1]);
     player.dispose();
     await user.flush();
+  });
+
+  test('silence around a file is skipped at both ends', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('silence');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/a.mp3')..writeAsBytesSync([1]);
+    Track song(String id) => Track(id: 'local:$id', title: id, artist: 'Band', origin: TrackOrigin.local, uri: file.path, openedFile: file.path, duration: const Duration(seconds: 200));
+    final user = await UserLibrary.load(directory: dir);
+    final engine = _Pausing();
+    final player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: engine));
+    // Sound from second 5 to second 180.
+    final waveforms = WaveformService(dir, meter: (_) async => [for (var i = 1; i <= 2000; i++) (i / 10, i > 50 && i <= 1800 ? -12.0 : -70.0)]);
+    addTearDown(waveforms.dispose);
+    await waveforms.readSilence('local:a', file.path);
+    player.silence = waveforms;
+
+    await player.playQueue([song('a'), song('b')], shuffled: false);
+    expect(engine.opened!.start, const Duration(seconds: 5));
+    await pumpEventQueue();
+    engine.playingController.add(true);
+    engine.durationController.add(const Duration(seconds: 200));
+    await pumpEventQueue();
+    engine.positionController.add(const Duration(seconds: 179));
+    await pumpEventQueue();
+    expect(player.current!.id, 'local:a');
+    engine.positionController.add(const Duration(seconds: 181));
+    await pumpEventQueue();
+    expect(player.current!.id, 'local:b');
+    player.dispose();
+    await user.flush();
+  });
+
+  test('where the sound is, short or no silences left alone', () {
+    List<Level> levels(int from, int to) => [for (var i = 1; i <= 100; i++) (i / 10, i > from && i <= to ? -20.0 : -70.0)];
+    expect(WaveformService.silenceIn(levels(20, 70)), (start: const Duration(seconds: 2), end: const Duration(seconds: 7)));
+    expect(WaveformService.silenceIn(levels(3, 97)), (start: Duration.zero, end: null));
+    expect(WaveformService.silenceIn(levels(0, 0)), (start: Duration.zero, end: null));
   });
 }
 

@@ -60,6 +60,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Tag and cover editing**, and optional adding of missing album covers.
 - **On Repeat and Repeat Rewind**, made from your listening history.
 - **Genres.** Your songs grouped by genre in the library. The genre comes from the song's source or the file's tags; for the rest Arion asks Deezer and Apple in the background and remembers the answer. In your library or Search, type `genre:pop` (or `genre:"hip hop"`) to keep one genre, like `source:musify` keeps one source.
+- **Skip silent intros and outros** (turn it on in Settings). Downloaded songs and your own files start at the first sound and move on after the last one.
 - **Smart shuffle.** Press shuffle twice on a playlist or Liked Songs to mix in similar songs, and keep the ones you like. In a playlist, the plus beside the heart adds such a song to it, and the minus takes it out again. It can be turned off in Settings.
 - **Yearly Recap.** Minutes listened, top genres, top artists, songs and albums, your year month by month, your first song, your habits, how old your music is, a comparison with the year before, and a "Your Top Songs" playlist of your 100 most played songs, with its own cover. It is there from December 15 to January 15. Arion tells you once when it is ready, and it has a box on Home until the season ends.
 

@@ -13,6 +13,10 @@ import 'snapshot_writer.dart';
 /// One reading of a song's loudness: the time in seconds and the level (dB).
 typedef Level = (double time, double loudness);
 
+/// The silence around a song: where sound first starts, and where it last ends
+/// when silence follows.
+typedef Silence = ({Duration start, Duration? end});
+
 /// The loudness of a song from start to end, for the waveform seek bar. Only
 /// songs that are files here are read; each once, then remembered.
 class WaveformService extends ChangeNotifier {
@@ -26,11 +30,60 @@ class WaveformService extends ChangeNotifier {
     } catch (_) {
       // Nothing read yet.
     }
+    try {
+      final j = jsonDecode(savedText(_silenceFile.readAsStringSync())) as Map<String, dynamic>;
+      for (final MapEntry(:key, :value) in j.entries) {
+        if (value case [final String path, final int start, final int end]) _silences[key] = (path, start, end);
+      }
+    } catch (_) {
+      // Nothing read yet.
+    }
   }
 
   final Directory directory;
   final Future<List<Level>> Function(String path) _meter;
   File get _file => File(p.join(directory.path, 'waveforms.json'));
+
+  File get _silenceFile => File(p.join(directory.path, 'silences.json'));
+
+  /// Per song: which file, and in milliseconds where sound starts and where it
+  /// ends (-1: with the file).
+  final _silences = <String, (String, int, int)>{};
+
+  /// The silence around the song at [path], if it has been read.
+  Silence? silenceOf(String id, String path) => switch (_silences[id]) {
+    (final of, final start, final end) when of == path => (start: Duration(milliseconds: start), end: end < 0 ? null : Duration(milliseconds: end)),
+    _ => null,
+  };
+
+  /// [silenceOf], read now if need be.
+  Future<Silence?> readSilence(String id, String path) async {
+    if (silenceOf(id, path) case final known?) return known;
+    if (_failedLately(id, path)) return null;
+    await _analyze(id, path, Duration.zero);
+    return silenceOf(id, path);
+  }
+
+  /// Anything quieter is silence: far below what can be heard at a usual volume.
+  static const _silent = -60.0;
+
+  /// Shorter silences are left alone.
+  static const _worthSkipping = 500;
+
+  /// Of the readings of a whole file. Nothing is skipped in one without sound.
+  static Silence silenceIn(List<Level> levels) {
+    final first = levels.indexWhere((level) => level.$2 > _silent);
+    if (first < 0) return (start: Duration.zero, end: null);
+    final last = levels.lastIndexWhere((level) => level.$2 > _silent);
+    // A reading is timed at its end, and covers a tenth of a second.
+    final start = (levels[first].$1 * 1000).round() - 100;
+    final end = (levels[last].$1 * 1000).round();
+    final tail = (levels.last.$1 * 1000).round() - end;
+    return (
+      start: Duration(milliseconds: start >= _worthSkipping ? start : 0),
+      end: tail >= _worthSkipping ? Duration(milliseconds: end) : null,
+    );
+  }
 
   static const count = 200;
   static const _kept = 2000;
@@ -49,6 +102,7 @@ class WaveformService extends ChangeNotifier {
   Uint8List? of(String id) => _known[id];
 
   final _reads = <String, Future<Uint8List?>>{};
+
 
   /// Where to start a short listen to a song [total] long: a little before its
   /// loudest ten seconds. Without [bars], a third of the way in.
@@ -80,16 +134,28 @@ class WaveformService extends ChangeNotifier {
   Future<Uint8List?> read(String id, String path, Duration total) {
     if (_known[id] case final known?) return Future.value(known);
     if (total <= Duration.zero) return Future.value(null);
-    if (_reads[id] case final reading?) return reading;
     if (_failedLately(id, path)) return Future.value(null);
+    return _analyze(id, path, total);
+  }
+
+  /// One reading of the file gives both the bars, where [total] is known, and
+  /// the silence around it.
+  Future<Uint8List?> _analyze(String id, String path, Duration total) {
+    if (_reads[id] case final reading?) return reading;
     return _reads[id] = () async {
       try {
-        final found = bars(await _decode(path), total);
+        final levels = await _decode(path);
+        final found = bars(levels, total);
         if (_disposed) return found;
-        if (found == null) {
+        if (levels.isEmpty) {
           _failed[id] = (path, DateTime.now());
-        } else {
+          return null;
+        }
+        _keepSilence(id, path, silenceIn(levels));
+        if (found != null) {
           _keep(id, found);
+        } else if (total > Duration.zero) {
+          _failed[id] = (path, DateTime.now());
         }
         return found;
       } catch (e) {
@@ -118,6 +184,14 @@ class WaveformService extends ChangeNotifier {
     mine = result.then((_) => done(), onError: (_) => done());
     _turn = mine;
     return result;
+  }
+
+  void _keepSilence(String id, String path, Silence found) {
+    _silences[id] = (path, found.start.inMilliseconds, found.end?.inMilliseconds ?? -1);
+    while (_silences.length > _kept) {
+      _silences.remove(_silences.keys.first);
+    }
+    _save ??= Timer(const Duration(seconds: 5), save);
   }
 
   void _keep(String id, Uint8List found) {
@@ -166,6 +240,7 @@ class WaveformService extends ChangeNotifier {
     _save = null;
     try {
       _file.writeAsStringSync(jsonEncode({for (final e in _known.entries) e.key: base64Encode(e.value)}));
+      _silenceFile.writeAsStringSync(jsonEncode({for (final MapEntry(:key, value: (path, start, end)) in _silences.entries) key: [path, start, end]}));
     } on FileSystemException catch (e) {
       debugPrint('Could not save waveforms: ${e.osError?.errorCode}');
     }

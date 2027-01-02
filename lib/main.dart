@@ -426,6 +426,8 @@ Future<void> main(List<String> args) async {
   AppShutdown.register(() async => loudness.save());
   final waveforms = WaveformService(support);
   AppShutdown.register(() async => waveforms.save());
+  player.silence = settings.skipSilence ? waveforms : null;
+  watch(() => settings.skipSilence, (v) => player.silence = v ? waveforms : null);
   void applyAudio() {
     player.fadeSeconds = settings.fadeSeconds;
     player.setAudioEffects(

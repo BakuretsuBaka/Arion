@@ -234,6 +234,9 @@ class LyricsCard extends StatelessWidget {
             }
           }
           final start = first(shown);
+          // Where the card can be any height, as under a phone's player, each
+          // line shows whole.
+          final rows = space.isFinite ? 2 : null;
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -246,11 +249,11 @@ class LyricsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
                   child: i == cur && lines[i].words.isNotEmpty
-                      ? _SungWords(jam: jam, line: lines[i], style: _syncedStyle, background: bg, maxLines: 2)
+                      ? _SungWords(jam: jam, line: lines[i], style: _syncedStyle, background: bg, maxLines: rows)
                       : Text(
                           lines[i].text.isEmpty ? '♪' : lines[i].text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: rows,
+                          overflow: rows == null ? null : TextOverflow.ellipsis,
                           style: _syncedStyle.copyWith(color: lyricColor(scheme, i, cur, background: bg)),
                         ),
                 ),
