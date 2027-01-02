@@ -45,6 +45,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.
 - **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. If the lyrics are wrong or off, choose others or move their timing. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them. Turn on **Search in lyrics** and searching your songs also finds words sung in them, in the lyrics Arion has on your device.
+- **Lyrics editor.** **Edit lyrics** in the ⋮ menu of the song playing: type or import lyrics, tap along to time each line, slow the song down for fast parts, undo a mistimed tap, and preview the result before saving. You can export them as `.lrc` or `.txt`, or publish them to LRCLIB for others. It can be switched off in Settings.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Playback speed**, with or without the pitch changing along, kept separately for songs and podcasts.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
@@ -232,7 +233,7 @@ Right-click picked songs to act on all of them, or drag songs with the mouse ont
 Arion has no account, ads or tracking of its own. It does talk to outside services to do its job, and they can see what you ask them for:
 
 - **The sources** you have turned on see your searches and what you play or download.
-- **LRCLIB** gets the artist and title of a song to find lyrics.
+- **LRCLIB** gets the artist and title of a song to find lyrics. If you publish lyrics from the editor, which asks you first, it also gets the lyrics, their timing, the album and the song’s length, and they become public.
 - **Deezer** and **Apple's iTunes catalog** get artist, title or album names to find missing covers, album years, release details, larger Musify covers and similar artists. **JioSaavn**, when on, is also asked about artists other sources say little about.
 - **Radio Browser** and each podcast's own server serve radio and podcasts.
 - **GitHub** is asked for updates to Arion and yt-dlp. If it can’t be reached, **GitLab** is asked for updates to Arion. When HiFi is used, a [list of working HiFi servers](https://github.com/kipavy/spotube-plugin-lossless-sources) is read from GitHub at most once a day, unless you turn off **Find new HiFi servers** in Settings.
