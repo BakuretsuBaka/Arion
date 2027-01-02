@@ -423,7 +423,7 @@ class _CollectionPageState extends State<CollectionPage> {
   }
 
   /// The ⋯ menu of your own artist page, with what online pages told about them.
-  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline) {
+  Widget _ownArtistMenu(BuildContext context, String artist, List<Track> list, bool offline, List<(IconData, String, VoidCallback)> extra) {
     final sources = context.read<List<OnlineSource>?>() ?? const <OnlineSource>[];
     CarriedFacts seen() => _seenArtist(context, artist, list);
     void open(String id, OnlineResult page) {
@@ -434,6 +434,7 @@ class _CollectionPageState extends State<CollectionPage> {
     final known = seen();
     return ArtistMenu(
       name: artist,
+      extra: extra,
       offline: offline,
       songs: () async => list,
       about: known.about == null ? null : () => showRememberedAbout(context, name: artist, carried: seen()),
@@ -649,6 +650,7 @@ class _CollectionPageState extends State<CollectionPage> {
       view: _view,
       likedSongs: widget.isLikedSongs,
       isAlbum: widget.isAlbum,
+      isArtist: widget.artistName != null && !widget.generated,
       dates: dateColumn,
       compact: table,
       inline: table,
@@ -810,7 +812,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           onPressed: loading ? null : () => _toggleSaved(saveKey, sourceTracks),
                         )
                       else if (widget.artistName case final artist? when !widget.generated)
-                        _ownArtistMenu(context, artist, list, offline)
+                        _ownArtistMenu(context, artist, list, offline, actions)
                       else if (sourceTracks.isNotEmpty && !widget.isLikedSongs && !widget.generated)
                         IconButton(
                           tooltip: allSaved
@@ -934,7 +936,8 @@ class _CollectionPageState extends State<CollectionPage> {
                               subtitle: [?by, songCountText(list.length)].join(' • '),
                             ),
                           ),
-                      ] else
+                      // An artist's are in the ⋯ menu above.
+                      ] else if (widget.artistName == null || widget.generated)
                         for (final (icon, label, run) in actions) IconButton(tooltip: label, icon: Icon(icon), onPressed: run),
                       // Your songs by an artist: their online page is one step on.
                       if (widget.artistName != null && !widget.generated && !offline && list.isNotEmpty)

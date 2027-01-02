@@ -104,13 +104,16 @@ class PlaylistTrackTools extends StatefulWidget {
     this.likedSongs = false,
     this.compact = false,
     this.inline = false,
-    this.isAlbum = false,
+    this.isAlbum = false, this.isArtist = false,
     this.dates = true,
   });
 
   /// What the list can be sorted by: an album page has no album order of its
   /// own to offer twice, and some lists have no dates.
   final bool isAlbum;
+
+  /// An artist’s page: its list is no playlist.
+  final bool isArtist;
   final bool dates;
 
   /// Part of the action row, so without room of its own around it.
@@ -203,7 +206,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
     final view = widget.view;
     final labels = {
       PlaylistTrackOrder.original: tr(
-        widget.likedSongs ? 'Recently liked' : widget.isAlbum ? 'Album order' : 'Playlist order',
+        widget.likedSongs ? 'Recently liked' : widget.isAlbum ? 'Album order' : widget.isArtist ? 'Default order' : 'Playlist order',
       ),
       PlaylistTrackOrder.title: tr('Title'),
       PlaylistTrackOrder.artist: tr('Artist'),
@@ -212,7 +215,7 @@ class _PlaylistTrackToolsState extends State<PlaylistTrackTools> {
       PlaylistTrackOrder.duration: tr('Duration'),
     };
     final compact = widget.compact;
-    final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : widget.isAlbum ? 'Find in album' : 'Find in playlist');
+    final hint = tr(widget.likedSongs ? 'Find in Liked Songs' : widget.isAlbum ? 'Find in album' : widget.isArtist ? 'Find in songs' : 'Find in playlist');
     return Findable(onFind: _find, child: Align(
       widthFactor: widget.inline ? 1 : null,
       heightFactor: widget.inline ? 1 : null,

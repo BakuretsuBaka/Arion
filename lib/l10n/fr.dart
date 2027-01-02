@@ -589,6 +589,8 @@ const Map<String, String> fr = {
   'Not every line is timed and in order yet, so saving would keep only the text.': 'Toutes les lignes ne sont pas encore minutées dans l’ordre : seul le texte serait enregistré.',
   'From the start': 'Depuis le début',
   'Fix this line': 'Corriger cette ligne',
+  'Default order': 'Ordre par défaut',
+  'Find in songs': 'Chercher dans les titres',
   'Songs loaded ahead': 'Titres préchargés',
   'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'Ce nombre de titres suivants de votre file d’attente est récupéré à l’avance pour qu’ils démarrent aussitôt. Plus il y en a, plus cela consomme de données.',
   'Songs between suggestions': 'Titres entre deux suggestions',

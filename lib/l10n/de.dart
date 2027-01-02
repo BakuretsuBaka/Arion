@@ -593,6 +593,8 @@ const Map<String, String> de = {
   'Not every line is timed and in order yet, so saving would keep only the text.': 'Noch nicht jede Zeile hat einen Zeitstempel in der richtigen Reihenfolge, beim Speichern bliebe also nur der Text.',
   'From the start': 'Von Anfang an',
   'Fix this line': 'Diese Zeile korrigieren',
+  'Default order': 'Standardreihenfolge',
+  'Find in songs': 'In Songs suchen',
   'Songs loaded ahead': 'Vorgeladene Songs',
   'This many of the next songs in your queue are fetched early, so they start at once. More uses more data.': 'So viele der nächsten Songs in deiner Warteschlange werden vorab geholt und starten dadurch sofort. Mehr verbraucht mehr Daten.',
   'Songs between suggestions': 'Songs zwischen Vorschlägen',

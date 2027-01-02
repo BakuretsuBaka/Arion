@@ -328,7 +328,13 @@ void main() {
       expect(find.text('100 followers'), findsOneWidget);
       // Their similar artists open online pages: not offered offline.
       expect(find.text('Fans also like'), findsNothing);
+      // The songs' own actions wait in the menu, and the list is no playlist.
+      expect(find.byIcon(Icons.queue_music_rounded), findsNothing);
+      expect(find.byTooltip('Find in songs'), findsOneWidget);
       await _openMenu(tester);
+      // (Offline, a song that isn't downloaded can't be queued.)
+      expect(find.text('Add to queue'), offline ? findsNothing : findsOneWidget);
+      expect(find.text('Add all to playlist'), findsOneWidget);
       expect(find.text('About'), findsOneWidget);
       expect(find.text('Merch'), findsOneWidget);
       await tester.tap(find.text('Band members'));
