@@ -354,6 +354,38 @@ void main() {
     expect(player.playing, isFalse);
   });
 
+  testWidgets('the recap page has no recap of a year that has only just started', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late SettingsService settings;
+    late UserLibrary user;
+    late ListeningHistory history;
+    late PlayerService player;
+    await tester.runAsync(() async {
+      settings = SettingsService(await SharedPreferences.getInstance());
+      (user, history, _) = await open();
+      player = PlayerService(user, StreamResolver(MusifySource(), YtDlp(), KhinsiderSource()), player: Player(platformPlayer: _Quiet()));
+    });
+    addTearDown(player.dispose);
+    final next = RecapPlaylist.latestOut(DateTime.now()) + 1;
+    for (var n = 0; n < 12; n++) {
+      history.record(song(n), DateTime(next, 1, 1, n));
+    }
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<ListeningHistory>.value(value: history),
+        ChangeNotifierProvider<UserLibrary>.value(value: user),
+        ChangeNotifierProvider<SettingsService>.value(value: settings),
+      ],
+      child: const MaterialApp(home: RecapPage()),
+    ));
+    await tester.pump();
+    expect(find.text('Your $next recap'), findsNothing);
+    expect(find.byType(DropdownButton<int>), findsNothing);
+    expect(find.byType(PageView), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a song you pick while the recap’s is being read stays', (tester) async {
     SharedPreferences.setMockInitialValues({});
     late SettingsService settings;

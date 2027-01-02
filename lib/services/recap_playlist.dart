@@ -13,6 +13,10 @@ class RecapPlaylist {
     _ => null,
   };
 
+  /// The newest year whose recap has come out: a year has none before its
+  /// December 15.
+  static int latestOut(DateTime now) => now.month == DateTime.december && now.day >= 15 ? now.year : now.year - 1;
+
   /// The recap exists in its season only, and only with listening history and
   /// smart playlists on.
   static bool isSeason(DateTime now, {bool history = true, bool smart = true}) => seasonYear(now) != null && history && smart;

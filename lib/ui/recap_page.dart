@@ -215,11 +215,10 @@ class _RecapPageState extends State<RecapPage> {
     final history = context.watch<ListeningHistory>();
     // Remade when genres were found for songs.
     context.watch<LibraryService?>();
-    final years = history.years;
-    final now = DateTime.now();
-    // In January's part of the season, still the year that ended.
-    final due = RecapPlaylist.seasonYear(now) ?? now.year;
-    final year = years.contains(_year) ? _year! : (years.contains(due) ? due : (years.isEmpty ? now.year : years.first));
+    // Never the year that has only just started.
+    final due = RecapPlaylist.latestOut(DateTime.now());
+    final years = [for (final y in history.years) if (y <= due) y];
+    final year = years.contains(_year) ? _year! : (years.contains(due) ? due : (years.firstOrNull ?? due));
     if (_made?.$1 != year) _made = (year, history.recap(year));
     final recap = _made!.$2;
     final shown = recap != null && recap.isWorthShowing ? recap : null;
