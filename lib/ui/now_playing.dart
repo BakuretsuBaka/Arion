@@ -485,7 +485,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     ),
                   ),
                 ),
-                const Padding(padding: EdgeInsets.fromLTRB(24, 0, 24, 24), child: LyricsCard()),
+                const LyricsCard(padding: EdgeInsets.fromLTRB(24, 0, 24, 24)),
               ]),
           );
         }),

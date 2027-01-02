@@ -153,7 +153,10 @@ void openLyrics(BuildContext context, {bool jam = false}) => wholeScreen(context
 /// one; tap to open the full lyrics. Where its height is limited it shows as
 /// many lines as fit, and nothing at all if not even one does.
 class LyricsCard extends StatelessWidget {
-  const LyricsCard({super.key, this.maxLines = 6, this.jam = false});
+  const LyricsCard({super.key, this.maxLines = 6, this.jam = false, this.padding = EdgeInsets.zero});
+
+  /// Around the card; without one it takes no room at all.
+  final EdgeInsets padding;
 
   /// For the song of the Jam this device is a guest of.
   final bool jam;
@@ -169,7 +172,10 @@ class LyricsCard extends StatelessWidget {
     final on = _onNow(context, jam);
     final lyrics = _lyricsOf(context, on?.song);
     if (lyrics == null || lyrics.isEmpty) return const SizedBox.shrink();
-    return LayoutBuilder(builder: (context, room) => _card(context, lyrics, room, podcast: on!.song.isPodcast));
+    return Padding(
+      padding: padding,
+      child: LayoutBuilder(builder: (context, room) => _card(context, lyrics, room, podcast: on!.song.isPodcast)),
+    );
   }
 
   /// The height of [text] as a [Text] of this style would draw it.

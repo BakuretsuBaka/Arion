@@ -58,6 +58,7 @@
 - On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
+- On phones, the large player no longer scrolls a little when there are no lyrics below it.
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.
 - Starting Arion while the drive with your downloads isn’t connected no longer forgets those downloads.
 - Two devices that copy each other’s music for the first time no longer mix up which file is which and start over.

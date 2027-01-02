@@ -295,6 +295,41 @@ void main() {
     player.dispose();
   });
 
+  testWidgets('on a phone the player scrolls only when there are lyrics below it', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('arion-still-player');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final user = (await tester.runAsync(() => UserLibrary.load(directory: dir)))!;
+    final resolver = StreamResolver(MusifySource(), YtDlp(), KhinsiderSource());
+    final player = PlayerService(user, resolver, player: Player(platformPlayer: _Quiet()));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() => player.playQueue([Track(id: 'saavn:a', title: 'Song', artist: 'Band', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3')]));
+    for (final lyrics in [null, 'one\ntwo']) {
+      words = lyrics;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: user),
+          ChangeNotifierProvider<PlayerService>.value(value: player),
+          ChangeNotifierProvider<LyricsService>.value(value: _NoLyrics()),
+          ChangeNotifierProvider.value(value: DownloadService(resolver)),
+        ],
+        child: const MaterialApp(home: NowPlayingPage()),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      final scroll = tester.state<ScrollableState>(find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down));
+      expect(scroll.position.maxScrollExtent, lyrics == null ? 0 : greaterThan(0), reason: '$lyrics');
+    }
+    words = null;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    player.dispose();
+  });
+
   testWidgets('the large player on desktop stays put when lyrics appear, unless switched off', (tester) async {
     final dir = Directory.systemTemp.createTempSync('arion-steady-player');
     addTearDown(() => dir.deleteSync(recursive: true));
