@@ -428,10 +428,11 @@ class LyricsService extends ChangeNotifier {
     _fromBackup = choices.keys.any((id) => id.startsWith('local#'));
   }();
 
-  Future<void> _setChoice(Track t, String what, Object? value) async {
+  Future<void> _setChoice(Track t, String what, Object? value, {bool resetShift = false}) async {
     await _readChoices();
     final had = _choiceOf(t);
     final choice = {...?had, what: value}..removeWhere((_, v) => v == null);
+    if (resetShift) choice.remove('shift');
     if (t.isLocal) _choices!.remove(Remix.fingerprint(t.id));
     // Taken back, it stays as an empty one: your other devices take it back too.
     if (had != null || choice.isNotEmpty) _choices![t.id] = choice;
@@ -487,7 +488,10 @@ class LyricsService extends ChangeNotifier {
         {'words': final String s} when key == 'words' && s.length < 2000000 => s,
         _ => null,
       };
-      final words = {'lrc': ?text('lrc'), 'plain': ?text('plain'), 'words': ?text('words')};
+      final words = <String, dynamic>{
+        'lrc': ?text('lrc'), 'plain': ?text('plain'), 'words': ?text('words'),
+        if (lyrics is Map && lyrics['instrumental'] == true) 'instrumental': true,
+      };
       final choice = <String, dynamic>{
         if (words.isNotEmpty) 'lyrics': words,
         if (shift is int && shift != 0) 'shift': shift.clamp(-maxShift.inMilliseconds, maxShift.inMilliseconds),
@@ -563,13 +567,80 @@ class LyricsService extends ChangeNotifier {
       'lrc': found.json['syncedLyrics'],
       'plain': found.json['plainLyrics'],
       if (found.json['hasWordSync'] == true) 'words': found.json['lyricsfile'],
+      if (found.json['instrumental'] == true) 'instrumental': true,
     });
+  }
+
+  /// The editor works in the recording's own time, not the user's display shift.
+  /// Also return the stored word-timing file even if its display setting is off.
+  Future<({Lyrics? lyrics, String? words})> forEditing(Track t) async {
+    await _readChoices();
+    final loaded = await get(t);
+    final chosen = _choiceOf(t)?['lyrics'];
+    if (chosen is Map) {
+      final j = chosen.cast<String, dynamic>();
+      return (lyrics: _fromJson(j), words: j['words'] is String ? j['words'] as String : null);
+    }
+    String? words;
+    try {
+      final folder = await _folder();
+      final file = File(p.join(folder.path, _fileName(t.id)));
+      if (await file.exists()) {
+        final j = jsonDecode(await file.readAsString()) as Map;
+        // A file's own lyrics can take priority over a different cached entry.
+        if (loaded?.synced != null && j['words'] is String) {
+          final current = loaded!.synced!;
+          bool same(List<LyricLine> lines) => lines.length == current.length &&
+              List.generate(lines.length, (i) => lines[i].time == current[i].time &&
+                lines[i].text == current[i].text).every((v) => v);
+          if ((j['lrc'] is String && same(Lyrics.parseLrc(j['lrc'] as String))) ||
+              (current.any((l) => l.words.isNotEmpty) && same(Lyrics.parseWords(j['words'] as String)))) {
+            words = j['words'] as String;
+          }
+        }
+      }
+    } catch (_) {
+      // The visible lyrics are still editable.
+    }
+    return (lyrics: loaded, words: words);
+  }
+
+  /// A deliberate local override, in the same store as manually chosen lyrics.
+  /// Timing edits are absolute, so a previous global shift must not be added again.
+  Future<void> saveCustom(Track t, {required String plain, String? lrc, String? words,
+      bool instrumental = false, bool resetShift = false}) async {
+    if (t.isRadio || t.isPodcast || t.remix != null) throw ArgumentError('Not a song recording');
+    if (plain.length >= 500000 || (lrc?.length ?? 0) >= 500000 || (words?.length ?? 0) >= 2000000) {
+      throw ArgumentError('Lyrics are too long');
+    }
+    if (!instrumental && plain.trim().isEmpty && (lrc == null || Lyrics.parseLrc(lrc).isEmpty)) {
+      throw ArgumentError('No lyrics');
+    }
+    await _readChoices();
+    final record = <String, dynamic>{
+      if (instrumental) 'instrumental': true else ...{
+        if (plain.trim().isNotEmpty) 'plain': plain,
+        if (lrc != null && lrc.isNotEmpty) 'lrc': lrc,
+        if (words != null && words.isNotEmpty) 'words': words,
+      },
+    };
+    bool of(_LyricsKey key) => key.$1 == t.id;
+    _memory.removeWhere((key, _) => of(key));
+    _missingSince.removeWhere((key, _) => of(key));
+    _offlineMissing.removeWhere(of);
+    _failed.removeWhere(of);
+    _keep(_key(t), _fromJson(record));
+    await _setChoice(t, 'lyrics', record, resetShift: resetShift);
   }
 
   /// Back to what Arion finds by itself.
   Future<void> unchoose(Track t) async {
     await _setChoice(t, 'lyrics', null);
-    _memory.remove(_key(t));
+    bool of(_LyricsKey key) => key.$1 == t.id;
+    _memory.removeWhere((key, _) => of(key));
+    _missingSince.removeWhere((key, _) => of(key));
+    _offlineMissing.removeWhere(of);
+    _failed.removeWhere(of);
     notifyListeners();
   }
 
@@ -685,6 +756,11 @@ class LyricsService extends ChangeNotifier {
 
   Future<Lyrics?> _load(Track t, _LyricsKey key) async {
     final (found, untimed) = await _find(t, key);
+    if (!t.isPodcast && _choiceOf(t)?['lyrics'] is Map) {
+      final chosen = (_choiceOf(t)!['lyrics'] as Map).cast<String, dynamic>();
+      _offlineMissing.remove(key);
+      return _keep(key, _fromJson(chosen));
+    }
     if (untimed != null && found?.synced == null) return _keep(key, untimed);
     return found;
   }

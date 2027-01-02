@@ -590,6 +590,13 @@ class _SettingsPageState extends State<SettingsPage> {
         onChanged: (v) => s.lyricsEnabled = v,
       ),
       SubSetting([tr('Lyrics')], SwitchListTile(
+        secondary: const Icon(Icons.edit_outlined),
+        title: Text(tr('Lyrics editor (experimental)')),
+        subtitle: Text(tr('Edit and synchronize lyrics, and optionally contribute them to LRCLIB.')),
+        value: s.lyricsEditor,
+        onChanged: s.lyricsEnabled ? (v) => s.lyricsEditor = v : null,
+      )),
+      SubSetting([tr('Lyrics')], SwitchListTile(
         secondary: const Icon(Icons.spellcheck_rounded),
         title: Text(tr('Word-by-word lyrics')),
         subtitle: Text(tr('Lights up each word as it’s sung, where LRCLIB has the timing. Not every song does, and the timing can be off.')),

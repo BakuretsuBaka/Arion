@@ -210,6 +210,10 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
   set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
 
+  /// Experimental editing and publishing, explicitly enabled on this device.
+  bool get lyricsEditor => _prefs.getBool('lyricsEditor') ?? false;
+  set lyricsEditor(bool v) => _set(() => _prefs.setBool('lyricsEditor', v));
+
   /// Desktop: the full player keeps its place when lyrics appear.
   bool get steadyPlayer => _prefs.getBool('steadyPlayer') ?? true;
   set steadyPlayer(bool v) => _set(() => _prefs.setBool('steadyPlayer', v));

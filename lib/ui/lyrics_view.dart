@@ -13,6 +13,7 @@ import '../services/player.dart';
 import '../services/settings.dart';
 import '../l10n/tr.dart';
 import 'lyrics_search.dart';
+import 'lyrics_editor.dart';
 import 'widgets/jam_parts.dart';
 import 'widgets/playback_position.dart';
 import 'widgets/tab_shell.dart';
@@ -329,6 +330,8 @@ class _LyricsPageState extends State<LyricsPage> {
     super.dispose();
   }
 
+  void _edit(Track song) => wholeScreen(context).push(MaterialPageRoute<void>(builder: (_) => LyricsEditorPage(track: song)));
+
   void _choose(Track song) => wholeScreen(context).push(MaterialPageRoute<void>(builder: (_) => LyricsSearchPage(track: song)));
 
   void _follow(int line) {
@@ -362,6 +365,8 @@ class _LyricsPageState extends State<LyricsPage> {
     final on = _onNow(context, widget.jam);
     final playing = on?.playing ?? false;
     final t = on?.song;
+    final editEnabled = context.select<SettingsService, bool>((s) => s.lyricsEnabled && s.lyricsEditor);
+    final canEdit = editEnabled && jam == null && t != null && !t.isRadio && !t.isPodcast;
     final lyrics = _lyricsOf(context, t);
     final loading =
         t != null && context.select((LyricsService s) => s.isLoading(t));
@@ -395,6 +400,7 @@ class _LyricsPageState extends State<LyricsPage> {
                       child: Text(tr('Try again')),
                     ),
                     OutlinedButton(onPressed: () => _choose(t), child: Text(tr('Choose lyrics'))),
+                    if (canEdit) OutlinedButton(onPressed: () => _edit(t), child: Text(tr('Add lyrics'))),
                   ]),
                 ],
               ]),
@@ -508,6 +514,12 @@ class _LyricsPageState extends State<LyricsPage> {
         centerTitle: true,
         actions: [
           if (t != null && !t.isRadio && !t.isPodcast) ...[
+            if (canEdit)
+              IconButton(
+                tooltip: tr('Edit lyrics'),
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _edit(t),
+              ),
             if (lyrics?.synced != null)
               IconButton(
                 tooltip: tr('Lyrics timing'),
