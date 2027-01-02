@@ -26,7 +26,7 @@ const CLOSED_FOR = 365 * 86400;
 
 $config = (static function () {
     $c = is_file(__DIR__ . '/config.php') ? include __DIR__ . '/config.php' : [];
-    return (is_array($c) ? $c : []) + ['password' => '', 'room' => 100, 'data' => __DIR__ . '/data'];
+    return (is_array($c) ? $c : []) + ['password' => '', 'room' => 1000, 'data' => __DIR__ . '/data'];
 })();
 define('DATA', rtrim((string) $config['data'], '/'));
 define('ROOM', max(1, (int) $config['room']) * 1000 * 1000);

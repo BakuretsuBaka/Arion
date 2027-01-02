@@ -11,11 +11,11 @@ import 'lyrics.dart';
 const _mine = '[re:Arion]';
 
 /// "[01:02.34] words", one line each.
-String lrcText(List<LyricLine> lines) {
+String lrcText(List<LyricLine> lines, {bool precise = false}) {
   String two(int n) => '$n'.padLeft(2, '0');
   return [
     for (final l in lines)
-      '[${two(l.time.inMinutes)}:${two(l.time.inSeconds % 60)}.${two(l.time.inMilliseconds % 1000 ~/ 10)}]${l.text}',
+      '[${two(l.time.inMinutes)}:${two(l.time.inSeconds % 60)}.${precise ? (l.time.inMilliseconds % 1000).toString().padLeft(3, '0') : two(l.time.inMilliseconds % 1000 ~/ 10)}]${l.text}',
   ].join('\n');
 }
 

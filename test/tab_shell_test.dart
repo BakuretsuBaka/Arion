@@ -124,6 +124,15 @@ void main() {
   late SheetHeroController covers;
   final song = Track(id: 'saavn:a', title: 'Paper Lanterns', artist: 'The Night Ferries', album: 'Harbour', origin: TrackOrigin.saavn, uri: 'https://a.invalid/a.mp3');
 
+  // On macOS and Windows the home page listens for links, also while the tests
+  // run there. Not left to fail: a test that takes the page away would see it.
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger.setMockStreamHandler(
+          const EventChannel('com.llfbandit.app_links/events'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
+  });
+
   Future<void> start(WidgetTester tester, {Size size = const Size(390, 844), Map<String, Object> prefs = const {}, List<OnlineSource> sources = const []}) async {
     final dir = Directory.systemTemp.createTempSync('arion-tabs');
     addTearDown(() => dir.deleteSync(recursive: true));

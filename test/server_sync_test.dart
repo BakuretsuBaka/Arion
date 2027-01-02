@@ -33,10 +33,10 @@ class _Server {
   Directory get boxes => Directory('${dir.path}/data/boxes');
   static const password = 'a long password';
 
-  static Future<_Server> open({int room = 100}) async {
+  static Future<_Server> open({int? room}) async {
     final s = _Server()..dir = Directory.systemTemp.createTempSync('arion_php');
     File('server/sync/index.php').copySync('${s.dir.path}/index.php');
-    File('${s.dir.path}/config.php').writeAsStringSync("<?php return ['password' => '$password', 'room' => $room];");
+    File('${s.dir.path}/config.php').writeAsStringSync("<?php return ['password' => '$password'${room == null ? '' : ", 'room' => $room"}];");
     final free = await ServerSocket.bind('127.0.0.1', 0);
     s.port = free.port;
     await free.close();
@@ -1120,6 +1120,8 @@ void main() {
     expect((await open()).$2, isNot(contains(code)));
     final mac = await _Device.open('Mac');
     await mac.join(at, code);
+    // With no limit of its own in config.php, each person gets 1 GB.
+    expect((await open()).$2, contains(' of 1000 MB'));
     final person = RegExp('name="do" value="remove"><input type="hidden" name="id" value="([0-9a-f]+)"').firstMatch((await open()).$2)![1]!;
     await open({'do': 'remove', 'id': person, 'form': form});
     await mac.look();
