@@ -2048,7 +2048,16 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
   /// The speed of the host while this device follows a Jam: both stay in step
   /// only at the same one.
   double? _jamRate;
-  double get _rate => _jamRate ?? _ownSpeed;
+  double get _rate => _jamRate ?? _practiceRate ?? _ownSpeed;
+
+  /// Slower for a while, as the lyrics editor asks: not one of your speeds.
+  /// Quiet, as it also ends while a page is being taken down.
+  double? _practiceRate;
+  Future<void> practiseAt(double? rate) async {
+    if (rate == _practiceRate) return;
+    _practiceRate = rate;
+    if (_fx == null && _jamRate == null) await _player.setRate(_rate);
+  }
 
   @override
   Future<void> followJam(double? rate) async {
@@ -2135,7 +2144,7 @@ class PlayerService extends ChangeNotifier implements JamPlayer, SyncPlayer {
     if (current?.isRadio ?? false) return;
     current?.isPodcast ?? false ? podcastSpeed = v : musicSpeed = v;
     _ownSpeed = v;
-    if (_fx == null && _jamRate == null) await _player.setRate(v);
+    if (_fx == null && _jamRate == null) await _player.setRate(_rate);
     notifyListeners();
   }
 

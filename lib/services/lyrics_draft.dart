@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'lyrics.dart';
 import 'lrc_files.dart';
 
@@ -5,7 +7,7 @@ import 'lrc_files.dart';
 typedef DraftLine = ({String text, Duration? time});
 
 class LyricsDraft {
-  LyricsDraft(Lyrics? lyrics, {this.originalWords})
+  LyricsDraft(Lyrics? lyrics, {this.originalWords, this.shift = Duration.zero})
       : lines = lyrics?.synced != null
             ? [for (final l in lyrics!.synced!) (text: l.text, time: l.time)]
             : [for (final l in (lyrics?.plain ?? '').split('\n')) (text: l.trimRight(), time: null)],
@@ -20,6 +22,37 @@ class LyricsDraft {
   List<DraftLine> lines;
   bool instrumental;
   bool timingEdited = false;
+
+  /// Your earlier or later adjustment of these lyrics, which the times in
+  /// [lines] don't include yet. Changing a timestamp makes it part of them all,
+  /// since saved timing replaces the adjustment.
+  Duration shift;
+
+  Duration _shifted(Duration at) => at + shift < Duration.zero ? Duration.zero : at + shift;
+
+  /// When line [index] is heard.
+  Duration? timeOf(int index) => switch (lines[index].time) {
+    final at? => _shifted(at),
+    null => null,
+  };
+
+  /// The line heard at [at]: the last to have started.
+  int lineAt(Duration at) {
+    var found = -1;
+    Duration? latest;
+    for (var i = 0; i < lines.length; i++) {
+      final time = timeOf(i);
+      if (time == null || time > at || lines[i].text.trim().isEmpty) continue;
+      if (latest == null || time >= latest) (found, latest) = (i, time);
+    }
+    return found;
+  }
+
+  void _takeShift() {
+    if (shift == Duration.zero) return;
+    lines = [for (var i = 0; i < lines.length; i++) (text: lines[i].text, time: timeOf(i))];
+    shift = Duration.zero;
+  }
 
   String get text => lines.map((l) => l.text).join('\n');
   String get plain => text.trim();
@@ -46,8 +79,13 @@ class LyricsDraft {
       List.generate(lines.length, (i) => lines[i] == _original[i]).every((v) => v);
   bool get losesWords => originalWords != null && !unchanged;
   String? get words => unchanged && !instrumental ? originalWords : null;
-  String? get lrc => !instrumental && complete && ordered
-      ? lrcText([for (final l in lines) if (l.time != null) LyricLine(l.time!, l.text)], precise: true)
+  String? get lrc => _lrc((at) => at);
+
+  /// [lrc] with the times as they are heard, for a file or to publish.
+  String? get heardLrc => _lrc(_shifted);
+
+  String? _lrc(Duration Function(Duration) time) => !instrumental && complete && ordered
+      ? lrcText([for (final l in lines) if (l.time != null) LyricLine(time(l.time!), l.text)], precise: true)
       : null;
 
   /// Keep exact prefix/suffix matches when a line is inserted or removed,
@@ -77,9 +115,11 @@ class LyricsDraft {
     lines = [for (final l in value) (text: l.text, time: l.time)];
     instrumental = false;
     timingEdited = true;
+    shift = Duration.zero;
   }
 
   void setTime(int index, Duration? at) {
+    _takeShift();
     lines[index] = (text: lines[index].text, time: at);
     timingEdited = true;
   }
@@ -87,6 +127,58 @@ class LyricsDraft {
   void clearTimes() {
     lines = [for (final l in lines) (text: l.text, time: null)];
     timingEdited = true;
+    shift = Duration.zero;
+  }
+
+  /// A time earlier than one above it, which keeps the lyrics from syncing.
+  bool outOfOrder(int index) {
+    final at = lines[index].time;
+    return at != null && lines.take(index).any((l) => l.time != null && l.time! > at);
+  }
+
+  /// All timestamps earlier or later, for taps that all came late.
+  void shiftAll(Duration by, {Duration? length}) {
+    _takeShift();
+    Duration moved(Duration at) {
+      final to = at + by < Duration.zero ? Duration.zero : at + by;
+      return length != null && length > Duration.zero && to > length ? length : to;
+    }
+    lines = [for (final l in lines) (text: l.text, time: l.time == null ? null : moved(l.time!))];
+    timingEdited = true;
+  }
+
+  /// The timing as it is now, to go back to.
+  ({List<DraftLine> lines, Duration shift, bool edited}) get timing =>
+      (lines: List.of(lines), shift: shift, edited: timingEdited);
+  set timing(({List<DraftLine> lines, Duration shift, bool edited}) was) {
+    lines = List.of(was.lines);
+    shift = was.shift;
+    timingEdited = was.edited;
+  }
+
+  /// The edit so far, to go on with another time.
+  String encode() => jsonEncode({
+    'instrumental': instrumental,
+    'shift': shift.inMilliseconds,
+    'edited': timingEdited,
+    'lines': [for (final l in lines) [l.text, l.time?.inMilliseconds]],
+  });
+
+  /// Takes up an edit [encode] kept; false, changing nothing, if it can't.
+  bool restore(String kept) {
+    try {
+      final j = jsonDecode(kept) as Map<String, dynamic>;
+      final read = <DraftLine>[
+        for (final l in j['lines'] as List)
+          (text: (l as List)[0] as String, time: l[1] == null ? null : Duration(milliseconds: l[1] as int)),
+      ];
+      final was = (lines: read, shift: Duration(milliseconds: j['shift'] as int), edited: j['edited'] as bool);
+      instrumental = j['instrumental'] as bool;
+      timing = was;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   int next(int after) {

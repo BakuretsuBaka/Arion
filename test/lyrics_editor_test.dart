@@ -57,6 +57,32 @@ void main() {
     expect(draft.lrc, isNull);
   });
 
+  test('your earlier or later adjustment stays with the lines you don’t retime', () {
+    final draft = LyricsDraft(Lyrics(synced: Lyrics.parseLrc('[00:01.000]One\n[00:05.000]Two')), shift: const Duration(seconds: 2));
+    expect(draft.timeOf(0), const Duration(seconds: 3));
+    expect(draft.unchanged, isTrue);
+    // Text alone leaves the times, and so the adjustment, as they are.
+    expect(draft.lrc, contains('[00:01.000]'));
+    expect(draft.heardLrc, contains('[00:03.000]'));
+    expect(draft.lineAt(const Duration(seconds: 4)), 0);
+    expect(draft.lineAt(const Duration(seconds: 7)), 1);
+    draft.setTime(1, const Duration(seconds: 8));
+    expect(draft.timeOf(0), const Duration(seconds: 3));
+    expect(draft.lrc, allOf(contains('[00:03.000]One'), contains('[00:08.000]Two')));
+  });
+
+  test('an unfinished edit is kept whole, and shifted or out-of-order times show', () {
+    final lyrics = Lyrics(synced: Lyrics.parseLrc('[00:01.000]One\n[00:05.000]Two'));
+    final draft = LyricsDraft(lyrics)..shiftAll(const Duration(milliseconds: -2000));
+    expect([draft.timeOf(0), draft.timeOf(1)], [Duration.zero, const Duration(seconds: 3)]);
+    draft.setTime(0, const Duration(seconds: 4));
+    expect(draft.outOfOrder(1), isTrue);
+    final again = LyricsDraft(lyrics);
+    expect(again.restore(draft.encode()), isTrue);
+    expect(again.lines, draft.lines);
+    expect(again.restore('nonsense'), isFalse);
+  });
+
   test('word file is retained for unchanged lyrics and flagged for a destructive edit', () {
     final lyrics = Lyrics(synced: Lyrics.parseLrc('[00:01.234]Hello again'));
     final draft = LyricsDraft(lyrics, originalWords: wordFile);

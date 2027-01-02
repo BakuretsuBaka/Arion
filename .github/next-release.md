@@ -61,6 +61,8 @@
 - On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
+- Lyrics editor, easier to sync with: Undo for a mistimed tap, slower playback, shift all timestamps at once, a tapped line plays from just before it, and unfinished edits are kept until you save or discard them.
+- Lyrics editor: changing one timestamp no longer drops your earlier/later adjustment from the other lines. It marks the line playing, and can put the song back on if another has started.
 - A compilation opened from one of its songs says Various Artists, not that song's artist. YouTube Music albums show their own year.
 - The player no longer slides like a skip when you tap a song in a list.
 - On phones, the lyrics card under the player shows long lines whole instead of cutting them off.

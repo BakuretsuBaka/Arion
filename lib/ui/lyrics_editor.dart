@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -49,6 +50,15 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
   Object? _loadError;
   bool _sync = false, _busy = false, _asking = false;
   int _selected = 0;
+  ({Lyrics? lyrics, String? words})? _source;
+  /// Timing before each change, and the line that was chosen then.
+  final _undo = <(({List<DraftLine> lines, Duration shift, bool edited}), int)>[];
+  /// Slower playback while syncing; 1 is your own speed.
+  double _speed = 1;
+  PlayerService? _player;
+  int _followed = -1;
+  /// A line tapped is played from a little before it, to hear it come.
+  static const _leadIn = Duration(seconds: 2);
   Track get _track => widget.track;
   bool get _dirty => _draft != null && !_draft!.unchanged;
   bool get _compact => MediaQuery.sizeOf(context).width < 600;
@@ -62,17 +72,55 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     _load();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _player = context.read<PlayerService>();
+  }
+
+  /// Every change is kept until it is saved or discarded, so leaving, or the
+  /// app closing, loses nothing.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    final draft = _draft;
+    if (draft != null) context.read<SettingsService>().keepLyricsDraft(_track.id, draft.unchanged ? null : draft.encode());
+  }
+
+  LyricsDraft _fresh() => LyricsDraft(_source!.lyrics, originalWords: _source!.words,
+      shift: context.read<LyricsService>().shiftOf(_track));
+
+  void _discardKept() {
+    if (!mounted) return;
+    setState(() {
+      _draft = _fresh();
+      _text.text = _draft!.text;
+      _selected = _first(_draft!);
+      _undo.clear();
+    });
+  }
+
   Future<void> _load() async {
     try {
       final source = await context.read<LyricsService>().forEditing(_track);
       if (!mounted) return;
-      final draft = LyricsDraft(source.lyrics, originalWords: source.words);
+      _source = source;
+      final draft = _fresh();
+      final kept = context.read<SettingsService>().lyricsDraft(_track.id);
+      final restored = kept != null && draft.restore(kept) && !draft.unchanged;
       setState(() {
         _draft = draft;
         _text.text = draft.text;
         _selected = _first(draft);
         _loadError = null;
       });
+      if (restored) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Your unfinished edit is back.')),
+          persist: false,
+          action: SnackBarAction(label: tr('Discard'), onPressed: _discardKept),
+        ));
+      }
     } catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
@@ -85,6 +133,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
 
   @override
   void dispose() {
+    if (_speed != 1) unawaited(_player?.practiseAt(null));
     _text.dispose();
     _scroll.dispose();
     _syncFocus.dispose();
@@ -134,9 +183,22 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
       return;
     }
     _asking = true;
-    final discard = await _confirm(tr('Discard changes?'), tr('Your unsaved lyrics will be lost.'), tr('Discard'));
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Unsaved changes')),
+        content: Text(tr('Keep them to go on later, or discard them.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Discard'))),
+          FilledButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Keep for later'))),
+        ],
+      ),
+    );
     _asking = false;
-    if (discard && mounted) Navigator.pop(context);
+    if (discard == null || !mounted) return;
+    if (discard) context.read<SettingsService>().keepLyricsDraft(_track.id, null);
+    Navigator.pop(context);
   }
 
   void _changeText(String value) {
@@ -144,6 +206,8 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     setState(() {
       draft.replaceText(value);
       _selected = _first(draft);
+      // Lines may have moved: old timing no longer fits them.
+      _undo.clear();
     });
   }
 
@@ -170,9 +234,11 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
 
   void _select(int i) {
     setState(() => _selected = i);
-    final at = _draft!.lines[i].time;
+    final at = _draft!.timeOf(i);
     final player = context.read<PlayerService>();
-    if (at != null && _canCapture(player)) player.seek(player.fromSourcePosition(at)).ignore();
+    if (at == null || !_canCapture(player)) return;
+    final from = at > _leadIn ? at - _leadIn : Duration.zero;
+    player.seek(player.fromSourcePosition(from)).ignore();
   }
 
   void _capture() {
@@ -180,6 +246,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     final player = context.read<PlayerService>();
     if (_busy || draft == null || draft.instrumental || !_canCapture(player) || _selected >= draft.lines.length) return;
     setState(() {
+      _mark();
       draft.setTime(_selected, player.sourcePosition(player.position));
       _selected = draft.next(_selected);
     });
@@ -189,13 +256,83 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
   void _nudge(int milliseconds) {
     final draft = _draft;
     if (_busy || draft == null || _selected >= draft.lines.length) return;
-    final at = draft.lines[_selected].time;
+    final at = draft.timeOf(_selected);
     if (at == null) return;
     final duration = _duration(context.read<PlayerService>());
     var next = at + Duration(milliseconds: milliseconds);
     if (next.isNegative) next = Duration.zero;
     if (duration != null && duration > Duration.zero && next > duration) next = duration;
-    if (next != at) setState(() => draft.setTime(_selected, next));
+    if (next != at) {
+      setState(() {
+        _mark();
+        draft.setTime(_selected, next);
+      });
+    }
+  }
+
+  /// Before a timing change, for Undo.
+  void _mark() {
+    _undo.add((_draft!.timing, _selected));
+    if (_undo.length > 200) _undo.removeAt(0);
+  }
+
+  void _undoLast() {
+    if (_busy || _undo.isEmpty) return;
+    final (timing, selected) = _undo.removeLast();
+    // Hear the line again before tapping it anew.
+    final retake = _draft!.timeOf(selected);
+    setState(() {
+      _draft!.timing = timing;
+      _selected = selected;
+    });
+    final player = context.read<PlayerService>();
+    final from = retake ?? (selected > 0 && selected <= _draft!.lines.length ? _draft!.timeOf(selected - 1) : null);
+    if (from != null && _canCapture(player)) {
+      player.seek(player.fromSourcePosition(from > _leadIn ? from - _leadIn : Duration.zero)).ignore();
+    }
+    _scrollToSelected();
+  }
+
+  void _slower() {
+    final speed = _speed == 1 ? 0.75 : _speed == 0.75 ? 0.5 : 1.0;
+    setState(() => _speed = speed);
+    unawaited(_player?.practiseAt(speed == 1 ? null : speed));
+  }
+
+  Future<void> _shiftAll() async {
+    final draft = _draft!;
+    final by = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(tr('Shift all timestamps')),
+        children: [
+          for (final ms in const [-500, -200, -100, 100, 200, 500])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, ms),
+              child: Text(tr(ms < 0 ? '{0} s earlier' : '{0} s later', [ms.abs() / 1000])),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || by == null) return;
+    final length = _duration(context.read<PlayerService>());
+    setState(() {
+      _mark();
+      draft.shiftAll(Duration(milliseconds: by), length: length);
+    });
+  }
+
+  /// With every line tapped, the list goes along with the song, as a preview.
+  void _follow(int line) {
+    if (line == _followed) return;
+    _followed = line;
+    if (line < 0 || _selected < _draft!.lines.length) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final target = (line * _rowHeight - _scroll.position.viewportDimension * .3)
+          .clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+      _scroll.animateTo(target, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
   }
 
   Future<void> _editTime(int i) async {
@@ -203,9 +340,14 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     final compact = _compact;
     final result = await showDialog<({Duration? time})>(
       context: context,
-      builder: (_) => _LineTimestampDialog(time: draft.lines[i].time, compact: compact),
+      builder: (_) => _LineTimestampDialog(time: draft.timeOf(i), compact: compact),
     );
-    if (mounted && result != null) setState(() => draft.setTime(i, result.time));
+    if (mounted && result != null) {
+      setState(() {
+        _mark();
+        draft.setTime(i, result.time);
+      });
+    }
   }
 
   Future<void> _import() async {
@@ -247,6 +389,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
         }
         _text.text = draft.text;
         _selected = _first(draft);
+        _undo.clear();
       });
     } catch (_) {
       _say(tr('Could not import lyrics.'));
@@ -255,7 +398,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
 
   Future<void> _export() async {
     final draft = _draft!;
-    final lrc = draft.lrc;
+    final lrc = draft.heardLrc;
     if (draft.instrumental || draft.plain.isEmpty) return;
     final format = await showDialog<String>(
       context: context,
@@ -296,16 +439,20 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     if (draft.losesWords && !await _confirm(tr('Word-by-word timing'), tr('This edit will replace the old word timing with line timing.'), tr('Continue'))) return;
     if (!mounted) return;
     if (!draft.instrumental && draft.hasTimes && synced == null &&
-        !await _confirm(tr('Save plain lyrics?'), tr('Some timestamps are missing, out of order or outside the recording. Only the text will be saved.'), tr('Save plain lyrics'))) {
+        !await _confirm(tr('Save plain lyrics?'), tr('Some timestamps are missing, out of order or outside the recording. Only the text will be saved; your timing is kept for when you go on.'), tr('Save plain lyrics'))) {
       return;
     }
     if (!mounted) return;
     setState(() => _busy = true);
+    final settings = context.read<SettingsService>();
+    // Timing that couldn't be saved with the text isn't thrown away.
+    final unfinished = !draft.instrumental && draft.hasTimes && synced == null ? draft.encode() : null;
     try {
       await context.read<LyricsService>().saveCustom(_track,
         plain: draft.instrumental ? '' : draft.plain,
         lrc: synced, words: synced == null ? null : draft.words,
         instrumental: draft.instrumental, resetShift: draft.timingEdited);
+      settings.keepLyricsDraft(_track.id, unfinished);
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
@@ -323,11 +470,21 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     final success = await showDialog<bool>(
       context: context, barrierDismissible: false,
       builder: (_) => _PublishLyricsDialog(track: _track, duration: duration,
-        plain: draft.plain, synced: draft.fits(duration) ? draft.lrc : null,
+        plain: draft.plain, synced: draft.fits(duration) ? draft.heardLrc : null,
         instrumental: draft.instrumental, hadWordTiming: draft.originalWords != null),
     );
     if (success == true) _say(tr('Lyrics published to LRCLIB.'));
   }
+
+  /// Puts this song back on, in the queue it is in if it still is.
+  void _play(PlayerService player) {
+    final at = player.queue.indexWhere((t) => t.id == _track.id && t.remix == null);
+    unawaited(at >= 0 ? player.jumpTo(at) : player.playOne(_track));
+  }
+
+  Widget _heard(bool heard) => heard
+      ? Icon(Icons.graphic_eq_rounded, size: 20, color: Theme.of(context).colorScheme.primary, semanticLabel: tr('Playing'))
+      : const SizedBox(width: 20);
 
   Widget _textEditor(LyricsDraft draft) => Column(children: [
     Expanded(child: Padding(
@@ -352,7 +509,8 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     ),
   ]);
 
-  Widget _compactLine(DraftLine line, int index, bool selected) {
+  Widget _compactLine(DraftLine line, Duration? time, int index, bool selected, bool heard) {
+    final wrong = _draft!.outOfOrder(index);
     final scheme = Theme.of(context).colorScheme;
     return Semantics(selected: selected, child: Material(
       color: selected ? scheme.surfaceContainerHigh : Colors.transparent,
@@ -369,13 +527,15 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
                   color: scheme.onSurface, fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
                 )),
               const SizedBox(height: 2),
-              Text(line.time == null ? '—' : _stamp(line.time!),
+              Text(time == null ? '—' : _stamp(time),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()],
+                  color: wrong ? scheme.error : scheme.onSurfaceVariant, fontFeatures: const [FontFeature.tabularFigures()],
                 )),
             ]),
           )),
+          _heard(heard),
+          const SizedBox(width: 8),
         ]),
       ),
     ));
@@ -383,7 +543,7 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
 
   Widget _compactTiming(LyricsDraft draft) {
     final selected = _selected < draft.lines.length;
-    final at = selected ? draft.lines[_selected].time : null;
+    final at = selected ? draft.timeOf(_selected) : null;
     final style = TextButton.styleFrom(
       foregroundColor: Theme.of(context).colorScheme.onSurface,
       minimumSize: const Size(0, 48), padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -419,25 +579,42 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter): _capture,
+        const SingleActivator(LogicalKeyboardKey.backspace): _undoLast,
         const SingleActivator(LogicalKeyboardKey.space): () { if (canCapture) player.toggle(); },
       },
       child: Focus(focusNode: _syncFocus, autofocus: true, child: Column(children: [
         if (!canCapture)
           Padding(padding: const EdgeInsets.all(12), child: Text(tr('Play the full original recording to synchronize its lyrics.'))),
+        // Not while it is only loading: then it is on its way.
+        if (!canCapture && (!_sameRecording(player) || player.current?.remix != null))
+          TextButton.icon(onPressed: _busy ? null : () => _play(player), icon: const Icon(Icons.play_arrow_rounded), label: Text(tr('Play this song'))),
         if (context.read<LyricsService>().shiftOf(_track) != Duration.zero)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(tr('Changing timestamps replaces the previous timing adjustment.'))),
-        Expanded(child: ListView.builder(
+        if (draft.total == 0)
+          Expanded(child: Center(child: Text(tr('Add the lyrics under Text first.'))))
+        else
+        Expanded(child: PlaybackPosition<int>(
+          project: (at) => canCapture ? draft.lineAt(player.sourcePosition(at)) : -1,
+          builder: (context, heard) {
+            _follow(heard);
+            return ListView.builder(
           controller: _scroll, itemExtent: _rowHeight, itemCount: draft.lines.length,
           itemBuilder: (context, i) {
-            final line = draft.lines[i], selected = i == _selected;
-            if (compact) return _compactLine(line, i, selected);
+            final line = draft.lines[i], selected = i == _selected, time = draft.timeOf(i);
+            if (compact) return _compactLine(line, time, i, selected, i == heard);
             return ListTile(
               selected: selected, selectedTileColor: scheme.surfaceContainerHigh, selectedColor: scheme.onSurface,
               onTap: _busy ? null : () => _select(i),
-              leading: SizedBox(width: 80, child: Text(line.time == null ? '—' : _stamp(line.time!), style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]))),
+              leading: SizedBox(width: 80, child: Text(time == null ? '—' : _stamp(time),
+                  style: TextStyle(color: draft.outOfOrder(i) ? scheme.error : null, fontFeatures: const [FontFeature.tabularFigures()]))),
               title: Text(line.text.isEmpty ? '♪' : line.text, maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: IconButton(tooltip: tr('Line timestamp'), icon: const Icon(Icons.edit_outlined), onPressed: _busy ? null : () => _editTime(i)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                _heard(i == heard),
+                IconButton(tooltip: tr('Line timestamp'), icon: const Icon(Icons.edit_outlined), onPressed: _busy ? null : () => _editTime(i)),
+              ]),
             );
+          },
+        );
           },
         )),
         SafeArea(top: false, child: Padding(
@@ -451,11 +628,20 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
             ]),
             if (compact) _compactTiming(draft),
             const SizedBox(height: 8),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
+            SizedBox(width: double.infinity, height: 52, child: FilledButton.icon(
               onPressed: !_busy && canCapture && !draft.instrumental && _selected < draft.lines.length ? _capture : null,
               icon: const Icon(Icons.timer_outlined), label: Text(tr('Set timestamp & next')),
             )),
-            Text(tr('{0} of {1} lines synchronized', [draft.timed, draft.total])),
+            Row(children: [
+              TextButton.icon(onPressed: !_busy && _undo.isNotEmpty ? _undoLast : null,
+                  icon: const Icon(Icons.undo_rounded), label: Text(tr('Undo'))),
+              Expanded(child: Text(tr('{0} of {1} lines synchronized', [draft.timed, draft.total]), textAlign: TextAlign.center)),
+              Tooltip(
+                message: tr('Slower while you sync'),
+                child: TextButton.icon(onPressed: canCapture ? _slower : null,
+                    icon: const Icon(Icons.speed_rounded), label: Text('${_speed == 1 ? 1 : _speed}×')),
+              ),
+            ]),
           ]),
         )),
       ])),
@@ -487,12 +673,14 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> {
                 onSelected: (action) async {
                   if (action == 'export') await _export();
                   if (action == 'publish') await _publish();
+                  if (action == 'shift') await _shiftAll();
                   if (action == 'clear' && await _confirm(tr('Clear timestamps?'), tr('The text will be kept.'), tr('Clear')) && mounted) {
-                    setState(() { draft.clearTimes(); _selected = _first(draft); });
+                    setState(() { _mark(); draft.clearTimes(); _selected = _first(draft); });
                   }
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'export', enabled: !draft.instrumental && draft.plain.isNotEmpty, child: Text(tr('Export lyrics'))),
+                  PopupMenuItem(value: 'shift', enabled: draft.hasTimes, child: Text(tr('Shift all timestamps'))),
                   PopupMenuItem(value: 'clear', enabled: draft.hasTimes, child: Text(tr('Clear timestamps'))),
                   PopupMenuItem(value: 'publish', enabled: !offline && _validContent(draft), child: Text(tr('Publish to LRCLIB'))),
                 ],
@@ -654,6 +842,7 @@ class _PublishLyricsDialogState extends State<_PublishLyricsDialog> {
           field(_title, 'Title'), field(_artist, 'Artist'), field(_album, 'Album'), field(_seconds, 'Duration (seconds)', number: true),
           if (!widget.instrumental) CheckboxListTile(
             contentPadding: EdgeInsets.zero, title: Text(tr('Include synchronized lyrics')),
+            subtitle: widget.synced == null ? Text(tr('Every line needs a timestamp, in order, within the recording.')) : null,
             value: _includeSync, onChanged: !_busy && widget.synced != null ? (v) => setState(() => _includeSync = v ?? false) : null,
           ) else Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(tr('Mark as instrumental'))),
           Text(tr('This contribution is public. Verify the recording and lyrics, and only publish material you have permission to share.')),

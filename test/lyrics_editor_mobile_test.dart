@@ -37,6 +37,11 @@ class _RecordingPlayer extends PlayerService {
     notifyListeners();
   }
 
+  double? practising;
+
+  @override
+  Future<void> practiseAt(double? rate) async => practising = rate;
+
   @override
   Future<void> toggle() async {
     playing = !playing;
@@ -99,6 +104,13 @@ void main() {
     expect(find.text('00:00.100'), findsNWidgets(2));
     expect(find.byType(TextField), findsNothing);
 
+    // The line being heard is marked.
+    player.position = const Duration(seconds: 5);
+    player.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
+    player.position = Duration.zero;
+
     // Keep the existing capture workflow, with the next line selected.
     await tester.tap(find.byTooltip('Play'));
     await tester.pumpAndSettle();
@@ -111,6 +123,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('00:02.000'), findsOneWidget);
     expect(find.text('00:09.950'), findsNWidgets(2));
+
+    // A mistimed tap is taken back, and the line chosen again.
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('00:02.000'), findsNothing);
+    player.position = const Duration(seconds: 2);
+    await tester.pump();
+    await tester.tap(find.text('Set timestamp & next'));
+    await tester.pumpAndSettle();
+    expect(find.text('00:02.000'), findsOneWidget);
+
+    await tester.tap(find.text('1×'));
+    await tester.pumpAndSettle();
+    expect(player.practising, 0.75);
 
     // Nudge only the selected source timestamp and clamp to the recording.
     await tester.tap(find.text('+100 ms'));
@@ -163,6 +189,30 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+
+    // A line is played from a little before it.
+    await tester.tap(find.text('Second sample line'));
+    await tester.pumpAndSettle();
+    expect(player.position, const Duration(seconds: 1));
+
+    // Leaving keeps the edit, and it is there the next time.
+    expect(settings.lyricsDraft(song.id), isNotNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+    expect(player.practising, isNull);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider<PlayerService>.value(value: player),
+        ChangeNotifierProvider<LyricsService>.value(value: lyrics),
+      ],
+      child: MaterialApp(home: LyricsEditorPage(track: song)),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Your unfinished edit is back.'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(settings.lyricsDraft(song.id), isNull);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));

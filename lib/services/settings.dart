@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -211,6 +212,15 @@ class SettingsService extends ChangeNotifier {
   set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
 
   /// Experimental editing and publishing, explicitly enabled on this device.
+  /// Lyrics you haven't finished editing, per song. No one else needs to hear
+  /// of each change.
+  String? lyricsDraft(String id) => _prefs.getString('lyricsDraft:$id');
+  void keepLyricsDraft(String id, String? draft) {
+    final key = 'lyricsDraft:$id';
+    if (draft == _prefs.getString(key)) return;
+    unawaited(draft == null ? _prefs.remove(key) : _prefs.setString(key, draft));
+  }
+
   bool get lyricsEditor => _prefs.getBool('lyricsEditor') ?? false;
   set lyricsEditor(bool v) => _set(() => _prefs.setBool('lyricsEditor', v));
 
