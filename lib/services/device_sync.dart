@@ -16,11 +16,15 @@ import '../core/play_queue.dart';
 import '../core/request_cancellation.dart';
 import '../core/track.dart';
 import '../l10n/tr.dart';
+import '../sources/resolver.dart' show ResolvedStream;
 import '../sources/source.dart' show httpClient;
+import 'archive_upload.dart';
 import 'audio_digest.dart';
+import 'direct_download.dart';
 import 'downloads.dart';
 import 'file_sync.dart';
 import 'listening_history.dart';
+import 'local_upload.dart';
 import 'login_sync.dart';
 import 'pairing.dart';
 import 'jam.dart' show decodeJamCode, encodeJamCode, localAddresses, LocalAddress;
@@ -36,6 +40,7 @@ import 'user_library.dart';
 import 'wrong_code_guard.dart';
 
 part 'device_sync_server.dart';
+part 'device_sync_uploads.dart';
 
 /// Keeps your own devices the same while they are on one Wi-Fi: liked songs,
 /// playlists, albums, podcasts, recently played, where you left off, and your
@@ -267,6 +272,7 @@ class DeviceSyncService extends ChangeNotifier {
 
   final http.Client _serverClient;
   late final server = ServerSync._(this, _serverClient);
+  late final uploads = UploadFetch._(this);
 
   static const _port = 47831, _discoveryPort = 47832;
 
@@ -1465,6 +1471,7 @@ class DeviceSyncService extends ChangeNotifier {
   /// Brings this device and every paired one that answers up to date.
   Future<void> syncNow({bool force = false}) async {
     unawaited(server.sync(force: force));
+    if (devices.isNotEmpty || server.box != null) unawaited(uploads.run());
     if (busy || _disposed) return;
     _syncing = true;
     try {
@@ -2325,6 +2332,7 @@ class DeviceSyncService extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    uploads.stop();
     _timer?.cancel();
     _announce?.cancel();
     _soon?.cancel();

@@ -181,6 +181,9 @@ class DownloadService extends ChangeNotifier {
   /// long: enough for twenty minutes of MP3.
   static const unknownLengthLimit = 50 * 1000 * 1000;
 
+  /// [_stopOnMetered], for transfers that aren't downloads of a song.
+  StreamSubscription<List<ConnectivityResult>>? stopOnMetered(RequestCancellation cancellation) => _stopOnMetered(cancellation);
+
   /// Wi-Fi can drop halfway: stops [cancellation] then, where only Wi-Fi may
   /// be used.
   StreamSubscription<List<ConnectivityResult>>? _stopOnMetered(RequestCancellation cancellation, {bool ahead = false}) => !onPhone

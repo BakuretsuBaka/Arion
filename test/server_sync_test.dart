@@ -19,6 +19,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,6 +184,8 @@ class _Device {
       serverClient: client,
     );
     await sync.start();
+    // No upload is there unless a test says so.
+    sync.uploads.client = MockClient((_) async => http.Response('', 404));
   }
 
   /// One look at the server, begun after what was changed until now.
@@ -387,6 +390,61 @@ void main() {
     await mac.look();
     expect(mac.liked, ['bare', 'both', 'gone', 'kept', 'page', 'soon']);
     expect(mac.user.playlists.single.trackIds, [online('first').id, kept.id, online('last').id, both.id]);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  test('your own upload is fetched and takes the place of what stood in for the file', () async {
+    final at = await _Server.open();
+    final mac = await _Device.open('Mac'), phone = await _Device.open('Phone');
+    final [kept, short, copy] = await files(mac, ['kept', 'short', 'copy']);
+    final user = mac.user;
+    const link = 'https://files.catbox.moe/abc123.mp3';
+    // The upload is the file, whatever else is known for it.
+    user.noteOwnCopy(kept.id, online('kept'));
+    user.noteUpload(kept.id, link, expires: null, size: File(kept.path!).lengthSync());
+    // What is at this link isn't what was uploaded.
+    user.noteUpload(short.id, 'https://files.catbox.moe/short.mp3', expires: null, size: File(short.path!).lengthSync());
+    user.noteOwnCopy(copy.id, online('copy'));
+    for (final t in [kept, short, copy]) {
+      user.like(t);
+    }
+    await mac.join(at, at.invite());
+    await phone.joinLike(mac);
+    expect(phone.user.standIns, hasLength(3));
+
+    final asked = <String>[];
+    phone.sync.uploads.client = MockClient((request) async {
+      asked.add('${request.url}');
+      return http.Response(request.url.path == '/abc123.mp3' ? 'the sound of kept' : 'an error page', 200);
+    });
+    final arrived = <String>[];
+    phone.sync.onArrived = (id, file) => arrived.add('$id > ${file.title}');
+    phone.settings.offlineMode = true;
+    await phone.sync.uploads.run();
+    expect(asked, isEmpty);
+    phone.settings.offlineMode = false;
+
+    await phone.sync.uploads.run();
+    expect(asked, unorderedEquals([link, 'https://files.catbox.moe/short.mp3']));
+    final synced = Directory(p.join(phone.music.path, 'Synced'));
+    final file = synced.listSync().single as File;
+    expect(p.basename(file.path), 'x - kept.mp3');
+    expect(file.readAsStringSync(), 'the sound of kept');
+    expect(arrived, ['saavn:kept > kept']);
+    expect(phone.user.standIns, hasLength(2));
+    expect([for (final t in phone.library.liked) if (t.isLocal) t.path], [file.path]);
+
+    // The same file to both devices: it stays one like there, and nothing goes back and forth.
+    await phone.look();
+    await mac.look();
+    expect([for (final t in mac.library.liked) t.id], unorderedEquals([kept.id, short.id, copy.id]));
+
+    // The wrong one isn't asked for again right away, and a deleted file stays deleted.
+    asked.clear();
+    file.deleteSync();
+    await phone.library.scan([phone.music.path]);
+    await phone.sync.uploads.run();
+    expect(asked, isEmpty);
+    expect(synced.listSync(), isEmpty);
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   test('a song that is in your library itself is not taken for a file', () async {

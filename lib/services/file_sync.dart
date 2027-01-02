@@ -169,7 +169,7 @@ class FileSyncClient {
 
   /// [wanted], or a numbered name beside it, made ours by creating it: no file
   /// that is there, or appears now, is written over.
-  static String _claim(String wanted) {
+  static String claim(String wanted) {
     final ext = p.extension(wanted), stem = wanted.substring(0, wanted.length - ext.length);
     for (var n = 1; n < 100; n++) {
       final path = n == 1 ? wanted : '$stem ($n)$ext';
@@ -239,7 +239,7 @@ class FileSyncClient {
       throw SyncException(tr('{0} did not arrive completely', [p.basename(dest)]));
     }
     if (cancelled?.call() ?? false) throw const SyncException('cancelled');
-    final put = keepExisting ? _claim(dest) : dest;
+    final put = keepExisting ? claim(dest) : dest;
     try {
       part.renameSync(put);
     } catch (_) {

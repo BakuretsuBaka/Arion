@@ -454,6 +454,12 @@ class UserLibrary extends ChangeNotifier {
   final _standIns = <String, (String, Map<String, dynamic>)>{};
   Set<String> get standIns => {..._standIns.keys};
 
+  /// Each stand-in's file, as sync names it, with the links known for it.
+  List<({String file, Map<String, dynamic> links, Track track})> get standInFiles => [
+    for (final MapEntry(:key, value: (file, links)) in _standIns.entries)
+      if (_tracks[key] case final track?) (file: file, links: links, track: track),
+  ];
+
   /// The file [id] stands in for, or null.
   String? standsInFor(String id) => _standIns[id]?.$1;
 

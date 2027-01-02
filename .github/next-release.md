@@ -20,7 +20,7 @@
 - On computers, a playlist file can be dropped onto the window to import it.
 - Press and hold the cover of an album, online playlist or artist, or right-click it, for a menu: add it to the queue, save or share it, follow the artist and more, without opening the page.
 - Guests in a Jam see the lyrics of its song, also without listening on their own device.
-- Songs from your own files that haven’t reached a synced device yet play there from their link, if they have one. The file takes over once it arrives.
+- Songs from your own files that haven’t reached a synced device yet play there from their link, if they have one. The file takes over once it arrives. If you uploaded the file yourself, Arion fetches it from that link without waiting for the other device.
 - When a radio station plays in a Jam or on another synced device, the guests and the Devices list see the song that is on.
 
 ## Changed
