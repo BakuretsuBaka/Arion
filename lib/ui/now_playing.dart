@@ -1,3 +1,4 @@
+import 'dart:math' show max;
 import 'widgets/artist_links.dart';
 import 'widgets/skip_icon.dart';
 import '../services/lyrics.dart';
@@ -158,10 +159,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  PlayerTitle(t.title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   // Artist and album are separate links, like Spotify.
                   Builder(builder: (context) {
@@ -588,4 +586,33 @@ class _TitleRoom extends StatelessWidget {
       child,
     ]);
   }
+}
+
+/// The large player's title, two lines at most. One with a word too long for a
+/// line is set a little smaller, so it isn't cut in the middle.
+class PlayerTitle extends StatelessWidget {
+  const PlayerTitle(this.title, {super.key, this.style});
+
+  final String title;
+  final TextStyle? style;
+
+  /// Below this a broken word reads better than small type.
+  static const _smallest = 0.75;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+    final whole = DefaultTextStyle.of(context).style.merge(style);
+    final painter = TextPainter(
+      text: TextSpan(text: title, style: whole),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // The widest stretch that has no place to break.
+    final word = painter.minIntrinsicWidth;
+    painter.dispose();
+    final size = whole.fontSize ?? 24;
+    // A hair smaller than exact, or rounding breaks it all the same.
+    final scale = word > box.maxWidth ? max(_smallest, box.maxWidth / word * 0.98) : 1.0;
+    return Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: scale == 1 ? style : whole.copyWith(fontSize: size * scale));
+  });
 }

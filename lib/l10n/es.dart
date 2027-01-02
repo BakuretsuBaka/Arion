@@ -1313,7 +1313,7 @@ const Map<String, String> es = {
   'Move timestamp later by 100 ms': 'Retrasar la marca de tiempo 100 ms',
   'Timestamp (seconds)': 'Marca de tiempo (segundos)',
   'Lyrics are too long.': 'La letra es demasiado larga.',
-  'Lyrics editor (experimental)': 'Editor de letras (experimental)',
+  'Lyrics editor': 'Editor de letras',
   'Lyrics editor is disabled.': 'El editor de letras está desactivado.',
   'Lyrics exported.': 'Letra exportada.',
   'Lyrics published to LRCLIB.': 'Letra publicada en LRCLIB.',

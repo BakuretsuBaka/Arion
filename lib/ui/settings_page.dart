@@ -64,6 +64,7 @@ const _songMenu = <String, (IconData, String)>{
   'viewFiles': (Icons.folder_open_rounded, 'View in files'),
   'cover': (Icons.add_photo_alternate_outlined, 'Apply cover image'),
   'editMetadata': (Icons.edit_outlined, 'Edit metadata'),
+  'editLyrics': (Icons.lyrics_outlined, 'Edit lyrics'),
   'audioLab': (Icons.science_rounded, 'Remix in Audio Lab'),
   'speed': (Icons.speed_rounded, 'Playback speed'),
   'sleep': (Icons.bedtime_outlined, 'Sleep timer'),
@@ -591,7 +592,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       SubSetting([tr('Lyrics')], SwitchListTile(
         secondary: const Icon(Icons.edit_outlined),
-        title: Text(tr('Lyrics editor (experimental)')),
+        title: Text(tr('Lyrics editor')),
         subtitle: Text(tr('Edit and synchronize lyrics, and optionally contribute them to LRCLIB.')),
         value: s.lyricsEditor,
         onChanged: s.lyricsEnabled ? (v) => s.lyricsEditor = v : null,

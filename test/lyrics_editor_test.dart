@@ -27,16 +27,16 @@ lines:
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('editor is off by default, persists on this device, and does not sync its opt-in', () async {
+  test('editor is on by default, stays off on this device once switched off, and does not sync that', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final settings = SettingsService(prefs);
     addTearDown(settings.dispose);
-    expect(settings.lyricsEditor, isFalse);
-    settings.lyricsEditor = true;
+    expect(settings.lyricsEditor, isTrue);
+    settings.lyricsEditor = false;
     final restored = SettingsService(prefs);
     addTearDown(restored.dispose);
-    expect(restored.lyricsEditor, isTrue);
+    expect(restored.lyricsEditor, isFalse);
     expect(restored.forSync.containsKey('setting:lyricsEditor'), isFalse);
   });
 

@@ -615,11 +615,6 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   ArtistNames.shared?.check(track.artist);
   return [
     [
-      // Missing lyrics hide the lyrics card, so the editor needs its own entry.
-      if (nowPlaying && settings.lyricsEnabled && settings.lyricsEditor && !track.isPodcast)
-        _TrackAction(Icons.edit_outlined, tr('Edit lyrics'), () => wholeScreen(context).push(MaterialPageRoute<void>(
-          builder: (_) => LyricsEditorPage(track: track.remix == null ? track : user.sourceOf(track)),
-        ))),
       if (track.isPlayable)
         _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track]), id: 'addToPlaylist'),
       if (playlist != null)
@@ -680,6 +675,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
             editTrackMetadata(context, track, file, appOnly: true);
           }
         }, id: 'editMetadata'),
+      // Missing lyrics hide the lyrics card, so the editor needs its own entry.
+      if (nowPlaying && settings.lyricsEnabled && settings.lyricsEditor && !track.isPodcast)
+        _TrackAction(Icons.lyrics_outlined, tr('Edit lyrics'), () => wholeScreen(context).push(MaterialPageRoute<void>(
+          builder: (_) => LyricsEditorPage(track: track.remix == null ? track : user.sourceOf(track)),
+        )), id: 'editLyrics'),
       if (track.remix != null)
         _TrackAction.lab(tr('Edit in Audio Lab'), () => openInAudioLab(context, track), id: 'audioLab')
       else if (canRemix(track))

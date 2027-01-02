@@ -1314,7 +1314,7 @@ const Map<String, String> ru = {
   'Move timestamp later by 100 ms': 'Сдвинуть метку на 100 мс позже',
   'Timestamp (seconds)': 'Временная метка (секунды)',
   'Lyrics are too long.': 'Текст песни слишком длинный.',
-  'Lyrics editor (experimental)': 'Редактор текстов (экспериментальный)',
+  'Lyrics editor': 'Редактор текстов',
   'Lyrics editor is disabled.': 'Редактор текстов отключён.',
   'Lyrics exported.': 'Текст песни экспортирован.',
   'Lyrics published to LRCLIB.': 'Текст песни опубликован в LRCLIB.',

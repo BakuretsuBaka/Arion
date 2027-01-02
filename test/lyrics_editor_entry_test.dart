@@ -78,6 +78,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    settings.lyricsEditor = false;
     await open();
     expect(find.text('Edit lyrics'), findsNothing);
     await close();
@@ -95,6 +96,7 @@ void main() {
     await open();
     expect(find.text('Edit lyrics'), findsOneWidget);
     await tester.ensureVisible(find.text('Edit lyrics'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Edit lyrics'));
     await tester.pumpAndSettle();
     expect(find.byType(LyricsEditorPage), findsOneWidget);

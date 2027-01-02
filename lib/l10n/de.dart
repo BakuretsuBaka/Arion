@@ -1313,7 +1313,7 @@ const Map<String, String> de = {
   'Move timestamp later by 100 ms': 'Zeitstempel um 100 ms nach hinten verschieben',
   'Timestamp (seconds)': 'Zeitstempel (Sekunden)',
   'Lyrics are too long.': 'Der Songtext ist zu lang.',
-  'Lyrics editor (experimental)': 'Songtext-Editor (experimentell)',
+  'Lyrics editor': 'Songtext-Editor',
   'Lyrics editor is disabled.': 'Der Songtext-Editor ist deaktiviert.',
   'Lyrics exported.': 'Songtext exportiert.',
   'Lyrics published to LRCLIB.': 'Songtext bei LRCLIB veröffentlicht.',

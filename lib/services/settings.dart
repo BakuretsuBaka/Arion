@@ -211,7 +211,7 @@ class SettingsService extends ChangeNotifier {
   bool get lyricsEnabled => _prefs.getBool('lyricsEnabled') ?? true;
   set lyricsEnabled(bool v) => _set(() => _prefs.setBool('lyricsEnabled', v));
 
-  /// Experimental editing and publishing, explicitly enabled on this device.
+  /// Editing and publishing lyrics, on this device unless switched off.
   /// Lyrics you haven't finished editing, per song. No one else needs to hear
   /// of each change.
   String? lyricsDraft(String id) => _prefs.getString('lyricsDraft:$id');
@@ -221,7 +221,7 @@ class SettingsService extends ChangeNotifier {
     unawaited(draft == null ? _prefs.remove(key) : _prefs.setString(key, draft));
   }
 
-  bool get lyricsEditor => _prefs.getBool('lyricsEditor') ?? false;
+  bool get lyricsEditor => _prefs.getBool('lyricsEditor') ?? true;
   set lyricsEditor(bool v) => _set(() => _prefs.setBool('lyricsEditor', v));
 
   /// Desktop: the full player keeps its place when lyrics appear.

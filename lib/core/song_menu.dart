@@ -3,7 +3,7 @@
 /// Delete remix) is always there.
 const songMenuEntries = <String>[
   'addToPlaylist', 'like', 'playNext', 'addToQueue', 'saveFile', 'viewFiles',
-  'cover', 'editMetadata', 'audioLab', 'speed', 'sleep', 'songRadio', 'goToShow', 'chapters', 'markPlayed',
+  'cover', 'editMetadata', 'editLyrics', 'audioLab', 'speed', 'sleep', 'songRadio', 'goToShow', 'chapters', 'markPlayed',
   'goToArtist', 'fixArtistNames', 'goToAlbum', 'musicVideo', 'credits',
   'arionCode', 'share', 'openPage',
 ];
