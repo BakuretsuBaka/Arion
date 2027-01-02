@@ -21,8 +21,8 @@ class _Quiet extends PlatformPlayer {
 }
 
 class _RecordingPlayer extends PlayerService {
-  _RecordingPlayer(UserLibrary user, StreamResolver resolver, this.song)
-      : super(user, resolver, player: Player(platformPlayer: _Quiet())) {
+  _RecordingPlayer(super.user, super.resolver, this.song)
+      : super(player: Player(platformPlayer: _Quiet())) {
     duration = song.duration!;
   }
 
