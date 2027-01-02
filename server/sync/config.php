@@ -6,7 +6,7 @@ return [
     'password' => '',
 
     // How much room each person gets, in megabytes.
-    'room' => 100,
+    'room' => 1000,
 
     // Where everything is kept. Best a folder that can't be reached from the
     // web, such as '/home/you/arion-data'.

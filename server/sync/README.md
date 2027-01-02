@@ -53,7 +53,7 @@ network, put it behind something that adds https.
 - **What the host can see:** the name given to an invite, how much somebody
   stores, when and from which address their devices sync. Nothing else.
 - **What isn’t stored:** music files. They only go over Wi-Fi.
-- **Room:** each person gets 100 MB (`room` in `config.php`). A library rarely
+- **Room:** each person gets 1 GB (`room` in `config.php`). A library rarely
   needs more than a few; playlist covers take the most.
 - **Losing the server** loses nothing: every device has the whole library.
 - **Losing all devices:** the recovery code brings the library back. Without it

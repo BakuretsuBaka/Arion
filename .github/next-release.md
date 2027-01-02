@@ -9,7 +9,7 @@
 - On Android, Arion is in the share menu of other apps: share a link from YouTube or Spotify to open it in Arion.
 - Wrong lyrics can be replaced by others you choose, and the timing of lyrics moved for each song.
 - Importing a backup shows what is in it and lets you leave out the listening history, podcasts and settings.
-- Sync through a server, if you like: your devices stay in sync without being on the same Wi-Fi or on at the same time. You can run the server yourself on ordinary web space and invite others; it only gets encrypted copies. Syncing over Wi-Fi works as before.
+- Sync through a server, if you like: your devices stay in sync without being on the same Wi-Fi or on at the same time. You can run the server yourself on ordinary web space and invite others; it only gets encrypted copies, up to 1 GB per person unless you set another limit. Syncing over Wi-Fi works as before.
 - Smart shuffle in a playlist: a plus beside the heart adds the suggested song to that playlist. It turns into a minus that takes it out again.
 - Settings → Player & playback → “Blocked artists” lists the artists you chose not to hear and lets you allow them again.
 - Lyrics you chose, their timing and “Don’t suggest this” are shared with your synced devices and kept in backups.
