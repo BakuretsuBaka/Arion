@@ -33,6 +33,7 @@ import '../../services/player.dart';
 import '../../services/settings.dart';
 import '../../services/track_metadata.dart';
 import '../edit_track_dialog.dart';
+import '../lyrics_editor.dart';
 import '../../core/errors.dart';
 import '../../services/archive_account.dart';
 import '../../services/archive_prepare.dart';
@@ -614,6 +615,11 @@ List<List<_TrackAction>> _trackActions(BuildContext context, Track track, Playli
   ArtistNames.shared?.check(track.artist);
   return [
     [
+      // Missing lyrics hide the lyrics card, so the editor needs its own entry.
+      if (nowPlaying && settings.lyricsEnabled && settings.lyricsEditor && !track.isPodcast)
+        _TrackAction(Icons.edit_outlined, tr('Edit lyrics'), () => wholeScreen(context).push(MaterialPageRoute<void>(
+          builder: (_) => LyricsEditorPage(track: track.remix == null ? track : user.sourceOf(track)),
+        ))),
       if (track.isPlayable)
         _TrackAction(Icons.playlist_add_rounded, tr('Add to playlist'), () => showAddToPlaylist(context, [track]), id: 'addToPlaylist'),
       if (playlist != null)
