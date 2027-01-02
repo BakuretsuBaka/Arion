@@ -8,7 +8,7 @@ import 'recap_playlist.dart';
 import 'settings.dart';
 import 'user_library.dart';
 
-/// December's recap: whether it is ready, whether you were told and have been
+/// The season's recap: whether it is ready, whether you were told and have been
 /// through it, and its Top Songs playlist with the cover drawn for it.
 class RecapSeason extends ChangeNotifier {
   RecapSeason(this._prefs, this._user, this._history, this._settings, {this.drawCover, DateTime Function()? now}) : _now = now ?? DateTime.now;
@@ -25,10 +25,10 @@ class RecapSeason extends ChangeNotifier {
   int? _ready, _told;
   bool _drawing = false;
 
-  /// This year, while its recap is there to see.
+  /// The year looked back on, while its recap is there to see.
   int? get year {
     final now = _now();
-    return now.month == 12 && _ready == now.year && RecapPlaylist.isSeason(now, history: _settings.recordHistory, smart: _settings.smartPlaylists) ? _ready : null;
+    return _ready == RecapPlaylist.seasonYear(now) && RecapPlaylist.isSeason(now, history: _settings.recordHistory, smart: _settings.smartPlaylists) ? _ready : null;
   }
 
   /// You have been through to its last page.
@@ -58,7 +58,8 @@ class RecapSeason extends ChangeNotifier {
       RecapPlaylist.makeDue(_user, _history, now: now, recording: _settings.recordHistory, smart: _settings.smartPlaylists);
       // Cleared: there is nothing left to look back on.
       if (_history.isEmpty) _ready = null;
-      if (_ready != now.year && (_history.recap(now.year)?.isWorthShowing ?? false)) _ready = now.year;
+      final due = RecapPlaylist.seasonYear(now)!;
+      if (_ready != due && (_history.recap(due)?.isWorthShowing ?? false)) _ready = due;
     }
     // Also gone again, with a setting turned off.
     if (year != _told) {

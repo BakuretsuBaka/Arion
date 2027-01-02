@@ -1,6 +1,7 @@
 import 'listenbrainz.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,7 @@ import 'year_lookup.dart';
 import 'player.dart';
 import 'settings.dart';
 import 'snapshot_writer.dart';
+import 'recap_playlist.dart';
 import 'year_recap.dart';
 
 /// What you played and when, kept only while you have it switched on. It
@@ -23,8 +25,9 @@ import 'year_recap.dart';
 class ListeningHistory extends ChangeNotifier {
   ListeningHistory._(this._file);
 
-  /// Plays are kept from the start of last year, so a year is whole when its
-  /// recap is made in the next January.
+  /// Plays are kept from the start of last year, and while January still
+  /// shows the recap of that year, from the year before, which it is compared
+  /// with.
   static const _maxPlays = 60000;
   static const smartSize = 30;
 
@@ -300,7 +303,8 @@ class ListeningHistory extends ChangeNotifier {
   }
 
   void _trim(DateTime now) {
-    final oldest = DateTime(now.year - 1).millisecondsSinceEpoch;
+    final recapped = RecapPlaylist.seasonYear(now) ?? now.year;
+    final oldest = DateTime(min(recapped, now.year) - 1).millisecondsSinceEpoch;
     var drop = _plays.indexWhere((p) => p.$2 >= oldest);
     if (drop < 0) drop = _plays.length;
     if (_plays.length - drop > _maxPlays) drop = _plays.length - _maxPlays;

@@ -697,7 +697,7 @@ Future<void> main(List<String> args) async {
     if (!offlineMode.value) listenBrainz.flush().ignore();
   });
   if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) DiscordPresence(player, settings);
-  // In December: the recap, and the year's Top Songs playlist.
+  // In its season: the recap, and the year's Top Songs playlist.
   final recapSeason = RecapSeason(prefs, user, history, settings, drawCover: TopSongsArt.png);
   recapSeason.refresh();
   // Also once there are enough songs, or the settings are turned on, later.

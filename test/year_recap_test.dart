@@ -75,24 +75,27 @@ void main() {
     expect(history.recap(2024), isNull);
   });
 
-  test('the Top Songs playlist is made once, in December', () async {
+  test('the Top Songs playlist is made once, in the recap’s season', () async {
     final (user, history, _) = await open();
     for (var n = 0; n < 12; n++) {
       for (var k = 0; k <= n; k++) {
         history.record(song(n), DateTime(2026, 4, 1 + k));
       }
     }
-    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 11, 30));
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 14));
     expect(user.playlists, isEmpty);
-    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 1));
+    RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 15));
     final list = user.playlists.single;
     expect(list.name, 'Your Top Songs 2026');
     expect(list.trackIds.first, 'saavn:11');
     expect(list.trackIds, hasLength(12));
-    // Needs listening history and smart playlists, in December.
-    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 5), history: false), isFalse);
-    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 5), smart: false), isFalse);
-    expect(RecapPlaylist.isSeason(DateTime(2026, 11, 5)), isFalse);
+    // Needs listening history and smart playlists, in the season.
+    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 20), history: false), isFalse);
+    expect(RecapPlaylist.isSeason(DateTime(2026, 12, 20), smart: false), isFalse);
+    expect(
+      [for (final day in [DateTime(2026, 12, 14, 23), DateTime(2026, 12, 15), DateTime(2026, 12, 31), DateTime(2027, 1, 1), DateTime(2027, 1, 15, 23), DateTime(2027, 1, 16)]) RecapPlaylist.seasonYear(day)],
+      [null, 2026, 2026, 2026, 2026, null],
+    );
     // Once a year: starting again in December adds no second one.
     RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 20));
     expect(user.playlists, hasLength(1));
@@ -111,7 +114,7 @@ void main() {
       history.record(song(n), DateTime(2026, 4, 1 + n));
     }
     final mine = user.createPlaylist('Your Top Songs 2026', tracks: [song(1)]);
-    final made = RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 2))!;
+    final made = RecapPlaylist.makeDue(user, history, now: DateTime(2026, 12, 16))!;
     expect(made.id, isNot(mine.id));
     expect(user.playlists, hasLength(2));
     expect(mine.trackIds, ['saavn:1']);
@@ -121,7 +124,7 @@ void main() {
     for (var n = 0; n < 12; n++) {
       other.$2.record(song(n), DateTime(2026, 4, 1 + n));
     }
-    expect(RecapPlaylist.makeDue(other.$1, other.$2, now: DateTime(2026, 12, 2))!.id, made.id);
+    expect(RecapPlaylist.makeDue(other.$1, other.$2, now: DateTime(2027, 1, 2))!.id, made.id);
     expect(other.$1.playlists, hasLength(1));
   });
 
@@ -151,14 +154,40 @@ void main() {
 
   test('last year’s plays are kept into the next one', () async {
     final (_, history, _) = await open();
-    final now = DateTime.now();
+    final now = DateTime(2027, 3, 1);
     history.record(song(2), DateTime(now.year - 2, 12, 30));
     history.record(song(1), DateTime(now.year - 1, 1, 2));
     history.record(song(3), now);
     expect(history.length, 2);
   });
 
-  test('December’s recap is told once, and done when you reach its end', () async {
+  test('in January the year that ended is still recapped, beside the one before it', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = SettingsService(prefs);
+    final (user, history, _) = await open();
+    for (final year in [2025, 2026]) {
+      for (var n = 0; n < 12; n++) {
+        history.record(song(n), DateTime(year, 3, 1 + n));
+      }
+    }
+    history.record(song(1), DateTime(2027, 1, 2));
+    expect(history.recap(2026)!.before, isNotNull);
+    var now = DateTime(2027, 1, 15, 22);
+    final season = RecapSeason(prefs, user, history, settings, now: () => now)..refresh();
+    expect(season.year, 2026);
+    expect(season.topSongs?.name, 'Your Top Songs 2026');
+    now = DateTime(2027, 1, 16);
+    season.refresh();
+    expect(season.year, isNull);
+    // The season over, only last year is kept again.
+    history.record(song(2), now);
+    expect(history.years, [2027, 2026]);
+    await history.flush();
+    await user.flush();
+  });
+
+  test('the season’s recap is told once, and done when you reach its end', () async {
     SharedPreferences.setMockInitialValues({});
     TestWidgetsFlutterBinding.ensureInitialized();
     final support = Directory.systemTemp.createTempSync('arion_recap_cover');
@@ -169,7 +198,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final settings = SettingsService(prefs);
     final (user, history, _) = await open();
-    var now = DateTime(2026, 12, 3);
+    var now = DateTime(2026, 12, 16);
     var drawn = 0;
     RecapSeason make() => RecapSeason(prefs, user, history, settings, now: () => now, drawCover: (year, plays) async {
       drawn++;

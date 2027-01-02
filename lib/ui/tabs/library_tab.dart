@@ -398,7 +398,7 @@ class _Playlists extends StatelessWidget {
               subtitle: Text(tr('Make your own versions of songs')),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AudioLabPage())),
             ),
-            // Only in December, like Spotify's Wrapped.
+            // Only in its season, like Spotify's Wrapped.
             if (RecapPlaylist.isSeason(
               DateTime.now(),
               history: context.select((SettingsService s) => s.recordHistory),

@@ -217,7 +217,9 @@ class _RecapPageState extends State<RecapPage> {
     context.watch<LibraryService?>();
     final years = history.years;
     final now = DateTime.now();
-    final year = years.contains(_year) ? _year! : (years.contains(now.year) ? now.year : (years.isEmpty ? now.year : years.first));
+    // In January's part of the season, still the year that ended.
+    final due = RecapPlaylist.seasonYear(now) ?? now.year;
+    final year = years.contains(_year) ? _year! : (years.contains(due) ? due : (years.isEmpty ? now.year : years.first));
     if (_made?.$1 != year) _made = (year, history.recap(year));
     final recap = _made!.$2;
     final shown = recap != null && recap.isWorthShowing ? recap : null;

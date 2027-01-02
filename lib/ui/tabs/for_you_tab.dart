@@ -404,7 +404,7 @@ class _QuickTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // In December the second box is the recap's, then, once you have been
+    // In the recap's season the second box is the recap's, then, once you have been
     // through it, the year's Top Songs'.
     final season = context.watch<RecapSeason?>();
     final year = season?.year;
