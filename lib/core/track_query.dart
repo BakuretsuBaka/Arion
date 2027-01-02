@@ -1,4 +1,5 @@
 import 'game_soundtrack.dart';
+import '../services/lyrics.dart' show searchableWords;
 import 'track.dart';
 
 /// Other things people type for a source.
@@ -92,6 +93,9 @@ class FieldQuery {
   /// a downloaded song doesn't carry its file itself.
   static String? Function(Track)? fileOf;
 
+  /// Whether a song's lyrics have [words]: set at startup, like [fileOf].
+  static bool Function(Track, String words)? sung;
+
   final String plain;
 
   /// Flattened: "hip hop" and "Hip-Hop" are one.
@@ -174,11 +178,14 @@ bool Function(Track) trackMatcher(String query, {List<String> Function(Track)? g
             origin.label.toLowerCase().replaceAll(' ', '').startsWith(source))
           origin,
   };
+  // In the lyrics the words count only as written, one after the other:
+  // anywhere in a song, most words are.
+  final phrase = searchableWords(words.join(' '));
   return (t) {
     if (!fields.track(t, yearOf: yearOf, genresOf: genresOf)) return false;
     if (sources.isNotEmpty && !origins.contains(t.origin)) return false;
     if (words.isEmpty) return true;
     final text = '${t.title} ${t.artist} ${t.album}'.toLowerCase();
-    return words.every(text.contains);
+    return words.every(text.contains) || (FieldQuery.sung?.call(t, phrase) ?? false);
   };
 }

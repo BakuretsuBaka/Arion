@@ -44,7 +44,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Lossless.** With **Prefer FLAC when available** on, Arion looks for songs as FLAC on HiFi and NetEase.
 - **Sound.** Gapless playback, crossfade of up to 12 seconds, volume normalization and an equalizer.
 - **Audio Lab.** Make your own versions of songs: speed, pitch, reverb, bass and treble, trimming and fades, with presets such as Nightcore and Slowed + Reverb. A remix is saved as a song of its own, with no audio rewritten; its link or Arion code carries the effects, and **Save file as…** renders it into a FLAC file if you want one.
-- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. If the lyrics are wrong or off, choose others or move their timing. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them.
+- **Synced lyrics** from [LRCLIB](https://lrclib.net): a lyrics card in the player and a full-screen view that follows the song, word by word if you switch that on and LRCLIB has the timing. Tap a line to jump to it. If the lyrics are wrong or off, choose others or move their timing. Downloads save them for offline. If you want other players to have them too, Arion can write them into downloaded files or put `.lrc` files beside them. Turn on **Search in lyrics** and searching your songs also finds words sung in them, in the lyrics Arion has on your device.
 - **Sleep timer**, and a **mini player** that stays on top on desktop, where Arion can also keep playing with its window closed.
 - **Playback speed**, with or without the pitch changing along, kept separately for songs and podcasts.
 - **Extras you can switch on:** a waveform seek bar for downloaded and local songs, play counts where a source gives them, and skipping the talking in music videos with SponsorBlock. A song's menu also shows its credits.
@@ -60,7 +60,7 @@ A free, open-source music player for **Android, iPhone, macOS, Linux and Windows
 - **Tag and cover editing**, and optional adding of missing album covers.
 - **On Repeat and Repeat Rewind**, made from your listening history.
 - **Genres.** Your songs grouped by genre in the library. The genre comes from the song's source or the file's tags; for the rest Arion asks Deezer and Apple in the background and remembers the answer. In your library or Search, type `genre:pop` (or `genre:"hip hop"`) to keep one genre, like `source:musify` keeps one source.
-- **Smart shuffle** (turn it on in Settings). Press shuffle twice on a playlist or Liked Songs to mix in similar songs, and keep the ones you like. In a playlist, the plus beside the heart adds such a song to it, and the minus takes it out again.
+- **Smart shuffle.** Press shuffle twice on a playlist or Liked Songs to mix in similar songs, and keep the ones you like. In a playlist, the plus beside the heart adds such a song to it, and the minus takes it out again. It can be turned off in Settings.
 - **Yearly Recap.** Minutes listened, top genres, top artists, songs and albums, your year month by month, your first song, your habits, how old your music is, a comparison with the year before, and a "Your Top Songs" playlist of your 100 most played songs, made in December with its own cover. Arion tells you once when it is ready, and it has a box on Home until the month ends.
 
 **Together and across devices**

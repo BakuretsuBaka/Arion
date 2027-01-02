@@ -10,6 +10,13 @@ void main() {
     expect(SettingsService(await SharedPreferences.getInstance()).lookupCovers, isFalse);
   });
 
+  test('smart shuffle is on until that is switched off', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(SettingsService(await SharedPreferences.getInstance()).smartShuffle, isTrue);
+    SharedPreferences.setMockInitialValues({'smartShuffle': false});
+    expect(SettingsService(await SharedPreferences.getInstance()).smartShuffle, isFalse);
+  });
+
   test('a backup restores the playback speeds', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = SettingsService(await SharedPreferences.getInstance());

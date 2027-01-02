@@ -1,4 +1,5 @@
 ## New
+- Search in lyrics (turn it on in Settings): searching your songs also finds words sung in them, in songs whose lyrics Arion has.
 - Arion links show a preview in chats, saying whether it is a song, album, playlist, artist or podcast.
 - Removing a song from Liked Songs asks first, and the message afterwards has an Undo button that brings it back with its old date.
 - The sleep timer shows how much time is left and takes any number of minutes.
@@ -24,6 +25,7 @@
 - When a radio station plays in a Jam or on another synced device, the guests and the Devices list see the song that is on.
 
 ## Changed
+- Smart shuffle is on unless you turn it off in Settings.
 - Searching SoundCloud is much faster.
 - “Prefer FLAC” treats HiFi and NetEase the same: songs from other sources are looked up on both, in the order you gave your sources. If one has no FLAC of a song or is down, the other is asked.
 - NetEase songs show when they are explicit.

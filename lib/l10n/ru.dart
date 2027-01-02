@@ -921,6 +921,9 @@ const Map<String, String> ru = {
   'When the last song ends, similar songs follow.': 'После последней песни играют похожие.',
   'Keep playing when the window is closed': 'Играть после закрытия окна',
   'Arion stays in the tray (on a Mac also the Dock). Quit from the tray icon’s menu.': 'Arion остаётся в трее (на Mac — и в Dock). Выйти можно через меню значка.',
+  'Search in lyrics': 'Искать по текстам песен',
+  'Searching your songs also finds words sung in them, in songs whose lyrics Arion has: ones you played or downloaded, or that carry them in the file.':
+      'Поиск по вашим песням находит и слова из них — в песнях, тексты которых есть в Arion: прослушанных, скачанных или с текстом в файле.',
   'Save lyrics with downloads': 'Сохранять тексты с загрузками',
   'So downloaded songs have their lyrics offline': 'Чтобы у загруженных песен был текст офлайн',
   'Remove from “{0}”': 'Убрать из «{0}»',

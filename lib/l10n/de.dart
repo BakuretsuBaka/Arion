@@ -920,6 +920,9 @@ const Map<String, String> de = {
   'When the last song ends, similar songs follow.': 'Nach dem letzten Song folgen ähnliche.',
   'Keep playing when the window is closed': 'Bei geschlossenem Fenster weiterspielen',
   'Arion stays in the tray (on a Mac also the Dock). Quit from the tray icon’s menu.': 'Arion bleibt im Infobereich (auf dem Mac auch im Dock). Beenden über das Menü des Symbols dort.',
+  'Search in lyrics': 'In Songtexten suchen',
+  'Searching your songs also finds words sung in them, in songs whose lyrics Arion has: ones you played or downloaded, or that carry them in the file.':
+      'Beim Durchsuchen deiner Songs werden auch gesungene Wörter gefunden, in Songs, deren Text Arion hat: gespielte oder heruntergeladene, oder solche mit Text in der Datei.',
   'Save lyrics with downloads': 'Songtexte mit Downloads speichern',
   'So downloaded songs have their lyrics offline': 'Damit heruntergeladene Songs offline ihren Text haben',
   'Remove from “{0}”': 'Aus „{0}“ entfernen',

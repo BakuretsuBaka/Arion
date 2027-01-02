@@ -56,6 +56,9 @@ class _Quiet extends PlatformPlayer {
 
 class _NoLyrics extends ChangeNotifier implements LyricsService {
   @override
+  int get searchRevision => 0;
+
+  @override
   Lyrics? cached(Track t) => null;
   @override
   bool knownMissing(Track t) => true;

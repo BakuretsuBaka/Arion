@@ -597,6 +597,13 @@ class _SettingsPageState extends State<SettingsPage> {
         onChanged: s.lyricsEnabled ? (v) => s.lyricsOtherSources = v : null,
       )),
       SubSetting([tr('Lyrics')], SwitchListTile(
+        secondary: const Icon(Icons.manage_search_rounded),
+        title: Text(tr('Search in lyrics')),
+        subtitle: Text(tr('Searching your songs also finds words sung in them, in songs whose lyrics Arion has: ones you played or downloaded, or that carry them in the file.')),
+        value: s.searchLyrics,
+        onChanged: s.lyricsEnabled ? (v) => s.searchLyrics = v : null,
+      )),
+      SubSetting([tr('Lyrics')], SwitchListTile(
         secondary: const Icon(Icons.download_for_offline_outlined),
         title: Text(tr('Save lyrics with downloads')),
         subtitle: Text(tr('So downloaded songs have their lyrics offline')),

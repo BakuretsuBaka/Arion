@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import 'cover_dialog.dart';
 import 'widgets/editable_cover.dart';
+import '../services/lyrics.dart';
 import '../services/deezer_catalog.dart';
 import '../services/artist_images.dart';
 import '../services/artwork_cache.dart';
@@ -156,7 +157,7 @@ class _CollectionPageState extends State<CollectionPage> {
   List<Track> _sourceTracks = const [];
   List<Track> _downloadableTracks = const [];
   Duration _totalDuration = Duration.zero;
-  (List<Track>, PlaylistTrackView, bool, int, int, int?, int?)? _filterKey;
+  (List<Track>, PlaylistTrackView, bool, int, int, int?, int?, int?)? _filterKey;
   List<Track> _visible = const [];
   List<Track> _playable = const [];
   (List<Track>, int, int, int)? _downloadCountKey;
@@ -183,6 +184,7 @@ class _CollectionPageState extends State<CollectionPage> {
       checkFiles ? user.availabilityRevision : 0,
       YearLookup.shared?.revision,
       GenreLookup.shared?.revision,
+      _view.query.isEmpty ? 0 : context.read<LyricsService?>()?.searchRevision,
     );
     if (_filterKey == key) return;
     _filterKey = key;
@@ -510,6 +512,7 @@ class _CollectionPageState extends State<CollectionPage> {
     // Years looked up for a year: search arrive one by one.
     if (_view.query.toLowerCase().contains('genre:')) context.select((LibraryService? _) => GenreLookup.shared?.revision);
     if (_view.query.toLowerCase().contains('year:')) context.select((LibraryService? _) => YearLookup.shared?.revision);
+    if (_view.query.isNotEmpty) context.select((LyricsService? l) => l?.searchRevision);
     _updateFilter(list, user, offline);
     final sourceTracks = _sourceTracks;
     final visible = _visible;

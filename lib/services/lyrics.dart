@@ -170,6 +170,41 @@ class LyricsEntry {
 
 typedef _LyricsKey = (String, String?);
 
+/// Text as a search compares it: words with one space between and around them.
+String searchableWords(String s) => ' ${foldText(s).replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim()} ';
+
+/// The words of lyrics as they are saved or chosen, without their times.
+String _wordsOf(Object? lrc, Object? plain) => [
+  if (plain is String) plain,
+  if (lrc is String) for (final line in Lyrics.parseLrc(lrc)) line.text,
+].join('\n');
+
+typedef _WordsWanted = ({Map<String, Object?>? chosen, String? path, List<String> saved});
+
+// Apart from the service, like [_readLocal]: many songs in one isolate.
+Future<List<String>> _readWords(List<_WordsWanted> songs) => Isolate.run(() => [for (final song in songs) _words(song)]);
+
+String _words(_WordsWanted song) {
+  if (song.chosen case final chosen?) return searchableWords(_wordsOf(chosen['lrc'], chosen['plain']));
+  final found = <String>[];
+  try {
+    if (song.path case final path?) {
+      final local = _localLyrics(path);
+      if (local != null) found.addAll([?local.plain, for (final line in local.synced ?? const <LyricLine>[]) line.text]);
+    }
+    for (final name in song.saved) {
+      final file = File(name);
+      if (!file.existsSync()) continue;
+      final j = jsonDecode(file.readAsStringSync()) as Map;
+      found.add(_wordsOf(j['lrc'], j['plain']));
+      break;
+    }
+  } catch (_) {
+    // A damaged file has no words to find.
+  }
+  return searchableWords(found.join('\n'));
+}
+
 // Apart from the service: an isolate takes along what is in reach of its code.
 Future<Lyrics?> _readLocal(String path) => Isolate.run(() => _localLyrics(path));
 
@@ -287,6 +322,82 @@ class LyricsService extends ChangeNotifier {
   _LyricsKey _key(Track t) =>
       (t.id, fileFor == null ? t.openedFile ?? t.path ?? (t.isLocal ? t.uri : null) : fileFor!(t));
 
+  /// The setting to find songs by their lyrics.
+  set searchLyrics(bool value) {
+    if (_searchLyrics == value) return;
+    _searchLyrics = value;
+    _forgetSearchWords();
+  }
+
+  bool _searchLyrics = false;
+
+  /// The words of the songs a search has asked about.
+  final Map<_LyricsKey, String> _searchWords = {};
+  final Map<_LyricsKey, Track> _unread = {};
+  bool _reading = false;
+  int _searchGeneration = 0;
+
+  /// Moves on when a search may find more, or less, than before.
+  int searchRevision = 0;
+
+  /// Whether [phrase], from [searchableWords], is sung in [t], going by the
+  /// lyrics already on this device: nothing is asked online. A song not read
+  /// yet is read soon, and [searchRevision] then moves on.
+  bool sings(Track t, String phrase) {
+    // A letter or two are in nearly every song.
+    if (!_searchLyrics || !enabled || phrase.trim().length < 3 || t.isRadio || t.isPodcast) return false;
+    final key = _key(t);
+    // The start of a word, so the search also works while typing.
+    final start = phrase.trimRight();
+    if (_searchWords[key] case final words?) return words.contains(start);
+    _unread[key] = t;
+    if (!_reading) {
+      _reading = true;
+      // Once the search has asked about all its songs.
+      scheduleMicrotask(_readUnread);
+    }
+    return false;
+  }
+
+  Future<void> _readUnread() async {
+    try {
+      await _readChoices();
+      final folder = await _folder();
+      while (_unread.isNotEmpty && !_disposed) {
+        final generation = _searchGeneration;
+        final batch = _unread.entries.take(200).toList();
+        final words = await _readWords([
+          for (final MapEntry(:key, value: t) in batch)
+            (
+              chosen: (_choiceOf(t)?['lyrics'] as Map?)?.cast<String, Object?>(),
+              path: key.$2,
+              saved: [p.join(folder.path, _fileName(t.id)), p.join(folder.path, _legacyFileName(t.id))],
+            ),
+        ]);
+        // Changed while they were read: read again.
+        if (generation != _searchGeneration) continue;
+        for (final (i, MapEntry(:key)) in batch.indexed) {
+          _searchWords[key] = words[i];
+          _unread.remove(key);
+        }
+        searchRevision++;
+        if (!_disposed) notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('Could not search the lyrics: ${e.runtimeType}');
+      _unread.clear();
+    } finally {
+      _reading = false;
+    }
+  }
+
+  void _forgetSearchWords() {
+    _searchGeneration++;
+    _searchWords.clear();
+    searchRevision++;
+    if (!_disposed) notifyListeners();
+  }
+
   /// Already-known lyrics for [t] (null = unknown or none).
   Lyrics? cached(Track t) => shifted(t, _memory[_key(t)]);
 
@@ -340,6 +451,7 @@ class LyricsService extends ChangeNotifier {
 
   Future<void> _choicesChanged() async {
     choicesRevision++;
+    _forgetSearchWords();
     _fromBackup = _choices!.keys.any((id) => id.startsWith('local#'));
     _shifted = null;
     if (!_disposed) notifyListeners();
@@ -479,6 +591,13 @@ class LyricsService extends ChangeNotifier {
   Lyrics? _keep(_LyricsKey id, Lyrics? lyrics) {
     _memory.remove(id);
     _memory[id] = lyrics;
+    if (lyrics != null && _searchWords.containsKey(id)) {
+      final words = searchableWords([?lyrics.plain, for (final line in lyrics.synced ?? const <LyricLine>[]) line.text].join('\n'));
+      if (words != _searchWords[id]) {
+        _searchWords[id] = words;
+        searchRevision++;
+      }
+    }
     if (lyrics == null) {
       _missingSince[id] = DateTime.now();
     } else {
@@ -901,6 +1020,7 @@ class LyricsService extends ChangeNotifier {
     _memory.clear();
     _offlineMissing.clear();
     final freed = await clearFolder(await _folder());
+    _forgetSearchWords();
     notifyListeners();
     return freed;
   }

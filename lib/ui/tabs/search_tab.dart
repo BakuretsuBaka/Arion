@@ -1,3 +1,4 @@
+import '../../services/lyrics.dart';
 import '../../services/arion_server.dart';
 import '../widgets/hide_keyboard.dart';
 import '../../sources/youtube_music.dart';
@@ -1143,6 +1144,7 @@ class _SearchTabState extends State<SearchTab>
 
   List<Track> _libraryMatches(BuildContext context) {
     context.select((LibraryService library) => library.contentRevision);
+    context.select((LyricsService? l) => l?.searchRevision);
     if (FieldQuery(_query).years.isNotEmpty) context.select((LibraryService _) => YearLookup.shared?.revision);
     if (FieldQuery(_query).genres.isNotEmpty) context.select((LibraryService _) => GenreLookup.shared?.revision);
     return context.read<LibraryService>().search(_query);

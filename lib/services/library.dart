@@ -17,6 +17,7 @@ import '../core/names.dart';
 import '../core/remix.dart';
 import '../core/track.dart';
 import '../core/track_query.dart';
+import 'lyrics.dart' show searchableWords;
 import 'year_lookup.dart';
 import 'downloads.dart' show DownloadService;
 import 'export_track_identity.dart';
@@ -425,9 +426,10 @@ class LibraryService extends ChangeNotifier {
           t.album.toLowerCase(),
         ),
     ];
+    final phrase = searchableWords(s);
     return [
       for (final (track, title, artist, album) in index)
-        if (title.contains(s) || artist.contains(s) || album.contains(s)) track,
+        if (title.contains(s) || artist.contains(s) || album.contains(s) || (FieldQuery.sung?.call(track, phrase) ?? false)) track,
     ];
   }
 

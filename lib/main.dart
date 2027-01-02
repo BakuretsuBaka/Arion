@@ -329,7 +329,8 @@ Future<void> main(List<String> args) async {
   if (settings.resumeSession) {
     player.setSessionFile(sessionFile);
   }
-  final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled;
+  final lyrics = LyricsService(fileFor: user.playableFileForDisplay)..enabled = settings.lyricsEnabled..searchLyrics = settings.searchLyrics;
+  FieldQuery.sung = lyrics.sings;
   offlineMode.bind((v) => lyrics.offline = v);
   // Saved albums keep their downloads in a folder of their own.
   final albumFolders = AlbumFolders(
@@ -448,6 +449,7 @@ Future<void> main(List<String> args) async {
     (_) => applyAudio(),
   );
   watch(() => settings.lyricsEnabled, (v) => lyrics.enabled = v);
+  watch(() => settings.searchLyrics, (v) => lyrics.searchLyrics = v);
   watch(
     () => (settings.lyricsEnabled, settings.lyricsWithDownloads, settings.lyricsInTags, settings.lyricsLrcFiles),
     (_) => unawaited(saveLyricsOfDownloads()),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../services/lyrics.dart';
 import '../../core/track_query.dart';
 import '../../services/year_lookup.dart';
 import '../../services/library.dart';
@@ -39,6 +40,8 @@ class _SongsTabState extends State<SongsTab> {
     final player = context.read<PlayerService>();
     if (lib.tracks.isEmpty) return EmptyLibrary(onGoOnline: widget.onGoOnline);
     final q = widget.query.trim();
+    // Lyrics are read as the search asks for them.
+    if (q.isNotEmpty) context.select((LyricsService? l) => l?.searchRevision);
     final sorted = lib.sorted(sort, reverse: reverse);
     // A genre search looks up the genres of songs that have none yet.
     if (q.toLowerCase().contains('genre:')) GenreLookup.shared?.want(lib.tracks);

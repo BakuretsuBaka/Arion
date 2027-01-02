@@ -1,5 +1,6 @@
 import 'widgets/file_drop.dart';
 import 'widgets/hide_keyboard.dart';
+import '../services/lyrics.dart';
 import '../services/sharing.dart';
 import 'widgets/copyable.dart';
 import 'widgets/reload.dart';
@@ -50,6 +51,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     ];
     final tracks = [for (final entry in entries) entry.$2];
     final length = tracks.fold(Duration.zero, (sum, track) => sum + (track.duration ?? Duration.zero));
+    if (_view.query.isNotEmpty) context.select((LyricsService? l) => l?.searchRevision);
     final visible = _view.apply(
       tracks,
       onDevice: (track) => user.playableFileForDisplay(track) != null,
