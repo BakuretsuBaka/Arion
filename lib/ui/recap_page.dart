@@ -466,10 +466,11 @@ class _RecapPageState extends State<RecapPage> {
         const SizedBox(height: 12),
         for (final s in r.sources.take(5))
           _Bar(
-            s.origin == TrackOrigin.local ? tr('Your files') : tr(s.origin.label),
+            _sourceName(s.origin),
             s.plays / r.sources.first.plays,
             '${(s.plays * 100 / r.plays).round()}%',
-            labelWidth: 124,
+            // Wide enough for the longest name.
+            labelWidth: _Bar.widthFor(context, [for (final s in r.sources.take(5)) _sourceName(s.origin)]),
           ),
         if (r.remixes.isNotEmpty) ...[
           const SizedBox(height: 20),
@@ -698,16 +699,36 @@ class _Note extends StatelessWidget {
 }
 
 /// A named bar, [share] of the longest, with [value] after it.
+String _sourceName(TrackOrigin origin) => origin == TrackOrigin.local ? tr('Your files') : tr(origin.label);
+
 class _Bar extends StatelessWidget {
   const _Bar(this.label, this.share, this.value, {this.labelWidth = 48});
   final String label, value;
   final double share, labelWidth;
 
+  static const _labelStyle = TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700);
+
+  /// The column for [labels]: as wide as the widest, within reason.
+  static double widthFor(BuildContext context, List<String> labels) {
+    var widest = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(_labelStyle)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return math.min(widest.ceilToDouble() + 1, 190);
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
     child: Row(children: [
-      SizedBox(width: labelWidth, child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700))),
+      SizedBox(width: labelWidth, child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _labelStyle)),
       const SizedBox(width: 8),
       Expanded(
         flex: 5,

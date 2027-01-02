@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 
 import '../../core/track.dart';
+import '../../services/lyrics.dart';
 import '../../services/year_lookup.dart';
 import '../../core/track_query.dart';
 import '../../core/play_context.dart';
@@ -49,6 +50,7 @@ class AlbumsTab extends StatelessWidget {
     // What only a song can answer keeps those with a song that does.
     if (fields.years.isNotEmpty) YearLookup.shared?.want(lib.tracks);
     if (fields.genres.isNotEmpty) GenreLookup.shared?.want(lib.tracks);
+    if (fields.lyrics.isNotEmpty) context.select((LyricsService? l) => l?.searchRevision);
     bool hasSong(List<Track> songs) => !fields.songOnly && fields.consoles.isEmpty || songs.any((t) => fields.track(t, yearOf: YearLookup.yearFor, genresOf: GenreLookup.genresOf));
     bool artistShown(String name, List<Track> songs) => fields.isEmpty ? matches(name, '') : fields.albums.isEmpty && fields.artist(name) && hasSong(songs);
     bool albumShown(String name, String artist, List<Track> songs) =>

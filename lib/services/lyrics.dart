@@ -342,10 +342,11 @@ class LyricsService extends ChangeNotifier {
 
   /// Whether [phrase], from [searchableWords], is sung in [t], going by the
   /// lyrics already on this device: nothing is asked online. A song not read
-  /// yet is read soon, and [searchRevision] then moves on.
-  bool sings(Track t, String phrase) {
+  /// yet is read soon, and [searchRevision] then moves on. [asked] for the
+  /// lyrics themselves, the setting and the length don't matter.
+  bool sings(Track t, String phrase, {bool asked = false}) {
     // A letter or two are in nearly every song.
-    if (!_searchLyrics || !enabled || phrase.trim().length < 3 || t.isRadio || t.isPodcast) return false;
+    if (!enabled || t.isRadio || t.isPodcast || !asked && (!_searchLyrics || phrase.trim().length < 3)) return false;
     final key = _key(t);
     // The start of a word, so the search also works while typing.
     final start = phrase.trimRight();

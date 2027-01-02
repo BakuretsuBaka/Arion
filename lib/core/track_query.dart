@@ -13,9 +13,9 @@ const _aliases = {
 String _flat(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
 /// One word of a search, or artist:"two words" kept together.
-final _tokens = RegExp(r'(?:artist|album|title|console|genre):"[^"]*"?|\S+', caseSensitive: false);
+final _tokens = RegExp(r'(?:artist|album|title|console|genre|lyrics):"[^"]*"?|\S+', caseSensitive: false);
 
-final _label = RegExp(r'^(artist|album|title|year|length|explicit|format|console|genre):', caseSensitive: false);
+final _label = RegExp(r'^(artist|album|title|year|length|explicit|format|console|genre|lyrics):', caseSensitive: false);
 
 String _spaced(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
 
@@ -54,7 +54,7 @@ class FieldQuery {
     final plain = <String>[], artists = <String>[], albums = <String>[], titles = <String>[], formats = <String>[];
     final years = <(int, int)>[], lengths = <(int, int)>[];
     final explicit = <bool>{};
-    final consoles = <String>[], genres = <String>[];
+    final consoles = <String>[], genres = <String>[], lyrics = <String>[];
     for (final match in _tokens.allMatches(query.trim())) {
       final token = match[0]!;
       final label = _label.firstMatch(token);
@@ -69,6 +69,9 @@ class FieldQuery {
           if (_spaced(value).isEmpty) continue;
           plain.add(value);
           (kind == 'artist' ? artists : kind == 'album' ? albums : titles).add(_spaced(value));
+        case 'lyrics':
+          // Only your songs have lyrics here: no source is asked for them.
+          if (searchableWords(value).trim().isNotEmpty) lyrics.add(searchableWords(value));
         case 'console':
           if (_spaced(value).isNotEmpty) consoles.add(_spaced(value));
         case 'genre':
@@ -85,26 +88,30 @@ class FieldQuery {
           if (v.isNotEmpty) formats.add(v);
       }
     }
-    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats, consoles, genres);
+    return FieldQuery._(plain.join(' '), artists, albums, titles, years, lengths, explicit, formats, consoles, genres, lyrics);
   }
-  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats, this.consoles, this.genres);
+  const FieldQuery._(this.plain, this.artists, this.albums, this.titles, this.years, this.lengths, this.explicit, this.formats, this.consoles, this.genres, this.lyrics);
 
   /// The file [Track] is kept in, a download included: set at startup, since
   /// a downloaded song doesn't carry its file itself.
   static String? Function(Track)? fileOf;
 
   /// Whether a song's lyrics have [words]: set at startup, like [fileOf].
-  static bool Function(Track, String words)? sung;
+  /// [asked]: by "lyrics:", also with the setting for other searches off.
+  static bool Function(Track, String words, {bool asked})? sung;
 
   final String plain;
 
   /// Flattened: "hip hop" and "Hip-Hop" are one.
   final List<String> artists, albums, titles, formats, consoles, genres;
+
+  /// As [searchableWords] has them.
+  final List<String> lyrics;
   final List<(int, int)> years, lengths;
   final Set<bool> explicit;
 
   /// Words only a song can answer, not an album or artist by its name.
-  bool get songOnly => titles.isNotEmpty || years.isNotEmpty || lengths.isNotEmpty || explicit.isNotEmpty || formats.isNotEmpty || genres.isNotEmpty;
+  bool get songOnly => titles.isNotEmpty || years.isNotEmpty || lengths.isNotEmpty || explicit.isNotEmpty || formats.isNotEmpty || genres.isNotEmpty || lyrics.isNotEmpty;
   bool get isEmpty => artists.isEmpty && albums.isEmpty && consoles.isEmpty && !songOnly;
 
   /// Whether the console [name] is one asked for, however either is written:
@@ -128,6 +135,8 @@ class FieldQuery {
   bool track(Track t, {int? Function(Track)? yearOf, List<String> Function(Track)? genresOf}) {
     if (!artist(t.credit) || !album(t.album) || !console(t.consoles ?? t.gameRipPlatform)) return false;
     if (titles.isNotEmpty && !titles.any((w) => _has(t.title, w))) return false;
+    // Each is asked, so all of them get read.
+    if (lyrics.isNotEmpty && ![for (final w in lyrics) sung?.call(t, w, asked: true) ?? false].contains(true)) return false;
     if (genres.isNotEmpty) {
       final own = [for (final g in genresOf?.call(t) ?? t.genres) _flat(g)];
       if (!genres.any((wanted) => own.any((g) => g.contains(wanted)))) return false;
@@ -153,7 +162,8 @@ class FieldQuery {
 /// What a search box inside your music understands: words that must all be in
 /// the title, artist or album, "source:musify" to keep only songs from a
 /// source, and "genre:pop" for a genre ("genre:hiphop" finds Hip-Hop/Rap).
-/// "artist:", "album:" and "title:" look in that field only, and "year:",
+/// "artist:", "album:" and "title:" look in that field only, "lyrics:" in the
+/// words sung, and "year:",
 /// "length:", "explicit:", "format:" and "console:" filter by those, see
 /// [FieldQuery].
 /// Several of one kind keep songs matching any of them. [genresOf] says the genres of a song; its own by default.

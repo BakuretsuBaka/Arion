@@ -261,6 +261,8 @@ class _SearchTabState extends State<SearchTab>
     final results = await _answers(source, query, kind, generation);
     final fields = FieldQuery(query);
     if (fields.isEmpty) return results;
+    // Lyrics are searched in your own songs.
+    if (fields.lyrics.isNotEmpty) return const [];
     final cancellation = _searchCancellation;
     // Years the source didn't say, looked up for the first songs.
     if (fields.years.isNotEmpty && kind == 'songs' && YearLookup.shared != null) {

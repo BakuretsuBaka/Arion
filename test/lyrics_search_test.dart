@@ -75,6 +75,19 @@ void main() {
     expect(trackMatcher('over the rainbow')(song), isFalse);
   });
 
+  test('lyrics: searches them with the setting off', () async {
+    await saved(song, {'plain': 'somewhere over the rainbow'});
+    lyrics.searchLyrics = false;
+    expect(await finds('lyrics:"over the rainbow"'), isTrue);
+    expect(await finds('lyrics:rainbow artist:band'), isTrue);
+    expect(trackMatcher('lyrics:"under the sea"')(song), isFalse);
+    expect(trackMatcher('lyrics:rainbow artist:other')(song), isFalse);
+    // Still typing the label asks for nothing.
+    expect(trackMatcher('lyrics:')(song), isTrue);
+    expect(trackMatcher('over the rainbow')(song), isFalse);
+    expect(asked, 0);
+  });
+
   test('reads the lyrics beside a file, and chosen ones instead', () async {
     final audio = await File(p.join(dir.path, 'a.mp3')).writeAsBytes([0]);
     await File(p.join(dir.path, 'a.lrc')).writeAsString('[00:01.00] yellow submarine');

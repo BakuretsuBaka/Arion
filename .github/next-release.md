@@ -1,4 +1,5 @@
 ## New
+- Type lyrics:"some words" in a search to find your songs by what is sung in them.
 - Search in lyrics (turn it on in Settings): searching your songs also finds words sung in them, in songs whose lyrics Arion has.
 - Arion links show a preview in chats, saying whether it is a song, album, playlist, artist or podcast.
 - Removing a song from Liked Songs asks first, and the message afterwards has an Undo button that brings it back with its old date.
@@ -59,6 +60,7 @@
 - On phones, the menu of a song, album, artist or playlist can be pulled up to fill the screen.
 
 ## Fixed
+- The Yearly Recap no longer cuts off “Internet Archive” under “Where it came from”.
 - On phones, the large player no longer scrolls a little when there are no lyrics below it.
 - On computers, going from the clicked search bar to another tab no longer flashes the moods and genres first.
 - Starting Arion while the drive with your downloads isn’t connected no longer forgets those downloads.
